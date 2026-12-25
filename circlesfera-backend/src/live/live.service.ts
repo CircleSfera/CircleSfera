@@ -293,15 +293,11 @@ export class LiveService {
         );
         // A practice is only for checking light, sound and connection: it
         // is not recorded. Otherwise the recording is opened now, so the host
-        // is told whether the live is recorded; asking the recorder is
-        // not waited for: the host is on air whether or not it has started.
+        // is told whether the live is recorded; the recorder is asked as the
+        // host's camera and microphone begin to be sent.
         let recording: RecordingStart = 'OFF';
         if (toldRecorded && audience !== 'PRACTICE') {
-          const place = await this.recording.place(stream.id);
-          recording = place.status;
-          if (place.partId) {
-            void this.recording.begin(stream.id, hostProfileId, place.partId);
-          }
+          recording = await this.recording.place(stream.id);
         }
         return { stream, token, recording };
       } finally {
@@ -798,7 +794,14 @@ export class LiveService {
       // put on air, and gets no token.
       const { count } = await tx.liveGuest.updateMany({
         where: { streamId, profileId, status: 'INVITED' },
-        data: { status: 'ON_AIR', joinedAt: new Date(), endedAt: null },
+        // Their camera and microphone are recorded, as they begin to be
+        // sent, only if their app told them so.
+        data: {
+          status: 'ON_AIR',
+          joinedAt: new Date(),
+          endedAt: null,
+          toldRecorded,
+        },
       });
       if (count === 0) throw refused(refuseDecline(null) as GuestRefusal);
       return true;
@@ -809,10 +812,6 @@ export class LiveService {
       profileId,
       true,
     );
-
-    // Not waited for: the guest is on air whether or not the recorder has
-    // started. One already recorded is not recorded twice.
-    if (toldRecorded) void this.recording.startCoHost(streamId, profileId);
 
     if (wentOnAir) {
       // Those in a block with the guest leave the live's room before it is

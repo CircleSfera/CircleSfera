@@ -8,16 +8,17 @@ import type {
   LiveRecordingRole,
 } from '@prisma/client';
 import {
-  AudioCodec,
   EgressClient,
   type EgressInfo,
   EgressStatus,
-  EncodedFileOutput,
-  EncodedFileType,
-  EncodingOptions,
+  EncodingOptionsPreset,
+  FileOutput,
+  MediaSource,
+  Output,
   RoomServiceClient,
   ServerError,
-  VideoCodec,
+  StartEgressRequest,
+  TrackSource,
 } from 'livekit-server-sdk';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
@@ -28,22 +29,24 @@ import {
 } from '../live-audience.js';
 import { liveKitApiUrl } from '../livekit-api-url.js';
 import {
-  COHOST_PARTS_MAX,
-  guestFileName,
-  hostFileName,
+  isTrackId,
+  PART_EXTENSIONS,
+  PERSON_PARTS_MAX,
+  partFileName,
   RECORDER_FOLDER,
-  RECORDING_ENCODING,
   RECORDING_FREE_DISK_SHARE,
   recordingsFolder,
+  TRACK_TRIES_MAX,
 } from './live-recording.constants.js';
 
 // A part whose job the recorder never answered for after this long.
 const START_LOST_MS = 2 * 60 * 1000;
-// A part the recorder no longer knows, after the broadcast ended this long
-// ago, is given up.
-const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
+// A part the recorder does not finish, or no longer knows, is given up this
+// long after the broadcast ended: a recorder that was stopped at once leaves
+// its jobs as if they went on.
+const GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
-// How long the live service is given to list its rooms.
+// How long the live service is given to list its rooms, or who is in one.
 const ROOMS_ANSWER_MS = 3000;
 // How long it is given to look for someone in a room. It asks their
 // connection three times, a second each, before it says that nobody answers.
@@ -73,11 +76,18 @@ const BEING_RECORDED = {
  */
 export type RecordingStart = 'OFF' | 'RECORDING' | 'FAILED';
 
-/** A recording opened, with its host's part to begin. */
-export interface RecordingPlace {
-  status: RecordingStart;
-  partId?: string;
+/** A picture or a sound someone sends to a broadcast's room. */
+export interface SentTrack {
+  sid: string;
+  source: TrackSource;
 }
+
+// What is recorded of a person: their camera and their microphone. A screen
+// shared is not.
+const RECORDED_KINDS = new Map<TrackSource, 'VIDEO' | 'AUDIO'>([
+  [TrackSource.CAMERA, 'VIDEO'],
+  [TrackSource.MICROPHONE, 'AUDIO'],
+]);
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -117,6 +127,7 @@ interface Part {
   id: string;
   role: LiveRecordingRole;
   egressId: string | null;
+  trackId: string | null;
   file: string;
   status: LiveRecordingPartStatus;
   startedAt: Date;
@@ -131,10 +142,10 @@ interface RunningStream {
 
 /**
  * Records broadcasts with the environment's own recorder (LiveKit egress),
- * keeping what each person already sends: the host's camera and microphone
- * in one MP4 file, and each guest's in files of their own, in the
- * recorder's folder. No browser films the screen; the replay composes the
- * parts afterwards. Switched on by LIVE_RECORDING_ENABLED, only where the
+ * keeping what each person sends just as they send it: each picture and each
+ * sound in a file of its own, in the recorder's folder, from when it begins
+ * to be sent. Nothing is encoded while the broadcast goes on, so recording it
+ * takes little of the server; the replay composes the files afterwards. Switched on by LIVE_RECORDING_ENABLED, only where the
  * environment runs its own recorder. Nothing here stops a broadcast: a
  * recording that cannot be made leaves the broadcast as it is.
  */
@@ -274,7 +285,14 @@ export class LiveRecordingService {
     }
   }
 
-  private async removeFiles(files: string[]): Promise<void> {
+  // Deletes the files of some parts. One whose extension the recorder had not
+  // said yet is looked for with each.
+  private async removeFiles(names: string[]): Promise<void> {
+    const files = names.flatMap((name) =>
+      path.extname(name)
+        ? [name]
+        : PART_EXTENSIONS.map((extension) => `${name}${extension}`),
+    );
     for (const file of files) {
       await fs.promises
         .rm(path.join(recordingsFolder(), file), { force: true })
@@ -315,39 +333,46 @@ export class LiveRecordingService {
   }
 
   /**
-   * Asks the recorder to record one person's camera and microphone, as they
-   * send them, to the part's file. A job that answers after its part was
-   * given up is stopped at once.
+   * Asks the recorder to keep one picture or sound, as it is sent, in the
+   * part's file. A job that answers after its part was given up is stopped at
+   * once.
    */
   private async startPart(
     streamId: string,
-    identity: string,
+    track: { sid: string; kind: 'VIDEO' | 'AUDIO' },
     part: { id: string; file: string },
   ): Promise<void> {
-    const info = await this.egress().startParticipantEgress(
-      streamId,
-      identity,
-      {
-        file: new EncodedFileOutput({
-          fileType: EncodedFileType.MP4,
-          filepath: `${RECORDER_FOLDER}/${part.file}`,
-          // The recorder would leave a description of the job beside each
-          // recording: what it says is asked of the recorder instead.
-          disableManifest: true,
-        }),
-      },
-      {
-        encodingOptions: new EncodingOptions({
-          width: RECORDING_ENCODING.width,
-          height: RECORDING_ENCODING.height,
-          framerate: RECORDING_ENCODING.framerate,
-          videoCodec: VideoCodec.H264_MAIN,
-          videoBitrate: RECORDING_ENCODING.videoBitrateKbps,
-          keyFrameInterval: RECORDING_ENCODING.keyFrameIntervalSec,
-          audioCodec: AudioCodec.AAC,
-          audioBitrate: RECORDING_ENCODING.audioBitrateKbps,
-        }),
-      },
+    const info = await this.egress().startEgress(
+      new StartEgressRequest({
+        roomName: streamId,
+        source: {
+          case: 'media',
+          value: new MediaSource(
+            track.kind === 'VIDEO'
+              ? { video: { case: 'videoTrackId', value: track.sid } }
+              : {
+                  audio: {
+                    routes: [{ match: { case: 'trackId', value: track.sid } }],
+                  },
+                },
+          ),
+        },
+        encoding: { case: 'preset', value: EncodingOptionsPreset.PASSTHROUGH },
+        outputs: [
+          new Output({
+            config: {
+              case: 'file',
+              value: new FileOutput({
+                filepath: `${RECORDER_FOLDER}/${part.file}`,
+                // The recorder would leave a description of the job beside
+                // each recording: what it says is asked of the recorder
+                // instead.
+                disableManifest: true,
+              }),
+            },
+          }),
+        ],
+      }),
     );
     const attached = await this.prisma.liveRecordingPart.updateMany({
       where: { id: part.id, status: 'RECORDING', egressId: null },
@@ -367,150 +392,166 @@ export class LiveRecordingService {
   }
 
   /**
-   * Opens the recording of a broadcast that has just begun, of its host's
-   * camera and microphone, when recording is on: quick, so the host is told at
-   * once whether the broadcast is recorded. However many are being recorded,
-   * it is too, unless the disk is nearly full. begin() then asks the recorder.
+   * Opens the recording of a broadcast that has just begun, when recording is
+   * on: quick, so the host is told at once whether the broadcast is recorded.
+   * However many are being recorded, it is too, unless the disk is nearly
+   * full. What is sent to it is then recorded as recordTrack() is told of it.
    * Never throws.
    */
-  async place(streamId: string): Promise<RecordingPlace> {
-    if (!this.isEnabled()) return { status: 'OFF' };
+  async place(streamId: string): Promise<RecordingStart> {
+    if (!this.isEnabled()) return 'OFF';
     try {
-      if (await this.diskNearlyFull()) {
+      const full = await this.diskNearlyFull();
+      if (full) {
         this.logger.error(
           `Broadcast ${streamId} not recorded: the disk is nearly full`,
         );
-        await this.prisma.liveStream.update({
-          where: { id: streamId },
-          data: { recordingStatus: 'FAILED' },
-        });
-        return { status: 'FAILED' };
       }
-      const part = await this.prisma.$transaction(async (tx) => {
-        await tx.liveStream.update({
-          where: { id: streamId },
-          data: {
-            recordingStatus: 'RECORDING',
-            recordingStartedAt: new Date(),
-          },
-        });
-        return tx.liveRecordingPart.create({
-          data: { streamId, role: 'HOST', file: hostFileName(streamId) },
-          select: { id: true },
-        });
+      await this.prisma.liveStream.update({
+        where: { id: streamId },
+        data: full
+          ? { recordingStatus: 'FAILED' }
+          : { recordingStatus: 'RECORDING', recordingStartedAt: new Date() },
       });
-      return { status: 'RECORDING', partId: part.id };
+      return full ? 'FAILED' : 'RECORDING';
     } catch (error: unknown) {
       this.logger.error(
         `The recording of broadcast ${streamId} could not be placed: ${errorText(error)}`,
       );
-      return { status: 'FAILED' };
-    }
-  }
-
-  /**
-   * Asks the recorder to record the host of a broadcast place() opened,
-   * marking the part and the recording failed when it cannot. Never throws.
-   */
-  async begin(
-    streamId: string,
-    hostProfileId: string,
-    partId: string,
-  ): Promise<RecordingStart> {
-    const file = hostFileName(streamId);
-    try {
-      // The recorder joins a room that exists: it is made now, before the
-      // host's device joins it.
-      await this.rooms().createRoom({ name: streamId, emptyTimeout: 300 });
-      await this.startPart(streamId, hostProfileId, { id: partId, file });
-      return 'RECORDING';
-    } catch (error: unknown) {
-      this.logger.error(
-        `The recording of broadcast ${streamId} could not start: ${errorText(error)}`,
-      );
-      // The recorder may have started the job all the same.
-      await this.failPart(partId).catch(() => undefined);
-      await this.stopStrayJobs(streamId, [file]);
-      await this.markFailed(streamId).catch(() => undefined);
       return 'FAILED';
     }
   }
 
   /**
-   * Starts recording a guest who has just gone on air in a broadcast being
-   * recorded, as a part of its own that names them. A guest already being
-   * recorded is not recorded twice; one who joins again has a new part. The
-   * guests of a broadcast keep COHOST_PARTS_MAX parts at most, all together.
-   * Never throws.
+   * Starts recording a camera or a microphone that has begun to be sent to a
+   * broadcast's room, in a part of its own, when the broadcast is being
+   * recorded: the host's, and those of a guest on air whose app told them of
+   * the recording. One already being recorded is not recorded twice; one
+   * whose recording ended while it is still sent is asked for again, up to
+   * TRACK_TRIES_MAX times. Never throws.
    */
-  async startCoHost(streamId: string, guestProfileId: string): Promise<void> {
-    if (!this.isEnabled()) return;
-    let part: { id: string; file: string };
+  async recordTrack(
+    streamId: string,
+    profileId: string,
+    track: SentTrack,
+  ): Promise<void> {
+    const kind = RECORDED_KINDS.get(track.source);
+    if (!kind || !isTrackId(track.sid) || !this.isEnabled()) return;
+    let part: { id: string; file: string } | null;
     try {
-      const stream = await this.prisma.liveStream.findUnique({
-        where: { id: streamId },
-        select: {
-          status: true,
-          recordingStatus: true,
-          recordingParts: {
-            where: { role: 'COHOST' },
-            select: { egressId: true, status: true, profileId: true },
-          },
-        },
-      });
-      if (stream?.status !== 'LIVE' || stream.recordingStatus !== 'RECORDING') {
-        return;
-      }
-      const parts = stream.recordingParts;
-      if (parts.length >= COHOST_PARTS_MAX) return;
-      const own = parts.filter((other) => other.profileId === guestProfileId);
-      for (const other of own) {
-        if (other.status === 'RECORDING' && (await this.running(other))) {
-          return;
-        }
-      }
-      // Two joins of one guest at the same moment name the same file: one
-      // of them is refused by the file's uniqueness.
-      part = await this.prisma.liveRecordingPart.create({
-        data: {
-          streamId,
-          role: 'COHOST',
-          profileId: guestProfileId,
-          file: guestFileName(streamId, guestProfileId, own.length + 1),
-        },
-        select: { id: true, file: true },
+      part = await this.placeTrack(streamId, profileId, {
+        sid: track.sid,
+        kind,
       });
     } catch (error: unknown) {
       this.logger.warn(
-        `A guest of broadcast ${streamId} could not be placed for recording: ${errorText(error)}`,
+        `What is sent to broadcast ${streamId} could not be placed for recording: ${errorText(error)}`,
       );
       return;
     }
+    if (!part) return;
 
     try {
-      await this.startPart(streamId, guestProfileId, part);
+      await this.startPart(streamId, { sid: track.sid, kind }, part);
     } catch (error: unknown) {
       this.logger.error(
-        `A guest of broadcast ${streamId} could not be recorded: ${errorText(error)}`,
+        `Recording ${part.file} could not start: ${errorText(error)}`,
       );
+      // The recorder may have started the job all the same.
       await this.failPart(part.id).catch(() => undefined);
       await this.stopStrayJobs(streamId, [part.file]);
     }
   }
 
-  // Whether a part's job is still being started or recording.
-  private async running(part: { egressId: string | null }): Promise<boolean> {
-    // Not answered yet: still being started.
-    if (!part.egressId) return true;
-    const [info] = await this.egress().listEgress({ egressId: part.egressId });
-    return (
-      info?.status === EgressStatus.EGRESS_STARTING ||
-      info?.status === EgressStatus.EGRESS_ACTIVE
-    );
+  // The part a picture or a sound is recorded to, or null when it is not to
+  // be recorded.
+  private async placeTrack(
+    streamId: string,
+    profileId: string,
+    track: { sid: string; kind: 'VIDEO' | 'AUDIO' },
+  ): Promise<{ id: string; file: string } | null> {
+    const stream = await this.prisma.liveStream.findUnique({
+      where: { id: streamId },
+      select: {
+        hostId: true,
+        status: true,
+        recordingStatus: true,
+        guests: {
+          where: { profileId, status: 'ON_AIR', toldRecorded: true },
+          select: { id: true },
+        },
+      },
+    });
+    if (stream?.status !== 'LIVE' || stream.recordingStatus !== 'RECORDING') {
+      return null;
+    }
+    const isHost = stream.hostId === profileId;
+    if (!isHost && stream.guests.length === 0) return null;
+    const guestId = isHost ? null : profileId;
+    const own = await this.prisma.liveRecordingPart.findMany({
+      where: { streamId, profileId: guestId },
+      select: { trackId: true, status: true },
+    });
+    if (own.length >= PERSON_PARTS_MAX) return null;
+    const tries = own.filter((part) => part.trackId === track.sid);
+    if (
+      tries.length >= TRACK_TRIES_MAX ||
+      tries.some((part) => part.status === 'RECORDING') ||
+      (await this.diskNearlyFull())
+    ) {
+      return null;
+    }
+    // Told of twice at the same moment, both name the same file: one of them
+    // is refused by the file's uniqueness.
+    return this.prisma.liveRecordingPart.create({
+      data: {
+        streamId,
+        role: isHost ? 'HOST' : 'COHOST',
+        profileId: guestId,
+        kind: track.kind,
+        trackId: track.sid,
+        file: partFileName(streamId, guestId, track.sid, tries.length + 1),
+      },
+      select: { id: true, file: true },
+    });
   }
 
   /**
-   * Asks the recorder to finish one guest's part of a broadcast, when that
+   * Records what is being sent to a broadcast's room and no part holds: the
+   * live service may not have told of it, or the recorder have ended before
+   * its time. Never throws.
+   */
+  private async recordWhatIsMissed(
+    streamId: string,
+    parts: Pick<Part, 'trackId' | 'status'>[],
+  ): Promise<void> {
+    const held = new Set(
+      parts
+        .filter((part) => part.status === 'RECORDING')
+        .map((part) => part.trackId),
+    );
+    try {
+      const people = await inTime(
+        this.rooms().listParticipants(streamId),
+        ROOMS_ANSWER_MS,
+      );
+      for (const { identity, tracks } of people) {
+        for (const track of tracks) {
+          if (held.has(track.sid)) continue;
+          await this.recordTrack(streamId, identity, track);
+        }
+      }
+    } catch (error: unknown) {
+      // A room nobody is in yet, or any more.
+      if (alreadyStopped(error)) return;
+      this.logger.warn(
+        `What is sent to broadcast ${streamId} could not be read: ${errorText(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Asks the recorder to finish one guest's parts of a broadcast, when that
    * guest leaves it; the other guests go on being recorded. Never throws: a
    * part not stopped now ends when the guest's device leaves, or with the
    * broadcast.
@@ -759,11 +800,11 @@ export class LiveRecordingService {
   /**
    * Every minute, asks the recorder about each part of each running
    * recording: stops the parts of a broadcast that ended, or of every one
-   * when the disk is nearly full or recording is switched off (and a co-host's once the host's is over),
-   * takes the file of a
-   * part that finished, and gives up a part that failed or was lost. A
-   * recording whose parts are all over is made into its replay, when the
-   * host's part holds a file. A recording still waiting for its replay with
+   * when the disk is nearly full or recording is switched off, takes the file
+   * of a part that finished, and gives up a part that failed or was lost.
+   * While the broadcast goes on, what is sent to it and no part holds is
+   * recorded. Once it is over and so are its parts, it is made into its
+   * replay, when some part of the host's holds a file. A recording still waiting for its replay with
    * no job kept for it is asked for again.
    * Goes on where recording is switched off, for the recordings that had
    * begun: left as they were, their files would never go.
@@ -841,6 +882,7 @@ export class LiveRecordingService {
               id: true,
               role: true,
               egressId: true,
+              trackId: true,
               file: true,
               status: true,
               startedAt: true,
@@ -884,22 +926,13 @@ export class LiveRecordingService {
   ): Promise<boolean> {
     const over =
       stream.status === 'ENDED' || diskNearlyFull || !this.isEnabled();
-    // The host's part first: a co-host's is stopped once the host's is over.
-    const host = stream.recordingParts.find((part) => part.role === 'HOST');
-    let hostStatus = host?.status ?? 'FAILED';
-    if (host && hostStatus === 'RECORDING') {
-      hostStatus = await this.checkPart(stream, host, over, now);
-    }
     for (const part of stream.recordingParts) {
-      if (part.role !== 'COHOST' || part.status !== 'RECORDING') continue;
-      await this.checkPart(
-        stream,
-        part,
-        over || hostStatus !== 'RECORDING',
-        now,
-      );
+      if (part.status !== 'RECORDING') continue;
+      part.status = await this.checkPart(stream, part, over, now);
     }
-    return this.finish(stream.id);
+    if (over) return this.finish(stream.id);
+    await this.recordWhatIsMissed(stream.id, stream.recordingParts);
+    return false;
   }
 
   private async checkPart(
@@ -920,19 +953,10 @@ export class LiveRecordingService {
       return 'RECORDING';
     }
     const [info] = await this.egress().listEgress({ egressId: part.egressId });
-    if (!info) {
-      const endedAt = stream.endedAt?.getTime();
-      if (endedAt && now.getTime() - endedAt > UNKNOWN_GIVEN_UP_MS) {
-        await this.failPart(part.id, { egressId: part.egressId });
-        return 'FAILED';
-      }
-      return 'RECORDING';
-    }
-    switch (info.status) {
-      case EgressStatus.EGRESS_STARTING:
-      case EgressStatus.EGRESS_ACTIVE:
-        if (stopNow) await this.stopJob(part.egressId);
-        return 'RECORDING';
+    const giveUp =
+      stream.endedAt !== null &&
+      now.getTime() - stream.endedAt.getTime() > GIVEN_UP_MS;
+    switch (info?.status) {
       case EgressStatus.EGRESS_COMPLETE:
       case EgressStatus.EGRESS_LIMIT_REACHED:
         return this.takePart(part, part.egressId, info, now);
@@ -942,7 +966,19 @@ export class LiveRecordingService {
         await this.failPart(part.id, { egressId: part.egressId });
         return 'FAILED';
       default:
-        // Ending: the recorder is closing the file.
+        // Recording still, closing the file, or not known to the recorder.
+        if (giveUp) {
+          this.logger.warn(`Recording ${part.file} was never finished`);
+          await this.failPart(part.id, { egressId: part.egressId });
+          return 'FAILED';
+        }
+        if (
+          stopNow &&
+          (info?.status === EgressStatus.EGRESS_STARTING ||
+            info?.status === EgressStatus.EGRESS_ACTIVE)
+        ) {
+          await this.stopJob(part.egressId);
+        }
         return 'RECORDING';
     }
   }
@@ -957,7 +993,11 @@ export class LiveRecordingService {
   ): Promise<LiveRecordingPartStatus> {
     const result = info.fileResults[0];
     const file = result ? path.posix.basename(result.filename) : '';
-    if (!result || file !== part.file || result.size <= 0n) {
+    // The name asked for, with what the recorder adds to it.
+    const asked = PART_EXTENSIONS.some(
+      (extension) => file === `${part.file}${extension}`,
+    );
+    if (!result || !asked || result.size <= 0n) {
       this.logger.warn(`Recording ${part.file} ended with no usable file`);
       await this.failPart(part.id, { egressId });
       return 'FAILED';
@@ -966,6 +1006,7 @@ export class LiveRecordingService {
       where: { id: part.id, status: 'RECORDING', egressId },
       data: {
         status: 'DONE',
+        file,
         durationMs: Math.min(nsToMs(result.duration), DURATION_MAX_MS),
         sizeBytes: result.size,
         ...(result.startedAt > 0n
@@ -978,8 +1019,9 @@ export class LiveRecordingService {
   }
 
   /**
-   * A recording whose parts are all over: made into its replay when the
-   * host's part holds a file, given up otherwise (its other files deleted).
+   * A recording that is over, once all its parts are: made into its replay
+   * when some part of the host's holds a file, given up otherwise (its other
+   * files deleted). It lasts from the first of the host's to the last.
    */
   private async finish(streamId: string): Promise<boolean> {
     const parts = await this.prisma.liveRecordingPart.findMany({
@@ -988,14 +1030,16 @@ export class LiveRecordingService {
         role: true,
         file: true,
         status: true,
-        durationMs: true,
+        startedAt: true,
+        endedAt: true,
         sizeBytes: true,
       },
+      orderBy: { startedAt: 'asc' },
     });
     if (parts.some((part) => part.status === 'RECORDING')) return false;
     const done = parts.filter((part) => part.status === 'DONE');
-    const host = done.find((part) => part.role === 'HOST');
-    if (!host) {
+    const [first, ...others] = done.filter((part) => part.role === 'HOST');
+    if (!first) {
       const given = await this.markFailed(streamId);
       if (given.count > 0) {
         this.logger.warn(
@@ -1005,12 +1049,18 @@ export class LiveRecordingService {
       }
       return false;
     }
+    const endsAt = Math.max(
+      ...[first, ...others].map((part) => part.endedAt?.getTime() ?? 0),
+    );
     const taken = await this.prisma.liveStream.updateMany({
       where: { id: streamId, recordingStatus: 'RECORDING' },
       data: {
         recordingStatus: 'PROCESSING',
-        recordingFile: host.file,
-        recordingDurationMs: host.durationMs,
+        recordingFile: first.file,
+        recordingDurationMs: Math.min(
+          Math.max(endsAt - first.startedAt.getTime(), 0),
+          DURATION_MAX_MS,
+        ),
         recordingSizeBytes: done.reduce(
           (sum, part) => sum + (part.sizeBytes ?? 0n),
           0n,

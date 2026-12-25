@@ -1,10 +1,15 @@
 import * as path from 'node:path';
 
 /**
- * The most guest parts one broadcast's recording keeps, all its guests
- * together: each part is one more input of the replay.
+ * The most files one person's camera and microphone leave in a broadcast's
+ * recording. Each time their connection is lost they send anew, in two more:
+ * far more than a bad connection makes, and few enough that nobody fills the
+ * recorder by going on and off.
  */
-export const COHOST_PARTS_MAX = 20;
+export const PERSON_PARTS_MAX = 200;
+
+/** How many times the recorder is asked for one picture or sound. */
+export const TRACK_TRIES_MAX = 5;
 
 /**
  * The share of the disk kept free: below it nothing more is recorded, as a
@@ -21,21 +26,6 @@ export const RECORDING_FREE_DISK_SHARE = 0.08;
  */
 export const REPLAY_FREE_DISK_SHARE = 0.03;
 
-/**
- * One person's camera, upright, as a live is shown: 720 x 1280 at 30 frames a
- * second; a camera of another shape is fitted inside. A talking head moves
- * little, so 1.5 Mbps keeps it sharp; a key frame every 2 seconds lets the
- * replay be cut into 4-second pieces.
- */
-export const RECORDING_ENCODING = {
-  width: 720,
-  height: 1280,
-  framerate: 30,
-  videoBitrateKbps: 1500,
-  audioBitrateKbps: 96,
-  keyFrameIntervalSec: 2,
-} as const;
-
 /** How long a recording the host neither published nor deleted is kept. */
 export const RECORDING_KEPT_DAYS = 30;
 
@@ -49,30 +39,34 @@ export const RECORDER_FOLDER = '/out';
 export const recordingsFolder = (): string =>
   process.env.LIVE_RECORDINGS_DIR || path.join(process.cwd(), 'recordings');
 
-/** The recorder's file of a broadcast's host. */
-export const hostFileName = (streamId: string): string =>
-  `live-${streamId}-host.mp4`;
+/**
+ * What the recorder adds to the name it is given, by what it writes: a
+ * picture as it was sent (VP8, or H.264) or a sound.
+ */
+export const PART_EXTENSIONS = ['.webm', '.mp4', '.ogg'] as const;
+
+/** What the live service calls a picture or a sound someone sends. */
+const TRACK_ID = /^TR_[0-9A-Za-z]+$/;
+export const isTrackId = (trackId: string): boolean => TRACK_ID.test(trackId);
 
 /**
- * The recorder's file of a guest's n-th time on air, counted from 1 for each
- * guest.
+ * The name of the file of a picture or a sound the host (with no Profile) or
+ * a guest sends, the n-th time it is recorded, without its extension.
  */
-export const guestFileName = (
+export const partFileName = (
   streamId: string,
-  profileId: string,
+  guestProfileId: string | null,
+  trackId: string,
   n: number,
-): string => `live-${streamId}-guest-${profileId}-${n}.mp4`;
+): string =>
+  `live-${streamId}-${guestProfileId ? `guest-${guestProfileId}` : 'host'}-${trackId}-${n}`;
 
-/**
- * Whether a file is one the recorder was asked to write for a guest of this
- * broadcast: named for the guest, or, before guests were named, numbered
- * for the broadcast's one co-host.
- */
-export const isGuestFileName = (streamId: string, file: string): boolean => {
+/** Whether a file is one the recorder was asked to write for a broadcast. */
+export const isPartFile = (streamId: string, file: string): boolean => {
   const prefix = `live-${streamId}-`;
   return (
     file.startsWith(prefix) &&
-    /^(?:cohost-\d+|guest-[0-9a-f-]{36}-\d+)\.mp4$/i.test(
+    /^(?:host|guest-[0-9a-f-]{36})-TR_[0-9A-Za-z]+-\d+\.(?:webm|mp4|ogg)$/i.test(
       file.slice(prefix.length),
     )
   );

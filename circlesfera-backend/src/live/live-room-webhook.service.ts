@@ -28,6 +28,9 @@ const ENTRY_EVENTS: ReadonlySet<string> = new Set([
  *   watching, without the right to publish;
  * - one in a block with the host or a guest on air, or who may no longer
  *   watch the live's audience, is taken out of the room.
+ *
+ * What the host or a guest on air begins to send is recorded from then on,
+ * when the live is recorded.
  */
 @Injectable()
 export class LiveRoomWebhookService {
@@ -100,7 +103,10 @@ export class LiveRoomWebhookService {
     });
     // A live that ended, or none: the room is closed with it.
     if (stream?.status !== 'LIVE') return;
-    if (profileId === stream.hostId) return;
+    if (profileId === stream.hostId) {
+      this.record(stream.id, profileId, event);
+      return;
+    }
 
     const onAir = stream.guests.some((guest) => guest.profileId === profileId);
     if (await this.mayNotBeIn(stream, profileId, onAir)) {
@@ -108,12 +114,22 @@ export class LiveRoomWebhookService {
       await this.recording.removeFromRoom(stream.id, profileId);
       return;
     }
-    if (!onAir && event.participant?.permission?.canPublish) {
+    if (onAir) {
+      this.record(stream.id, profileId, event);
+      return;
+    }
+    if (event.participant?.permission?.canPublish) {
       this.logger.log(
         `Took the right to publish from a Profile in stream ${stream.id}`,
       );
       await this.recording.stopPublishing(stream.id, profileId);
     }
+  }
+
+  // Not waited for: the live goes on whether or not the recorder has started.
+  private record(streamId: string, profileId: string, event: WebhookEvent) {
+    if (event.event !== 'track_published' || !event.track) return;
+    void this.recording.recordTrack(streamId, profileId, event.track);
   }
 
   // A block with the host keeps out anyone, a guest on air too, whose place
