@@ -248,6 +248,15 @@ export class ReviewReportUseCase {
         targetUserId = story.profile.userId;
         targetProfileId = story.profile.id;
       }
+    } else if (report.targetType === 'LIVE') {
+      const live = await this.prisma.liveStream.findUnique({
+        where: { id: report.targetId },
+        select: { host: { select: { id: true, userId: true } } },
+      });
+      if (live) {
+        targetUserId = live.host.userId;
+        targetProfileId = live.host.id;
+      }
     } else if (report.targetType === 'COMMENT') {
       const comment = await this.prisma.comment.findUnique({
         where: { id: report.targetId },

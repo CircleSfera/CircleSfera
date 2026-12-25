@@ -1,4 +1,4 @@
-import { CircleQuestionMark, Heart, X } from 'lucide-react';
+import { CircleQuestionMark, Ellipsis, Heart, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import concert from '../../../assets/marketing/photos/concert.webp';
@@ -166,6 +166,9 @@ export function LandingLiveScreen({ playing }: { playing: boolean }) {
           </span>
           <span className="live-icon flex h-11 w-11 items-center justify-center text-white">
             <CircleQuestionMark className="h-6 w-6" />
+          </span>
+          <span className="live-icon flex h-11 w-11 items-center justify-center text-white">
+            <Ellipsis className="h-6 w-6" />
           </span>
         </div>
       </div>

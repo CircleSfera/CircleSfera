@@ -2601,7 +2601,8 @@
       "post": "este post",
       "comment": "este comentario",
       "story": "esta historia",
-      "message": "este mensaje"
+      "message": "este mensaje",
+      "live": "este directo"
     },
     "reasons": {
       "spam": "Es spam",
@@ -4313,6 +4314,7 @@
         "POST": "Publicación",
         "COMMENT": "Comentario",
         "STORY": "Historia",
+        "LIVE": "Directo",
         "PROMOTION": "Promoción",
         "PLATFORM_PLAN": "Plan",
         "SYSTEM": "Sistema",
@@ -6382,6 +6384,7 @@
     "viewers": "Espectadores",
     "likes": "Me gusta",
     "close_summary": "Cerrar",
+    "more_options": "Más opciones",
     "recording": {
       "title": "Grabación del directo",
       "untitled": "Directo",

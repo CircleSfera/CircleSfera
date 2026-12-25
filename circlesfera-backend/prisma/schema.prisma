@@ -1404,8 +1404,8 @@ model LiveStream {
   // When the host put the recording on their Profile. Null: it is in the
   // host's archive, deleted 30 days after the broadcast ended.
   publishedAt         DateTime?
-  // Ended by staff: the recording is kept for their review, never offered to
-  // the host.
+  // Ended by staff, or its recording taken down by them: the recording is kept
+  // for their review, never offered to the host.
   endedByStaff        Boolean             @default(false)
 
   // A host's streams are erased with the host.
@@ -3919,6 +3919,8 @@ enum ReportTargetType {
   MESSAGE
   PAYMENT
   SYSTEM
+  /// A live: on air, or its recording.
+  LIVE
 }
 
 enum Role {

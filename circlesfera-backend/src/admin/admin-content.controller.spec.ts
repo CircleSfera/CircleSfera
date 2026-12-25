@@ -29,6 +29,7 @@ import { DeletePostUseCase } from './use-cases/content/commands/delete-post.use-
 import { DeleteStoryUseCase } from './use-cases/content/commands/delete-story.use-case.js';
 import { EndLiveStreamUseCase } from './use-cases/content/commands/end-live-stream.use-case.js';
 import { ModerateContentUseCase } from './use-cases/content/commands/moderate-content.use-case.js';
+import { RemoveLiveUseCase } from './use-cases/content/commands/remove-live.use-case.js';
 import { ReviewPromotionUseCase } from './use-cases/content/commands/review-promotion.use-case.js';
 import { ReviewReportUseCase } from './use-cases/content/commands/review-report.use-case.js';
 import { SetHashtagHiddenUseCase } from './use-cases/content/commands/set-hashtag-hidden.use-case.js';
@@ -70,6 +71,7 @@ describe('AdminContentController', () => {
   const moderateContent = { execute: vi.fn() };
   const getLiveStreams = { execute: vi.fn() };
   const endLiveStream = { execute: vi.fn() };
+  const removeLive = { execute: vi.fn() };
   const warnLiveHost = { execute: vi.fn() };
   const setHashtagHidden = { execute: vi.fn() };
 
@@ -91,6 +93,7 @@ describe('AdminContentController', () => {
         { provide: ModerateContentUseCase, useValue: moderateContent },
         { provide: GetLiveStreamsQuery, useValue: getLiveStreams },
         { provide: EndLiveStreamUseCase, useValue: endLiveStream },
+        { provide: RemoveLiveUseCase, useValue: removeLive },
         { provide: WarnLiveHostUseCase, useValue: warnLiveHost },
         { provide: SetHashtagHiddenUseCase, useValue: setHashtagHidden },
       ],
@@ -122,6 +125,21 @@ describe('AdminContentController', () => {
       .expect(401);
 
     expect(getPosts.execute).not.toHaveBeenCalled();
+  });
+
+  it('takes a live down for staff only', async () => {
+    removeLive.execute.mockResolvedValue({ success: true });
+    const path = '/api/v1/admin/live/live-1';
+    await request(app.getHttpServer()).delete(path).set(BEARER).expect(401);
+    expect(removeLive.execute).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .delete(path)
+      .set(ADMIN_BEARER)
+      .expect(200);
+    expect(removeLive.execute).toHaveBeenCalledWith(
+      TEST_ADMIN.adminId,
+      'live-1',
+    );
   });
 
   it('rejects reassign with a non-whitelisted body field', async () => {

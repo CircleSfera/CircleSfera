@@ -15,6 +15,11 @@ vi.mock('../../services/liveRecordings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/liveRecordings')>()),
   liveRecordingsApi: api,
 }));
+const reports = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock('../../services', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services')>()),
+  reportsApi: reports,
+}));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ toast }));
 vi.mock('../common/HlsVideoPlayer', () => ({
@@ -63,6 +68,48 @@ describe('ProfileLives', () => {
     fireEvent.click(tile);
     const player = await screen.findByLabelText('Recording of the live');
     expect(player).toHaveAttribute('data-src', '/uploads/x/master.m3u8');
+  });
+
+  it('lets whoever watches another’s recording report it, and nobody their own', async () => {
+    reports.create.mockResolvedValue({});
+    api.listPublished.mockResolvedValue({
+      data: [recording()],
+      nextCursor: null,
+    });
+    const other = renderWithProviders(
+      <ProfileLives profileId="p2" isMe={false} />,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Play Morning chat' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'More options' }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Report' }));
+    expect(
+      await screen.findByText('Why are you reporting this live?'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /spam/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }));
+    await waitFor(() =>
+      expect(reports.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetType: 'LIVE',
+          targetId: 's1',
+          reason: 'SPAM',
+        }),
+      ),
+    );
+    other.unmount();
+
+    renderWithProviders(<ProfileLives profileId="p1" isMe />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Play Morning chat' }),
+    );
+    await screen.findByLabelText('Recording of the live');
+    expect(
+      screen.queryByRole('button', { name: 'More options' }),
+    ).not.toBeInTheDocument();
   });
 
   it('says there are none yet', async () => {

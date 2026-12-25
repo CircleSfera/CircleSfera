@@ -2601,7 +2601,8 @@
       "post": "this post",
       "comment": "this comment",
       "story": "this story",
-      "message": "this message"
+      "message": "this message",
+      "live": "this live"
     },
     "reasons": {
       "spam": "It's spam",
@@ -4313,6 +4314,7 @@
         "POST": "Post",
         "COMMENT": "Comment",
         "STORY": "Story",
+        "LIVE": "Live",
         "PROMOTION": "Promotion",
         "PLATFORM_PLAN": "Plan",
         "SYSTEM": "System",
@@ -6382,6 +6384,7 @@
     "viewers": "Viewers",
     "likes": "Likes",
     "close_summary": "Close",
+    "more_options": "More options",
     "recording": {
       "title": "Recording of the live",
       "untitled": "Live",

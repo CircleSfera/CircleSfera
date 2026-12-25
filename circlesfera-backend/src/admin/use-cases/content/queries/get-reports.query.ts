@@ -80,6 +80,7 @@ export class GetReportsQuery {
         let targetContent: {
           thumbnail?: string | null;
           text?: string | null;
+          videoUrl?: string | null;
           type?: string;
           author?: string;
         } | null = null;
@@ -118,6 +119,29 @@ export class GetReportsQuery {
                 text: null,
                 type: 'STORY',
                 author: story.profile?.username,
+              };
+            }
+          } else if (report.targetType === 'LIVE') {
+            const live = await this.prisma.liveStream.findUnique({
+              where: { id: report.targetId },
+              select: {
+                title: true,
+                thumbnailUrl: true,
+                replayUrl: true,
+                publishedAt: true,
+                endedByStaff: true,
+                host: { select: { username: true } },
+              },
+            });
+            if (live) {
+              // One its host keeps to themselves is not staff's to watch.
+              const shown = !!live.publishedAt || live.endedByStaff;
+              targetContent = {
+                thumbnail: shown ? live.thumbnailUrl : null,
+                videoUrl: shown ? live.replayUrl : null,
+                text: live.title,
+                type: 'LIVE',
+                author: live.host.username,
               };
             }
           } else if (report.targetType === 'COMMENT') {

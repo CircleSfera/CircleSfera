@@ -40,4 +40,54 @@ describe('GetReportsQuery', () => {
       }),
     );
   });
+
+  it('shows a reported live with its recording, unless its host keeps it to themselves', async () => {
+    const report = (targetId: string) => ({ targetType: 'LIVE', targetId });
+    const live = (over: object) => ({
+      title: 'Sunday chat',
+      thumbnailUrl: '/uploads/x/thumb.jpg',
+      replayUrl: '/uploads/x/master.m3u8',
+      publishedAt: null,
+      endedByStaff: false,
+      host: { username: 'ana' },
+      ...over,
+    });
+    const lives: Record<string, unknown> = {
+      published: live({ publishedAt: new Date() }),
+      ended: live({ endedByStaff: true }),
+      kept: live({}),
+    };
+    const prisma = {
+      report: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue(
+            ['published', 'ended', 'kept', 'gone'].map(report),
+          ),
+        count: vi.fn().mockResolvedValue(4),
+      },
+      liveStream: {
+        findUnique: vi.fn(
+          async ({ where }: { where: { id: string } }) =>
+            lives[where.id] ?? null,
+        ),
+      },
+    };
+
+    const { data } = await new GetReportsQuery(prisma as never).execute(1, 10);
+
+    const shown = {
+      thumbnail: '/uploads/x/thumb.jpg',
+      videoUrl: '/uploads/x/master.m3u8',
+      text: 'Sunday chat',
+      type: 'LIVE',
+      author: 'ana',
+    };
+    expect(data.map((row) => row.targetContent)).toEqual([
+      shown,
+      shown,
+      { ...shown, thumbnail: null, videoUrl: null },
+      null,
+    ]);
+  });
 });

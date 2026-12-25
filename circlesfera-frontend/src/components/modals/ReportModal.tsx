@@ -8,7 +8,7 @@ import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 export type ReportTargetType =
-  'USER' | 'POST' | 'COMMENT' | 'STORY' | 'MESSAGE';
+  'USER' | 'POST' | 'COMMENT' | 'STORY' | 'MESSAGE' | 'LIVE';
 
 interface ReportModalProps {
   isOpen: boolean;

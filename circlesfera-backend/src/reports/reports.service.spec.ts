@@ -36,8 +36,16 @@ describe('ReportsService', () => {
     post: { findUnique: vi.fn() },
     comment: { findUnique: vi.fn() },
     profile: { findUnique: vi.fn(), findFirst: vi.fn() },
-    user: { findFirst: vi.fn(), findUnique: vi.fn() },
+    user: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(async () => []),
+    },
     story: { findUnique: vi.fn() },
+    liveStream: { findUnique: vi.fn() },
+    liveGuest: { findMany: vi.fn(async () => []) },
+    closeFriend: { findUnique: vi.fn(async () => null) },
+    block: { findFirst: vi.fn(async () => null) },
     message: { findUnique: vi.fn(), findFirst: vi.fn() },
     notification: { findFirst: vi.fn() },
     participant: { findUnique: vi.fn() },
@@ -110,6 +118,49 @@ describe('ReportsService', () => {
           't1',
           'reporter-1',
         );
+        expect(mockPrismaService.report.create).not.toHaveBeenCalled();
+      });
+
+      it('a live is reported by whoever it was for, and answers anyone else as missing', async () => {
+        const live = (over: object = {}) => ({
+          id: 'live-1',
+          hostId: 'host-1',
+          audience: 'EVERYONE',
+          host: {
+            isAccountBanned: false,
+            suspendedUntil: null,
+            user: { isActive: true, deactivatedAt: null },
+          },
+          ...over,
+        });
+        const find = mockPrismaService.liveStream.findUnique;
+        find.mockResolvedValueOnce(live());
+        await report('LIVE', 'live-1');
+        expect(mockPrismaService.report.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            targetType: 'LIVE',
+            targetId: 'live-1',
+          }),
+        });
+        mockPrismaService.report.create.mockClear();
+
+        const missing = () =>
+          expect(report('LIVE', 'live-1')).rejects.toMatchObject({
+            errorCode: 'STREAM_NOT_FOUND',
+          });
+        find.mockResolvedValueOnce(null);
+        await missing();
+        find.mockResolvedValueOnce(live({ audience: 'CLOSE_FRIENDS' }));
+        await missing();
+        find.mockResolvedValueOnce(live());
+        mockPrismaService.block.findFirst.mockResolvedValueOnce({
+          id: 'b',
+        } as never);
+        await missing();
+        find.mockResolvedValueOnce(
+          live({ host: { ...live().host, isAccountBanned: true } }),
+        );
+        await missing();
         expect(mockPrismaService.report.create).not.toHaveBeenCalled();
       });
 

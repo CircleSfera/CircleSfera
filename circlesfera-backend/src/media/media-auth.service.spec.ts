@@ -1376,6 +1376,26 @@ describe('MediaAuthService', () => {
       ).toBe(false);
     });
 
+    it('gives staff who moderate lives a published recording, whoever it is for, and not one its host keeps', async () => {
+      const staffFor = (permission: string) => async (what: string) =>
+        what === permission;
+      mockPrismaService.liveStream.findMany.mockResolvedValue([
+        replay({ audience: 'CLOSE_FRIENDS' }),
+      ]);
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('live')),
+      ).toBe(true);
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('content')),
+      ).toBe(false);
+      mockPrismaService.liveStream.findMany.mockResolvedValue([
+        replay({ publishedAt: null }),
+      ]);
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('live')),
+      ).toBe(false);
+    });
+
     it('hides a published recording across a block', async () => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([replay()]);
       mockPrismaService.block.findFirst.mockResolvedValue({ id: 'b-1' });

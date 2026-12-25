@@ -231,7 +231,11 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
         )}
       </section>
 
-      <LiveReplayPlayer recording={playing} onClose={() => setPlaying(null)} />
+      <LiveReplayPlayer
+        recording={playing}
+        onClose={() => setPlaying(null)}
+        isMine={isMe}
+      />
       <ConfirmModal
         isOpen={!!toDelete}
         onClose={() => setToDelete(null)}

@@ -52,6 +52,7 @@ import { DeleteStoryUseCase } from './use-cases/content/commands/delete-story.us
 import { EndLiveStreamUseCase } from './use-cases/content/commands/end-live-stream.use-case.js';
 import { LogAdminActionUseCase } from './use-cases/content/commands/log-admin-action.use-case.js';
 import { ModerateContentUseCase } from './use-cases/content/commands/moderate-content.use-case.js';
+import { RemoveLiveUseCase } from './use-cases/content/commands/remove-live.use-case.js';
 import { ReviewPromotionUseCase } from './use-cases/content/commands/review-promotion.use-case.js';
 import { ReviewReportUseCase } from './use-cases/content/commands/review-report.use-case.js';
 import { SetHashtagHiddenUseCase } from './use-cases/content/commands/set-hashtag-hidden.use-case.js';
@@ -121,6 +122,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     DeletePostUseCase,
     DeleteStoryUseCase,
     EndLiveStreamUseCase,
+    RemoveLiveUseCase,
     WarnLiveHostUseCase,
     LogAdminActionUseCase,
     ModerateContentUseCase,

@@ -12,7 +12,8 @@ import type { NotShownNotice } from '../common/promotions/promotion-not-shown.js
 // language when the notice is created. Social notices hold only the action
 // ("liked your post"): the app and the push title show who did it.
 
-type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
+type ContentType =
+  'post' | 'comment' | 'story' | 'message' | 'live' | 'account';
 
 // What is left before an ad whose appeal was won is shown: staff check it, or
 // its campaign, whose payment was given back, is paid again. Or why it is not
@@ -221,7 +222,9 @@ function day(locale: Locale, date: Date): string {
 
 function contentType(value: string): ContentType {
   const v = value.toLowerCase();
-  if (v === 'comment' || v === 'story' || v === 'message') return v;
+  if (v === 'comment' || v === 'story' || v === 'message' || v === 'live') {
+    return v;
+  }
   if (v === 'user' || v === 'account' || v === 'profile') return 'account';
   return 'post';
 }
@@ -232,6 +235,7 @@ const CONTENT: Record<Locale, Record<ContentType, string>> = {
     comment: 'comment',
     story: 'story',
     message: 'message',
+    live: 'live',
     account: 'account',
   },
   es: {
@@ -239,6 +243,7 @@ const CONTENT: Record<Locale, Record<ContentType, string>> = {
     comment: 'comentario',
     story: 'historia',
     message: 'mensaje',
+    live: 'directo',
     account: 'cuenta',
   },
 };
@@ -297,6 +302,7 @@ const ES_ARTICLE: Record<ContentType, string> = {
   comment: 'un',
   story: 'una',
   message: 'un',
+  live: 'un',
   account: 'una',
 };
 

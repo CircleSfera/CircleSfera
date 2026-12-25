@@ -4,7 +4,15 @@ import { BUTTON_STACK } from '../../components/ui/buttonWidth';
 import '@livekit/components-styles';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, HelpCircle, LogOut, Send, X } from 'lucide-react';
+import {
+  Flag,
+  Heart,
+  HelpCircle,
+  LogOut,
+  MoreHorizontal,
+  Send,
+  X,
+} from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -18,6 +26,7 @@ import {
   LiveControl,
   LiveFrame,
   LiveHost,
+  LiveSheet,
   LiveStatus,
 } from '../../components/live/LivePieces';
 import LivePinnedComment, {
@@ -28,6 +37,8 @@ import LiveQnAPanel, {
 } from '../../components/live/LiveQnAPanel';
 import LiveSoundPrompt from '../../components/live/LiveSoundPrompt';
 import { MirrorOwnCamera } from '../../components/live/MirrorOwnCamera';
+import ReportModal from '../../components/modals/ReportModal';
+import { OptionRow } from '../../components/sheets/OptionsSheet';
 import { LIVEKIT_URL } from '../../constants/livekit';
 import { apiClient as api } from '../../services/api';
 import { type LiveGuest, liveApi } from '../../services/live';
@@ -90,6 +101,8 @@ function WatchedLive({ streamId }: { streamId?: string }) {
 
   // Phase 2 State
   const [isQnAOpen, setIsQnAOpen] = useState(false);
+  const [areOptionsOpen, setAreOptionsOpen] = useState(false);
+  const [isReporting, setIsReporting] = useState(false);
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [highlightedQuestion, setHighlightedQuestion] =
     useState<LiveQuestion | null>(null);
@@ -752,12 +765,20 @@ function WatchedLive({ streamId }: { streamId?: string }) {
                   <Send className="h-4 w-4" aria-hidden />
                 </LiveControl>
               ) : (
-                <LiveControl
-                  label={t('live.qna.title')}
-                  onClick={() => setIsQnAOpen(true)}
-                >
-                  <HelpCircle className="h-6 w-6" aria-hidden />
-                </LiveControl>
+                <>
+                  <LiveControl
+                    label={t('live.qna.title')}
+                    onClick={() => setIsQnAOpen(true)}
+                  >
+                    <HelpCircle className="h-6 w-6" aria-hidden />
+                  </LiveControl>
+                  <LiveControl
+                    label={t('live.more_options')}
+                    onClick={() => setAreOptionsOpen(true)}
+                  >
+                    <MoreHorizontal className="h-6 w-6" aria-hidden />
+                  </LiveControl>
+                </>
               )}
             </form>
           </div>
@@ -769,8 +790,31 @@ function WatchedLive({ streamId }: { streamId?: string }) {
             questions={questions}
             onAskQuestion={handleAskQuestion}
           />
+          <LiveSheet
+            isOpen={areOptionsOpen}
+            onClose={() => setAreOptionsOpen(false)}
+            title={t('live.more_options')}
+          >
+            <OptionRow
+              icon={Flag}
+              label={t('report.title')}
+              onClick={() => {
+                setAreOptionsOpen(false);
+                setIsReporting(true);
+              }}
+              variant="danger"
+            />
+          </LiveSheet>
         </LiveFrame>
       </LiveKitRoom>
+      {streamId && (
+        <ReportModal
+          isOpen={isReporting}
+          onClose={() => setIsReporting(false)}
+          targetType="LIVE"
+          targetId={streamId}
+        />
+      )}
       <style>{`
         .animate-float-up {
           animation: floatUp 2s ease-in forwards;

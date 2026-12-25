@@ -92,8 +92,8 @@ interface MessageAccess {
 
  * Live recording: its host's only until published; once published, the
  * Profile's audience (blocks hide it both ways; a private Profile's is its
- * accepted followers). That of a broadcast ended by staff is for staff who
- * moderate lives only.
+ * accepted followers) and staff who moderate lives. That of a broadcast ended
+ * by staff is for that staff only.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -482,8 +482,12 @@ export class MediaAuthService {
       ...editProject.map((item) =>
         Promise.resolve(item.profileId === viewerProfileId),
       ),
-      ...liveStream.map((item) =>
-        canWatchLiveReplay(this.prisma, item, viewerProfileId),
+      // Staff who moderate lives watch what is published, whoever it is for:
+      // it may have been reported.
+      ...liveStream.map(
+        async (item) =>
+          (await canWatchLiveReplay(this.prisma, item, viewerProfileId)) ||
+          (!!item.publishedAt && (await isStaff('live'))),
       ),
     ];
 
