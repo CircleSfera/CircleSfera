@@ -76,11 +76,8 @@ describe('Auth Abuse Controls (e2e)', () => {
   // routes: the call after the count is refused even once that second is
   // over, as a count per second would not refuse it.
   it.each([
-    ['login-options', { email: 'abuse_passkey@example.com' }],
-    [
-      'login-verify',
-      { email: 'abuse_passkey@example.com', authenticationResponse: {} },
-    ],
+    ['login-options', {}],
+    ['login-verify', { authenticationResponse: {} }],
   ])(
     'limits passkey %s to its count a minute, answering 429',
     async (route, body) => {

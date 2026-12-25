@@ -18,15 +18,11 @@ export class RegisterPasskeyDto {
 }
 
 export class GetPasskeyOptionsDto {
-  @ApiProperty({ required: true, type: () => String })
-  @IsNotEmpty()
-  @IsString()
-  email!: string;
-
-  @ApiProperty({ required: false, enum: ['standard', 'sensitive'] })
+  // Accepted and not read: signing in names nobody.
+  @ApiProperty({ required: false, deprecated: true, type: () => String })
   @IsOptional()
   @IsString()
-  sensitivity?: 'standard' | 'sensitive';
+  email?: string;
 }
 
 // Body of DELETE /auth/passkey/:id: a fresh passkey assertion (step-up).
@@ -38,10 +34,11 @@ export class DeletePasskeyDto {
 }
 
 export class AuthenticatePasskeyDto {
-  @ApiProperty({ required: true, type: () => String })
-  @IsNotEmpty()
+  // Accepted and not read: the passkey says whose it is.
+  @ApiProperty({ required: false, deprecated: true, type: () => String })
+  @IsOptional()
   @IsString()
-  email!: string;
+  email?: string;
 
   @ApiProperty({ required: true, type: () => Object })
   @IsNotEmpty()

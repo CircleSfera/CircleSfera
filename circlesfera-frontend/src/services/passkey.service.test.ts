@@ -16,8 +16,8 @@ describe('passkeyApi', () => {
 
     await passkeyApi.getRegistrationOptions();
     await passkeyApi.verifyRegistration(response);
-    await passkeyApi.getLoginOptions('ana@example.com');
-    await passkeyApi.verifyLogin('ana@example.com', response);
+    await passkeyApi.getLoginOptions();
+    await passkeyApi.verifyLogin(response);
     await passkeyApi.listPasskeys();
     await passkeyApi.getStepUpOptions();
 
@@ -33,12 +33,12 @@ describe('passkeyApi', () => {
     expect(apiClient.post).toHaveBeenNthCalledWith(
       3,
       'auth/passkey/login-options',
-      { email: 'ana@example.com' },
+      {},
     );
     expect(apiClient.post).toHaveBeenNthCalledWith(
       4,
       'auth/passkey/login-verify',
-      { email: 'ana@example.com', authenticationResponse: response },
+      { authenticationResponse: response },
     );
     expect(apiClient.get).toHaveBeenCalledWith('auth/passkey');
     expect(apiClient.post).toHaveBeenNthCalledWith(

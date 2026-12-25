@@ -136,18 +136,14 @@ export default function Login() {
       });
   };
 
+  // Whatever is written in the form: the passkey says whose it is.
   const handlePasskeyLogin = async () => {
-    if (!identifier) {
-      setError(t('auth.login.no_identifier'));
-      return;
-    }
-
     setPasskeyLoading(true);
     setError(null);
 
     try {
       // 1. Get options from server
-      const optionsResponse = await passkeyApi.getLoginOptions(identifier);
+      const optionsResponse = await passkeyApi.getLoginOptions();
       const options = optionsResponse.data;
 
       // 2. Start authentication in browser
@@ -157,7 +153,6 @@ export default function Login() {
 
       // 3. Verify on server — returns JWT tokens on success
       await passkeyApi.verifyLogin(
-        identifier,
         authenticationResponse as unknown as Record<string, unknown>,
       );
 
@@ -167,7 +162,12 @@ export default function Login() {
       // The browser and server texts are technical and not translated.
       logger.error('Passkey authentication error:', err);
       setError(
-        apiErrorMessage(err, t, 'auth.login.passkey_error', { signIn: true }),
+        // Closed by the person, or the device has none for this site.
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? t('auth.login.passkey_none_used')
+          : apiErrorMessage(err, t, 'auth.login.passkey_error', {
+              signIn: true,
+            }),
       );
     } finally {
       setPasskeyLoading(false);

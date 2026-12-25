@@ -660,42 +660,44 @@ describe('Login Page Integration', () => {
       );
     }
 
-    it('asks for the email or username first', () => {
-      const { i18n } = renderWithProviders(<Login />);
-
-      clickPasskey(i18n!);
-
-      expect(
-        screen.getByText(i18n!.t('auth.login.no_identifier')),
-      ).toBeInTheDocument();
-      expect(passkeyApi.getLoginOptions).not.toHaveBeenCalled();
-    });
-
-    it('signs in with the passkey the browser returns', async () => {
+    it('signs in with the passkey the browser returns, with nothing typed', async () => {
       vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
         data: { challenge: 'c' },
       } as never);
       vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
       vi.mocked(passkeyApi.verifyLogin).mockResolvedValue({} as never);
       const { i18n } = renderWithProviders(<Login />);
-      fireEvent.change(
-        screen.getByLabelText(i18n!.t('auth.login.identifier_label')),
-        { target: { value: 'testuser' } },
-      );
 
       clickPasskey(i18n!);
 
       await waitFor(() =>
         expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
       );
-      expect(passkeyApi.getLoginOptions).toHaveBeenCalledWith('testuser');
+      expect(passkeyApi.getLoginOptions).toHaveBeenCalledWith();
       expect(startAuthentication).toHaveBeenCalledWith({
         optionsJSON: { challenge: 'c' },
       });
-      expect(passkeyApi.verifyLogin).toHaveBeenCalledWith('testuser', {
-        id: 'cred',
-      });
+      expect(passkeyApi.verifyLogin).toHaveBeenCalledWith({ id: 'cred' });
       expect(authApi.login).not.toHaveBeenCalled();
+    });
+
+    it('says that none was used when the person closes the prompt', async () => {
+      vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
+        data: { challenge: 'c' },
+      } as never);
+      vi.mocked(startAuthentication).mockRejectedValue(
+        Object.assign(new Error('not allowed'), { name: 'NotAllowedError' }),
+      );
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      const { i18n } = renderWithProviders(<Login />);
+
+      clickPasskey(i18n!);
+
+      expect(
+        await screen.findByText(i18n!.t('auth.login.passkey_none_used')),
+      ).toBeInTheDocument();
+      expect(passkeyApi.verifyLogin).not.toHaveBeenCalled();
     });
 
     it('explains a failed passkey in the app language, not the browser text', async () => {
@@ -708,10 +710,6 @@ describe('Login Page Integration', () => {
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       onTestFinished(() => logged.mockRestore());
       const { i18n } = renderWithProviders(<Login />);
-      fireEvent.change(
-        screen.getByLabelText(i18n!.t('auth.login.identifier_label')),
-        { target: { value: 'testuser' } },
-      );
 
       clickPasskey(i18n!);
 
