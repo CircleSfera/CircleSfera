@@ -18,8 +18,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // account holders, so it joins this version and no notice is shown again.
   // Privacy section 5 also says what search engines and shared links show of
   // a public profile and its posts. And sections 2, 3 and 6 name the emails
-  // left on the Waitlist, by people who have no account yet.
-  '2026-12-27': '390a2583',
+  // left on the Waitlist, by people who have no account yet. Sections 2 and
+  // 3 say that lives are recorded: everyone is told again, as a revision of
+  // the notice.
+  '2026-12-27': '911695af',
 };
 
 // Each payment of an ad campaign records the version of the advertising

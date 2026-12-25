@@ -162,7 +162,7 @@ describe('LegalTextsNotice', () => {
   });
 
   // An app not updated, or one that went back a version.
-  it.each(['2026-12-27#3', '2027-01-20', '2027-01-20#2', '2031-06-01'])(
+  it.each(['2027-01-20', '2027-01-20#2', '2031-06-01'])(
     'shows nothing to a person told of later texts than those of this app (%s)',
     async (later) => {
       for (const server of ['current', 'old'] as const) {
@@ -186,27 +186,31 @@ describe('LegalTextsNotice', () => {
   // An earlier notice of the texts of 27 December 2026 said only that the
   // Terms change; a person who saw it, recorded as the version alone and not
   // as LEGAL_NOTICE_SEEN, is told once more that both texts change.
-  it('tells again a person who saw an earlier notice of the same version, that both texts change', async () => {
-    vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
-    ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION });
-    const { unmount } = renderWithProviders(<LegalTextsNotice />);
+  // So is one who saw the second, from before lives were recorded.
+  it.each([LEGAL_TEXTS_VERSION, `${LEGAL_TEXTS_VERSION}#2`])(
+    'tells again a person who saw an earlier notice of the same version, that both texts change (%s)',
+    async (earlier) => {
+      vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
+      ownProfile({ legalNoticeSeenVersion: earlier });
+      const { unmount } = renderWithProviders(<LegalTextsNotice />);
 
-    expect(
-      await screen.findByRole('heading', {
-        name: 'The Privacy Policy and the Terms change on December 27, 2026',
-      }),
-    ).toBeInTheDocument();
-    unmount();
+      expect(
+        await screen.findByRole('heading', {
+          name: 'The Privacy Policy and the Terms change on December 27, 2026',
+        }),
+      ).toBeInTheDocument();
+      unmount();
 
-    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
-    renderWithProviders(<LegalTextsNotice />);
-    expect(
-      await screen.findByRole('heading', { name: title }),
-    ).toBeInTheDocument();
-  });
+      vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
+      renderWithProviders(<LegalTextsNotice />);
+      expect(
+        await screen.findByRole('heading', { name: title }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it('compares what was recorded, not the version alone that older app bundles read', async () => {
-    // Recorded '2026-12-27#2': the version alone ('2026-12-27') is what an
+    // Recorded '2026-12-27#3': the version alone ('2026-12-27') is what an
     // older bundle hides the notice on; this one goes by the whole record.
     ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_SEEN });
     const { unmount } = renderWithProviders(<LegalTextsNotice />);
