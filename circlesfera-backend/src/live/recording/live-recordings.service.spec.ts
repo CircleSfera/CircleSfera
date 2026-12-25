@@ -505,6 +505,17 @@ describe('LiveRecordingsService', () => {
       }
     });
 
+    it('has nothing to clear on a server that has stored no file yet', async () => {
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(recordings);
+      prisma.liveStream.findMany.mockResolvedValue([]);
+      try {
+        await expect(service.eraseExpired(NOW)).resolves.toBe(0);
+      } finally {
+        cwd.mockRestore();
+      }
+      expect(prisma.liveStream.findUnique).not.toHaveBeenCalled();
+    });
+
     it('keeps a recording whose row is gone or no longer of its kind', async () => {
       prisma.liveStream.findMany
         .mockResolvedValueOnce([

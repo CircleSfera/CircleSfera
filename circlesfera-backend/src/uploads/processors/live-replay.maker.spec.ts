@@ -318,6 +318,15 @@ describe('LiveReplayMaker', () => {
     expect(fs.existsSync(path.join(recordings, FILE))).toBe(true);
   });
 
+  it('is saved all the same when the mark of its folder cannot be taken away', async () => {
+    vi.spyOn(fs.promises, 'rm').mockImplementation(async (target) => {
+      if (String(target).endsWith('.being-made')) throw new Error('busy');
+    });
+    await maker.make(STREAM);
+    expect(storedFiles.record).toHaveBeenCalledTimes(1);
+    expect(folders()).toHaveLength(1);
+  });
+
   it("goes on when the recorder's file cannot be deleted", async () => {
     vi.spyOn(fs.promises, 'rm').mockImplementation(async (target) => {
       if (String(target).endsWith(FILE)) throw new Error('read-only');
