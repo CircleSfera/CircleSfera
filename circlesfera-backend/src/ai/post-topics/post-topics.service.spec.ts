@@ -102,7 +102,7 @@ function makeService(
           .map(([id, post]) => ({
             postId: id,
             vector: post.vector,
-            hasWords: post.caption.trim() !== '',
+            caption: post.caption,
           })),
       ),
   };
@@ -238,18 +238,22 @@ describe('PostTopicsService', () => {
       expect(ai.generateEmbeddings).not.toHaveBeenCalled();
     });
 
-    it('drops the topic of a post whose words change, and the sweep gives it the new one from that day', async () => {
+    it('leaves a post the topic it has, and the sweep gives one to those with none from that day', async () => {
       const { service, store } = makeService(true, {
-        a: { topic: 'music', caption: 'Lisbon', vector: travel },
-        b: { topic: 'music', caption: '', vector: null },
+        a: { topic: null, caption: 'Lisbon', vector: travel },
+        // Blank to whoever reads it, and so to the sweep.
+        b: { topic: null, caption: '\n\t\u00a0', vector: null },
         c: { topic: 'music', caption: 'Our new song', vector: travel },
+        d: { topic: 'music', caption: '', vector: null },
       });
 
       await service.assignFromEmbedding('a', axis(topicIndex('travel')));
-      await service.assignWithoutWords('b');
+      await service.assignFromEmbedding('c', axis(topicIndex('travel')));
+      await service.assignWithoutWords('d');
       expect([...store.values()].map((post) => post.topic)).toEqual([
         null,
         null,
+        'music',
         'music',
       ]);
 
@@ -258,6 +262,7 @@ describe('PostTopicsService', () => {
       expect([...store.values()].map((post) => post.topic)).toEqual([
         'travel',
         'other',
+        'music',
         'music',
       ]);
     });

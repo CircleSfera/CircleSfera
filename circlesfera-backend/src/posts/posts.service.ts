@@ -1005,7 +1005,15 @@ export class PostsService {
             where: { id },
             select: { caption: true },
           });
-          const changed = await tx.post.update(change);
+          // A topic is that of its words: it goes with them, and is given
+          // again once the new ones are read.
+          const newWords =
+            dto.caption !== undefined &&
+            (dto.caption ?? '') !== (before?.caption ?? '');
+          const changed = await tx.post.update({
+            ...change,
+            data: { ...change.data, ...(newWords ? { topic: null } : {}) },
+          });
           if (newCover || changed.caption !== before?.caption) {
             await reviewAdsOfPost(tx, id);
           }

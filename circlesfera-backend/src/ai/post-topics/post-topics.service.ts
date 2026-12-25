@@ -135,10 +135,16 @@ export function parseVector(text: string): number[] | null {
   return null;
 }
 
+interface TopicSweepRow {
+  postId: string;
+  vector: string | null;
+  caption: string | null;
+}
+
 // Gives each post or Frame the topic its embedding is nearest to, from the day
-// topics are in force. Until then a post is given none, and one whose words
-// change loses the topic it had, which is no longer that of its words; the
-// sweep gives every one its topic from that day.
+// topics are in force. Until then a post is given none; the sweep gives
+// every one its topic from that day. A post whose words change loses the topic
+// it had as they are written.
 // The topics are never shown and no public response carries them.
 @Injectable()
 export class PostTopicsService {
@@ -200,10 +206,7 @@ export class PostTopicsService {
     vector: number[],
   ): Promise<PostTopic | null> {
     try {
-      if (!topicsInForce()) {
-        await this.leaveWithoutTopic(postId);
-        return null;
-      }
+      if (!topicsInForce()) return null;
       const topic = await this.topicFor(vector);
       if (!topic) return null;
       await this.prisma.post.updateMany({
@@ -221,20 +224,10 @@ export class PostTopicsService {
 
   // A post with no words has nothing to tell what it is about: `other`.
   async assignWithoutWords(postId: string): Promise<void> {
-    if (!topicsInForce()) {
-      await this.leaveWithoutTopic(postId);
-      return;
-    }
+    if (!topicsInForce()) return;
     await this.prisma.post.updateMany({
       where: { id: postId },
       data: { topic: POST_TOPIC_FALLBACK },
-    });
-  }
-
-  private async leaveWithoutTopic(postId: string): Promise<void> {
-    await this.prisma.post.updateMany({
-      where: { id: postId },
-      data: { topic: null },
     });
   }
 
@@ -293,12 +286,10 @@ export class PostTopicsService {
         options.batchSize,
         options.maxPerRun - result.scanned,
       );
-      const rows = await this.prisma.$queryRaw<
-        { postId: string; vector: string | null; hasWords: boolean }[]
-      >`
+      const rows = await this.prisma.$queryRaw<TopicSweepRow[]>`
         SELECT p.id AS "postId",
                pe.vector::text AS vector,
-               COALESCE(btrim(p.caption), '') <> '' AS "hasWords"
+               p.caption
         FROM posts p
         LEFT JOIN post_embeddings pe ON pe."postId" = p.id
         WHERE p.topic IS NULL AND p.id > ${afterId}
@@ -328,7 +319,7 @@ export class PostTopicsService {
   }
 
   private async assignPage(
-    rows: { postId: string; vector: string | null; hasWords: boolean }[],
+    rows: TopicSweepRow[],
     anchors: TopicAnchor[],
     result: TopicSweepResult,
   ): Promise<void> {
@@ -342,7 +333,7 @@ export class PostTopicsService {
         if (choice.reason === 'below_threshold') result.belowThreshold++;
         if (choice.reason === 'excluded_subject') result.excludedSubject++;
         topic = choice.topic;
-      } else if (!row.hasWords) {
+      } else if (!row.caption?.trim()) {
         result.withoutWords++;
         topic = POST_TOPIC_FALLBACK;
       } else {

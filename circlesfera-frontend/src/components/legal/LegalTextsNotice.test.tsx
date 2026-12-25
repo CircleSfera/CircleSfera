@@ -167,10 +167,16 @@ describe('LegalTextsNotice', () => {
     async (later) => {
       for (const server of ['current', 'old'] as const) {
         ownProfile({ legalNoticeSeenVersion: later }, server);
-        const { unmount } = renderWithProviders(<LegalTextsNotice />);
+        const { queryClient, unmount } = renderWithProviders(
+          <LegalTextsNotice />,
+        );
 
-        await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
-        await act(() => Promise.resolve());
+        await waitFor(() =>
+          expect(queryClient.getQueryState(['myProfile'])?.status).toBe(
+            'success',
+          ),
+        );
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
         expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
         unmount();
       }
