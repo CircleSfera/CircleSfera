@@ -14,6 +14,8 @@ export interface EmailCopy {
   privacy: string;
   // The footer link of a newsletter that leaves it in one step.
   unsubscribe: string;
+  // The one that leaves the Waitlist.
+  waitlistLeave: string;
   waitlistJoined: {
     subject: string;
     title: string;
@@ -164,12 +166,13 @@ const en: EmailCopy = {
     'If the button does not work, copy and paste this link into your browser:',
   privacy: 'Privacy policy',
   unsubscribe: 'Unsubscribe from the CircleSfera newsletter',
+  waitlistLeave: 'Leave the CircleSfera Waitlist',
   waitlistJoined: {
     subject: 'You are on the CircleSfera Waitlist',
     title: 'Your spot is saved',
     body: 'You are on the Waitlist of CircleSfera, the social network that tells you why you see every post. We will write to this address when you can create your account.',
     footer:
-      'We only use this address for that. If you did not ask for it, or want to leave the list, write to legal@circlesfera.com and we will delete it.',
+      'We only use this address for that. If you did not ask for it, or want to leave the list, use the link below and we will delete it.',
   },
   verification: {
     subject: 'Verify your CircleSfera account',
@@ -349,12 +352,13 @@ const es: EmailCopy = {
     'Si el botón no funciona, copia y pega este enlace en tu navegador:',
   privacy: 'Política de privacidad',
   unsubscribe: 'Darse de baja de la newsletter de CircleSfera',
+  waitlistLeave: 'Salir de la Waitlist de CircleSfera',
   waitlistJoined: {
     subject: 'Ya estás en la Waitlist de CircleSfera',
     title: 'Tu sitio está guardado',
     body: 'Estás en la Waitlist de CircleSfera, la red social que te dice por qué ves cada publicación. Te escribiremos a esta dirección cuando puedas crear tu cuenta.',
     footer:
-      'Solo usamos esta dirección para eso. Si no lo has pedido tú, o quieres salir de la lista, escribe a legal@circlesfera.com y la borramos.',
+      'Solo usamos esta dirección para eso. Si no lo has pedido tú, o quieres salir de la lista, usa el enlace de abajo y la borramos.',
   },
   verification: {
     subject: 'Verifica tu cuenta en CircleSfera',

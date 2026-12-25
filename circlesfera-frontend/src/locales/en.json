@@ -7556,6 +7556,15 @@
     "cta": "Join the Waitlist",
     "email_invalid": "Enter a valid email, such as ana@example.com.",
     "closing": "Sign-ups are not open yet. Leave your email and we will let you know.",
-    "closing_title": "Save your spot."
+    "closing_title": "Save your spot.",
+    "leave": {
+      "title": "Leave the Waitlist",
+      "body": "We will delete your email and will not tell you when you can create your account.",
+      "button": "Leave",
+      "done_title": "You are no longer on the Waitlist",
+      "done_body": "We have deleted your email. If you change your mind, you can join again.",
+      "error": "It could not be done with this link. Write to legal@circlesfera.com and we will delete your email.",
+      "home": "Go to CircleSfera"
+    }
   }
 }

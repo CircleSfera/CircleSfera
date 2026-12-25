@@ -7556,6 +7556,15 @@
     "cta": "Únete a la Waitlist",
     "email_invalid": "Escribe un email válido, como ana@ejemplo.com.",
     "closing": "El registro aún no está abierto. Deja tu email y te avisamos.",
-    "closing_title": "Guarda tu sitio."
+    "closing_title": "Guarda tu sitio.",
+    "leave": {
+      "title": "Salir de la Waitlist",
+      "body": "Borraremos tu email y no te avisaremos cuando puedas crear tu cuenta.",
+      "button": "Salir",
+      "done_title": "Ya no estás en la Waitlist",
+      "done_body": "Hemos borrado tu email. Si cambias de idea, puedes volver a apuntarte.",
+      "error": "No se ha podido hacer con este enlace. Escribe a legal@circlesfera.com y borraremos tu email.",
+      "home": "Ir a CircleSfera"
+    }
   }
 }

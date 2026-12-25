@@ -36,6 +36,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /csrf-token': 'the token every write needs, before signing in too',
   'GET /auth/registration': 'whether an account can be created now',
   'POST /waitlist': 'the waiting list',
+  'POST /waitlist/leave': 'the link of an email that leaves the waiting list',
   'POST /newsletter/unsubscribe': 'the unsubscribe link of an email',
   // Staff sign in on their own host (AdminIdentity).
   'POST /admin-auth/access': 'staff sign-in',

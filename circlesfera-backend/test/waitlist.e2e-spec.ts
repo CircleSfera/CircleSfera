@@ -44,6 +44,16 @@ describe('Waitlist (e2e)', () => {
     const rows = await prisma.waitlist.findMany({ where: { email } });
     expect(rows).toMatchObject([{ email, locale: 'en', status: 'VALID' }]);
     expect(confirm).toHaveBeenCalledTimes(1);
+
+    // The link of that email deletes it, and pressed again does nothing.
+    const { id } = confirm.mock.calls[0][0];
+    expect(id).toBe(rows[0].id);
+    await waitlist.leave(id);
+    await waitlist.leave(id);
+    expect(await prisma.waitlist.count({ where: { email } })).toBe(0);
+    // Who left can join again.
+    await waitlist.join(email, 'es');
+    expect(await prisma.waitlist.count({ where: { email } })).toBe(1);
   });
 
   it('gives the newsletters logged as changes of the list their own action', async () => {

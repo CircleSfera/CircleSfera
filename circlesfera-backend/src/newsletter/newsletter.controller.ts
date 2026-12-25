@@ -11,6 +11,7 @@ import {
 import { ApiResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { NewsletterUnsubscribe } from '../email/newsletter-unsubscribe.js';
+import { tokenOfLink } from '../email/signed-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // Leaves the newsletter from the link in one of them, without signing in.
@@ -38,11 +39,7 @@ export class NewsletterController {
     @Query('token') queryToken: unknown,
     @Body() body: unknown,
   ): Promise<void> {
-    const bodyToken =
-      body && typeof body === 'object'
-        ? (body as Record<string, unknown>).token
-        : undefined;
-    const userId = this.tokens.verify(bodyToken ?? queryToken);
+    const userId = this.tokens.verify(tokenOfLink(queryToken, body));
     if (!userId) throw new BadRequestException('Invalid unsubscribe link');
     // An account deleted since the newsletter was sent has nothing to switch.
     const user = await this.prisma.user.findUnique({

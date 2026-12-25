@@ -18,6 +18,7 @@ const NOT_A_RETURN = new Set([
   '/verify-email',
   '/reset-password',
   '/newsletter/unsubscribe',
+  '/waitlist/leave',
 ]);
 
 type Place = { pathname: string; search?: string; hash?: string };

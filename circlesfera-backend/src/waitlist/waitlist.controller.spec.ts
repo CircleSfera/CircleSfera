@@ -1,4 +1,5 @@
 import { BadRequestException, type INestApplication } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import {
   afterAll,
@@ -11,13 +12,17 @@ import {
 } from 'vitest';
 import { TurnstileService } from '../abuse/turnstile.service.js';
 import { createControllerApp } from '../common/testing/http-controller.js';
+import { WaitlistLeave } from '../email/waitlist-leave.js';
 import { WaitlistController } from './waitlist.controller.js';
 import { WaitlistService } from './waitlist.service.js';
 
 describe('WaitlistController', () => {
   let app: INestApplication;
-  const waitlist = { join: vi.fn() };
+  const waitlist = { join: vi.fn(), leave: vi.fn() };
   const turnstile = { assertValid: vi.fn() };
+  const tokens = new WaitlistLeave({
+    get: () => 'a-long-server-secret',
+  } as unknown as ConfigService);
   const send = (body: object) =>
     request(app.getHttpServer()).post('/api/v1/waitlist').send(body);
 
@@ -27,6 +32,7 @@ describe('WaitlistController', () => {
       providers: [
         { provide: WaitlistService, useValue: waitlist },
         { provide: TurnstileService, useValue: turnstile },
+        { provide: WaitlistLeave, useValue: tokens },
       ],
     });
   });
@@ -49,6 +55,30 @@ describe('WaitlistController', () => {
     expect(res.body).toEqual({});
     expect(turnstile.assertValid.mock.calls[0][0]).toBe('token-1');
     expect(waitlist.join).toHaveBeenCalledWith('ana@example.com', 'es');
+  });
+
+  it('leaves with the token of the link, from its page or in one click of the mail client', async () => {
+    const token = tokens.tokenFor('w-1');
+    const leave = '/api/v1/waitlist/leave';
+    await request(app.getHttpServer()).post(leave).send({ token }).expect(204);
+    await request(app.getHttpServer())
+      .post(`${leave}?token=${encodeURIComponent(token)}`)
+      .type('form')
+      .send('List-Unsubscribe=One-Click')
+      .expect(204);
+    expect(waitlist.leave.mock.calls).toEqual([['w-1'], ['w-1']]);
+  });
+
+  it('takes nobody off with a token that is not genuine', async () => {
+    const leave = '/api/v1/waitlist/leave';
+    const [, signature] = tokens.tokenFor('w-1').split('.');
+    const forged = `${Buffer.from('w-2').toString('base64url')}.${signature}`;
+    await request(app.getHttpServer())
+      .post(leave)
+      .send({ token: forged })
+      .expect(400);
+    await request(app.getHttpServer()).post(leave).expect(400);
+    expect(waitlist.leave).not.toHaveBeenCalled();
   });
 
   it('puts nobody on the list without the bot check', async () => {

@@ -7,6 +7,7 @@ import {
 import { EmailService } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
 import { EmailProcessor } from './processors/email.processor.js';
+import { WaitlistLeave } from './waitlist-leave.js';
 
 @Module({
   imports: [
@@ -14,7 +15,12 @@ import { EmailProcessor } from './processors/email.processor.js';
       getRegisterQueueOptions(QUEUE_NAMES.EMAIL_PROCESSING),
     ),
   ],
-  providers: [EmailService, EmailProcessor, NewsletterUnsubscribe],
-  exports: [EmailService, NewsletterUnsubscribe],
+  providers: [
+    EmailService,
+    EmailProcessor,
+    NewsletterUnsubscribe,
+    WaitlistLeave,
+  ],
+  exports: [EmailService, NewsletterUnsubscribe, WaitlistLeave],
 })
 export class EmailModule {}

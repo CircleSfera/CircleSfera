@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { WaitlistLeave } from './waitlist-leave.js';
 
 const withSecret = (secret: string | undefined) =>
   new NewsletterUnsubscribe({
@@ -23,6 +24,15 @@ describe('NewsletterUnsubscribe', () => {
 
   it('refuses a token signed with another secret', () => {
     expect(tokens.verify(withSecret('other').tokenFor('user-1'))).toBeNull();
+  });
+
+  it('refuses a token of the link that leaves the Waitlist, and the other way round', () => {
+    const waitlist = new WaitlistLeave({
+      get: () => 'a-long-server-secret',
+    } as unknown as ConfigService);
+    expect(tokens.verify(waitlist.tokenFor('one'))).toBeNull();
+    expect(waitlist.verify(tokens.tokenFor('one'))).toBeNull();
+    expect(waitlist.verify(waitlist.tokenFor('one'))).toBe('one');
   });
 
   it('refuses anything that is not a token', () => {

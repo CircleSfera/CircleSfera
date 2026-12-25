@@ -25,12 +25,22 @@ export class WaitlistService {
     });
     if (there) return;
     // Two requests at the same moment both get here: one row is written.
-    const { count } = await this.prisma.waitlist.createMany({
+    const [entry] = await this.prisma.waitlist.createManyAndReturn({
       data: [{ email, locale }],
       skipDuplicates: true,
+      select: { id: true },
     });
-    if (count > 0) {
-      await this.emailService.sendWaitlistJoinedEmail(email, locale);
+    if (entry) {
+      await this.emailService.sendWaitlistJoinedEmail({
+        id: entry.id,
+        email,
+        locale,
+      });
     }
+  }
+
+  /** Deletes an entry; one that is no longer there has nothing to delete. */
+  async leave(id: string): Promise<void> {
+    await this.prisma.waitlist.deleteMany({ where: { id } });
   }
 }

@@ -6,6 +6,7 @@ import { TurnstileService } from '../abuse/turnstile.service.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import { EmailService } from '../email/email.service.js';
 import { NewsletterUnsubscribe } from '../email/newsletter-unsubscribe.js';
+import { WaitlistLeave } from '../email/waitlist-leave.js';
 import { helpdeskFor } from '../helpdesk/helpdesk.module.js';
 import { HelpdeskStore } from '../helpdesk/helpdesk.store.js';
 import { HelpdeskAgentController } from '../helpdesk/helpdesk-agent.controller.js';
@@ -59,6 +60,8 @@ describe('Help Desk wired to its CircleSfera host', () => {
       .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(EmailService)
+      .useValue({})
+      .overrideProvider(WaitlistLeave)
       .useValue({})
       .overrideProvider(NewsletterUnsubscribe)
       .useValue({})

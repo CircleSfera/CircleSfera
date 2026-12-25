@@ -20,6 +20,7 @@ import {
   maskEmail,
 } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { WaitlistLeave } from './waitlist-leave.js';
 
 // No account owns these addresses, so emails use the default language.
 const mockPrisma = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
@@ -79,6 +80,7 @@ describe('EmailService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+        { provide: WaitlistLeave, useValue: newsletterTokens },
         {
           provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
           useValue: mockEmailQueue,
@@ -114,6 +116,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: newsletterTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -124,7 +127,11 @@ describe('EmailService', () => {
       expect(devService).toBeDefined();
 
       // Attempting to send an email without API key should exit early without error
-      await devService.sendWaitlistJoinedEmail('test@example.com', 'en');
+      await devService.sendWaitlistJoinedEmail({
+        id: 'w-1',
+        email: 'test@example.com',
+        locale: 'en',
+      });
       expect(mockEmailQueue.add).not.toHaveBeenCalled();
     });
 
@@ -224,15 +231,29 @@ describe('EmailService', () => {
 
   describe('Email Sending (enqueues, never calls Brevo directly)', () => {
     it('confirms the waitlist in the language it was joined in', async () => {
-      await service.sendWaitlistJoinedEmail('test@example.com', 'es');
+      await service.sendWaitlistJoinedEmail({
+        id: 'w-1',
+        email: 'test@example.com',
+        locale: 'es',
+      });
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
         expect.objectContaining({
           to: 'test@example.com',
           subject: 'Ya estás en la Waitlist de CircleSfera',
           html: expect.stringContaining('Tu sitio está guardado'),
+          headers: {
+            'List-Unsubscribe':
+              '<http://localhost:5173/api/v1/waitlist/leave?token=tok.w-1>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
         }),
       );
+      const { html } = mockEmailQueue.add.mock.calls[0][1];
+      expect(html).toContain(
+        'href="http://localhost:5173/waitlist/leave?token=tok.w-1"',
+      );
+      expect(html).toContain('Salir de la Waitlist de CircleSfera');
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
       ).not.toHaveBeenCalled();
@@ -743,6 +764,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: newsletterTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -853,6 +875,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: newsletterTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,

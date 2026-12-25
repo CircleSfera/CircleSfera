@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   HttpCode,
   HttpStatus,
   Inject,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
@@ -12,6 +14,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { requestAbuseMeta } from '../abuse/device-signal.service.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
+import { tokenOfLink } from '../email/signed-id.js';
+import { WaitlistLeave } from '../email/waitlist-leave.js';
 import { JoinWaitlistDto } from './dto/join-waitlist.dto.js';
 import { WaitlistService } from './waitlist.service.js';
 
@@ -22,6 +26,7 @@ export class WaitlistController {
   constructor(
     @Inject(WaitlistService) private readonly waitlist: WaitlistService,
     @Inject(TurnstileService) private readonly turnstile: TurnstileService,
+    @Inject(WaitlistLeave) private readonly leaveTokens: WaitlistLeave,
   ) {}
 
   // The answer is the same for an email that was already on the list: it
@@ -43,5 +48,25 @@ export class WaitlistController {
       meta.turnstileBypassToken,
     );
     await this.waitlist.join(dto.email, dto.locale);
+  }
+
+  // Leaves the list from the link in one of its emails. A mail client posts
+  // to it with no cookies or CSRF token, so it is excluded from CSRF: the
+  // signed token is what authorises it, and it can only take its own entry
+  // off.
+  @Post('leave')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({
+    short: { limit: 5, ttl: 1000 },
+    medium: { limit: 30, ttl: 60_000 },
+  })
+  @ApiResponse({ status: HttpStatus.NO_CONTENT })
+  async leave(
+    @Query('token') queryToken: unknown,
+    @Body() body: unknown,
+  ): Promise<void> {
+    const id = this.leaveTokens.verify(tokenOfLink(queryToken, body));
+    if (!id) throw new BadRequestException('Invalid link');
+    await this.waitlist.leave(id);
   }
 }
