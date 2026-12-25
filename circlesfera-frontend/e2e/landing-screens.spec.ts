@@ -1,6 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  expect,
+  type Page,
+  test,
+  webkit,
+} from '@playwright/test';
 import { showScene } from './helpers/live';
 import {
   prepareAuthenticatedSession,
@@ -252,7 +258,7 @@ const post = (
   });
 
 /** What the app shows and the drawing does not, or shows elsewhere. */
-function differences(app: Piece[], drawing: Piece[]): string[] {
+function differences(app: Piece[], drawing: Piece[], near = NEAR): string[] {
   const left = [...drawing];
   const wrong: string[] = [];
   const place = (piece: Piece) =>
@@ -268,10 +274,10 @@ function differences(app: Piece[], drawing: Piece[]): string[] {
       continue;
     }
     left.splice(left.indexOf(same), 1);
-    const near = (['x', 'y', 'width', 'height'] as const).every(
-      (side) => Math.abs(same[side] - piece[side]) <= NEAR,
+    const isNear = (['x', 'y', 'width', 'height'] as const).every(
+      (side) => Math.abs(same[side] - piece[side]) <= near,
     );
-    if (!near || same.look !== piece.look)
+    if (!isNear || same.look !== piece.look)
       wrong.push(`${piece.what}: app ${place(piece)} | drawn ${place(same)}`);
   }
   for (const piece of left)
@@ -286,9 +292,9 @@ async function drawn(
   part = 0,
   // On the front page, whose post is picked.
   author?: string,
-): Promise<Piece[]> {
   // Someone else's browser: nobody is signed in there.
-  const browser = app.context().browser();
+  browser: Browser | null = app.context().browser(),
+): Promise<Piece[]> {
   if (!browser) throw new Error('The browser is gone.');
   const context = await browser.newContext({
     baseURL: new URL(app.url()).origin,
@@ -619,4 +625,24 @@ test('creator', async ({ page }) => {
   await page.waitForTimeout(1800);
   const app = await pieces(page, 'body', CLOCK);
   expect(differences(app, await drawn(page, '/features', 4))).toEqual([]);
+});
+
+// Most see the public pages on an iPhone, whose browser lays some boxes out in
+// its own way.
+test('Safari draws the phones as Chrome does', async ({ page }) => {
+  await page.goto('/features');
+  const safari = await webkit.launch();
+  for (const part of [0, 1, 2, 3, 4]) {
+    const [here, there] = await Promise.all([
+      drawn(page, '/features', part),
+      drawn(page, '/features', part, undefined, safari),
+    ]);
+    expect(here.length).toBeGreaterThan(5);
+    // Each writes the same colour, and rounds what it measures, its own way.
+    const places = (all: Piece[]) => all.map((one) => ({ ...one, look: '' }));
+    expect
+      .soft(differences(places(here), places(there), 3), `phone ${part}`)
+      .toEqual([]);
+  }
+  await safari.close();
 });
