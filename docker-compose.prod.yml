@@ -148,7 +148,7 @@ services:
     # The rest is for the ffmpeg transcodes
     # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default) and for one replay of a
     # live, which run in this container and count against it. The largest
-    # replay, with 20 guest parts, was measured at 0.7 GB.
+    # replay, with the 20 guests it has at most, was measured at 0.7 GB.
     mem_limit: 3840m
     memswap_limit: 3840m
     networks:

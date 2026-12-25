@@ -94,10 +94,12 @@ describe('LiveRecordingService', () => {
   };
   // What the parts table answers: the jobs held by parts being recorded,
   // and every part of the broadcast when its recording may be finished.
-  let held: { egressId: string }[];
+  let held: { egressId: string | null }[];
   let stored: Record<string, unknown>[];
   // What there is already of the person whose camera or microphone it is.
   let own: { trackId: string; status: string }[];
+  // What still runs of broadcasts that count as not recorded.
+  let lost: Record<string, unknown>[];
   let service: LiveRecordingService;
   let recordings: string;
   const raw = (file: string) => path.join(recordings, file);
@@ -121,6 +123,7 @@ describe('LiveRecordingService', () => {
     held = [];
     stored = [];
     own = [];
+    lost = [];
     settings = {
       LIVE_RECORDING_ENABLED: 'true',
       LIVEKIT_URL: 'wss://live.example.com',
@@ -142,7 +145,10 @@ describe('LiveRecordingService', () => {
           file: args.data.file,
         })),
         findMany: vi.fn(
-          async (args: { select: { role?: boolean; trackId?: boolean } }) => {
+          async (args: {
+            select: { role?: boolean; trackId?: boolean; stream?: object };
+          }) => {
+            if (args.select.stream) return lost;
             if (args.select.trackId) return own;
             return args.select.role ? stored : held;
           },
@@ -557,6 +563,20 @@ describe('LiveRecordingService', () => {
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
     });
 
+    it('leaves the job of another part that waits for its own', async () => {
+      sdk.startEgress.mockRejectedValue(new Error('refused'));
+      // The microphone, asked for at the same moment.
+      held = [{ egressId: null }];
+      const writes = (name: string) => [{ filename: `/out/${name}` }];
+      sdk.listEgress.mockResolvedValue([
+        { egressId: 'EG_OTHER', fileResults: writes('live-s1-host-TR_A1-1') },
+        { egressId: 'EG_OWN', fileResults: writes(HOST_PART) },
+        { egressId: 'EG_UNSAID', fileResults: [] },
+      ]);
+      await service.recordTrack('s1', 'host-1', camera);
+      expect(sdk.stopEgress.mock.calls).toEqual([['EG_OWN']]);
+    });
+
     it('stops the job when the check gave the part up before the recorder answered', async () => {
       prisma.liveRecordingPart.updateMany.mockResolvedValueOnce({ count: 0 });
       fs.writeFileSync(raw(HOST_FILE), 'raw');
@@ -943,6 +963,13 @@ describe('LiveRecordingService', () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
+    it('stops the others when one cannot be', async () => {
+      held = [{ egressId: 'EG_1' }, { egressId: 'EG_C1' }];
+      sdk.stopEgress.mockRejectedValueOnce(new Error('unreachable'));
+      await service.stop('s1');
+      expect(sdk.stopEgress).toHaveBeenCalledWith('EG_C1');
+    });
+
     it('does not throw when the recorder cannot be reached', async () => {
       held = [{ egressId: 'EG_1' }];
       sdk.stopEgress.mockRejectedValue(new Error('unreachable'));
@@ -1005,7 +1032,15 @@ describe('LiveRecordingService', () => {
       settings.LIVE_RECORDING_ENABLED = undefined;
       expect(await service.check(NOW)).toBe(0);
       expect(prisma.liveStream.findFirst).toHaveBeenCalledWith({
-        where: { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+        where: {
+          OR: [
+            { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+            {
+              recordingStatus: 'FAILED',
+              recordingParts: { some: { status: 'RECORDING' } },
+            },
+          ],
+        },
         select: { id: true },
       });
       expect(prisma.liveStream.findMany).not.toHaveBeenCalled();
@@ -1020,6 +1055,29 @@ describe('LiveRecordingService', () => {
       await service.check(NOW);
       // Of a broadcast still on air: it is recorded no more.
       expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
+    });
+
+    it('stops and deletes what is still recorded of a broadcast told to be unrecorded', async () => {
+      const stream = { id: 's9', endedAt: null };
+      lost = [
+        { ...coPart(), stream },
+        { ...coPart({ id: 'P_2', egressId: 'EG_C2' }), stream },
+      ];
+      jobs({
+        EG_C1: { status: EgressStatus.EGRESS_ACTIVE },
+        EG_C2: { status: EgressStatus.EGRESS_COMPLETE, fileResults: [] },
+      });
+      fs.writeFileSync(raw(CO_FILE), 'raw');
+      sdk.stopEgress.mockRejectedValueOnce(new Error('unreachable'));
+      await service.check(NOW);
+      expect(sdk.stopEgress.mock.calls).toEqual([['EG_C1']]);
+      // The second was over: its file is deleted.
+      expect(fs.existsSync(raw(CO_FILE))).toBe(false);
+      expect(prisma.liveRecordingPart.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'RECORDING', stream: { recordingStatus: 'FAILED' } },
+        }),
+      );
     });
 
     it('reads each running recording with its parts', async () => {

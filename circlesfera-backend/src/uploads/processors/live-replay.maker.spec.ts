@@ -60,6 +60,7 @@ describe('LiveReplayMaker', () => {
     kind: file.endsWith('.ogg') ? 'AUDIO' : 'VIDEO',
     file,
     startedAt,
+    endedAt: null as Date | null,
     profileId: null as string | null,
   });
   const guestPart = (file: string, startedAt: Date, profileId: string) => ({
@@ -79,10 +80,15 @@ describe('LiveReplayMaker', () => {
   // What the lists given to the converter say, by their name: they are gone
   // once the replay is made.
   let lists: Record<string, string>;
+  // And what it was told to do with them.
+  let graph: string;
   // When each file holds something, in seconds from its start.
   let holds: Record<string, [number, number][]>;
   const listsIn = (args: readonly string[]) => {
     for (const [at, arg] of args.entries()) {
+      if (arg === '-/filter_complex') {
+        graph = fs.readFileSync(args[at + 1], 'utf8');
+      }
       if (arg !== '-i' || !args[at + 1].endsWith('.txt')) continue;
       lists[path.basename(args[at + 1])] = fs.readFileSync(
         args[at + 1],
@@ -101,6 +107,7 @@ describe('LiveReplayMaker', () => {
     fs.mkdirSync(path.join(root, 'uploads'));
     fs.writeFileSync(path.join(recordings, FILE), 'raw');
     lists = {};
+    graph = '';
     holds = {};
     vi.mocked(stretchesOf).mockImplementation(async (file) =>
       (holds[path.basename(file)] ?? [[0, 90]]).map(([from, to]) => ({
@@ -202,18 +209,18 @@ describe('LiveReplayMaker', () => {
     const playlist = path.join(out, 'master.m3u8');
     const [stream, shot] = vi.mocked(runFfmpeg).mock.calls.map((c) => c[0]);
     const list = stream[stream.indexOf('-i') + 1];
-    expect(stream).toEqual(
-      composeArgs(
-        {
-          pictures: [{ list, fromMs: 0, shown: [{ fromMs: 0, toMs: 60_000 }] }],
-          sounds: [],
-        },
-        [],
-        60_000,
-        out,
-        playlist,
-      ),
+    const graphFile = stream[stream.indexOf('-/filter_complex') + 1];
+    const told = composeArgs(
+      {
+        pictures: [{ list, fromMs: 0, shown: [{ fromMs: 0, toMs: 60_000 }] }],
+        sounds: [],
+      },
+      [],
+      60_000,
+      { graphFile, outputDir: out, playlist },
     );
+    expect(stream).toEqual(told.args);
+    expect(graph).toBe(told.graph);
     // Of the replay itself, a tenth into it.
     expect(shot).toEqual(
       expect.arrayContaining(['6', playlist, path.join(out, 'thumb.jpg')]),
@@ -233,8 +240,8 @@ describe('LiveReplayMaker', () => {
       tx,
     );
     expect(fs.existsSync(path.join(recordings, FILE))).toBe(false);
-    // The lists it wrote for the converter are gone too.
-    expect(fs.existsSync(list)).toBe(false);
+    // What it wrote for the converter is gone too.
+    expect(fs.existsSync(path.dirname(list))).toBe(false);
   });
 
   it('takes its cover from when the host is seen', async () => {
@@ -261,13 +268,11 @@ describe('LiveReplayMaker', () => {
   });
 
   it('encodes the replay small: CRF 26 with a ceiling, medium, AAC 96k, 4-second pieces', () => {
-    const args = composeArgs(
-      { pictures: [], sounds: [] },
-      [],
-      1000,
-      'out',
-      'out/master.m3u8',
-    ).join(' ');
+    const args = composeArgs({ pictures: [], sounds: [] }, [], 1000, {
+      graphFile: 'graph.txt',
+      outputDir: 'out',
+      playlist: 'out/master.m3u8',
+    }).args.join(' ');
     expect(args).toContain('-c:v libx264 -preset medium');
     expect(args).toContain('-crf 26 -maxrate 1200k -bufsize 2400k');
     expect(args).toContain('-b:a 96k');
@@ -357,8 +362,8 @@ describe('LiveReplayMaker', () => {
     });
     const tile = (width: number) =>
       `scale=${width}:640:force_original_aspect_ratio=increase,crop=${width}:640,setsar=1`;
-    const graphOf = (args: string[]) =>
-      args[args.indexOf('-filter_complex') + 1].split(';');
+    const graphOf = ({ graph: told }: ReturnType<typeof composeArgs>) =>
+      told.split(';\n');
     const host = {
       pictures: [source('h.txt', 0, [0, 40_000], [50_000, 100_000])],
       sounds: [source('hs.txt', 250, [250, 100_000])],
@@ -366,13 +371,19 @@ describe('LiveReplayMaker', () => {
     const compose = (
       guests: Parameters<typeof composeArgs>[1],
       of: Parameters<typeof composeArgs>[0] = host,
-    ) => composeArgs(of, guests, 100_000, 'out', 'out/master.m3u8');
+    ) =>
+      composeArgs(of, guests, 100_000, {
+        graphFile: 'graph.txt',
+        outputDir: 'out',
+        playlist: 'out/master.m3u8',
+      });
 
     it('lays the host over black, only while their camera is on, and their sound at its moment', () => {
-      const args = compose([]);
-      expect(graphOf(args)).toEqual([
+      const made = compose([]);
+      const { args } = made;
+      expect(graphOf(made)).toEqual([
         'color=c=black:s=720x1280:r=30:d=100.000,format=yuv420p,setsar=1[black]',
-        '[0:v]setpts=PTS-STARTPTS+0.000/TB,fps=30,scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:eval=frame,setsar=1[h0]',
+        '[0:v]setpts=PTS-STARTPTS+0.000/TB,scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:eval=frame,setsar=1[h0]',
         "[black][h0]overlay=x=0:y=0:eof_action=pass:repeatlast=0:enable='gte(t,0.000)*lt(t,40.000)+gte(t,50.000)*lt(t,100.000)'[layer1]",
         '[layer1]format=yuv420p[v]',
         'anullsrc=r=48000:cl=stereo:d=100.000[silence]',
@@ -393,7 +404,9 @@ describe('LiveReplayMaker', () => {
           list,
         ]),
       );
-      expect(args.join(' ')).toContain('-map [v] -map [a] -t 100.000 -c:v');
+      expect(args.join(' ')).toContain(
+        '-/filter_complex graph.txt -map [v] -map [a] -t 100.000 -c:v',
+      );
     });
 
     it('shares the lower half among the guests on, each only while seen', () => {
@@ -402,16 +415,12 @@ describe('LiveReplayMaker', () => {
           {
             pictures: [source('a.txt', 5000, [5000, 25_000])],
             sounds: [source('as.txt', 5000, [5000, 25_000])],
-            offsetMs: 5000,
-            durationMs: 20_000,
-            column: 0,
+            stays: [{ offsetMs: 5000, durationMs: 20_000, column: 0 }],
           },
           {
             pictures: [source('b.txt', 11_000, [11_000, 14_000])],
             sounds: [],
-            offsetMs: 10_000,
-            durationMs: 5000,
-            column: 1,
+            stays: [{ offsetMs: 10_000, durationMs: 5000, column: 1 }],
           },
         ]),
       );
@@ -443,9 +452,7 @@ describe('LiveReplayMaker', () => {
           {
             pictures: [],
             sounds: [source('as.txt', 5000, [5000, 25_000])],
-            offsetMs: 5000,
-            durationMs: 20_000,
-            column: null,
+            stays: [{ offsetMs: 5000, durationMs: 20_000, column: null }],
           },
         ]),
       ).join(';');
@@ -455,9 +462,9 @@ describe('LiveReplayMaker', () => {
     });
 
     it('maps no sound when nobody had any', () => {
-      const args = compose([], { ...host, sounds: [] });
-      expect(graphOf(args).join(';')).not.toContain('amix');
-      expect(args).not.toContain('[a]');
+      const made = compose([], { ...host, sounds: [] });
+      expect(made.graph).not.toContain('amix');
+      expect(made.args).not.toContain('[a]');
     });
   });
 
@@ -563,11 +570,6 @@ describe('LiveReplayMaker', () => {
         waiting({ recordingParts: parts }),
       );
     };
-    const made = () => vi.mocked(runFfmpeg).mock.calls[0][0];
-    const graph = () => {
-      const args = made();
-      return args[args.indexOf('-filter_complex') + 1];
-    };
 
     it('takes a camera turned on again as the same stay, and one who was away longer as another', async () => {
       const [first, sound, again, back] = [
@@ -594,7 +596,7 @@ describe('LiveReplayMaker', () => {
       await maker.make(STREAM);
 
       // On from their sound's start to its end, though not seen all of it.
-      expect(graph()).toContain(
+      expect(graph).toContain(
         "drawbox=x=0:y=640:w=720:h=640:color=black:t=fill:enable='gte(t,10.000)*lt(t,30.000)+gte(t,60.000)*lt(t,70.000)'",
       );
       expect(lists['guest0-VIDEO.webm.txt']).toBe(
@@ -603,16 +605,123 @@ describe('LiveReplayMaker', () => {
           `file '${path.join(recordings, first)}'`,
           'duration 9.000',
           `file '${path.join(recordings, again)}'`,
+          'duration 40.000',
+          `file '${path.join(recordings, back)}'`,
           '',
         ].join('\n'),
       );
+      // However many times a guest comes, their pictures are read once.
       expect(Object.keys(lists).sort()).toEqual([
         'guest0-AUDIO.ogg.txt',
         'guest0-VIDEO.webm.txt',
-        'guest1-VIDEO.webm.txt',
         'host-VIDEO.webm.txt',
       ]);
       expect(fs.readdirSync(recordings)).toEqual([]);
+    });
+
+    it('gives a long silence as a sound, in a file that goes on and between two', async () => {
+      const again = SOUND.replace('A1', 'A2');
+      holds = {
+        [SOUND]: [
+          [2, 10],
+          [15, 20],
+          [1500, 1510],
+        ],
+        [again]: [[0, 8]],
+      };
+      recorded(
+        hostPart(FILE),
+        hostPart(SOUND),
+        hostPart(again, later(1600_000)),
+      );
+      await maker.make(STREAM);
+
+      const work = path.dirname(lists['host-AUDIO.ogg.txt'].split("'")[1]);
+      const silence = path.join(work, 'silence.ogg');
+      const laid = (lasts: string) => [
+        `file '${silence}'`,
+        `outpoint ${lasts}`,
+        `duration ${lasts}`,
+      ];
+      expect(lists['host-AUDIO.ogg.txt'].split('\n')).toEqual([
+        'ffconcat version 1.0',
+        `file '${path.join(work, 'host-0.ogg')}'`,
+        'duration 18.000',
+        ...laid('600.000'),
+        ...laid('600.000'),
+        ...laid('280.000'),
+        `file '${path.join(work, 'host-1.ogg')}'`,
+        'duration 10.000',
+        ...laid('90.000'),
+        `file '${path.join(recordings, again)}'`,
+        '',
+      ]);
+      // Cut with nothing encoded again, from a moment before it is heard.
+      const cuts = vi
+        .mocked(runFfmpeg)
+        .mock.calls.map(([args]) => args.join(' '))
+        .filter((args) => args.includes('-c copy'));
+      expect(cuts).toEqual([
+        `-y -seek_timestamp 1 -ss 1.995 -i ${path.join(recordings, SOUND)} -t 18.005 -c copy ${path.join(work, 'host-0.ogg')}`,
+        `-y -seek_timestamp 1 -ss 1499.995 -i ${path.join(recordings, SOUND)} -t 10.005 -c copy ${path.join(work, 'host-1.ogg')}`,
+      ]);
+    });
+
+    it('goes on while the host is there, silent and with no camera, as others talk', async () => {
+      const guest = guestFile(ANA, 'A1', 'ogg');
+      holds = { [FILE]: [[0, 40]], [guest]: [[0, 80]] };
+      recorded(
+        { ...hostPart(FILE), endedAt: later(60_000) },
+        guestPart(guest, AT, ANA),
+      );
+      await maker.make(STREAM);
+      expect(graph).toContain('d=60.000');
+
+      // With nothing more from anyone, it does not go on black.
+      fs.writeFileSync(path.join(recordings, FILE), 'raw');
+      fs.writeFileSync(path.join(recordings, guest), 'raw');
+      holds[guest] = [[0, 50]];
+      await maker.make(STREAM);
+      expect(graph).toContain('d=50.000');
+    });
+
+    it('is made without a file that cannot be read, which is kept', async () => {
+      const guest = guestFile(ANA, 'V1');
+      recorded(hostPart(FILE), guestPart(guest, later(1000), ANA));
+      vi.mocked(stretchesOf).mockImplementation(async (file) => {
+        if (file.endsWith(guest)) throw new Error('Invalid data');
+        return [{ from: 0, to: 90 }];
+      });
+      await maker.make(STREAM);
+      expect(graph).not.toContain('drawbox');
+      expect(fs.readdirSync(recordings)).toEqual([guest]);
+    });
+
+    it('is tried again when nothing of the host can be read', async () => {
+      recorded(hostPart(FILE));
+      vi.mocked(stretchesOf).mockRejectedValue(new Error('Invalid data'));
+      const made = maker.make(STREAM);
+      await expect(made).rejects.toThrow('cannot be read');
+      await expect(made).rejects.not.toBeInstanceOf(UnrecoverableError);
+      expect(fs.readdirSync(recordings)).toEqual([FILE]);
+    });
+
+    it('has the first twenty guests, and keeps the files of the others', async () => {
+      const guests = Array.from(
+        { length: 22 },
+        (_, n) => `${String(n).padStart(8, '0')}-2222-4333-8444-555555555555`,
+      );
+      const files = guests.map((guest) => guestFile(guest, 'V1'));
+      for (const file of files) holds[file] = [[0, 2]];
+      recorded(
+        hostPart(FILE),
+        ...guests.map((guest, n) =>
+          guestPart(files[n], later(n * 3000), guest),
+        ),
+      );
+      await maker.make(STREAM);
+      expect(Object.keys(lists)).toHaveLength(21);
+      expect(fs.readdirSync(recordings)).toEqual(files.slice(20));
     });
 
     it('begins with the first thing recorded and ends with the last of the host', async () => {
@@ -620,8 +729,8 @@ describe('LiveReplayMaker', () => {
       holds = { [FILE]: [[3, 40]], [guest]: [[0, 90]] };
       recorded(hostPart(FILE), guestPart(guest, later(1000), ANA));
       await maker.make(STREAM);
-      expect(graph()).toContain('d=39.000');
-      expect(graph()).toContain('setpts=PTS-STARTPTS+2.000/TB');
+      expect(graph).toContain('d=39.000');
+      expect(graph).toContain('setpts=PTS-STARTPTS+2.000/TB');
     });
 
     it('reads pictures sent in another format apart', async () => {
@@ -639,7 +748,7 @@ describe('LiveReplayMaker', () => {
       holds[FILE] = Array.from({ length: 1000 }, (_, n) => [n * 4, n * 4 + 2]);
       recorded(hostPart(FILE));
       await maker.make(STREAM);
-      expect(graph()).toContain("enable='gte(t,0.000)*lt(t,3998.000)'");
+      expect(graph).toContain("enable='gte(t,0.000)*lt(t,3998.000)'");
     });
 
     it('takes no file with another name, and none of another broadcast', async () => {
@@ -671,7 +780,7 @@ describe('LiveReplayMaker', () => {
       holds[guest] = [];
       recorded(hostPart(FILE), guestPart(guest, later(1000), ANA));
       await maker.make(STREAM);
-      expect(graph()).not.toContain('drawbox');
+      expect(graph).not.toContain('drawbox');
       expect(fs.readdirSync(recordings)).toEqual([]);
     });
 

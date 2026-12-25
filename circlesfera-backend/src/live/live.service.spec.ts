@@ -20,6 +20,7 @@ interface GuestRow {
   invitedAt: Date;
   joinedAt: Date | null;
   endedAt: Date | null;
+  toldRecorded?: boolean;
 }
 
 // The guests of lives, kept as the table would: rows matched on their own
@@ -1398,16 +1399,29 @@ describe('LiveService', () => {
         });
       });
 
-      it('gives a guest already on air a token again, and changes nothing', async () => {
-        seedGuest('stream-1', 'ana', 'ON_AIR', { joinedAt: new Date(5) });
+      it.each([true, false])(
+        'gives a guest already on air a token again, and changes only whether this app told them of the recording (%s)',
+        async (told) => {
+          seedGuest('stream-1', 'ana', 'ON_AIR', {
+            joinedAt: new Date(5),
+            toldRecorded: !told,
+          });
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+          const result = await service.acceptGuestInvite(
+            'stream-1',
+            'ana',
+            told,
+          );
 
-        expect(typeof result.token).toBe('string');
-        expect(guests[0].joinedAt).toEqual(new Date(5));
-        expect(mockPrismaService.liveGuest.updateMany).not.toHaveBeenCalled();
-        expect(mockServer.emit).not.toHaveBeenCalled();
-      });
+          expect(typeof result.token).toBe('string');
+          expect(guests[0]).toMatchObject({
+            status: 'ON_AIR',
+            joinedAt: new Date(5),
+            toldRecorded: told,
+          });
+          expect(mockServer.emit).not.toHaveBeenCalled();
+        },
+      );
 
       it('puts on air under the live lock', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');

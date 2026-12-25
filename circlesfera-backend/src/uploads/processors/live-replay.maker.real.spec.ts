@@ -258,6 +258,29 @@ describe.skipIf(!hasFfmpeg)(
       ).toEqual([true, true, false, false, true, true]);
     });
 
+    it('puts what comes after a long silence where it was said, for everyone', async () => {
+      camera(null, 'white', 0, 1);
+      microphone(null, 0, [0, 2], [40, 42], [80, 82]);
+      microphone(ANA, 5, [0, 1], [55, 56]);
+      const file = await replay();
+      expect(
+        [1, 3, 5.5, 39.5, 41, 43, 60.5, 62, 79.5, 81].map((at) =>
+          isHeard(file, at),
+        ),
+      ).toEqual([
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+      ]);
+    });
+
     it('goes on where it was when the connection was lost and came back', async () => {
       camera(null, 'white', 0, 2);
       microphone(null, 0, [0, 2]);

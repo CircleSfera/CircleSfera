@@ -742,8 +742,9 @@ export class LiveService {
   /**
    * The invited Profile goes on air: answered with a token that may publish
    * video and sound, and recorded as a part of its own when the app says it
-   * told them. A guest already on air asks again for a token to rejoin, and
-   * nothing else changes.
+   * told them. A guest already on air asks again for a token to rejoin, maybe
+   * from another device: only whether that app told them of the recording
+   * changes.
    */
   async acceptGuestInvite(
     streamId: string,
@@ -789,7 +790,13 @@ export class LiveService {
         onAir: guests.filter((guest) => guest.status === 'ON_AIR').length,
       });
       if (refusal) throw refused(refusal);
-      if (status === 'ON_AIR') return false;
+      if (status === 'ON_AIR') {
+        await tx.liveGuest.updateMany({
+          where: { streamId, profileId, status: 'ON_AIR' },
+          data: { toldRecorded },
+        });
+        return false;
+      }
       // Only from the invite read: one removed or declined meanwhile is not
       // put on air, and gets no token.
       const { count } = await tx.liveGuest.updateMany({

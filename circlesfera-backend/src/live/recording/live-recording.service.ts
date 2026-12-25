@@ -134,6 +134,19 @@ interface Part {
   startedAt: Date;
 }
 
+const PART_SELECT = {
+  id: true,
+  role: true,
+  egressId: true,
+  trackId: true,
+  file: true,
+  status: true,
+  startedAt: true,
+} as const;
+
+// How many parts of broadcasts not recorded any more are let go a minute.
+const LET_GO_PAGE = 200;
+
 interface RunningStream {
   id: string;
   status: string;
@@ -306,8 +319,10 @@ export class LiveRecordingService {
    * Stops every job the recorder runs for a broadcast's room that no part
    * being recorded holds, and deletes the given files, for a start this
    * server lost track of (refused, timed out, or never answered): such a job
-   * must not run on, nor leave a file. A file the recorder closes after this
-   * is left to the nightly clean-up. Never throws.
+   * must not run on, nor leave a file. While another part waits for its own
+   * job, one that may be that one's is left: only those that say they write
+   * one of the files are stopped. A file the recorder closes after this is
+   * left to the nightly clean-up. Never throws.
    */
   private async stopStrayJobs(
     streamId: string,
@@ -315,16 +330,23 @@ export class LiveRecordingService {
   ): Promise<void> {
     try {
       const held = await this.prisma.liveRecordingPart.findMany({
-        where: { streamId, status: 'RECORDING', egressId: { not: null } },
+        where: { streamId, status: 'RECORDING', file: { notIn: files } },
         select: { egressId: true },
       });
       const kept = new Set(held.map((part) => part.egressId));
+      const writesThem = ({ fileResults }: EgressInfo) =>
+        fileResults.some(({ filename }) =>
+          files.some((file) => filename.includes(file)),
+        );
       const jobs = await this.egress().listEgress({
         roomName: streamId,
         active: true,
       });
       for (const job of jobs) {
-        if (!kept.has(job.egressId)) await this.stopJob(job.egressId);
+        if (kept.has(job.egressId)) continue;
+        if (!kept.has(null) || writesThem(job)) {
+          await this.stopJob(job.egressId);
+        }
       }
     } catch (error: unknown) {
       this.logger.warn(
@@ -790,13 +812,21 @@ export class LiveRecordingService {
         },
         select: { egressId: true },
       });
-      // Only parts with a job are read.
-      for (const part of parts) await this.stopJob(part.egressId as string);
+      for (const part of parts) {
+        // Only parts with a job are read. One not stopped leaves the others.
+        await this.stopJob(part.egressId as string).catch((error: unknown) =>
+          this.notStopped(streamId, error),
+        );
+      }
     } catch (error: unknown) {
-      this.logger.warn(
-        `The recording of broadcast ${streamId} could not be stopped now: ${errorText(error)}`,
-      );
+      this.notStopped(streamId, error);
     }
+  }
+
+  private notStopped(streamId: string, error: unknown): void {
+    this.logger.warn(
+      `The recording of broadcast ${streamId} could not be stopped now: ${errorText(error)}`,
+    );
   }
 
   /**
@@ -833,6 +863,7 @@ export class LiveRecordingService {
           );
         }
       }
+      await this.letGo(now);
       // A recording whose replay was never asked for, or whose job is gone.
       for await (const stream of this.waitingReplays()) {
         try {
@@ -856,10 +887,43 @@ export class LiveRecordingService {
     return finished;
   }
 
+  /**
+   * Stops what is still recorded of a broadcast that counts as not recorded,
+   * a guest's for one, and deletes its files: its people were told that it is
+   * not recorded. What cannot be stopped now is tried again the next minute.
+   */
+  private async letGo(now: Date): Promise<void> {
+    const parts = await this.prisma.liveRecordingPart.findMany({
+      where: { status: 'RECORDING', stream: { recordingStatus: 'FAILED' } },
+      select: {
+        ...PART_SELECT,
+        stream: { select: { id: true, endedAt: true } },
+      },
+      orderBy: { startedAt: 'asc' },
+      take: LET_GO_PAGE,
+    });
+    for (const { stream, ...part } of parts) {
+      try {
+        const status = await this.checkPart(stream, part, true, now);
+        if (status !== 'RECORDING') await this.removeFiles([part.file]);
+      } catch (error: unknown) {
+        this.notStopped(stream.id, error);
+      }
+    }
+  }
+
   // Whether some recording is still running, or waits for its replay.
   private async someUnfinished(): Promise<boolean> {
     const one = await this.prisma.liveStream.findFirst({
-      where: { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+      where: {
+        OR: [
+          { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+          {
+            recordingStatus: 'FAILED',
+            recordingParts: { some: { status: 'RECORDING' } },
+          },
+        ],
+      },
       select: { id: true },
     });
     return one !== null;
@@ -880,15 +944,7 @@ export class LiveRecordingService {
           status: true,
           endedAt: true,
           recordingParts: {
-            select: {
-              id: true,
-              role: true,
-              egressId: true,
-              trackId: true,
-              file: true,
-              status: true,
-              startedAt: true,
-            },
+            select: PART_SELECT,
             orderBy: { startedAt: 'asc' },
           },
         },
@@ -959,7 +1015,7 @@ export class LiveRecordingService {
   }
 
   private async checkPart(
-    stream: RunningStream,
+    stream: Pick<RunningStream, 'id' | 'endedAt'>,
     part: Part,
     stopNow: boolean,
     now: Date,
