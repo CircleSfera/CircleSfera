@@ -111,7 +111,7 @@ export function crossedByLives(load: LiveLoad): ResourceAlert[] {
       message: `Lives at ${percent(sent)} of what the live service was measured to take (${load.peopleSent} of about ${LIVE_PEOPLE_SENT_MOST} times a person on screen is sent to one watching; alert at ${percent(LIVE_ALERT_RATIO)}): past it every live gets worse`,
     });
   }
-  const recorded = load.tracksRecorded / LIVE_TRACKS_RECORDED_MOST;
+  const recorded = (load.tracksRecorded ?? 0) / LIVE_TRACKS_RECORDED_MOST;
   if (recorded >= LIVE_ALERT_RATIO) {
     alerts.push({
       key: 'live_recordings',

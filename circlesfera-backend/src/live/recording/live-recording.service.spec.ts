@@ -256,6 +256,23 @@ describe('LiveRecordingService', () => {
         where: { status: 'RECORDING' },
       });
     });
+
+    it('is not known when what is recorded cannot be counted, or not in time', async () => {
+      prisma.liveRecordingPart.count.mockRejectedValueOnce(new Error('down'));
+      await expect(service.tracksRecorded()).resolves.toBeNull();
+
+      vi.useFakeTimers();
+      try {
+        prisma.liveRecordingPart.count.mockReturnValueOnce(
+          new Promise(() => {}),
+        );
+        const counted = service.tracksRecorded();
+        await vi.advanceTimersByTimeAsync(3000);
+        await expect(counted).resolves.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('openRooms', () => {

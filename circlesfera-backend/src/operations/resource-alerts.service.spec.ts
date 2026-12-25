@@ -256,6 +256,12 @@ describe('the alerts of lives', () => {
 
   it('say nothing of a live service that could not be asked', () => {
     expect(crossedByLives({ peopleSent: null, tracksRecorded: 0 })).toEqual([]);
+    expect(
+      crossedByLives({
+        peopleSent: LIVE_PEOPLE_SENT_MOST,
+        tracksRecorded: null,
+      }).map(({ key }) => key),
+    ).toEqual(['lives']);
   });
 });
 

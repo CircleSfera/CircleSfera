@@ -43,9 +43,9 @@ export interface LiveCapacityReport {
 
 /** What fills the live service and the recorder, for the alerts. */
 export interface LiveLoad {
-  // Null when the live service could not be asked.
+  // Each is null when it could not be read.
   peopleSent: number | null;
-  tracksRecorded: number;
+  tracksRecorded: number | null;
 }
 
 /**
@@ -109,7 +109,10 @@ export class LiveCapacityService {
     };
   }
 
-  /** What the lives and their recordings take now. */
+  /**
+   * What the lives and their recordings take now. One that cannot be read
+   * does not lose the other. Never throws.
+   */
   async load(): Promise<LiveLoad> {
     const [peopleSent, tracksRecorded] = await Promise.all([
       this.recording.peopleSent(),

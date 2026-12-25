@@ -51,6 +51,8 @@ const GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
 // How long the live service is given to list its rooms, or who is in one.
 const ROOMS_ANSWER_MS = 3000;
+// How long the count of what is being recorded may take.
+const COUNT_ANSWER_MS = 3000;
 // How long it is given to look for someone in a room. It asks their
 // connection three times, a second each, before it says that nobody answers.
 const PERSON_ANSWER_MS = 7000;
@@ -265,11 +267,24 @@ export class LiveRecordingService {
     );
   }
 
-  /** The cameras and microphones being recorded now: what fills the recorder. */
-  tracksRecorded(): Promise<number> {
-    return this.prisma.liveRecordingPart.count({
-      where: { status: 'RECORDING' },
-    });
+  /**
+   * The cameras and microphones being recorded now: what fills the recorder.
+   * Null when they could not be counted within COUNT_ANSWER_MS. Never throws.
+   */
+  async tracksRecorded(): Promise<number | null> {
+    try {
+      return await inTime(
+        this.prisma.liveRecordingPart.count({
+          where: { status: 'RECORDING' },
+        }),
+        COUNT_ANSWER_MS,
+      );
+    } catch (error: unknown) {
+      this.logger.warn(
+        `What is being recorded could not be counted: ${errorText(error)}`,
+      );
+      return null;
+    }
   }
 
   private async readRooms(): Promise<Room[] | null> {
