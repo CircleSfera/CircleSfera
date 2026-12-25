@@ -55,6 +55,18 @@ describe('translations at startup', () => {
   });
 });
 
+describe('the catalog once downloaded', () => {
+  it('is kept as it is, not copied while the page starts', async () => {
+    const chat = { decline: 'Decline' };
+    const i18n = await startApp('en', {
+      en: () => Promise.resolve({ default: { chat } }),
+      es: down,
+    });
+
+    expect(i18n.getResourceBundle('en', 'translation').chat).toBe(chat);
+  });
+});
+
 describe('the language the page is marked with', () => {
   it('is the one it is read in, and follows a change', async () => {
     const i18n = await startApp('es-MX');
