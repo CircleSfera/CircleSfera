@@ -107,7 +107,7 @@ export class PasskeyController {
   }
 
   // Generate WebAuthn authentication options for passwordless login: the
-  // same for everyone, whatever email an app kept from before still sends.
+  // same for everyone. An email sent with it is accepted and not read.
   @Post('login-options')
   @Throttle(PASSKEY_SIGN_IN_THROTTLE)
   @ApiResponse({ status: 201, type: Object })

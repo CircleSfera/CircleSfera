@@ -11,6 +11,7 @@ import type {
   AuthenticatorTransport,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
+import { isBase64Url } from '../auth/passkey/base64url.js';
 import { parseWebAuthnConfig } from '../auth/passkey/passkey.config.js';
 import {
   generateAuthenticationOptions,
@@ -281,8 +282,8 @@ export class StaffPasskeyService {
     const refused = () => new UnauthorizedException('Passkey not accepted');
     const challenge = StaffPasskeyService.challengeOf(response);
     if (
-      typeof response.id !== 'string' ||
-      !challenge ||
+      !isBase64Url(response.id) ||
+      !isBase64Url(challenge) ||
       !(await this.takeChallenge(challenge, 'AUTHENTICATION', null))
     ) {
       throw refused();

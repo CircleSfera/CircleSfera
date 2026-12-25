@@ -1078,6 +1078,10 @@ describe('PasskeyService', () => {
         { challengeOf: null, owner: 'anyone' as const, id: 'unknown' },
       ],
       [
+        'what cannot be the id of a credential',
+        { challengeOf: null, owner: 'anyone' as const, id: '\u0000' },
+      ],
+      [
         'a passkey that signs in to nothing',
         { challengeOf: null, owner: 'anyone' as const, passkeyOf: null },
       ],
@@ -1120,6 +1124,15 @@ describe('PasskeyService', () => {
         expect(mockPrismaService.passkey.update).not.toHaveBeenCalled();
       },
     );
+
+    it('does not look for a passkey under what cannot be the id of one', async () => {
+      for (const id of ['\u0000', 'a b', '', 'x'.repeat(1365), 7, undefined]) {
+        await expect(
+          service.verifyAuthentication('anyone', { challenge: 'c', id }),
+        ).rejects.toThrow(refused);
+      }
+      expect(mockPrismaService.passkey.findUnique).not.toHaveBeenCalled();
+    });
 
     it('checks a refused answer against one key, made once', async () => {
       mockVerifyAuthenticationResponse.mockResolvedValue({

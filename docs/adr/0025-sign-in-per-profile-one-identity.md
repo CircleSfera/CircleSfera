@@ -61,8 +61,10 @@ User (identity, unchanged key)        SignIn (credentials)             Profile
 ### Behaviour
 
 - **Signing in.** By email: the `SignIn` with that email. By username: the Profile, then its
-  `SignIn`. The password, the two-factor check and the passkeys are those of that `SignIn`. The
-  session opens on the Profile named, or on the last one used among those the `SignIn` serves.
+  `SignIn`. The password and the two-factor check are those of that `SignIn`. With a passkey nobody
+  is named: the passkey says which `SignIn` it belongs to, so asking for it tells neither who has an
+  account nor which email goes with which username. The session opens on the Profile named, or on the
+  last one used among those the `SignIn` serves.
 - **Sessions.** The access token carries the identity (`userId`, as today), the `signInId` and the
   Profile in use. Person-level code keeps reading `userId` and does not change.
 - **Switching Profile.** Allowed between the Profiles of one `User` without a password, as today,

@@ -21,6 +21,7 @@ import {
   MAX_PASSKEYS_PER_ACCOUNT,
   type PasskeyInfo,
 } from '../../services/passkey.service';
+import { forgetPasskey } from '../../utils/forgetPasskey';
 import { logger } from '../../utils/logger';
 import { Button } from '../ui';
 
@@ -115,7 +116,7 @@ export const PasskeySettings: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async ({ id, credentialID }: PasskeyInfo) => {
     setDeletingId(id);
     setError(null);
     setSuccess(false);
@@ -130,6 +131,7 @@ export const PasskeySettings: React.FC = () => {
         assertion as unknown as Record<string, unknown>,
       );
       setPasskeys((prev) => prev.filter((p) => p.id !== id));
+      void forgetPasskey(optionsResponse.data?.rpId, credentialID);
     } catch (err) {
       logger.error('Failed to delete passkey:', err);
       setError(t('settings.passkey_settings.remove_error'));
@@ -253,7 +255,7 @@ export const PasskeySettings: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => handleDelete(key.id)}
+                  onClick={() => handleDelete(key)}
                   disabled={deletingId === key.id}
                   className="p-2 text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
                   title={t('settings.passkey_settings.remove')}

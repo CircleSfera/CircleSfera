@@ -18,7 +18,7 @@ export class RegisterPasskeyDto {
 }
 
 export class GetPasskeyOptionsDto {
-  // Not read: an app opened before signing in named nobody still sends it.
+  // Accepted and not read: signing in names nobody.
   @ApiProperty({ required: false, deprecated: true, type: () => String })
   @IsOptional()
   @IsString()
@@ -34,7 +34,7 @@ export class DeletePasskeyDto {
 }
 
 export class AuthenticatePasskeyDto {
-  // Not read, as in GetPasskeyOptionsDto: the passkey says whose it is.
+  // Accepted and not read: the passkey says whose it is.
   @ApiProperty({ required: false, deprecated: true, type: () => String })
   @IsOptional()
   @IsString()

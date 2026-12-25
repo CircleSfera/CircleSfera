@@ -7,12 +7,12 @@ import {
 
 // A passkey from end to end against the live API, with a virtual platform
 // authenticator in Chromium: it is registered in Settings → Security, the
-// person signs out and back in with it alone (no password), and it is
+// person signs out and back in with it alone (nothing typed), and it is
 // removed after confirming with the same passkey.
 test.describe('Passkeys', () => {
   test('register, sign in with it, and remove it', async ({ page }) => {
     const { cdp, authenticatorId } = await addVirtualAuthenticator(page);
-    const account = await enterAsNewUser(page);
+    await enterAsNewUser(page);
 
     // Register.
     await page.goto('/accounts/security');
@@ -36,7 +36,6 @@ test.describe('Passkeys', () => {
     // Sign out, and back in with the passkey only.
     await signOutViaUi(page);
     await page.goto('/accounts/login');
-    await page.locator('#identifier').fill(account.email);
     const signIn = page.waitForResponse(
       (res) =>
         res.url().includes('/auth/passkey/login-verify') &&

@@ -681,6 +681,25 @@ describe('Login Page Integration', () => {
       expect(authApi.login).not.toHaveBeenCalled();
     });
 
+    it('says that none was used when the person closes the prompt', async () => {
+      vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
+        data: { challenge: 'c' },
+      } as never);
+      vi.mocked(startAuthentication).mockRejectedValue(
+        Object.assign(new Error('not allowed'), { name: 'NotAllowedError' }),
+      );
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      const { i18n } = renderWithProviders(<Login />);
+
+      clickPasskey(i18n!);
+
+      expect(
+        await screen.findByText(i18n!.t('auth.login.passkey_none_used')),
+      ).toBeInTheDocument();
+      expect(passkeyApi.verifyLogin).not.toHaveBeenCalled();
+    });
+
     it('explains a failed passkey in the app language, not the browser text', async () => {
       vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
         data: { challenge: 'c' },

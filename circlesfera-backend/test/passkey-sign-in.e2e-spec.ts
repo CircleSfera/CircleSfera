@@ -102,7 +102,7 @@ describe('Passkey sign-in (e2e)', () => {
     await app.close();
   });
 
-  // An app opened before signing in named nobody still sends an email.
+  // An email is accepted, so an app that sends one can sign in, and not read.
   it('offers the same options whatever email is sent, naming no credential', async () => {
     const options = await loginOptions();
 
@@ -135,7 +135,7 @@ describe('Passkey sign-in (e2e)', () => {
     expect(cookies.some((c) => c.startsWith('access_token='))).toBe(true);
   });
 
-  it('signs in for an app that still sends the email', async () => {
+  it('signs in for an app that sends the email too', async () => {
     const email = account.email;
     const options = await loginOptions({ email }).expect(201);
 

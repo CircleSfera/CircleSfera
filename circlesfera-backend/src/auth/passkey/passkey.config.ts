@@ -2,9 +2,9 @@ import type { ConfigService } from '@nestjs/config';
 
 /**
  * Operation sensitivity tiers for Passkey ceremonies.
- * - 'standard': Standard passwordless login. Prefers biometric UV but allows User Presence (UP)
- *   security keys to avoid authentication lockout.
- * - 'sensitive': High-privilege operations (passkey enrollment, deletion, step-up auth).
+ * - 'standard': Prefers User Verification but takes an answer with User Presence (UP) only.
+ *   For what a passkey does not open by itself.
+ * - 'sensitive': Signing in, enrolling or removing a passkey, and step-up auth.
  *   Enforces cryptographic User Verification (flags.uv === true, via biometric or device PIN).
  */
 export type PasskeySensitivity = 'standard' | 'sensitive';

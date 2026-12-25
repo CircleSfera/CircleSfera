@@ -21,6 +21,7 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { isBase64Url } from './base64url.js';
 import {
   getAssurancePolicy,
   type PasskeySensitivity,
@@ -99,7 +100,7 @@ function extractChallengeFromClientResponse(body: unknown): string | null {
     clientDataJSON?: string;
     challenge?: string;
   };
-  if (anyBody.challenge && typeof anyBody.challenge === 'string') {
+  if (isBase64Url(anyBody.challenge)) {
     return anyBody.challenge;
   }
   const clientDataJSON =
@@ -109,7 +110,7 @@ function extractChallengeFromClientResponse(body: unknown): string | null {
     try {
       const raw = Buffer.from(clientDataJSON, 'base64url').toString('utf8');
       const parsed = JSON.parse(raw);
-      if (typeof parsed.challenge === 'string') {
+      if (isBase64Url(parsed.challenge)) {
         return parsed.challenge;
       }
     } catch {
@@ -500,9 +501,10 @@ export class PasskeyService {
     const signInId = owner === 'anyone' ? null : owner.signInId;
     const challenge = extractChallengeFromClientResponse(body);
     const kept = await this.takeSignInChallenge(challenge);
-    const answeredWith = (body as { id?: unknown } | null)?.id;
+    const sentId = (body as { id?: unknown } | null)?.id;
+    const answeredWith = isBase64Url(sentId) ? sentId : null;
     const found =
-      typeof answeredWith === 'string'
+      answeredWith !== null
         ? await this.prisma.passkey.findUnique({
             where: { credentialID: answeredWith },
             select: {
@@ -558,7 +560,7 @@ export class PasskeyService {
             transports: checkedWith.transports as AuthenticatorTransport[],
           }
         : {
-            id: typeof answeredWith === 'string' ? answeredWith : '',
+            id: answeredWith ?? '',
             publicKey: new Uint8Array(throwawayPublicKey()),
             counter: 0,
           },

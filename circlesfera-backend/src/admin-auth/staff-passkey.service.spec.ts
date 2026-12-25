@@ -333,9 +333,13 @@ describe('StaffPasskeyService', () => {
     });
 
     it('gives the same refusal for a used challenge, an unknown passkey, or one that does not verify', async () => {
-      await expect(
-        service.authenticate({ ...answer, id: 42 } as never),
-      ).rejects.toThrow(new UnauthorizedException('Passkey not accepted'));
+      // What cannot be an id is not looked for.
+      for (const id of [42, '\u0000']) {
+        await expect(
+          service.authenticate({ ...answer, id } as never),
+        ).rejects.toThrow(new UnauthorizedException('Passkey not accepted'));
+      }
+      expect(prisma.adminPasskey.findUnique).not.toHaveBeenCalled();
 
       prisma.adminPasskeyChallenge.deleteMany.mockResolvedValueOnce({
         count: 0,

@@ -162,7 +162,12 @@ export default function Login() {
       // The browser and server texts are technical and not translated.
       logger.error('Passkey authentication error:', err);
       setError(
-        apiErrorMessage(err, t, 'auth.login.passkey_error', { signIn: true }),
+        // Closed by the person, or the device has none for this site.
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? t('auth.login.passkey_none_used')
+          : apiErrorMessage(err, t, 'auth.login.passkey_error', {
+              signIn: true,
+            }),
       );
     } finally {
       setPasskeyLoading(false);

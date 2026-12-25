@@ -139,7 +139,7 @@ describe('PasskeyController', () => {
     expect(mockPasskey.generateAuthenticationOptions).not.toHaveBeenCalled();
   });
 
-  // An app opened before signing in named nobody still sends an email.
+  // An email is accepted, so an app that sends one can sign in, and not read.
   it.each([
     ['nothing', {}],
     ['an email', { email: 'test@example.com' }],

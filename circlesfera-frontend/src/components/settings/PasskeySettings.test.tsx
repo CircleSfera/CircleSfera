@@ -21,6 +21,8 @@ vi.mock('../../services', () => ({
   },
 }));
 
+vi.mock('../../utils/forgetPasskey', () => ({ forgetPasskey: vi.fn() }));
+
 vi.mock('@simplewebauthn/browser', () => ({
   startAuthentication: vi.fn(),
   startRegistration: vi.fn(),
@@ -31,6 +33,7 @@ import {
   startRegistration,
 } from '@simplewebauthn/browser';
 import { passkeyApi } from '../../services';
+import { forgetPasskey } from '../../utils/forgetPasskey';
 
 const ONE_KEY = {
   data: [
@@ -131,7 +134,7 @@ describe('PasskeySettings', () => {
   it('confirms with the passkey before removing it', async () => {
     vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
     vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
-      data: { challenge: 'c' },
+      data: { challenge: 'c', rpId: 'example.com' },
     } as never);
     vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
     vi.mocked(passkeyApi.deletePasskey).mockResolvedValue({} as never);
@@ -148,8 +151,13 @@ describe('PasskeySettings', () => {
       });
     });
     expect(startAuthentication).toHaveBeenCalledWith({
-      optionsJSON: { challenge: 'c' },
+      optionsJSON: { challenge: 'c', rpId: 'example.com' },
     });
+    // The device stops offering the one removed, not the one that confirmed.
+    expect(forgetPasskey).toHaveBeenCalledWith(
+      'example.com',
+      'cred-abcdefghijklmnopqrstuvwxyz',
+    );
     await waitFor(() => {
       expect(
         screen.queryByRole('button', {
@@ -180,6 +188,7 @@ describe('PasskeySettings', () => {
       ),
     ).toBeInTheDocument();
     expect(passkeyApi.deletePasskey).not.toHaveBeenCalled();
+    expect(forgetPasskey).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith(
       'Failed to delete passkey:',
       new Error('cancelled'),
