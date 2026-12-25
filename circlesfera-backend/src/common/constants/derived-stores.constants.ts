@@ -103,7 +103,7 @@ export const DERIVED_STORES = {
     deletionMethod: 'Deleted with the post row',
     rebuildSource: 'post_embeddings + the topic descriptions',
     rebuildMethod:
-      'PostTopicsService.assignFromEmbedding (generate-embedding job, also on a caption edit) and PostTopicsService.sweep (assign-post-topics, every 10 minutes, posts with no topic, cursor in Redis post-topics:sweep:after)',
+      'PostTopicsService.assignFromEmbedding (generate-embedding job, also on a caption edit) and PostTopicsService.sweep (assign-post-topics, every 10 minutes, posts with no topic, cursor in Redis post-topics:sweep:after), both from POST_TOPICS_IN_FORCE_FROM',
     maxRetentionWindow: 'Lifespan of the owning Post row',
     isRebuildable: true,
   },

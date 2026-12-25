@@ -2434,6 +2434,7 @@ describe('PostsService', () => {
           visibility: Visibility.PUBLIC,
           // Not promotable until the new caption is checked.
           moderationPassedAt: null,
+          topic: null,
         },
         include: expect.any(Object),
       });
@@ -2446,6 +2447,33 @@ describe('PostsService', () => {
         mockPostDistributionService.reembedEditedCaption,
       ).toHaveBeenCalledWith('post-1', 'new caption');
     });
+
+    // A topic of words that are gone would choose ads for others.
+    it.each([
+      ['Our new song', 'Lisbon', true],
+      ['Our new song', '', true],
+      ['Our new song', 'Our new song', false],
+      [null, '', false],
+      ['Our new song', undefined, false],
+    ])(
+      'changes the words %j for %j: its topic goes with them, %s',
+      async (before, caption, goes) => {
+        mockPrismaService.post.findUnique.mockResolvedValueOnce({
+          caption: before,
+        });
+        mockPrismaService.post.update.mockResolvedValue({
+          id: 'post-1',
+          caption: caption ?? before,
+          media: [],
+        });
+
+        await service.update('post-1', { caption, coverTimeMs: 1200 });
+
+        const [{ data }] = mockPrismaService.post.update.mock.lastCall ?? [];
+        expect('topic' in data).toBe(goes);
+        if (goes) expect(data.topic).toBeNull();
+      },
+    );
 
     it('embeds an emptied caption again as no words', async () => {
       mockPrismaService.post.update.mockResolvedValue({

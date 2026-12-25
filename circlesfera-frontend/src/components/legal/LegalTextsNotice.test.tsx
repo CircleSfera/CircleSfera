@@ -162,15 +162,21 @@ describe('LegalTextsNotice', () => {
   });
 
   // An app not updated, or one that went back a version.
-  it.each(['2027-01-20', '2027-01-20#2', '2031-06-01'])(
+  it.each(['2026-12-27#3', '2027-01-20', '2027-01-20#2', '2031-06-01'])(
     'shows nothing to a person told of later texts than those of this app (%s)',
     async (later) => {
       for (const server of ['current', 'old'] as const) {
         ownProfile({ legalNoticeSeenVersion: later }, server);
-        const { unmount } = renderWithProviders(<LegalTextsNotice />);
+        const { queryClient, unmount } = renderWithProviders(
+          <LegalTextsNotice />,
+        );
 
-        await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
-        await act(() => Promise.resolve());
+        await waitFor(() =>
+          expect(queryClient.getQueryState(['myProfile'])?.status).toBe(
+            'success',
+          ),
+        );
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
         expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
         unmount();
       }

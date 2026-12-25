@@ -12,6 +12,7 @@ import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
 import { mayBeShownAds } from '../common/ads/ad-viewer.js';
+import { topicsInForce } from '../common/ads/post-topics-in-force.js';
 import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { stillReaches } from '../common/promotions/promotion-country.js';
 import { CryptoService } from '../common/services/crypto.service.js';
@@ -213,13 +214,17 @@ export class AdDeliveryService {
   }
 
   // What the person is watching, read only when some ad is aimed at a topic,
-  // and never of someone who objects to it.
+  // never of someone who objects to it, and never before topics are in force.
   private async topicsOf(
     viewer: AdViewer,
     ads: Array<{ adSet: { topics: string[] } }>,
     postIds: string[],
   ): Promise<string[]> {
-    if (viewer.objects || !ads.some(({ adSet }) => adSet.topics.length > 0)) {
+    if (
+      viewer.objects ||
+      !topicsInForce() ||
+      !ads.some(({ adSet }) => adSet.topics.length > 0)
+    ) {
       return [];
     }
     const posts = await this.prisma.post.findMany({
