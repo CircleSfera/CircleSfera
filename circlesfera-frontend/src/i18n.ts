@@ -25,7 +25,16 @@ export async function loadCatalog(
 ) {
   if (instance.hasResourceBundle(language, 'translation')) return;
   const catalog = await loaders[language]();
-  instance.addResourceBundle(language, 'translation', catalog.default);
+  // Kept as downloaded: nothing changes it afterwards, and copying thousands of
+  // texts first holds every page back while it starts.
+  instance.addResourceBundle(
+    language,
+    'translation',
+    catalog.default,
+    false,
+    false,
+    { skipCopy: true },
+  );
 }
 
 // Marks the page with the language it is read in: a screen reader chooses its
