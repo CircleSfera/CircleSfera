@@ -80,7 +80,7 @@ export class RegisterDto implements IRegisterDto {
   @IsOptional()
   @IsString()
   @MaxLength(256)
-  invitation?: string;
+  invitationToken?: string;
 
   // App language at sign-up, for the emails sent to the new account.
   @ApiProperty({ required: false, enum: SUPPORTED_LOCALES })

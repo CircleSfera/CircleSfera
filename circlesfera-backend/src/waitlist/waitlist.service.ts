@@ -5,6 +5,7 @@ import { emailEquals } from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { WaitlistInvitation } from '../email/waitlist-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { STILL_WAITS } from './still-waits.js';
 
 @Injectable()
 export class WaitlistService {
@@ -55,9 +56,9 @@ export class WaitlistService {
     const emailHash = this.invitations.verify(token);
     if (!emailHash) return null;
     const [entry] = await this.prisma.$queryRaw<{ email: string }[]>`
-      SELECT "email" FROM "waitlist"
-      WHERE "status" = 'VALID'
-        AND encode(sha256(convert_to(lower("email"), 'UTF8')), 'hex') = ${emailHash}
+      SELECT w."email" FROM "waitlist" w
+      WHERE ${STILL_WAITS}
+        AND encode(sha256(convert_to(lower(w."email"), 'UTF8')), 'hex') = ${emailHash}
       LIMIT 1`;
     return entry?.email ?? null;
   }

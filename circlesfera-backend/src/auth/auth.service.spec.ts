@@ -507,7 +507,7 @@ describe('AuthService', () => {
         mockWaitlist.invitedEmail.mockResolvedValueOnce(
           dto.email.toUpperCase(),
         );
-        await signUp({ invitation: 'genuine' });
+        await signUp({ invitationToken: 'genuine' });
         expect(mockWaitlist.invitedEmail).toHaveBeenLastCalledWith('genuine');
         expect(mockPrismaService.user.create).toHaveBeenCalledTimes(1);
       });
@@ -517,7 +517,7 @@ describe('AuthService', () => {
         ['a link that is not genuine, or over', null],
       ])('refuses %s', async (_what, invited) => {
         mockWaitlist.invitedEmail.mockResolvedValueOnce(invited);
-        await expect(signUp({ invitation: 'token' })).rejects.toThrow(
+        await expect(signUp({ invitationToken: 'token' })).rejects.toThrow(
           'REGISTRATION_CLOSED',
         );
         expect(mockPrismaService.user.create).not.toHaveBeenCalled();

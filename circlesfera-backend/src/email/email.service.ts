@@ -194,7 +194,7 @@ export class EmailService {
     const token = encodeURIComponent(
       this.waitlistInvitation.tokenForEmail(email),
     );
-    const signUpUrl = `${this.frontendUrl()}/accounts/signup?invitation=${token}`;
+    const signUpUrl = `${this.frontendUrl()}/accounts/signup?token=${token}`;
     await this.sendToWaitlist(email, locale, (ctx, leaveUrl) =>
       EmailTemplates.waitlistOpen(ctx, { signUpUrl, leaveUrl, beforeEveryone }),
     );

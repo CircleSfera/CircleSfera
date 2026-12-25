@@ -34,8 +34,8 @@ import { getVisitorId } from '../utils/visitorId';
 
 /**
  * The address a personal link of the Waitlist invites, or null when the link
- * creates no account any more. Asked once: the page never changes under
- * someone who is filling it in.
+ * creates no account any more. Asked again only when the person says so, even
+ * if it failed: the page never changes under someone who is filling it in.
  */
 function useInvitation(token: string | null) {
   return useQuery({
@@ -50,6 +50,9 @@ function useInvitation(token: string | null) {
     },
     enabled: !!token,
     staleTime: Number.POSITIVE_INFINITY,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    networkMode: 'always',
   });
 }
 
@@ -61,13 +64,13 @@ function useInvitation(token: string | null) {
 export default function Register() {
   const open = useRegistrationOpen();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('invitation');
+  const token = searchParams.get('token');
   const invitation = useInvitation(token);
   if (open === undefined || invitation.isLoading) return null;
   if (token && invitation.data) {
     return (
       <RegisterForm
-        invitation={token}
+        invitationToken={token}
         invitedEmail={invitation.data}
         onlyInvited={!open}
       />
@@ -93,14 +96,14 @@ export default function Register() {
 
 interface RegisterFormProps {
   /** The token of a personal link of the Waitlist, and the address it is for. */
-  invitation?: string;
+  invitationToken?: string;
   invitedEmail?: string;
   /** While sign-ups are closed, the invited address is the only one accepted. */
   onlyInvited?: boolean;
 }
 
 function RegisterForm({
-  invitation,
+  invitationToken,
   invitedEmail = '',
   onlyInvited = false,
 }: RegisterFormProps) {
@@ -135,7 +138,7 @@ function RegisterForm({
         dateOfBirth,
         captchaToken: captchaToken || undefined,
         visitorId,
-        invitation,
+        invitationToken,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
         newsletter: !noNewsletter,
       });

@@ -5,8 +5,9 @@ import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
+import { STILL_WAITS } from '../waitlist/still-waits.js';
 
-// The most that are told at a time: those who have waited longest. The emails that
+// The most that are told at a time. The emails that
 // confirm the accounts they create leave by the same way, and must not wait
 // behind the whole list.
 export const TOLD_AT_ONCE = 200;
@@ -14,9 +15,7 @@ export const TOLD_AT_ONCE = 200;
 // On the list, not told yet, and with no account: neither the email of one
 // nor that of any of its sign-ins.
 const WAITING = Prisma.sql`
-  w."status" = 'VALID' AND w."toldOpenAt" IS NULL
-  AND NOT EXISTS (SELECT 1 FROM "users" u WHERE lower(u."email") = lower(w."email"))
-  AND NOT EXISTS (SELECT 1 FROM "sign_ins" s WHERE lower(s."email") = lower(w."email"))`;
+  w."toldOpenAt" IS NULL AND ${STILL_WAITS}`;
 
 /**
  * Tells the people of the Waitlist that they can create their account. While
@@ -50,9 +49,9 @@ export class WaitlistOpeningService {
   }
 
   /**
-   * Tells as many of the next ones, each once whoever else is telling them at the same
-   * moment. One whose email cannot be queued stays to be told, and the rest
-   * with them.
+   * Tells as many of the next ones, each once whoever else is telling them at
+   * the same moment. One whose email cannot be queued stays to be told, and
+   * the rest with them.
    */
   async tellNext(adminId: string, count: number) {
     // Marked as told by an email that is skipped, they would never be told.

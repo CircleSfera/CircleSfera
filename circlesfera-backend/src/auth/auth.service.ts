@@ -145,8 +145,8 @@ export class AuthService {
   // people of the Waitlist come in first, each with the link sent to them and
   // no other address.
   private async isInvited(dto: RegisterDto): Promise<boolean> {
-    if (!dto.invitation) return false;
-    const invited = await this.waitlist.invitedEmail(dto.invitation);
+    if (!dto.invitationToken) return false;
+    const invited = await this.waitlist.invitedEmail(dto.invitationToken);
     return !!invited && normalizeEmail(invited) === normalizeEmail(dto.email);
   }
 

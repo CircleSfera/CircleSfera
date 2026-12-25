@@ -265,7 +265,7 @@ describe('EmailService', () => {
         headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       });
       expect(mail.html).toContain(
-        'href="http://localhost:5173/accounts/signup?invitation=invitation.token"',
+        'href="http://localhost:5173/accounts/signup?token=invitation.token"',
       );
       expect(mail.html).not.toContain('before we open to everyone');
       expect(mail.html).toContain(

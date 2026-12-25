@@ -78,7 +78,7 @@ describe('WaitlistService', () => {
   it('says whom a link invites while they wait, and nobody otherwise', async () => {
     $queryRaw.mockResolvedValueOnce([{ email: 'Ana@example.com' }]);
     expect(await service.invitedEmail('genuine')).toBe('Ana@example.com');
-    expect($queryRaw.mock.lastCall?.slice(1)).toEqual(['hash-1']);
+    expect($queryRaw.mock.lastCall?.at(-1)).toBe('hash-1');
 
     // Left the list, or has its account.
     $queryRaw.mockResolvedValueOnce([]);

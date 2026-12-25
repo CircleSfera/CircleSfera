@@ -7,6 +7,7 @@ import {
   WaitlistOpeningService,
 } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
+import { AuthService } from '../src/auth/auth.service.js';
 import { EmailService } from '../src/email/email.service.js';
 import {
   WaitlistInvitation,
@@ -83,6 +84,48 @@ describe('Waitlist (e2e)', () => {
       expect(await invited(other)).toBeNull();
     } finally {
       await prisma.waitlist.deleteMany({ where: { email: other } });
+    }
+  });
+
+  it('creates one account with a personal link while sign-ups are closed', async () => {
+    const suffix = uniqueSuffix();
+    const invitedAddress = `waitlist_in_${suffix}@example.com`;
+    const closed = vi
+      .spyOn(app.get(SystemSettingsService), 'isEnabled')
+      .mockResolvedValue(false);
+    const verification = vi
+      .spyOn(app.get(EmailService), 'sendVerificationEmail')
+      .mockResolvedValue(undefined);
+    const invitationToken = app
+      .get(WaitlistInvitation)
+      .tokenForEmail(invitedAddress);
+    const signUp = (address: string) =>
+      app.get(AuthService).register({
+        email: address,
+        password: 'Waitlist-first-2468!',
+        username: `wl_${suffix}`.slice(0, 20),
+        dateOfBirth: '2000-01-01',
+        invitationToken,
+      });
+    try {
+      // Not on the list yet.
+      await expect(signUp(invitedAddress)).rejects.toThrow(
+        'REGISTRATION_CLOSED',
+      );
+      await prisma.waitlist.create({ data: { email: invitedAddress } });
+      await expect(signUp(`other_${invitedAddress}`)).rejects.toThrow(
+        'REGISTRATION_CLOSED',
+      );
+      await expect(signUp(invitedAddress)).resolves.toBeDefined();
+      // Over as soon as there is an account, before its email is verified.
+      expect(
+        await app.get(WaitlistService).invitedEmail(invitationToken),
+      ).toBeNull();
+    } finally {
+      closed.mockRestore();
+      verification.mockRestore();
+      await prisma.user.deleteMany({ where: { email: invitedAddress } });
+      await prisma.waitlist.deleteMany({ where: { email: invitedAddress } });
     }
   });
 

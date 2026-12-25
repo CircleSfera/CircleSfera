@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { focusManager, onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import {
@@ -109,7 +110,7 @@ describe('Register', () => {
         </Routes>,
         {
           routerProps: {
-            initialEntries: ['/accounts/signup?invitation=tok.sig'],
+            initialEntries: ['/accounts/signup?token=tok.sig'],
           },
         },
       );
@@ -148,7 +149,7 @@ describe('Register', () => {
         expect(authApi.register).toHaveBeenCalledWith(
           expect.objectContaining({
             email: 'eva@example.com',
-            invitation: 'tok.sig',
+            invitationToken: 'tok.sig',
           }),
         ),
       );
@@ -182,6 +183,24 @@ describe('Register', () => {
       });
       openLink();
       expect(await screen.findByLabelText(/Email/)).toHaveValue('');
+    });
+
+    it('keeps what is written when the connection comes back', async () => {
+      vi.mocked(waitlistApi.invitation).mockRejectedValue(new Error('offline'));
+      openLink();
+      const email = await screen.findByLabelText(/Email/);
+      fireEvent.change(email, { target: { value: 'ana@example.com' } });
+      const asked = vi.mocked(waitlistApi.invitation).mock.calls.length;
+
+      act(() => {
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      onTestFinished(() => focusManager.setFocused(undefined));
+      expect(waitlistApi.invitation).toHaveBeenCalledTimes(asked);
+      expect(screen.getByLabelText(/Email/)).toHaveValue('ana@example.com');
     });
 
     it('asks again when the link could not be looked at, and never says it is over', async () => {
