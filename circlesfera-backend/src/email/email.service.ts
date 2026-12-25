@@ -39,8 +39,9 @@ export interface SendMailOptions {
   replyTo?: string;
   // Extra message headers (the unsubscribe headers of a newsletter).
   headers?: Record<string, string>;
-  // An answer staff wrote by hand to someone reached only by email, or the
-  // notice that a password was changed: never held back by the
+  // An answer staff wrote by hand to someone reached only by email, the
+  // notice that a password was changed, or that of the opening to someone of
+  // the Waitlist: never held back by the
   // per-recipient ceiling, which receipts, reminders and reset requests
   // anyone can trigger may have filled. Not sent on to the provider.
   outsideRecipientQuota?: boolean;
@@ -185,7 +186,8 @@ export class EmailService {
 
   // They can create their account now: what the Waitlist was joined for. The
   // link is theirs alone, and works before sign-ups open to everyone, which
-  // the email says when it is so.
+  // the email says when it is so. Never held back by the ceiling of emails to
+  // one address: whoever is told is not told again.
   async sendWaitlistOpenEmail(
     email: string,
     locale: EmailContext['locale'],
@@ -195,8 +197,16 @@ export class EmailService {
       this.waitlistInvitation.tokenForEmail(email),
     );
     const signUpUrl = `${this.frontendUrl()}/accounts/signup?token=${token}`;
-    await this.sendToWaitlist(email, locale, (ctx, leaveUrl) =>
-      EmailTemplates.waitlistOpen(ctx, { signUpUrl, leaveUrl, beforeEveryone }),
+    await this.sendToWaitlist(
+      email,
+      locale,
+      (ctx, leaveUrl) =>
+        EmailTemplates.waitlistOpen(ctx, {
+          signUpUrl,
+          leaveUrl,
+          beforeEveryone,
+        }),
+      true,
     );
   }
 
@@ -204,6 +214,7 @@ export class EmailService {
     email: string,
     locale: EmailContext['locale'],
     write: (ctx: EmailContext, leaveUrl: string) => RenderedEmail,
+    outsideRecipientQuota = false,
   ) {
     const frontendUrl = this.frontendUrl();
     const token = encodeURIComponent(this.waitlistLeave.tokenForEmail(email));
@@ -215,6 +226,7 @@ export class EmailService {
       ),
       undefined,
       this.oneClick(`${frontendUrl}/api/v1/waitlist/leave?token=${token}`),
+      outsideRecipientQuota,
     );
   }
 

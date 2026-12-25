@@ -262,6 +262,8 @@ describe('EmailService', () => {
       expect(mail).toMatchObject({
         to: 'test@example.com',
         subject: 'You can create your CircleSfera account',
+        // Told once: it is never held back.
+        outsideRecipientQuota: true,
         headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       });
       expect(mail.html).toContain(

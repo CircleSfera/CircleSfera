@@ -71,13 +71,15 @@ export class WaitlistOpeningService {
     try {
       for (const { id, email, locale } of next) {
         // Written before it is sent: a stop in between leaves one marked and
-        // not written to, never one told twice. One whose address changed
-        // since it was read waits for the next time, with the new one.
-        const { count: marked } = await this.prisma.waitlist.updateMany({
-          where: { id, email, toldOpenAt: null },
-          data: { toldOpenAt: new Date() },
-        });
-        if (marked === 0) continue;
+        // not written to, never one told twice. One who since it was read
+        // changed address, signed up or was told is not written to.
+        const [marked] = await this.prisma.$queryRaw<{ toldOpenAt: Date }[]>`
+          UPDATE "waitlist" w
+          SET "toldOpenAt" = now() AT TIME ZONE 'UTC',
+              "updatedAt" = now() AT TIME ZONE 'UTC'
+          WHERE w."id" = ${id} AND w."email" = ${email} AND ${WAITING}
+          RETURNING w."toldOpenAt"`;
+        if (!marked) continue;
         try {
           await this.emails.failingWhenUnqueued(() =>
             this.emails.sendWaitlistOpenEmail(
@@ -90,8 +92,9 @@ export class WaitlistOpeningService {
         } catch (error) {
           this.logger.error('The opening could not be told', error);
           failed = true;
+          // Only the mark made here: a later one is of an email that left.
           await this.prisma.waitlist.updateMany({
-            where: { id },
+            where: { id, email, toldOpenAt: marked.toldOpenAt },
             data: { toldOpenAt: null },
           });
           break;

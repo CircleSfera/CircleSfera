@@ -120,7 +120,7 @@ describe('WaitlistTab', () => {
 
   it('offers to tell the list only to staff who may write to many at once', async () => {
     api.getWaitlistOpening.mockResolvedValue({
-      data: { open: true, waiting: 2, next: 2 },
+      data: { open: true, waiting: 2 },
     } as never);
     const signedInWith = (permissions: string[]) =>
       useAdminAuthStore.setState({

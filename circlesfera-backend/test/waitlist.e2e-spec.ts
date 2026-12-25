@@ -133,11 +133,11 @@ describe('Waitlist (e2e)', () => {
     const suffix = uniqueSuffix();
     const address = (name: string) => `waitlist_${name}_${suffix}@example.com`;
     const sent: string[] = [];
-    vi.spyOn(app.get(EmailService), 'sendWaitlistOpenEmail').mockImplementation(
-      async (to) => {
+    const told = vi
+      .spyOn(app.get(EmailService), 'sendWaitlistOpenEmail')
+      .mockImplementation(async (to) => {
         sent.push(to);
-      },
-    );
+      });
     const open = vi
       .spyOn(app.get(SystemSettingsService), 'isEnabled')
       .mockResolvedValue(true);
@@ -173,6 +173,20 @@ describe('Waitlist (e2e)', () => {
     });
     const ours = () => sent.filter((to) => to.includes(suffix)).sort();
     try {
+      // One that cannot be queued is still to be told.
+      told.mockRejectedValueOnce(new Error('queue down'));
+      expect(await opening.tellNext(null!, 1)).toMatchObject({
+        told: 0,
+        failed: true,
+      });
+      expect(
+        await prisma.waitlist.count({
+          where: {
+            email: { endsWith: `${suffix}@example.com` },
+            toldOpenAt: { not: null },
+          },
+        }),
+      ).toBe(0);
       // Those who have waited longest, up to as many as are told at a time.
       expect(await opening.tellNext(null!, TOLD_AT_ONCE)).toMatchObject({
         told: TOLD_AT_ONCE,

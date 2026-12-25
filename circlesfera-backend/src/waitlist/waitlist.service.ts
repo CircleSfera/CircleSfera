@@ -26,14 +26,16 @@ export class WaitlistService {
     // One left before emails had one form may be there with its capitals.
     const there = await this.prisma.waitlist.findFirst({
       where: emailEquals(email),
-      select: { id: true, toldOpenAt: true },
+      select: { id: true, email: true, toldOpenAt: true },
     });
     if (there) {
       if (there.toldOpenAt) {
-        await this.prisma.waitlist.updateMany({
-          where: { id: there.id },
+        const { count: waits } = await this.prisma.waitlist.updateMany({
+          where: there,
           data: { toldOpenAt: null },
         });
+        // The entry changed since it was read, perhaps to another address.
+        if (waits === 0) await this.join(email, locale);
       }
       return;
     }

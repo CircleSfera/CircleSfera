@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send } from 'lucide-react';
+import { RefreshCw, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../../services/admin.service';
@@ -8,6 +8,9 @@ import { Button } from '../ui';
 import { BUTTON_FIT } from '../ui/buttonWidth';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { adminToast } from './adminToast';
+
+const CARD =
+  'mx-auto flex w-fit max-w-full flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-center';
 
 // How many are written to at a time. The last is the most the server takes.
 const GROUPS = [10, 50, 200];
@@ -27,7 +30,7 @@ export default function WaitlistOpening() {
   const queryClient = useQueryClient();
   const [isConfirming, setIsConfirming] = useState(false);
   const [chosen, setChosen] = useState<number>();
-  const { data } = useQuery({
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ['admin', 'waitlist', 'opening'],
     queryFn: () => adminApi.getWaitlistOpening().then((res) => res.data),
   });
@@ -51,6 +54,24 @@ export default function WaitlistOpening() {
     },
   });
 
+  if (!data && isError) {
+    return (
+      <div className={CARD}>
+        <p className="max-w-64 text-balance text-sm text-white/80" role="alert">
+          {t('admin.waitlist.opening.load_failed')}
+        </p>
+        <Button
+          variant="secondary"
+          className={BUTTON_FIT}
+          isLoading={isFetching}
+          onClick={() => void refetch()}
+        >
+          <RefreshCw size={16} aria-hidden />
+          {t('admin.creatives.retry')}
+        </Button>
+      </div>
+    );
+  }
   if (!data || data.waiting === 0) return null;
   const { open, waiting } = data;
   const groups = groupsFor(waiting);
@@ -66,7 +87,7 @@ export default function WaitlistOpening() {
       : t('admin.waitlist.opening.confirm_all', { count: group });
 
   return (
-    <div className="mx-auto flex w-fit max-w-full flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-center">
+    <div className={CARD}>
       <p className="max-w-64 text-balance text-sm text-white/80">
         {t(
           open

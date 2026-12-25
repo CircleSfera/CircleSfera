@@ -48,7 +48,7 @@ describe('WaitlistService', () => {
 
     expect(findFirst).toHaveBeenCalledWith({
       where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
-      select: { id: true, toldOpenAt: true },
+      select: { id: true, email: true, toldOpenAt: true },
     });
     expect(createMany).not.toHaveBeenCalled();
     expect(updateMany).not.toHaveBeenCalled();
@@ -56,15 +56,37 @@ describe('WaitlistService', () => {
   });
 
   it('tells again, the next time, one who joins after having been told', async () => {
-    findFirst.mockResolvedValue({ id: 'w-1', toldOpenAt: new Date() });
+    const there = {
+      id: 'w-1',
+      email: 'ana@example.com',
+      toldOpenAt: new Date(),
+    };
+    findFirst.mockResolvedValue(there);
+    updateMany.mockResolvedValue({ count: 1 });
     await service.join('ana@example.com', 'es');
 
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: 'w-1' },
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: there,
       data: { toldOpenAt: null },
     });
     expect(createMany).not.toHaveBeenCalled();
     expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
+  });
+
+  it('looks again when the entry changed meanwhile, and joins if it is of another', async () => {
+    findFirst
+      .mockResolvedValueOnce({
+        id: 'w-1',
+        email: 'ana@example.com',
+        toldOpenAt: new Date(),
+      })
+      .mockResolvedValueOnce(null);
+    updateMany.mockResolvedValue({ count: 0 });
+    createMany.mockResolvedValue({ count: 1 });
+    await service.join('ana@example.com', 'es');
+
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(sendWaitlistJoinedEmail).toHaveBeenCalledTimes(1);
   });
 
   it('takes off the address of the link, and fails about nothing once it is gone', async () => {

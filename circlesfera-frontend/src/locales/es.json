@@ -4799,7 +4799,8 @@
         "invite_waiting_other": "{{count}} personas esperan su invitación. Entran antes de que abras el registro.",
         "invite_button": "Invitar",
         "invite_title": "¿Invitar a la Waitlist?",
-        "invite_note": "Cada enlace crea una sola cuenta, con el correo que esa persona dejó."
+        "invite_note": "Cada enlace crea una sola cuenta, con el correo que esa persona dejó.",
+        "load_failed": "No se ha podido saber cuántas personas siguen esperando."
       }
     },
     "verification": {

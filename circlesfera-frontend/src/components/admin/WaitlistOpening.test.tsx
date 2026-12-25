@@ -64,6 +64,18 @@ describe('WaitlistOpening', () => {
     expect(screen.queryByRole('group')).toBeNull();
   });
 
+  it('says that it could not be asked, and asks again', async () => {
+    api.getWaitlistOpening.mockRejectedValueOnce(new Error('500'));
+    renderWithProviders(<WaitlistOpening />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still waiting/);
+
+    state(false, 7);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('button', { name: 'Invite' }),
+    ).toBeInTheDocument();
+  });
+
   it('is not there once everyone knows', async () => {
     state(true, 0);
     const { container } = renderWithProviders(<WaitlistOpening />);

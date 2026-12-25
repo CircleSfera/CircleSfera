@@ -4799,7 +4799,8 @@
         "invite_waiting_other": "{{count}} people are waiting for an invitation. They come in before you open sign-ups.",
         "invite_button": "Invite",
         "invite_title": "Invite the Waitlist?",
-        "invite_note": "Each link creates one account, with the email that person left."
+        "invite_note": "Each link creates one account, with the email that person left.",
+        "load_failed": "How many people are still waiting could not be loaded."
       }
     },
     "verification": {
