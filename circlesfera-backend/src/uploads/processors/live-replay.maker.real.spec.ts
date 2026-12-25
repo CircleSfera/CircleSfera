@@ -74,26 +74,35 @@ describe.skipIf(!hasFfmpeg)(
         'vfr',
         ...VP8,
       );
-    // A microphone with a tone all the time.
+    // A microphone with a tone in each of the stretches given, in seconds from
+    // its start, and nothing at all sent between them.
     const microphone = (
       who: string | null,
       atSec: number,
-      seconds: number,
-      filter = 'anull',
-    ) =>
-      recorded(
-        who,
-        'AUDIO',
-        atSec,
-        '-f',
-        'lavfi',
-        '-i',
-        `sine=frequency=440:sample_rate=48000:duration=${seconds}`,
-        '-af',
-        filter,
-        '-c:a',
-        'libopus',
-      );
+      ...heard: [number, number][]
+    ) => {
+      const list = path.join(folder, 'sounds.txt');
+      const lines = heard.flatMap(([from, to], n) => {
+        const piece = path.join(folder, `sound-${n}.ogg`);
+        ffmpeg(
+          '-f',
+          'lavfi',
+          '-i',
+          `sine=frequency=440:sample_rate=48000:duration=${to - from}`,
+          '-c:a',
+          'libopus',
+          piece,
+        );
+        const next = heard[n + 1];
+        return [
+          `file '${piece}'`,
+          ...(next ? [`duration ${next[0] - from}`] : []),
+        ];
+      });
+      fs.writeFileSync(list, ['ffconcat version 1.0', ...lines].join('\n'));
+      const read = ['-f', 'concat', '-safe', '0', '-i', list];
+      recorded(who, 'AUDIO', atSec, ...read, '-c:a', 'copy');
+    };
 
     // Makes the replay of what was recorded, and starts anew.
     const replay = async (): Promise<string> => {
@@ -206,7 +215,7 @@ describe.skipIf(!hasFfmpeg)(
 
     it('has the host fill the screen while alone, and the guests share the lower half only while they are on', async () => {
       camera(null, 'white', 0, 5);
-      microphone(null, 0, 5);
+      microphone(null, 0, [0, 5]);
       camera(ANA, 'red', 1, 2);
       camera(BEA, 'lime', 2, 2);
       const file = await replay();
@@ -235,7 +244,7 @@ describe.skipIf(!hasFfmpeg)(
 
     it('is black while the camera is off, and silent while the microphone is', async () => {
       camera(null, 'white', 0, 7, "select='not(between(t,2,4.5))'");
-      microphone(null, 0, 7, "aselect='not(between(t,3,5))'");
+      microphone(null, 0, [0, 3], [5, 7]);
       const file = await replay();
       expect([1, 3, 4, 5.5].map((at) => seen(file, at, 360, 640))).toEqual([
         'white',
@@ -251,9 +260,9 @@ describe.skipIf(!hasFfmpeg)(
 
     it('goes on where it was when the connection was lost and came back', async () => {
       camera(null, 'white', 0, 2);
-      microphone(null, 0, 2);
+      microphone(null, 0, [0, 2]);
       camera(null, 'red', 4, 2);
-      microphone(null, 4, 2);
+      microphone(null, 4, [0, 2]);
       camera(ANA, 'lime', 1, 1);
       camera(ANA, 'blue', 4, 1);
       const file = await replay();
@@ -283,7 +292,7 @@ describe.skipIf(!hasFfmpeg)(
     });
 
     it('places a picture when it came, not when the recorder began to listen', async () => {
-      microphone(null, 0, 4);
+      microphone(null, 0, [0, 4]);
       camera(null, 'white', 0, 4, 'setpts=PTS+2/TB');
       const file = await replay();
       expect([1, 1.8, 2.2, 3].map((at) => seen(file, at, 360, 640))).toEqual([
@@ -344,7 +353,7 @@ describe.skipIf(!hasFfmpeg)(
 
     it('only hears a guest whose camera was off all along', async () => {
       camera(null, 'white', 0, 4);
-      microphone(ANA, 1, 2);
+      microphone(ANA, 1, [0, 2]);
       camera(BEA, 'red', 1, 2);
       const file = await replay();
       expect(screenAt(file, 2)).toEqual(['white', 'red', 'red']);
@@ -356,7 +365,7 @@ describe.skipIf(!hasFfmpeg)(
     });
 
     it('is made of a host who was only heard', async () => {
-      microphone(null, 0, 3);
+      microphone(null, 0, [0, 3]);
       const file = await replay();
       expect(seen(file, 1.5, 360, 640)).toBe('black');
       expect(isHeard(file, 1.5)).toBe(true);

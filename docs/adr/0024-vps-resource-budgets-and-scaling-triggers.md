@@ -201,3 +201,34 @@ machine, whose speed is told apart by a fixed piece of work each run does first:
   relation to the load. It never went over in the test. It is what to watch next.
 - **What is not known:** the speed of the server's own processors, which it shares with other
   projects, and of its network. These are figures of the test's machine.
+
+## Update (2026-12-25): each camera and microphone is recorded as it is sent
+
+The recorder no longer encodes anything while a live goes on, as PD-018 asks. It writes each camera
+and each microphone to a file of its own, just as it is sent (`PASSTHROUGH`), and the replay puts
+them together afterwards, encoding once.
+
+Measured on the same kind of machine as above, with what the two ways take of the recorder:
+
+| Of the recorder's container, for each person recorded | Encoded again (before) | As it is sent (now) |
+| --- | --- | --- |
+| Processor | 0.66 | 0.06 |
+| Memory | 300 MB | about 73 MB |
+| 24 people at once | not possible: 3 or 4 were its most | 1.38 processors and 1765 MB |
+
+- **Memory is what runs out first now.** The recorder stops taking more while it still has a
+  gigabyte to spare (`max_memory: 4` in production, `2` in the other environments;
+  `memory_cost: 0.04` for each file): out of memory, everything it is recording would be lost at
+  once. Worked out from the figures above, about 40 people at once in production.
+- **A recorder that is full** is asked again each minute. A live of whose host nothing was kept in
+  three tries counts as not recorded, and its host is told on air.
+- **Voice and picture match.** `enable_sync_engine` has each file say when it began, by the clock. In
+  a live of 90 seconds with a guest, cameras and microphones turned off and connections lost, every
+  flash and every beep came out where it belonged within a tenth of a second, once the first five
+  seconds passed; in those, both came up to two tenths late together. This is with VP8, which is what
+  the app sends (`LIVE_ROOM`); an H.264 file does not keep when its first picture came, and was up to
+  eight tenths off.
+- **A replay takes more to be made** than when the host's file was used nearly as it was, but it is
+  made afterwards, one at a time. 93 seconds of live with a guest took 23 seconds on the machine of
+  the test.
+- **What is not known** stays as above: the speed of the server's own processors and network.
