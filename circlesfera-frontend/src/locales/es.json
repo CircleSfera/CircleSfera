@@ -359,7 +359,7 @@
       "language_change_failed": "No se pudo cambiar el idioma. Comprueba tu conexión e inténtalo de nuevo.",
       "country": "País",
       "country_network": "Desde el que me registré",
-      "country_hint": "Sirve para elegir las publicaciones promocionadas que ves. No cambia nada más.",
+      "country_hint": "Sirve para elegir los anuncios y las publicaciones promocionadas que ves. No cambia nada más.",
       "country_saved": "País guardado",
       "country_failed": "No se ha podido guardar el país. Inténtalo de nuevo.",
       "disable": {
@@ -3175,7 +3175,7 @@
         "clicks_of_one": "{{formatted}} clic",
         "clicks_of_other": "{{formatted}} clics",
         "all_days": "Ver todos los días",
-        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. Para proteger a la gente, no damos cifras de grupos de menos de 100 personas, y a veces tampoco las de otros grupos por los que se sabrían."
+        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. De la campaña siempre damos el total de vistas y de gasto. Para proteger a la gente, no damos otras cifras de grupos de menos de 100 personas, y a veces tampoco las de otros grupos por los que se sabrían."
       },
       "objective_hint": {
         "REACH": "Que te vea cuanta más gente, mejor.",

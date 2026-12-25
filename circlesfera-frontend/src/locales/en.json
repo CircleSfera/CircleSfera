@@ -359,7 +359,7 @@
       "language_change_failed": "Could not change the language. Check your connection and try again.",
       "country": "Country",
       "country_network": "The one I signed up from",
-      "country_hint": "Used to choose the promoted posts you see. Nothing else changes.",
+      "country_hint": "Used to choose the ads and promoted posts you see. Nothing else changes.",
       "country_saved": "Country saved",
       "country_failed": "The country could not be saved. Try again.",
       "disable": {
@@ -3175,7 +3175,7 @@
         "clicks_of_one": "{{formatted}} click",
         "clicks_of_other": "{{formatted}} clicks",
         "all_days": "See every day",
-        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100, and sometimes none of other groups that would give them away."
+        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. We always give the total views and spend of the campaign. To protect people, we give no other figures of groups of fewer than 100, and sometimes none of other groups that would give them away."
       },
       "objective_hint": {
         "REACH": "To be seen by as many people as possible.",

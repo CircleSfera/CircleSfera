@@ -7,6 +7,7 @@ import {
 } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -93,7 +94,8 @@ export class AdRetentionService {
       });
       // Of whoever is not known any more only the total of their group stays,
       // from the first day of any of them.
-      await this.prisma.$executeRaw`
+      await this.alone(
+        (tx) => tx.$executeRaw`
         WITH gone AS (
           DELETE FROM "ad_retention"
           WHERE "userId" IS NULL AND "cameBack" IS NOT NULL
@@ -105,7 +107,8 @@ export class AdRetentionService {
           min("startedOn"), "cameBack", "endedOn", sum("people")::int
         FROM gone
         GROUP BY "withheld", "percentage", "cameBack", "endedOn"
-      `;
+      `,
+      );
       await this.prisma.adRetention.deleteMany({
         where: { endedOn: { lt: daysAgo(KEPT_DAYS) } },
       });
@@ -131,14 +134,28 @@ export class AdRetentionService {
       endedOn: null,
       ...(isEnabled ? { percentage: { not: percentage } } : {}),
     };
-    // It says nothing of whoever had not had the time.
-    await this.prisma.adRetention.deleteMany({
-      where: { ...ends, cameBack: null },
+    await this.alone(async (tx) => {
+      // It says nothing of whoever had not had the time.
+      await tx.adRetention.deleteMany({ where: { ...ends, cameBack: null } });
+      await tx.adRetention.updateMany({
+        where: ends,
+        data: { endedOn: new Date(`${utcDay()}T00:00:00.000Z`), userId: null },
+      });
     });
-    await this.prisma.adRetention.updateMany({
-      where: ends,
-      data: { endedOn: new Date(`${utcDay()}T00:00:00.000Z`), userId: null },
-    });
+  }
+
+  // Ending a test and making totals of its rows wait for each other: a total
+  // written meanwhile would not be seen by the end, and would stay open.
+  private alone(
+    work: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  ): Promise<void> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ad_retention'))`;
+        await work(tx);
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
   }
 
   // Counts whoever has had the time to come back, the same way in both groups:
