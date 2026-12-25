@@ -570,6 +570,7 @@ describe('UsersService', () => {
         invitedAt: true,
         joinedAt: true,
         endedAt: true,
+        toldRecorded: true,
         stream: {
           select: {
             title: true,

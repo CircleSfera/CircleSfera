@@ -36,7 +36,8 @@ describe('LiveRecordingsService', () => {
       findMany: vi.fn(),
       updateMany: vi.fn(),
     },
-    liveRecordingPart: { findMany: vi.fn() },
+    liveRecordingPart: { findMany: vi.fn(), deleteMany: vi.fn() },
+    storedFile: { findUnique: vi.fn() },
     block: { findFirst: vi.fn() },
     profile: { findUnique: vi.fn(), findMany: vi.fn() },
     user: { findMany: vi.fn() },
@@ -447,6 +448,18 @@ describe('LiveRecordingsService', () => {
       );
     });
 
+    it('forgets who sent what in a recording once it is over', async () => {
+      prisma.liveStream.findMany.mockResolvedValue([]);
+      await service.eraseExpired(NOW);
+      expect(prisma.liveRecordingPart.deleteMany).toHaveBeenCalledWith({
+        where: {
+          status: { not: 'RECORDING' },
+          endedAt: { lt: daysAgo(2) },
+          stream: { recordingStatus: { notIn: ['RECORDING', 'PROCESSING'] } },
+        },
+      });
+    });
+
     it('clears what tries cut short left of a replay, and nothing else', async () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'half-made-'));
       const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
@@ -462,13 +475,14 @@ describe('LiveRecordingsService', () => {
         if (name !== whole) fs.writeFileSync(file(name, '.being-made'), name);
       }
       const streams: Record<string, unknown> = {
-        [failed]: { recordingStatus: 'FAILED', replayUrl: null },
-        [waiting]: { recordingStatus: 'PROCESSING', replayUrl: null },
-        [saved]: {
-          recordingStatus: 'READY',
-          replayUrl: `/uploads/${saved}/master.m3u8`,
-        },
+        [failed]: { recordingStatus: 'FAILED' },
+        [waiting]: { recordingStatus: 'PROCESSING' },
+        // Saved, and deleted by its host since: kept as long as any other.
+        [saved]: { recordingStatus: 'NONE' },
       };
+      prisma.storedFile.findUnique.mockImplementation(async ({ where }) =>
+        where.key === `/uploads/${saved}.mp4` ? where : null,
+      );
       prisma.liveStream.findMany.mockResolvedValue([]);
       prisma.liveStream.findUnique.mockImplementation(async ({ where }) => {
         if (where.id === stuck) throw new Error('down');

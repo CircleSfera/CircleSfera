@@ -299,6 +299,14 @@ export class LiveRecordingsService {
       await this.eraseOldRecorderFiles(now);
       await this.eraseJobFiles();
       await this.eraseHalfMadeReplays();
+      // Who sent what in a recording serves to make its replay, and no more.
+      await this.prisma.liveRecordingPart.deleteMany({
+        where: {
+          status: { not: 'RECORDING' },
+          endedAt: { lt: new Date(now.getTime() - RAW_KEPT_MS) },
+          stream: { recordingStatus: { notIn: ['RECORDING', 'PROCESSING'] } },
+        },
+      });
     } catch (error: unknown) {
       this.logger.error(
         `Deleting expired recordings stopped: ${error instanceof Error ? error.message : String(error)}`,
@@ -445,10 +453,15 @@ export class LiveRecordingsService {
       try {
         const stream = await this.prisma.liveStream.findUnique({
           where: { id: streamId },
-          select: { recordingStatus: true, replayUrl: true },
+          select: { recordingStatus: true },
         });
         if (stream?.recordingStatus === 'PROCESSING') continue;
-        const saved = stream?.replayUrl?.startsWith(`/uploads/${name}/`);
+        // Recorded with the replay itself, and until its files are deleted:
+        // one the host deleted since is still kept its days.
+        const saved = await this.prisma.storedFile.findUnique({
+          where: { key: `/uploads/${name}.mp4` },
+          select: { key: true },
+        });
         await fs.promises.rm(saved ? mark : folder, {
           recursive: true,
           force: true,
