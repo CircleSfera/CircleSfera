@@ -38,7 +38,7 @@ import { PasskeyService, passkeySignInRefused } from './passkey.service.js';
 /**
  * How many passkey sign-in calls one IP may make a minute, to login-options
  * and to login-verify each. Every login-options call keeps a challenge in
- * Redis for five minutes, for nobody as for an account, and production
+ * Redis for five minutes, whoever asks, and production
  * Redis never evicts (it holds the BullMQ queues): the limit bounds what one
  * client can keep there, about 100 keys of some 150 bytes at 20 a minute.
  * A sign-in takes one call to each; 20 leaves room for retries and for
@@ -106,18 +106,13 @@ export class PasskeyController {
     );
   }
 
-  // Generate WebAuthn authentication options for passwordless login.
+  // Generate WebAuthn authentication options for passwordless login: the
+  // same for everyone, whatever email an app kept from before still sends.
   @Post('login-options')
   @Throttle(PASSKEY_SIGN_IN_THROTTLE)
   @ApiResponse({ status: 201, type: Object })
-  async generateAuthenticationOptions(@Body() dto: GetPasskeyOptionsDto) {
-    if (dto.sensitivity) {
-      return this.passkeyService.generateAuthenticationOptions(
-        dto.email,
-        dto.sensitivity,
-      );
-    }
-    return this.passkeyService.generateAuthenticationOptions(dto.email);
+  async generateAuthenticationOptions(@Body() _dto: GetPasskeyOptionsDto) {
+    return this.passkeyService.generateAuthenticationOptions('anyone');
   }
 
   // Verify WebAuthn authentication response and issue JWT tokens as HTTP-only cookies.
@@ -131,7 +126,7 @@ export class PasskeyController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
     const result = await this.passkeyService.verifyAuthentication(
-      body.email,
+      'anyone',
       body.authenticationResponse,
     );
 

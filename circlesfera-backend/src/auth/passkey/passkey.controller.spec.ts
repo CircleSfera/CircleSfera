@@ -139,36 +139,27 @@ describe('PasskeyController', () => {
     expect(mockPasskey.generateAuthenticationOptions).not.toHaveBeenCalled();
   });
 
-  it('generates login options from the email body', async () => {
-    mockPasskey.generateAuthenticationOptions.mockResolvedValue({
-      challenge: 'c',
-    });
+  // An app opened before signing in named nobody still sends an email.
+  it.each([
+    ['nothing', {}],
+    ['an email', { email: 'test@example.com' }],
+  ])(
+    'asks for login options that name nobody when sent %s',
+    async (_case, body) => {
+      mockPasskey.generateAuthenticationOptions.mockResolvedValue({
+        challenge: 'c',
+      });
 
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/passkey/login-options')
-      .send({ email: 'test@example.com' })
-      .expect(201);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/passkey/login-options')
+        .send(body)
+        .expect(201);
 
-    expect(mockPasskey.generateAuthenticationOptions).toHaveBeenCalledWith(
-      'test@example.com',
-    );
-  });
-
-  it('passes on how strict the login must be when the app asks for it', async () => {
-    mockPasskey.generateAuthenticationOptions.mockResolvedValue({
-      challenge: 'c',
-    });
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/passkey/login-options')
-      .send({ email: 'test@example.com', sensitivity: 'sensitive' })
-      .expect(201);
-
-    expect(mockPasskey.generateAuthenticationOptions).toHaveBeenCalledWith(
-      'test@example.com',
-      'sensitive',
-    );
-  });
+      expect(mockPasskey.generateAuthenticationOptions).toHaveBeenCalledWith(
+        'anyone',
+      );
+    },
+  );
 
   it('verifies login, issues cookies via loginById, and returns success', async () => {
     mockPasskey.verifyAuthentication.mockResolvedValue({
@@ -184,19 +175,15 @@ describe('PasskeyController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/passkey/login-verify')
       .set(ABUSE_HEADERS)
-      .send({
-        email: 'test@example.com',
-        authenticationResponse: { id: 'cred-1' },
-      })
+      .send({ authenticationResponse: { id: 'cred-1' } })
       .expect(200);
 
     expect(res.body).toEqual({ message: 'Passkey login successful' });
     expect(cookieHeader(res)).toContain('access_token=access-test');
     expect(cookieHeader(res)).toContain('refresh_token=refresh-test');
-    expect(mockPasskey.verifyAuthentication).toHaveBeenCalledWith(
-      'test@example.com',
-      { id: 'cred-1' },
-    );
+    expect(mockPasskey.verifyAuthentication).toHaveBeenCalledWith('anyone', {
+      id: 'cred-1',
+    });
     // The session is opened by the sign-in the passkey belongs to.
     expect(mockAuth.loginById).toHaveBeenCalledWith(
       'user-1',
@@ -222,12 +209,12 @@ describe('PasskeyController', () => {
     expect(cookieHeader(res)).not.toContain('access_token=');
   });
 
-  it('answers an answer that does not verify exactly as an identifier that names nobody', async () => {
-    const verify = (email: string) =>
+  it('answers an answer that does not verify exactly as a credential nobody has', async () => {
+    const verify = () =>
       request(app.getHttpServer())
         .post('/api/v1/auth/passkey/login-verify')
         .set(ABUSE_HEADERS)
-        .send({ email, authenticationResponse: { id: 'cred-1' } });
+        .send({ authenticationResponse: { id: 'cred-1' } });
     const answer = (res: request.Response) => {
       const { timestamp: _moment, ...body } = res.body as Record<
         string,
@@ -239,11 +226,11 @@ describe('PasskeyController', () => {
     mockPasskey.verifyAuthentication.mockResolvedValueOnce({
       verified: false,
     });
-    const notVerified = answer(await verify('test@example.com'));
+    const notVerified = answer(await verify());
     mockPasskey.verifyAuthentication.mockRejectedValueOnce(
       passkeySignInRefused(),
     );
-    const nobody = answer(await verify('nobody@example.com'));
+    const nobody = answer(await verify());
 
     expect(nobody).toEqual(notVerified);
     expect(nobody).toMatchObject({

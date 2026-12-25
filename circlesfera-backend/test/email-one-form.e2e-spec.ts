@@ -5,7 +5,6 @@ import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { softwarePasskey } from '../src/common/testing/software-passkey.js';
 import { emailEquals } from '../src/common/utils/like-filter.util.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -52,10 +51,6 @@ describe('One form for every email (e2e)', () => {
   const ownEmail = `own_new_${id}@example.com`;
   const heldOwnEmail = `Own_New_${id}@Example.com`;
 
-  const passkey = softwarePasskey();
-  // The defaults of a server with no WEBAUTHN_* set (passkey.config.ts).
-  const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
-
   const everyEmail = [
     ana.email,
     anaStored,
@@ -78,10 +73,6 @@ describe('One form for every email (e2e)', () => {
   const register = (body: object) => post('register', body);
   const login = (identifier: string, password: string) =>
     post('login', { identifier, password });
-  const loginOptions = (email: string) =>
-    post('passkey/login-options', { email });
-  const loginVerify = (email: string, authenticationResponse: object) =>
-    post('passkey/login-verify', { email, authenticationResponse });
 
   // The answer without what changes on every request.
   const answerOf = (res: request.Response) => {
@@ -177,18 +168,7 @@ describe('One form for every email (e2e)', () => {
     for (const p of [ana, axb]) {
       await register(p).expect(201);
     }
-    const anasSignIn = await storeAsTyped(ana.email, anaStored);
-    // Ana's passkey, as a registration would have stored it.
-    await prisma.passkey.create({
-      data: {
-        userId: anasSignIn.userId,
-        signInId: anasSignIn.id,
-        credentialID: passkey.id,
-        publicKey: passkey.publicKey,
-        counter: BigInt(0),
-        transports: ['internal'],
-      },
-    });
+    await storeAsTyped(ana.email, anaStored);
   });
 
   afterAll(async () => {
@@ -201,22 +181,6 @@ describe('One form for every email (e2e)', () => {
       for (const typed of [ana.email, ana.email.toUpperCase(), anaStored]) {
         await login(typed, ana.password).expect(200);
       }
-    });
-
-    it('offers Ana her passkey for her email in any case, and signs her in with it', async () => {
-      for (const typed of [ana.email, ana.email.toUpperCase()]) {
-        const options = await loginOptions(typed).expect(201);
-        expect(options.body.allowCredentials).toEqual([
-          { id: passkey.id, type: 'public-key', transports: ['internal'] },
-        ]);
-      }
-
-      const options = await loginOptions(ana.email.toUpperCase()).expect(201);
-      const res = await loginVerify(
-        ana.email.toUpperCase(),
-        passkey.answer(options.body.challenge, rp),
-      ).expect(200);
-      expect(res.body).toEqual({ message: 'Passkey login successful' });
     });
 
     it('reads _ in an email as an underscore: a_b finds nobody while only axb exists', async () => {

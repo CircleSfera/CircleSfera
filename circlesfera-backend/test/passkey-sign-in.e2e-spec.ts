@@ -13,9 +13,9 @@ import { uniqueSuffix } from './utils/unique-id.js';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
 // Signing in with a passkey, against the real API and its real WebAuthn
-// verification, with a passkey held in memory: it works by email and by a
-// username in any case, and nothing in the answers tells an identifier that
-// names nobody from one with an account.
+// verification, with a passkey held in memory: nobody is named to sign in,
+// the passkey says whose it is, and nothing in the answers tells who has an
+// account or a passkey.
 describe('Passkey sign-in (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -27,45 +27,31 @@ describe('Passkey sign-in (e2e)', () => {
     username: `pk_signin_${id}`,
     dateOfBirth: '1990-01-15',
   };
-  const nobody = `pk_nobody_${id}@example.com`;
   const passkey = softwarePasskey();
   // The defaults of a server with no WEBAUTHN_* set (passkey.config.ts).
   const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
 
-  const loginOptions = (email: string) =>
+  const loginOptions = (body: object = {}) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/passkey/login-options')
-      .send({ email });
-  const loginVerify = (email: string, authenticationResponse: object) =>
+      .send(body);
+  const loginVerify = (authenticationResponse: object, body: object = {}) =>
     request(app.getHttpServer())
       .post('/api/v1/auth/passkey/login-verify')
-      .send({ email, authenticationResponse });
+      .send({ ...body, authenticationResponse });
+  const signInChallenge = async () =>
+    (await loginOptions().expect(201)).body.challenge as string;
 
   // The answer with what changes on every call left out: the moment, the
-  // request's correlation id, the challenge, and of the credentials offered,
-  // which vary in number, id and transports as real ones do, their fields.
-  const shapeOf = (res: request.Response) => {
+  // request's correlation id and the challenge.
+  const answerOf = (res: request.Response) => {
     const {
       timestamp: _moment,
       correlationId: _request,
+      challenge: _challenge,
       ...body
     } = res.body as Record<string, unknown>;
-    return {
-      status: res.status,
-      body: {
-        ...body,
-        ...(typeof body.challenge === 'string' && { challenge: 'string' }),
-        ...(Array.isArray(body.allowCredentials) && {
-          allowCredentials: [
-            ...new Set(
-              (body.allowCredentials as Record<string, unknown>[]).map(
-                (credential) => Object.keys(credential).sort().join(),
-              ),
-            ),
-          ],
-        }),
-      },
-    };
+    return { status: res.status, body };
   };
 
   beforeAll(async () => {
@@ -116,61 +102,46 @@ describe('Passkey sign-in (e2e)', () => {
     await app.close();
   });
 
-  it('offers options of one shape for an identifier with an account and one without', async () => {
-    const known = await loginOptions(account.email);
-    const unknown = await loginOptions(nobody);
+  // An app opened before signing in named nobody still sends an email.
+  it('offers the same options whatever email is sent, naming no credential', async () => {
+    const options = await loginOptions();
 
-    expect(known.status).toBe(201);
-    expect(shapeOf(unknown)).toEqual(shapeOf(known));
-    // The account's passkey is offered by id; nobody's decoy is the same
-    // every time.
-    expect(known.body.allowCredentials).toEqual([
-      { id: passkey.id, type: 'public-key', transports: ['internal'] },
-    ]);
-    expect((await loginOptions(nobody)).body.allowCredentials).toEqual(
-      unknown.body.allowCredentials,
-    );
-  });
-
-  // Everything in the options but the challenge: what tells two answers
-  // apart when the same identifier is spelt two ways.
-  const offeredTo = async (identifier: string) => {
-    const res = await loginOptions(identifier);
-    const { challenge, ...rest } = res.body as Record<string, unknown>;
-    expect(typeof challenge).toBe('string');
-    return { status: res.status, ...rest };
-  };
-
-  it('answers every spelling of an account alike, as every spelling of nobody', async () => {
-    const account_ = await offeredTo(account.email);
-    for (const spelling of [
-      account.email.toUpperCase(),
-      `  ${account.email} `,
-      account.username,
-      account.username.toUpperCase(),
-      ` ${account.username}`,
-    ]) {
-      expect(await offeredTo(spelling)).toEqual(account_);
-    }
-
-    const nobody_ = await offeredTo(nobody);
-    for (const spelling of [nobody.toUpperCase(), `  ${nobody} `]) {
-      expect(await offeredTo(spelling)).toEqual(nobody_);
-    }
-    expect(nobody_).not.toEqual(account_);
-  });
-
-  it('signs in with the passkey, by email', async () => {
-    const options = await loginOptions(account.email).expect(201);
-
-    const res = await loginVerify(
+    expect(answerOf(options)).toEqual({
+      status: 201,
+      body: {
+        rpId: rp.rpID,
+        timeout: expect.any(Number),
+        userVerification: 'required',
+      },
+    });
+    for (const email of [
       account.email,
-      passkey.answer(options.body.challenge, rp),
+      account.username,
+      `pk_nobody_${id}@example.com`,
+    ]) {
+      expect(answerOf(await loginOptions({ email }))).toEqual(
+        answerOf(options),
+      );
+    }
+  });
+
+  it('signs in with the passkey, naming nobody', async () => {
+    const res = await loginVerify(
+      passkey.answer(await signInChallenge(), rp),
     ).expect(200);
 
     expect(res.body).toEqual({ message: 'Passkey login successful' });
     const cookies = (res.get('Set-Cookie') as string[]) || [];
     expect(cookies.some((c) => c.startsWith('access_token='))).toBe(true);
+  });
+
+  it('signs in for an app that still sends the email', async () => {
+    const email = account.email;
+    const options = await loginOptions({ email }).expect(201);
+
+    await loginVerify(passkey.answer(options.body.challenge, rp), {
+      email,
+    }).expect(200);
   });
 
   // The queries the database is sent while a request runs, each as the
@@ -196,45 +167,28 @@ describe('Passkey sign-in (e2e)', () => {
     }
   };
 
-  it('sends the database the same queries for an account as for nobody', async () => {
-    const forAccount = await queriesSentBy(() =>
-      loginOptions(account.email).expect(201),
-    );
-    const forNobody = await queriesSentBy(() =>
-      loginOptions(nobody).expect(201),
-    );
-    expect(forNobody).toEqual(forAccount);
+  it('reads no account for options, and the same to refuse a forged answer as one of nobody', async () => {
+    expect(await queriesSentBy(() => loginOptions().expect(201))).toEqual([]);
 
-    // Refusals: nobody answering with its decoy, the account with a passkey
-    // that is not its own.
-    const decoy = await loginOptions(nobody).expect(201);
+    const forNobody = softwarePasskey().answer(await signInChallenge(), rp);
     const refusedNobody = await queriesSentBy(() =>
-      loginVerify(
-        nobody,
-        softwarePasskey().answer(
-          decoy.body.challenge,
-          rp,
-          decoy.body.allowCredentials[0].id,
-        ),
-      ).expect(400),
+      loginVerify(forNobody).expect(400),
     );
-    const issued = await loginOptions(account.email).expect(201);
-    const refusedAccount = await queriesSentBy(() =>
-      loginVerify(
-        account.email,
-        softwarePasskey().answer(issued.body.challenge, rp),
-      ).expect(400),
+    // The account's credential id, signed by someone without its key.
+    const forged = softwarePasskey().answer(
+      await signInChallenge(),
+      rp,
+      passkey.id,
     );
-    expect(refusedNobody).toEqual(refusedAccount);
-    // The email, the username exactly and in any case, then the sign-in and
-    // its passkeys by id: one query each, nothing loaded behind them.
-    const lookup = ['passkeys', 'profiles', 'profiles', 'sign_ins', 'sign_ins'];
-    expect(forAccount).toEqual(lookup);
-    expect(refusedAccount).toEqual(lookup);
+    const refusedForged = await queriesSentBy(() =>
+      loginVerify(forged).expect(400),
+    );
+    expect(refusedNobody).toEqual(['passkeys']);
+    expect(refusedForged).toEqual(refusedNobody);
   });
 
   it('keeps no challenge in a row, and takes each one once', async () => {
-    const options = await loginOptions(account.email).expect(201);
+    const challenge = await signInChallenge();
 
     const signIn = await prisma.signIn.findUniqueOrThrow({
       where: { email: account.email },
@@ -249,63 +203,22 @@ describe('Passkey sign-in (e2e)', () => {
       await prisma.passkeyChallenge.count({ where: { userId: signIn.userId } }),
     ).toBe(0);
 
-    const answer = passkey.answer(options.body.challenge, rp);
-    await loginVerify(account.email, answer).expect(200);
-    const replayed = await loginVerify(account.email, answer).expect(400);
+    const answer = passkey.answer(challenge, rp);
+    await loginVerify(answer).expect(200);
+    const replayed = await loginVerify(answer).expect(400);
     expect(replayed.body.message).toBe(PASSKEY_SIGN_IN_REFUSED);
   });
 
-  it('refuses the account an answer to a challenge issued for nobody', async () => {
-    const decoy = await loginOptions(nobody).expect(201);
-
-    const res = await loginVerify(
-      account.email,
-      passkey.answer(decoy.body.challenge, rp),
-    ).expect(400);
-
-    expect(res.body.message).toBe(PASSKEY_SIGN_IN_REFUSED);
-  });
-
-  it('signs in with the passkey by the username in another case', async () => {
-    const shouted = account.username.toUpperCase();
-    const options = await loginOptions(shouted).expect(201);
-    expect(options.body.allowCredentials).toEqual([
-      expect.objectContaining({ id: passkey.id }),
-    ]);
-
-    await loginVerify(
-      shouted,
-      passkey.answer(options.body.challenge, rp),
-    ).expect(200);
-  });
-
-  it('refuses an identifier that names nobody exactly as a passkey that is not of the account', async () => {
-    const decoy = await loginOptions(nobody).expect(201);
+  it('refuses a passkey nobody has exactly as a forged answer', async () => {
     const unknown = await loginVerify(
-      nobody,
-      passkey.answer(
-        decoy.body.challenge,
-        rp,
-        decoy.body.allowCredentials[0].id,
-      ),
+      softwarePasskey().answer(await signInChallenge(), rp),
     );
-
-    const issued = await loginOptions(account.email).expect(201);
-    const foreign = await loginVerify(
-      account.email,
-      softwarePasskey().answer(issued.body.challenge, rp),
-    );
-
-    // Its own credential id, signed by someone without its key.
-    const again = await loginOptions(account.email).expect(201);
     const forged = await loginVerify(
-      account.email,
-      softwarePasskey().answer(again.body.challenge, rp, passkey.id),
+      softwarePasskey().answer(await signInChallenge(), rp, passkey.id),
     );
 
-    expect(shapeOf(unknown)).toEqual(shapeOf(foreign));
-    expect(shapeOf(forged)).toEqual(shapeOf(foreign));
-    expect(shapeOf(unknown)).toEqual({
+    expect(answerOf(forged)).toEqual(answerOf(unknown));
+    expect(answerOf(unknown)).toEqual({
       status: 400,
       body: {
         statusCode: 400,

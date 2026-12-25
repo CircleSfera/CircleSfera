@@ -19,15 +19,11 @@ export const passkeyApi = {
       registrationResponse,
     }),
 
-  getLoginOptions: (email: string) =>
-    apiClient.post('auth/passkey/login-options', { email }),
+  // Names nobody: the device offers the passkeys it has.
+  getLoginOptions: () => apiClient.post('auth/passkey/login-options', {}),
 
-  verifyLogin: (
-    email: string,
-    authenticationResponse: Record<string, unknown>,
-  ) =>
+  verifyLogin: (authenticationResponse: Record<string, unknown>) =>
     apiClient.post<AuthResponse>('auth/passkey/login-verify', {
-      email,
       authenticationResponse,
     }),
 
