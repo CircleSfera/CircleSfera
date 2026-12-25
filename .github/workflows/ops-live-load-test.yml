@@ -45,6 +45,8 @@ jobs:
     env:
       # Of the live service of this job alone, which ends with it.
       LIVEKIT_URL: ws://127.0.0.1:7880
+      # The tool signs in with the key below, not with an account of LiveKit.
+      LIVEKIT_LEGACY_AUTH: '1'
       LIVEKIT_API_KEY: live-load-test
       LIVEKIT_API_SECRET: live-load-test-secret-of-this-job-only-1234567890
       OUT_DIR: /tmp/live-load
