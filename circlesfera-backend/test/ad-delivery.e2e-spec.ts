@@ -434,25 +434,25 @@ describe('Ads of campaigns (e2e)', () => {
     await prisma.adCampaign.delete({ where: { id: campaign.id } });
   });
 
-  it('erases who saw an ad once its campaign is over', async () => {
+  it('erases who saw an ad 60 days before, once its campaign is over', async () => {
     const { ad, campaign } = await advertise();
-    await prisma.adImpression.create({
-      data: {
+    await prisma.adImpression.createMany({
+      data: [59, 61].map((days) => ({
         adId: ad.id,
         userId: viewer.userId,
-        day: new Date(today.getTime() - 10 * DAY_MS),
-        placement: 'FEED',
+        day: new Date(today.getTime() - days * DAY_MS),
+        placement: 'FEED' as const,
         views: 1,
-      },
+      })),
     });
     const kept = () => prisma.adImpression.count({ where: { adId: ad.id } });
     await delivery.purgeOldImpressions();
-    expect(await kept()).toBe(1);
+    expect(await kept()).toBe(2);
     await prisma.adCampaign.update({
       where: { id: campaign.id },
       data: { status: 'COMPLETED' },
     });
     await delivery.purgeOldImpressions();
-    expect(await kept()).toBe(0);
+    expect(await kept()).toBe(1);
   });
 });
