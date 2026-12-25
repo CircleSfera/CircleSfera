@@ -2,8 +2,11 @@ import {
   AD_REJECTION_RULES,
   AD_REVIEW_STATUSES,
   type DecideAdInput,
+  PROMOTION_REJECTION_RULES,
 } from '@circlesfera/shared';
 import { $Enums } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   askForReview,
@@ -25,6 +28,7 @@ import { AdReviewService } from './ad-review.service.js';
 import { AdSetsService } from './ad-sets.service.js';
 import { AdsService } from './ads.service.js';
 import { AdsAccessService } from './ads-access.service.js';
+import { DecideAdDto } from './dto/ad-review.dto.js';
 
 const owner = { userId: 'ana', profileId: 'shop' };
 const failsWith = (errorCode: string, details?: object) =>
@@ -183,6 +187,21 @@ describe('the review of ads', () => {
     expect(Object.values($Enums.AdRejectionRule)).toEqual([
       ...AD_REJECTION_RULES,
     ]);
+  });
+
+  it('refuses a rule the version before this one could not read', async () => {
+    const refused = async (rule: string) => {
+      const dto = plainToInstance(DecideAdDto, {
+        decision: 'REJECTED',
+        submittedAt: '2026-03-10T10:00:00.000Z',
+        rule,
+        reason: 'It sells something not advertised.',
+      });
+      return (await validate(dto)).map(({ property }) => property);
+    };
+    expect(await refused('TOBACCO')).toEqual([]);
+    expect(await refused('MEDICINES')).toEqual(['rule']);
+    expect(PROMOTION_REJECTION_RULES).not.toContain('MEDICINES');
   });
 
   describe('the queue', () => {

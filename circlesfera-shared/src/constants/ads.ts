@@ -160,11 +160,19 @@ export const AD_REJECTION_RULES = [
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
 /**
+ * The rules staff can name today. A rule new in the database is left out until
+ * the version before this one also knows it: going back to a version that does
+ * not would fail to read what was rejected with it.
+ */
+export const NAMEABLE_AD_REJECTION_RULES: readonly AdRejectionRule[] =
+  AD_REJECTION_RULES.filter((rule) => rule !== 'MEDICINES');
+
+/**
  * The rules staff can name to reject a promotion: those of an ad but for who
  * pays for it, which only a campaign declares.
  */
 export type PromotionRejectionRule = Exclude<AdRejectionRule, 'PAYER'>;
-export const PROMOTION_REJECTION_RULES = AD_REJECTION_RULES.filter(
+export const PROMOTION_REJECTION_RULES = NAMEABLE_AD_REJECTION_RULES.filter(
   (rule): rule is PromotionRejectionRule => rule !== 'PAYER',
 );
 

@@ -1,6 +1,5 @@
 // Finds the proof of what a deleted account answered about its ads, for an
 // authority or a judge who asks for it. Nothing in the product reads it.
-// One with no option is an objection to ads chosen by context.
 // The email is read from the standard input, so it stays out of the command
 // line and its history; what is printed is personal data and goes only to who
 // asked for it.
