@@ -148,7 +148,7 @@ services:
     # The rest is for the ffmpeg transcodes
     # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default) and for one replay of a
     # live, which run in this container and count against it. The largest
-    # replay, with 20 guest parts, was measured at 0.7 GB.
+    # replay, with the 20 guests it has at most, was measured at 0.9 GB.
     mem_limit: 3840m
     memswap_limit: 3840m
     networks:
@@ -237,11 +237,17 @@ services:
         redis:
           address: redis:6379
           password: ${REDIS_PASSWORD}
-        # It takes another recording while its processors have one whole one
-        # to spare, not the 2 it sets aside on its own. Less would let in one
-        # too many, and it ends a running recording when they are overloaded.
+        # Each file says when its first picture or sound came, by the clock,
+        # so that what several people sent can be put together afterwards.
+        enable_sync_engine: true
+        # Nothing is encoded again: a camera or a microphone kept as it is sent
+        # takes a small part of a processor and about 40 MB. It takes another
+        # while there is that much to spare of both, a gigabyte left aside: out
+        # of memory, all it is recording would be lost at once.
         cpu_cost:
-          participant_cpu_cost: 1
+          track_cpu_cost: 0.05
+          max_memory: 4
+          memory_cost: 0.04
     volumes:
       - recordings_data:/out
     depends_on:

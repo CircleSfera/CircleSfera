@@ -28,8 +28,13 @@ describe('LiveReplayProcessor', () => {
 
   it('makes the replay of the broadcast named', async () => {
     await processor.process(job());
-    expect(replays.make).toHaveBeenCalledWith('s1');
+    expect(replays.make).toHaveBeenCalledWith('s1', { lastTry: false });
     expect(replays.markFailed).not.toHaveBeenCalled();
+  });
+
+  it('says which try is the last', async () => {
+    await processor.process(job({ attemptsMade: 2 }));
+    expect(replays.make).toHaveBeenCalledWith('s1', { lastTry: true });
   });
 
   it('waits, without using up a try, when the disk has no room for it', async () => {

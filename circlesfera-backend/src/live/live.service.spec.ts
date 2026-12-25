@@ -20,6 +20,7 @@ interface GuestRow {
   invitedAt: Date;
   joinedAt: Date | null;
   endedAt: Date | null;
+  toldRecorded?: boolean;
 }
 
 // The guests of lives, kept as the table would: rows matched on their own
@@ -201,10 +202,8 @@ describe('LiveService', () => {
 
   const mockRecording = {
     isEnabled: vi.fn(() => true),
-    place: vi.fn<AnyFn>(async () => ({ status: 'RECORDING', partId: 'P1' })),
-    begin: vi.fn(async () => 'RECORDING'),
+    place: vi.fn<AnyFn>(async () => 'RECORDING'),
     stop: vi.fn(async () => undefined),
-    startCoHost: vi.fn(async () => undefined),
     stopCoHost: vi.fn(async () => undefined),
     closeRoom: vi.fn(async () => undefined),
     removeFromRoom: vi.fn(async () => undefined),
@@ -281,11 +280,6 @@ describe('LiveService', () => {
       expect(result.stream).toEqual(mockStream);
       expect(typeof result.token).toBe('string');
       expect(mockRecording.place).toHaveBeenCalledWith('stream-1');
-      expect(mockRecording.begin).toHaveBeenCalledWith(
-        'stream-1',
-        'user-1',
-        'P1',
-      );
       expect(result.recording).toBe('RECORDING');
     });
   });
@@ -400,9 +394,9 @@ describe('LiveService', () => {
       }
     });
 
-    it('tells the host when the live could not be recorded, and asks the recorder for nothing', async () => {
+    it('tells the host when the live could not be recorded', async () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-full' });
-      mockRecording.place.mockResolvedValueOnce({ status: 'FAILED' });
+      mockRecording.place.mockResolvedValueOnce('FAILED');
 
       const result = await service.startStream(
         'host-1',
@@ -413,7 +407,6 @@ describe('LiveService', () => {
       );
 
       expect(result.recording).toBe('FAILED');
-      expect(mockRecording.begin).not.toHaveBeenCalled();
     });
 
     it('records nobody whose app did not tell them', async () => {
@@ -1359,15 +1352,16 @@ describe('LiveService', () => {
       it('puts on air, unrecorded, a guest whose app did not tell them', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
-        mockRecording.startCoHost.mockClear();
 
         await service.acceptGuestInvite('stream-1', 'ana');
 
-        expect(guests[0]).toMatchObject({ status: 'ON_AIR' });
-        expect(mockRecording.startCoHost).not.toHaveBeenCalled();
+        expect(guests[0]).toMatchObject({
+          status: 'ON_AIR',
+          toldRecorded: false,
+        });
       });
 
-      it('puts the invited Profile on air with a token that may publish, recorded as themself', async () => {
+      it('puts the invited Profile on air with a token that may publish, to be recorded as themself', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
 
@@ -1386,11 +1380,8 @@ describe('LiveService', () => {
         expect(guests[0]).toMatchObject({
           status: 'ON_AIR',
           joinedAt: expect.any(Date),
+          toldRecorded: true,
         });
-        expect(mockRecording.startCoHost).toHaveBeenCalledWith(
-          'stream-1',
-          'ana',
-        );
         expect(mockServer.emit).toHaveBeenCalledWith('live:cohost_joined', {
           coHostId: 'ana',
           coHostUsername: 'ana_name',
@@ -1408,16 +1399,29 @@ describe('LiveService', () => {
         });
       });
 
-      it('gives a guest already on air a token again, and changes nothing', async () => {
-        seedGuest('stream-1', 'ana', 'ON_AIR', { joinedAt: new Date(5) });
+      it.each([true, false])(
+        'gives a guest already on air a token again, and changes only whether this app told them of the recording (%s)',
+        async (told) => {
+          seedGuest('stream-1', 'ana', 'ON_AIR', {
+            joinedAt: new Date(5),
+            toldRecorded: !told,
+          });
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+          const result = await service.acceptGuestInvite(
+            'stream-1',
+            'ana',
+            told,
+          );
 
-        expect(typeof result.token).toBe('string');
-        expect(guests[0].joinedAt).toEqual(new Date(5));
-        expect(mockPrismaService.liveGuest.updateMany).not.toHaveBeenCalled();
-        expect(mockServer.emit).not.toHaveBeenCalled();
-      });
+          expect(typeof result.token).toBe('string');
+          expect(guests[0]).toMatchObject({
+            status: 'ON_AIR',
+            joinedAt: new Date(5),
+            toldRecorded: told,
+          });
+          expect(mockServer.emit).not.toHaveBeenCalled();
+        },
+      );
 
       it('puts on air under the live lock', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
@@ -1451,7 +1455,6 @@ describe('LiveService', () => {
 
         expect(statusOf('stream-1', 'ana')).toBe('REMOVED');
         expect(createToken).not.toHaveBeenCalled();
-        expect(mockRecording.startCoHost).not.toHaveBeenCalled();
         expect(mockServer.emit).not.toHaveBeenCalled();
         createToken.mockRestore();
       });
@@ -1464,7 +1467,6 @@ describe('LiveService', () => {
             service.acceptGuestInvite('stream-1', 'ana'),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         }
-        expect(mockRecording.startCoHost).not.toHaveBeenCalled();
       });
 
       it.each([

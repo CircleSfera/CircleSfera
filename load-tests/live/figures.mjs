@@ -69,9 +69,10 @@ export function judge({
 
 /**
  * How much of one processor each thing takes: a person on screen, the picture
- * and sound of one of them sent to one person, and a person recorded. The
- * first two are told apart by least squares. A scene in which something fell
- * short says less than what it takes, and is left out.
+ * and sound of one of them sent to one person, and a person recorded, with the
+ * memory this last one takes. The first two are told apart by least squares. A
+ * scene in which something fell short says less than what it takes, and is
+ * left out.
  */
 export function perUnit(scenes) {
   const whole = scenes.filter(({ stop }) => !stop);
@@ -88,11 +89,13 @@ export function perUnit(scenes) {
   }
   const between = aa * bb - ab * ab;
   const withRecorded = whole.filter(({ recorded }) => recorded > 0);
+  const sum = (pick) =>
+    withRecorded.reduce((total, scene) => total + pick(scene), 0);
+  const people = sum(({ recorded }) => recorded);
   return {
     onScreen: (ay * bb - by * ab) / between,
     sent: (by * aa - ay * ab) / between,
-    recorded:
-      withRecorded.reduce((sum, { recorderCores }) => sum + recorderCores, 0) /
-      withRecorded.reduce((sum, { recorded }) => sum + recorded, 0),
+    recorded: sum(({ recorderCores }) => recorderCores) / people,
+    recordedMb: sum(({ recorderMb }) => recorderMb) / people,
   };
 }

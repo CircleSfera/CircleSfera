@@ -25,9 +25,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // clean-up. One whose broadcast is still being recorded, or waits for its
 // replay, is kept as long as a recording is.
 const RAW_KEPT_MS = 48 * 60 * 60 * 1000;
-// The host's file of a broadcast, or one of its guests'.
+// A file of the host of a broadcast or of one of its guests: a picture, a
+// sound, or both in one.
 const RAW_FILE =
-  /^live-[0-9a-f-]{36}-(?:host|cohost-\d+|guest-[0-9a-f-]{36}-\d+)\.mp4$/i;
+  /^live-[0-9a-f-]{36}-(?:host|cohost-\d+|guest-[0-9a-f-]{36}(?:-\d+)?)(?:-TR_[0-9a-z]+-\d+)?\.(?:webm|mp4|ogg)$/i;
 // Where the broadcast's id is in that name.
 const RAW_ID_AT = 'live-'.length;
 const RAW_ID_LENGTH = 36;

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
+import { LIVE_ROOM } from '../../utils/liveRoom';
 import LiveViewer from './LiveViewer';
 
 type Handler = (data?: unknown) => void;
@@ -203,6 +204,8 @@ describe('LiveViewer on the live connection', () => {
       streamId: 'stream-1',
     });
     expect(live.room).toMatchObject({
+      // The very same object each time, or the room would be made again.
+      options: LIVE_ROOM,
       token: 'lk-token',
       video: false,
       audio: false,

@@ -1440,6 +1440,9 @@ model LiveGuest {
   invitedAt DateTime        @default(now())
   joinedAt  DateTime?
   endedAt   DateTime?
+  // Whether the guest's app told them the live is recorded when they went on
+  // air: only then are their camera and microphone recorded.
+  toldRecorded Boolean @default(false)
 
   stream  LiveStream @relation(fields: [streamId], references: [id], onDelete: Cascade)
   profile Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
@@ -1506,18 +1509,24 @@ model ScheduledLiveReminder {
   @@map("scheduled_live_reminders")
 }
 
-// One file the recorder writes for a broadcast: the host's camera and
-// microphone, or a guest's, each recorded apart while they are on air. A
-// guest who joins again has a new part. The replay is composed from them.
+// One file the recorder writes for a broadcast: the picture or the sound of
+// the host or of a guest, as they send it, each in a file of its own. One
+// whose connection is lost sends anew, and has new parts. The replay is
+// composed from them.
 model LiveRecordingPart {
   id         String                  @id @default(uuid())
   streamId   String
   role       LiveRecordingRole
   // The guest a part records; empty for the host's.
   profileId  String?
+  // Whether it holds a picture or a sound, and what the live service calls
+  // it. Empty for one that holds both.
+  kind       MediaKind?
+  trackId    String?
   // The recorder's job; empty until the recorder answers.
   egressId   String?                 @unique
-  // The file's name in the recorder's folder.
+  // The file's name in the recorder's folder; without its extension, which
+  // the recorder chooses, until it is written.
   file       String                  @unique
   status     LiveRecordingPartStatus @default(RECORDING)
   startedAt  DateTime                @default(now())

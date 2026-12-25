@@ -70,6 +70,9 @@ export function stderrTail(stderr: string): string {
   return message.join('\n');
 }
 
+/** The program ran and gave up by itself: the file it was given is at fault. */
+export class RefusedFileError extends Error {}
+
 interface RunResult {
   stdout: string;
   /** Its reader had enough, or could not read it: it did not finish. */
@@ -157,7 +160,9 @@ function run(
         settle(new Error(`${name} was killed with signal ${killedBy}`));
       } else if (code) {
         settle(
-          new Error(`${name} exited with code ${code}: ${stderrTail(stderr)}`),
+          new RefusedFileError(
+            `${name} exited with code ${code}: ${stderrTail(stderr)}`,
+          ),
         );
       } else {
         if (typeof output === 'function' && stdout) output(stdout);
@@ -289,6 +294,54 @@ async function lengthByReading(
     end = Math.max(end, track.last + Math.min(usual, LAST_PIECE_MAX_SEC));
   }
   return end > start ? end - start : null;
+}
+
+/** A stretch of a file, in seconds of its own time. */
+export interface FileStretch {
+  from: number;
+  to: number;
+}
+
+/** What the last picture before a pause is taken to last, in seconds. */
+const PICTURE_LASTS_SEC = 0.1;
+
+/**
+ * When a file on this machine holds something: from its first piece to its
+ * last, cut wherever nothing comes for longer than `pauseSec`. What is sent
+ * live stops while a camera is off, and the file goes on with nothing in it.
+ * Read from its pieces, which are neither decoded nor kept. Empty when it
+ * holds nothing.
+ */
+export async function stretchesOf(
+  file: string,
+  pauseSec: number,
+  options: FfmpegRunOptions = {},
+): Promise<FileStretch[]> {
+  const stretches: FileStretch[] = [];
+  await run(
+    'ffprobe',
+    ffprobeBinary(),
+    [
+      '-v',
+      'error',
+      '-show_entries',
+      'packet=pts_time,duration_time',
+      '-print_format',
+      'csv=print_section=0',
+      file,
+    ],
+    (line) => {
+      const [at, lasts] = line.split(',', 2).map(Number.parseFloat);
+      if (!Number.isFinite(at)) return true;
+      const to = at + (lasts > 0 ? lasts : PICTURE_LASTS_SEC);
+      const last = stretches.at(-1);
+      if (last && at - last.to <= pauseSec) last.to = Math.max(last.to, to);
+      else stretches.push({ from: at, to });
+      return true;
+    },
+    options.signal,
+  );
+  return stretches;
 }
 
 // The longest a timer can wait; a longer one would end at once.

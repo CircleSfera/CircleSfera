@@ -1,20 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { LIVE_GUESTS_MAX } from '@circlesfera/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { UnrecoverableError } from 'bullmq';
 import {
-  type FfprobeData,
-  ffprobe,
-  momentAtPercent,
+  RefusedFileError,
   runFfmpeg,
   screenshotArgs,
+  stretchesOf,
   withTimeout,
 } from '../../common/media/ffmpeg-runner.js';
 import {
-  hostFileName,
-  isGuestFileName,
+  isPartFile,
   REPLAY_FREE_DISK_SHARE,
   recordingsFolder,
 } from '../../live/recording/live-recording.constants.js';
@@ -30,6 +29,38 @@ const REPLAY_MIN_MS = 10 * 60 * 1000;
  * in all.
  */
 const REPLAY_BYTES_PER_MS = 175;
+
+/**
+ * A picture that does not come for longer than this is a camera turned off,
+ * or a connection lost: nothing is seen meanwhile. For less, the last one
+ * stays.
+ */
+const PICTURE_PAUSE_SEC = 1.5;
+
+/** How many times a source comes and goes at most, for the converter. */
+const SHOWN_MAX = 300;
+
+/**
+ * A silence longer than this is given to the converter as a sound. It would
+ * otherwise hold the whole of it in memory, over a gigabyte for each hour a
+ * microphone is off.
+ */
+const SILENCE_MS = 30_000;
+
+/** How long the file of silence is, laid as many times as it is needed. */
+const SILENT_FILE_MS = 10 * 60 * 1000;
+
+/**
+ * How many guests a replay has at most, in all of the broadcast: the converter
+ * keeps some pictures of each in memory, and works beside the rest of the app.
+ */
+const REPLAY_GUESTS_MAX = 20;
+
+/**
+ * A guest whose camera and microphone stop for longer than this left the
+ * broadcast: they lose their place on the screen until they come back.
+ */
+const GUEST_AWAY_MS = 15_000;
 
 /**
  * The replay of a broadcast, kept small: one 720p rendition, quality-based
@@ -80,47 +111,51 @@ function encodeArgs(outputDir: string, playlist: string): string[] {
   ];
 }
 
-/** The replay of a broadcast the host made alone: their picture, upright. */
-export function replayArgs(
-  input: string,
-  outputDir: string,
-  playlist: string,
-): string[] {
-  return [
-    '-i',
-    input,
-    '-y',
-    '-vf',
-    'scale=w=720:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
-    ...encodeArgs(outputDir, playlist),
-  ];
-}
-
-/** One person's recording, and whether it holds sound. */
-export interface ReplayPart {
-  file: string;
-  audio: boolean;
+/** A stretch of the replay, in milliseconds from its start. */
+interface Stretch {
+  fromMs: number;
+  toMs: number;
 }
 
 /**
- * A guest's recording: how long after the host's it began, how long it
- * lasts (unknown: to the end of the replay), and its column of the lower
- * half, counted from 0: its place, from the left, among those on with it.
- * With no column it has no picture, and is only heard.
+ * The files of one person's picture, or of their sound, one after another:
+ * a list the converter reads as one file. When the first begins in the
+ * replay, and when something comes from them.
  */
-export interface GuestReplayPart extends ReplayPart {
+export interface ReplaySource {
+  list: string;
+  fromMs: number;
+  shown: Stretch[];
+}
+
+/** What was recorded of a person. */
+export interface ReplayPerson {
+  pictures: ReplaySource[];
+  sounds: ReplaySource[];
+}
+
+/**
+ * Each time a guest was on air: how long after the replay's start they came
+ * and for how long they stayed, and their column of the lower half, counted
+ * from 0: their place, from the left, among those on with them. With no
+ * column they have no picture, and are only heard.
+ */
+export interface GuestStay {
   offsetMs: number;
-  durationMs: number | null;
+  durationMs: number;
   column: number | null;
 }
 
-/** A guest's recording before it is given a column. */
+/** A guest, with all that was recorded of them and when they were on air. */
+export interface ReplayGuest extends ReplayPerson {
+  stays: GuestStay[];
+}
+
+/** When a guest was on air, before they are given a column. */
 export interface GuestPartTiming {
   offsetMs: number;
-  // Unknown: it is taken to last to the end of the replay.
-  durationMs: number | null;
-  // The guest recorded; empty for a part recorded before guests were named.
-  profileId: string | null;
+  durationMs: number;
+  profileId: string;
 }
 
 /**
@@ -143,18 +178,14 @@ export function placeInColumns(
   for (const { part, index } of order) {
     const free = (column: number): boolean =>
       (freeFrom[column] ?? Number.NEGATIVE_INFINITY) <= part.offsetMs;
-    const guest = part.profileId ?? '';
-    const kept = lastColumn.get(guest);
+    const kept = lastColumn.get(part.profileId);
     let column: number | null = kept !== undefined && free(kept) ? kept : null;
     for (let c = 0; column === null && c < columnsMax; c++) {
       if (free(c)) column = c;
     }
     if (column === null) continue;
-    freeFrom[column] =
-      part.durationMs === null
-        ? Number.POSITIVE_INFINITY
-        : part.offsetMs + part.durationMs;
-    lastColumn.set(guest, column);
+    freeFrom[column] = part.offsetMs + part.durationMs;
+    lastColumn.set(part.profileId, column);
     placed[index] = column;
   }
   return placed;
@@ -171,12 +202,10 @@ const tile = (width: number): string =>
 
 /**
  * A stretch of the replay with the same guests on air throughout: from one
- * moment to another (to the end of the replay when null), and the guest
- * parts on in it, by their index, from the left to the right.
+ * moment to another, and the guests' stays on in it, by their index, from the
+ * left to the right.
  */
-export interface GuestPeriod {
-  fromMs: number;
-  toMs: number | null;
+export interface GuestPeriod extends Stretch {
   parts: number[];
 }
 
@@ -185,9 +214,7 @@ export interface GuestPeriod {
  * begins each time one goes on or leaves. While none is on there is no
  * stretch, and a guest with no picture has no part in them.
  */
-export function guestPeriods(
-  parts: Pick<GuestReplayPart, 'offsetMs' | 'durationMs' | 'column'>[],
-): GuestPeriod[] {
+export function guestPeriods(parts: GuestStay[]): GuestPeriod[] {
   const seen = parts.flatMap(({ offsetMs, durationMs, column }, index) =>
     column === null
       ? []
@@ -196,10 +223,7 @@ export function guestPeriods(
             index,
             column,
             from: offsetMs,
-            to:
-              durationMs === null
-                ? Number.POSITIVE_INFINITY
-                : offsetMs + durationMs,
+            to: offsetMs + durationMs,
           },
         ],
   );
@@ -212,11 +236,10 @@ export function guestPeriods(
       .filter((part) => part.from <= fromMs && part.to > fromMs)
       .sort((a, b) => a.column - b.column);
     if (on.length === 0) return;
-    // Someone is on past this moment, so it is not the last one.
-    const next = moments[at + 1];
     periods.push({
       fromMs,
-      toMs: Number.isFinite(next) ? next : null,
+      // Someone is on past this moment, so it is not the last one.
+      toMs: moments[at + 1],
       parts: on.map(({ index }) => index),
     });
   });
@@ -225,44 +248,95 @@ export function guestPeriods(
 
 const seconds = (ms: number): string => (ms / 1000).toFixed(3);
 
-// The filter option that applies a filter only within the given stretches.
-const during = (periods: Pick<GuestPeriod, 'fromMs' | 'toMs'>[]): string => {
-  const within = periods.map(({ fromMs, toMs }) =>
-    toMs === null
-      ? `gte(t,${seconds(fromMs)})`
-      : `gte(t,${seconds(fromMs)})*lt(t,${seconds(toMs)})`,
-  );
-  return `enable='${within.join('+') || '0'}'`;
-};
+// Whether a moment is within some of the given stretches, as the converter
+// reads it.
+const within = (stretches: Stretch[]): string =>
+  stretches
+    .map(
+      ({ fromMs, toMs }) => `gte(t,${seconds(fromMs)})*lt(t,${seconds(toMs)})`,
+    )
+    .join('+') || '0';
+
+// The filter option that applies a filter only within every one of the given
+// sets of stretches.
+const during = (...sets: Stretch[][]): string =>
+  `enable='${sets.map((set) => (sets.length > 1 ? `(${within(set)})` : within(set))).join('*')}'`;
 
 /**
- * The replay of a broadcast with guests, laid out as it was at each moment:
- * the host alone fills the screen; while guests are on, the host has the
- * upper half and those on share the width of the lower half, each part
- * placed at the moment it began. The sound of everyone is mixed at its own
- * level, and the replay lasts as long as the host's recording. Encoded as a
- * host's replay, with the filters on two threads.
+ * The replay of a broadcast, laid out as it was at each moment: the host alone
+ * fills the screen; while guests are on, the host has the upper half and those
+ * on share the width of the lower half. Each picture and sound is placed at
+ * the moment it began; while a camera is off, its place is black. The sound of
+ * everyone is mixed at its own level.
  *
- * The host's whole picture is the bottom layer; while guests are on, its
- * lower half is painted black, each guest's tile is laid over it, and the
- * host's own half over the upper half.
+ * The bottom layer is black, as long as the replay, with the host's picture
+ * over it; while guests are on, its lower half is painted black, each guest's
+ * tile is laid over it, and the host's own half over the upper half.
+ *
+ * What is to be done with each picture and sound is answered apart, as
+ * `graph`, to be written in `graphFile`: that of a long live is longer than
+ * what a program may be told when it is started.
  */
 export function composeArgs(
-  host: ReplayPart,
-  guests: GuestReplayPart[],
-  outputDir: string,
-  playlist: string,
-): string[] {
-  const periods = guestPeriods(guests);
-  const graph = [
-    '[0:v]setpts=PTS-STARTPTS,fps=30,split=2[whole][half]',
-    `[whole]scale=w=${FULL_WIDTH}:h=${FULL_HEIGHT}:force_original_aspect_ratio=decrease,pad=${FULL_WIDTH}:${FULL_HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,drawbox=x=0:y=${HALF_HEIGHT}:w=${FULL_WIDTH}:h=${HALF_HEIGHT}:color=black:t=fill:${during(periods)}[layer0]`,
-    `[half]${tile(FULL_WIDTH)}[top]`,
-  ];
-  let layer = 0;
-  const sounds: string[] = [];
+  host: ReplayPerson,
+  guests: ReplayGuest[],
+  lastsMs: number,
+  {
+    graphFile,
+    outputDir,
+    playlist,
+  }: { graphFile: string; outputDir: string; playlist: string },
+): { args: string[]; graph: string } {
+  const stays = guests.flatMap((guest, index) =>
+    guest.stays.map((stay) => ({ ...stay, guest: index })),
+  );
+  const periods = guestPeriods(stays);
+  const inputs: string[] = [];
+  const graph: string[] = [];
+  // One more file for the converter to read, by one thread: left to itself,
+  // the program starts one for each processor and file, and each keeps
+  // pictures of its own, which with many guests took more than half of the
+  // server's memory. A picture changes size as whoever sends it has more or
+  // less of a connection, or turns the phone, so nothing is to be set up again
+  // when it does.
+  const read = ({ list }: ReplaySource): number => {
+    const at = inputs.filter((arg) => arg === '-i').length;
+    inputs.push('-threads', '1', '-reinit_filter', '0');
+    inputs.push('-f', 'concat', '-safe', '0', '-i', list);
+    return at;
+  };
+  // A picture as it is sent, made upright and always of one size, at the
+  // moment it came. Each is laid until the next one comes, so none is made
+  // twice.
+  const upright = (source: ReplaySource): string =>
+    `[${read(source)}:v]setpts=PTS-STARTPTS+${seconds(source.fromMs)}/TB,scale=${FULL_WIDTH}:${FULL_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${FULL_WIDTH}:${FULL_HEIGHT}:(ow-iw)/2:(oh-ih)/2:eval=frame,setsar=1`;
+
+  let layers = 0;
+  let below = 'black';
+  const lay = (picture: string, x: number, y: number, when: string) => {
+    layers += 1;
+    graph.push(
+      `[${below}][${picture}]overlay=x=${x}:y=${y}:eof_action=pass:repeatlast=0:${when}[layer${layers}]`,
+    );
+    below = `layer${layers}`;
+  };
+
+  graph.push(
+    `color=c=black:s=${FULL_WIDTH}x${FULL_HEIGHT}:r=30:d=${seconds(lastsMs)},format=yuv420p,setsar=1[black]`,
+  );
+  host.pictures.forEach((source, n) => {
+    graph.push(`${upright(source)}[h${n}]`);
+    lay(`h${n}`, 0, 0, during(source.shown));
+  });
+  if (periods.length > 0) {
+    graph.push(
+      `[${below}]split=2[whole][half]`,
+      `[whole]drawbox=x=0:y=${HALF_HEIGHT}:w=${FULL_WIDTH}:h=${HALF_HEIGHT}:color=black:t=fill:${during(periods)}[alone]`,
+      `[half]${tile(FULL_WIDTH)}[top]`,
+    );
+    below = 'alone';
+  }
   guests.forEach((guest, index) => {
-    const n = index + 1;
     // A guest's tile is as wide, and where, as those on with them leave it:
     // one tile for each of those, shown in its own stretches.
     const tiles = new Map<
@@ -270,7 +344,7 @@ export function composeArgs(
       { width: number; x: number; periods: GuestPeriod[] }
     >();
     for (const period of periods) {
-      const place = period.parts.indexOf(index);
+      const place = period.parts.findIndex((at) => stays[at].guest === index);
       if (place === -1) continue;
       // Even, as the encoder needs.
       const width = Math.floor(FULL_WIDTH / period.parts.length / 2) * 2;
@@ -280,83 +354,192 @@ export function composeArgs(
       shown.periods.push(period);
       tiles.set(key, shown);
     }
-    if (tiles.size > 0) {
-      const views = [...tiles.values()];
+    if (tiles.size === 0) return;
+    const views = [...tiles.values()];
+    guest.pictures.forEach((source, n) => {
+      const name = `g${index}_${n}`;
       graph.push(
-        `[${n}:v]setpts=PTS-STARTPTS+${seconds(guest.offsetMs)}/TB,fps=30,split=${views.length}${views.map((_, view) => `[g${n}_${view}]`).join('')}`,
+        `${upright(source)},split=${views.length}${views.map((_, view) => `[${name}_${view}]`).join('')}`,
       );
       views.forEach(({ width, x, periods: shown }, view) => {
-        graph.push(
-          `[g${n}_${view}]${tile(width)}[t${n}_${view}]`,
-          `[layer${layer}][t${n}_${view}]overlay=x=${x}:y=${HALF_HEIGHT}:eof_action=pass:repeatlast=0:${during(shown)}[layer${layer + 1}]`,
-        );
-        layer += 1;
+        graph.push(`[${name}_${view}]${tile(width)}[t${name}_${view}]`);
+        lay(`t${name}_${view}`, x, HALF_HEIGHT, during(shown, source.shown));
       });
-    }
-    if (guest.audio) {
-      graph.push(
-        `[${n}:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=${guest.offsetMs}:all=1[a${n}]`,
-      );
-      sounds.push(`[a${n}]`);
-    }
+    });
   });
-  // Last, as it ends with the host's recording and the picture with it,
-  // however long a guest's goes on.
-  graph.push(
-    `[layer${layer}][top]overlay=x=0:y=0:shortest=1:${during(periods)},format=yuv420p[v]`,
-  );
-  const audio = host.audio || sounds.length > 0;
-  if (audio) {
-    // The host's sound first, or silence in its place: the mix lasts as
-    // long as it, and the picture's end cuts the silence.
+  if (periods.length > 0) lay('top', 0, 0, during(periods));
+  graph.push(`[${below}]format=yuv420p[v]`);
+
+  const sounds = [host, ...guests].flatMap((person) => person.sounds);
+  if (sounds.length > 0) {
+    // Silence first, as long as the replay: the mix lasts as long as it. Where
+    // a sound stops for a while, silence takes its place, or what comes after
+    // would be heard too soon.
+    graph.push(`anullsrc=r=48000:cl=stereo:d=${seconds(lastsMs)}[silence]`);
+    const heard = sounds.map((source, n) => {
+      graph.push(
+        `[${read(source)}:a]asetpts=PTS-STARTPTS,aresample=48000:async=1,aformat=channel_layouts=stereo,adelay=${Math.round(source.fromMs)}:all=1[a${n}]`,
+      );
+      return `[a${n}]`;
+    });
     graph.push(
-      host.audio
-        ? '[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]'
-        : 'anullsrc=r=48000:cl=stereo[a0]',
-      `[a0]${sounds.join('')}amix=inputs=${sounds.length + 1}:duration=first:normalize=0[a]`,
+      `[silence]${heard.join('')}amix=inputs=${sounds.length + 1}:duration=first:normalize=0[a]`,
     );
   }
-  // Each file is read by one thread: left to itself, the program starts one
-  // for each processor and file, and each keeps pictures of its own, which
-  // with many guests took more than half of the server's memory.
-  const read = (file: string) => ['-threads', '1', '-i', file];
-  return [
-    ...read(host.file),
-    ...guests.flatMap((guest) => read(guest.file)),
+  const args = [
+    ...inputs,
     '-y',
     '-filter_complex_threads',
     '2',
-    '-filter_complex',
-    graph.join(';'),
+    '-/filter_complex',
+    graphFile,
     '-map',
     '[v]',
-    ...(audio ? ['-map', '[a]'] : []),
-    '-shortest',
+    ...(sounds.length > 0 ? ['-map', '[a]'] : []),
+    '-t',
+    seconds(lastsMs),
     ...encodeArgs(outputDir, playlist),
   ];
+  return { args, graph: graph.join(';\n') };
 }
 
-const holds = (data: FfprobeData, kind: 'audio' | 'video'): boolean =>
-  (data.streams ?? []).some((stream) => stream.codec_type === kind);
-
-// How long a file lasts, as read from it; null when it does not say.
-const probedMs = (data: FfprobeData): number | null => {
-  const seconds = Number(data.format?.duration);
-  return Number.isFinite(seconds) ? Math.round(seconds * 1000) : null;
-};
-
-/** A guest's recording found in the recorder's folder. */
-interface FoundGuestPart {
-  file: string;
-  offsetMs: number;
-  durationMs: number | null;
+/** A file of the recorder, with when it holds something, as real time. */
+interface RecordedFile {
+  // Whose it is: null for the host.
   profileId: string | null;
+  kind: 'VIDEO' | 'AUDIO';
+  file: string;
+  // When its own time counts from, and when it holds something.
+  zeroMs: number;
+  shown: Stretch[];
+}
+
+const begins = (file: RecordedFile): number => file.shown[0].fromMs;
+const ends = (file: RecordedFile): number =>
+  file.shown[file.shown.length - 1].toMs;
+
+/**
+ * The text of a list of files the converter reads as one, each beginning when
+ * it did. One still going on when the next begins is cut there. With a file of
+ * silence, a long one between two of them is made of it.
+ */
+export function listOf(
+  files: Pick<RecordedFile, 'file' | 'zeroMs' | 'shown'>[],
+  silentFile?: string,
+): string {
+  const lines = ['ffconcat version 1.0'];
+  const add = (file: string) =>
+    lines.push(`file '${file.replaceAll("'", "'\\''")}'`);
+  files.forEach((file, index) => {
+    add(file.file);
+    const next = files[index + 1];
+    if (!next) return;
+    const from = file.shown[0].fromMs;
+    const to = file.shown[file.shown.length - 1].toMs;
+    const until = next.shown[0].fromMs;
+    if (to > until) lines.push(`outpoint ${seconds(until - file.zeroMs)}`);
+    if (!silentFile || until - to <= SILENCE_MS) {
+      lines.push(`duration ${seconds(until - from)}`);
+      return;
+    }
+    lines.push(`duration ${seconds(to - from)}`);
+    for (let left = until - to; left > 0; left -= SILENT_FILE_MS) {
+      const lasts = seconds(Math.min(left, SILENT_FILE_MS));
+      add(silentFile);
+      lines.push(`outpoint ${lasts}`, `duration ${lasts}`);
+    }
+  });
+  return `${lines.join('\n')}\n`;
+}
+
+/** While a replay is made: where to work, and when to stop. */
+interface Making {
+  work: string;
+  signal: AbortSignal;
+}
+
+/** A part of a recording, its file named by its whole path. */
+interface RecordedPart {
+  role: string;
+  kind: string | null;
+  file: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  profileId: string | null;
+}
+
+/** A guest while they were on air: all they sent, until they left. */
+interface GuestTurn {
+  profileId: string;
+  fromMs: number;
+  toMs: number;
+  files: RecordedFile[];
+}
+
+/** Each time each guest was on air, by what was recorded of them. */
+function guestTurns(files: RecordedFile[]): GuestTurn[] {
+  const turns: GuestTurn[] = [];
+  const latest = new Map<string, GuestTurn>();
+  for (const file of files.toSorted((a, b) => begins(a) - begins(b))) {
+    const { profileId } = file;
+    if (profileId === null) continue;
+    const turn = latest.get(profileId);
+    if (turn && begins(file) - turn.toMs <= GUEST_AWAY_MS) {
+      turn.files.push(file);
+      turn.toMs = Math.max(turn.toMs, ends(file));
+      continue;
+    }
+    const next = {
+      profileId,
+      fromMs: begins(file),
+      toMs: ends(file),
+      files: [file],
+    };
+    latest.set(profileId, next);
+    turns.push(next);
+  }
+  return turns;
+}
+
+/**
+ * Stretches in order, those that touch made one; and, when there are more than
+ * the converter is given, the shortest pauses between them passed over.
+ */
+function joined(stretches: Stretch[]): Stretch[] {
+  for (let pauseMs = 0; ; pauseMs = pauseMs * 2 + 1000) {
+    const made: Stretch[] = [];
+    for (const { fromMs, toMs } of stretches.toSorted(
+      (a, b) => a.fromMs - b.fromMs,
+    )) {
+      const last = made.at(-1);
+      if (last && fromMs - last.toMs <= pauseMs) {
+        last.toMs = Math.max(last.toMs, toMs);
+      } else made.push({ fromMs, toMs });
+    }
+    if (made.length <= SHOWN_MAX) return made;
+  }
+}
+
+/**
+ * The moment of the replay its cover is taken from: a tenth into what is seen
+ * of the host, or of the replay when they never are.
+ */
+function momentSeen(host: ReplayPerson, lastsMs: number): number {
+  const seen = joined(host.pictures.flatMap(({ shown }) => shown));
+  const length = ({ fromMs, toMs }: Stretch) => toMs - fromMs;
+  let left = seen.reduce((sum, stretch) => sum + length(stretch), 0) / 10;
+  for (const stretch of seen) {
+    if (left < length(stretch)) return stretch.fromMs + left;
+    left -= length(stretch);
+  }
+  return lastsMs / 10;
 }
 
 /**
  * Makes the replay of a recorded broadcast: its picture and its stream in a
- * folder of the uploads, as any video's, recorded as the host's own; with
- * the guests' recordings composed below the host's while each was on air.
+ * folder of the uploads, as any video's, recorded as the host's own. The
+ * recorder leaves each camera and each microphone in files of their own; they
+ * are put together here, each at the moment it was sent.
  * The recorder's files are deleted once the replay is saved; a replay that
  * cannot be made keeps them, for another try, until the nightly clean-up.
  */
@@ -392,7 +575,15 @@ export class LiveReplayMaker {
     }
   }
 
-  async make(streamId: string | undefined): Promise<void> {
+  /**
+   * Makes the replay of a broadcast, without the files that are damaged. One
+   * that cannot be read for another reason stops it, for another try, but on
+   * the last one: then it is made without that file too.
+   */
+  async make(
+    streamId: string | undefined,
+    { lastTry = false }: { lastTry?: boolean } = {},
+  ): Promise<void> {
     if (!streamId) {
       throw new UnrecoverableError('Missing broadcast for its replay');
     }
@@ -405,12 +596,13 @@ export class LiveReplayMaker {
         recordingFile: true,
         recordingDurationMs: true,
         recordingParts: {
-          where: { status: 'DONE' },
+          where: { status: 'DONE', kind: { not: null } },
           select: {
             role: true,
+            kind: true,
             file: true,
             startedAt: true,
-            durationMs: true,
+            endedAt: true,
             profileId: true,
           },
           orderBy: { startedAt: 'asc' },
@@ -421,19 +613,12 @@ export class LiveReplayMaker {
     if (stream?.recordingStatus !== 'PROCESSING' || !stream.recordingFile) {
       return;
     }
-    // Only the file the recorder was asked to write for this broadcast.
-    if (stream.recordingFile !== hostFileName(stream.id)) {
-      throw new UnrecoverableError(
-        `The recording of broadcast ${stream.id} is not its own file`,
-      );
-    }
-    const input = path.join(recordingsFolder(), stream.recordingFile);
-    if (!fs.existsSync(input)) {
+    const parts = this.filesOf(stream.id, stream.recordingParts);
+    if (!parts.some((part) => part.role === 'HOST')) {
       throw new UnrecoverableError(
         `The recording of broadcast ${stream.id} is not in the recorder's folder`,
       );
     }
-    const guests = this.guestParts(stream);
 
     // A folder named as a video's stream folder, so that media access and
     // the deletion of the replay treat it as one.
@@ -441,9 +626,12 @@ export class LiveReplayMaker {
     const outputDir = path.join(process.cwd(), 'uploads', baseName);
     await fs.promises.mkdir(outputDir, { recursive: true });
     let keepOutput = false;
-    // The guest files left out of the replay: kept, not deleted with the
-    // others.
+    // The files left out of the replay: kept, not deleted with the others.
     const leftOut = new Set<string>();
+    // Where what the converter is told to do is written.
+    const work = await fs.promises.mkdtemp(
+      path.join(os.tmpdir(), 'live-replay-'),
+    );
     try {
       // Up to twice the recording's length: the replay is encoded again.
       const limitMs = Math.max(
@@ -454,28 +642,34 @@ export class LiveReplayMaker {
         limitMs,
         `The replay of broadcast ${stream.id} timed out`,
         async (signal) => {
-          const host = await ffprobe(input, { signal });
-          const atSec = momentAtPercent(host, 10);
+          const files = await this.readFiles(
+            parts,
+            { lastTry, signal },
+            leftOut,
+          );
+          const { host, guests, lastsMs } = await this.layOut(
+            files,
+            parts,
+            { work, signal },
+            leftOut,
+          );
+          const playlist = path.join(outputDir, 'master.m3u8');
+          const graphFile = path.join(work, 'graph.txt');
+          const { args, graph } = composeArgs(host, guests, lastsMs, {
+            graphFile,
+            outputDir,
+            playlist,
+          });
+          await fs.promises.writeFile(graphFile, graph);
+          await runFfmpeg(args, { signal });
+          // Of the replay itself, while the host is seen.
           await runFfmpeg(
             screenshotArgs(
-              input,
-              atSec,
+              playlist,
+              momentSeen(host, lastsMs) / 1000,
               540,
               path.join(outputDir, 'thumb.jpg'),
             ),
-            { signal },
-          );
-          const playlist = path.join(outputDir, 'master.m3u8');
-          const placed = await this.placeGuests(guests, signal, leftOut);
-          await runFfmpeg(
-            placed.length === 0
-              ? replayArgs(input, outputDir, playlist)
-              : composeArgs(
-                  { file: input, audio: holds(host, 'audio') },
-                  placed,
-                  outputDir,
-                  playlist,
-                ),
             { signal },
           );
         },
@@ -514,6 +708,9 @@ export class LiveReplayMaker {
       keepOutput = written > 0;
       if (!keepOutput) return;
     } finally {
+      await fs.promises
+        .rm(work, { recursive: true, force: true })
+        .catch(() => undefined);
       if (!keepOutput) {
         await fs.promises
           .rm(outputDir, { recursive: true, force: true })
@@ -521,10 +718,10 @@ export class LiveReplayMaker {
       }
     }
 
-    const used = guests
-      .map((guest) => guest.file)
+    const used = parts
+      .map(({ file }) => file)
       .filter((file) => !leftOut.has(file));
-    for (const file of [input, ...used]) {
+    for (const file of used) {
       await fs.promises
         .rm(file, { force: true })
         .catch((error: unknown) =>
@@ -537,94 +734,282 @@ export class LiveReplayMaker {
   }
 
   /**
-   * Reads each guest's recording for its picture, its sound and, when the
-   * recorder did not say, its length, and gives each with a picture its
-   * column: one whose camera was off all along is only heard, and one with
-   * neither is nothing of the replay. A part that finds no column is left
-   * out of the replay, and its file added to `leftOut`: it is not deleted
-   * with the others, and the nightly clean-up takes it later.
+   * The files of a broadcast, in the recorder's folder. Only those named as
+   * the recorder was asked to write them; one missing is left out.
    */
-  private async placeGuests(
-    guests: FoundGuestPart[],
-    signal: AbortSignal,
-    leftOut: Set<string>,
-  ): Promise<GuestReplayPart[]> {
-    const probed: (FoundGuestPart & { audio: boolean; picture: boolean })[] =
-      [];
-    for (const guest of guests) {
-      const data = await ffprobe(guest.file, { signal });
-      probed.push({
-        ...guest,
-        durationMs: guest.durationMs ?? probedMs(data),
-        audio: holds(data, 'audio'),
-        picture: holds(data, 'video'),
-      });
-    }
-    const seen = probed.filter((guest) => guest.picture);
-    const columns = new Map(
-      placeInColumns(seen).map((column, index) => [seen[index], column]),
-    );
-    const parts: GuestReplayPart[] = [];
-    for (const guest of probed) {
-      const { file, offsetMs, durationMs, audio, picture } = guest;
-      const column = columns.get(guest) ?? null;
-      if (picture && column === null) {
-        this.logger.warn(
-          `The guest recording ${path.basename(file)} overlaps more guests than the replay shows: left out, its file kept`,
-        );
-        leftOut.add(file);
-        continue;
-      }
-      if (!picture && !audio) continue;
-      parts.push({ file, offsetMs, durationMs, audio, column });
-    }
-    return parts;
+  private filesOf(streamId: string, parts: RecordedPart[]): RecordedPart[] {
+    return parts.flatMap((part) => {
+      if (!isPartFile(streamId, part.file)) return [];
+      const file = path.join(recordingsFolder(), part.file);
+      if (fs.existsSync(file)) return [{ ...part, file }];
+      this.logger.warn(
+        `The recording ${part.file} is not in the recorder's folder: left out`,
+      );
+      return [];
+    });
   }
 
   /**
-   * The guests' recordings of a broadcast, in the recorder's folder, each
-   * with how long after the host's it began, how long it lasts if the
-   * recorder said, and the guest it records. Only files named as the
-   * recorder was asked to write them; one missing is left out.
+   * Reads when each file holds something. The recorder says when it began to
+   * listen, and the file how long after that something came. One with nothing
+   * in it is nothing of the replay. Nor is one that is damaged, or that no
+   * try could read, which is kept, added to `leftOut`: the others are worth a
+   * replay.
    */
-  private guestParts(stream: {
-    id: string;
-    recordingFile: string | null;
-    recordingParts: {
-      role: string;
-      file: string;
-      startedAt: Date;
-      durationMs: number | null;
-      profileId: string | null;
-    }[];
-  }): FoundGuestPart[] {
-    const host = stream.recordingParts.find(
-      (part) => part.role === 'HOST' && part.file === stream.recordingFile,
-    );
-    if (!host) return [];
-    const guests: FoundGuestPart[] = [];
-    for (const part of stream.recordingParts) {
-      if (part.role !== 'COHOST' || !isGuestFileName(stream.id, part.file)) {
-        continue;
-      }
-      const file = path.join(recordingsFolder(), part.file);
-      if (!fs.existsSync(file)) {
+  private async readFiles(
+    parts: RecordedPart[],
+    { lastTry, signal }: { lastTry: boolean; signal: AbortSignal },
+    leftOut: Set<string>,
+  ): Promise<RecordedFile[]> {
+    const files: RecordedFile[] = [];
+    for (const part of parts) {
+      const kind = part.kind === 'VIDEO' ? 'VIDEO' : 'AUDIO';
+      const zeroMs = part.startedAt.getTime();
+      const stretches = await stretchesOf(part.file, PICTURE_PAUSE_SEC, {
+        signal,
+      }).catch((error: unknown) => {
+        // Out of time, or something else than the file: it may be read the
+        // next time.
+        const damaged = error instanceof RefusedFileError;
+        if (signal.aborted || !(damaged || lastTry)) throw error;
         this.logger.warn(
-          `The guest recording ${part.file} is not in the recorder's folder: left out`,
+          `The recording ${path.basename(part.file)} cannot be read: left out`,
         );
-        continue;
-      }
-      guests.push({
-        file,
-        offsetMs: Math.max(
-          0,
-          part.startedAt.getTime() - host.startedAt.getTime(),
-        ),
-        durationMs: part.durationMs,
-        profileId: part.profileId,
+        leftOut.add(part.file);
+        return [];
+      });
+      if (stretches.length === 0) continue;
+      files.push({
+        profileId: part.role === 'HOST' ? null : part.profileId,
+        kind,
+        file: part.file,
+        zeroMs,
+        shown: stretches.map(({ from, to }) => ({
+          fromMs: zeroMs + from * 1000,
+          toMs: zeroMs + to * 1000,
+        })),
       });
     }
-    return guests;
+    return files;
+  }
+
+  /**
+   * Places everyone in the replay, which goes from the first thing recorded
+   * to the last while the host was there, silent and with no camera as they
+   * may be. A guest who left and came back is placed for each time, in a
+   * column of the lower half when they were seen. One that finds no column is
+   * left out of the replay, as are the guests past the most it has, and their
+   * files added to `leftOut`: they are not deleted with the others, and the
+   * nightly clean-up takes them later.
+   */
+  private async layOut(
+    files: RecordedFile[],
+    parts: RecordedPart[],
+    making: Making,
+    leftOut: Set<string>,
+  ): Promise<{ host: ReplayPerson; guests: ReplayGuest[]; lastsMs: number }> {
+    const ofHost = files.filter((file) => file.profileId === null);
+    if (ofHost.length === 0) {
+      throw new UnrecoverableError('Nothing was recorded of the host');
+    }
+    const startMs = Math.min(...files.map(begins));
+    const hostThereMs = Math.max(
+      ...parts
+        .filter((part) => part.role === 'HOST')
+        .map((part) => part.endedAt?.getTime() ?? 0),
+    );
+    const lastsMs =
+      Math.max(
+        ...ofHost.map(ends),
+        Math.min(hostThereMs, Math.max(...files.map(ends))),
+      ) - startMs;
+    const host = await this.personOf(ofHost, startMs, making, 'host');
+
+    const turns = guestTurns(files);
+    const seen = turns.filter((turn) =>
+      turn.files.some((file) => file.kind === 'VIDEO'),
+    );
+    const columns = new Map(
+      placeInColumns(
+        seen.map(({ profileId, fromMs, toMs }) => ({
+          profileId,
+          offsetMs: fromMs,
+          durationMs: toMs - fromMs,
+        })),
+      ).map((column, index) => [seen[index], column]),
+    );
+    const people = new Map<
+      string,
+      { files: RecordedFile[]; stays: GuestStay[] }
+    >();
+    for (const turn of turns) {
+      const column = columns.get(turn) ?? null;
+      const known = people.get(turn.profileId);
+      if (
+        (column === null && columns.has(turn)) ||
+        (!known && people.size >= REPLAY_GUESTS_MAX)
+      ) {
+        this.logger.warn(
+          'There were more guests than the replay shows: one left out, their files kept',
+        );
+        for (const { file } of turn.files) leftOut.add(file);
+        continue;
+      }
+      const person = known ?? { files: [], stays: [] };
+      person.files.push(...turn.files);
+      person.stays.push({
+        offsetMs: turn.fromMs - startMs,
+        durationMs: turn.toMs - turn.fromMs,
+        column,
+      });
+      people.set(turn.profileId, person);
+    }
+    const guests: ReplayGuest[] = [];
+    for (const { files: sent, stays } of people.values()) {
+      const name = `guest${guests.length}`;
+      guests.push({
+        ...(await this.personOf(sent, startMs, making, name)),
+        stays,
+      });
+    }
+    return { host, guests, lastsMs };
+  }
+
+  // A person's pictures and sounds, each one after another in a list. Those
+  // sent in another format go in a list of their own: the converter reads one
+  // format in each.
+  private async personOf(
+    files: RecordedFile[],
+    startMs: number,
+    making: Making,
+    name: string,
+  ): Promise<ReplayPerson> {
+    const person: ReplayPerson = { pictures: [], sounds: [] };
+    const groups = new Map<string, RecordedFile[]>();
+    for (const file of files.toSorted((a, b) => begins(a) - begins(b))) {
+      const format = `${file.kind}${path.extname(file.file)}`;
+      groups.set(format, [...(groups.get(format) ?? []), file]);
+    }
+    for (const [format, group] of groups) {
+      // Two that begin at the same moment: the later one stands for both.
+      const inOrder = group.filter(
+        (file, index) =>
+          index === group.length - 1 ||
+          seconds(begins(group[index + 1]) - begins(file)) !== seconds(0),
+      );
+      const list = path.join(making.work, `${name}-${format}.txt`);
+      const read =
+        inOrder[0].kind === 'VIDEO'
+          ? inOrder
+          : await this.withoutSilences(inOrder, making, name);
+      const silences =
+        inOrder[0].kind === 'AUDIO' &&
+        read.some(
+          (file, at) =>
+            at > 0 && begins(file) - ends(read[at - 1]) > SILENCE_MS,
+        );
+      await fs.promises.writeFile(
+        list,
+        listOf(read, silences ? await this.silentFile(making) : undefined),
+      );
+      const source = {
+        list,
+        fromMs: begins(inOrder[0]) - startMs,
+        shown: joined(
+          inOrder.flatMap((file) =>
+            file.shown.map(({ fromMs, toMs }) => ({
+              fromMs: fromMs - startMs,
+              toMs: toMs - startMs,
+            })),
+          ),
+        ),
+      };
+      (inOrder[0].kind === 'VIDEO' ? person.pictures : person.sounds).push(
+        source,
+      );
+    }
+    return person;
+  }
+
+  // The files of a sound, one that stops for long cut in what is heard of it,
+  // with nothing encoded again.
+  private async withoutSilences(
+    files: RecordedFile[],
+    { work, signal }: Making,
+    name: string,
+  ): Promise<RecordedFile[]> {
+    const heard: RecordedFile[] = [];
+    for (const file of files) {
+      const pieces: Stretch[][] = [];
+      for (const stretch of file.shown) {
+        const last = pieces.at(-1);
+        const to = last?.at(-1)?.toMs;
+        if (last && to !== undefined && stretch.fromMs - to <= SILENCE_MS) {
+          last.push(stretch);
+        } else pieces.push([stretch]);
+      }
+      if (pieces.length === 1) {
+        heard.push(file);
+        continue;
+      }
+      for (const shown of pieces) {
+        const fromMs = shown[0].fromMs;
+        const lastsMs = shown[shown.length - 1].toMs - fromMs;
+        const piece = path.join(work, `${name}-${heard.length}.ogg`);
+        // From a moment before, so that its first piece is not left out.
+        const at = Math.max(0, fromMs - file.zeroMs - 5);
+        await runFfmpeg(
+          [
+            '-y',
+            '-seek_timestamp',
+            '1',
+            '-ss',
+            seconds(at),
+            '-i',
+            file.file,
+            '-t',
+            seconds(lastsMs + 5),
+            '-c',
+            'copy',
+            // A page of the file for each piece of sound: only the end of a
+            // page says when it is, and one with a pause inside would move
+            // what comes before the pause to the end of it.
+            '-page_duration',
+            '20000',
+            piece,
+          ],
+          { signal },
+        );
+        heard.push({ ...file, file: piece, zeroMs: fromMs, shown });
+      }
+    }
+    // One of them may have been heard in a silence of another.
+    return heard.toSorted((a, b) => begins(a) - begins(b));
+  }
+
+  // A file with nothing to be heard, made once for each replay.
+  private async silentFile({ work, signal }: Making): Promise<string> {
+    const file = path.join(work, 'silence.ogg');
+    if (!fs.existsSync(file)) {
+      const silence = 'anullsrc=r=48000:cl=stereo';
+      const lasts = seconds(SILENT_FILE_MS);
+      await runFfmpeg(
+        [
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          silence,
+          '-t',
+          lasts,
+          '-c:a',
+          'libopus',
+          file,
+        ],
+        { signal },
+      );
+    }
+    return file;
   }
 
   /** A replay that could not be made after every try. */

@@ -82,12 +82,13 @@ test('what each person costs is told apart from what each one watching does', ()
     scene(4, 1, 5),
     scene(1, 1, 100),
     scene(2, 4, 10),
-    { ...recording, recorderCores: 1.8 },
+    { ...recording, recorderCores: 1.8, recorderMb: 150 },
     // At its ceiling, a scene seems to take less.
     { ...scene(1, 1, 900), liveCores: 1.5, stop: 'the ceiling' },
-    { ...recording, recorderCores: 0.2, stop: 'refused' },
+    { ...recording, recorderCores: 0.2, recorderMb: 9, stop: 'refused' },
   ]);
   assert.ok(Math.abs(each.onScreen - 0.02) < 1e-9);
   assert.ok(Math.abs(each.sent - 0.005) < 1e-9);
   assert.equal(each.recorded, 0.9);
+  assert.equal(each.recordedMb, 75);
 });
