@@ -45,9 +45,9 @@ ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
   # The media is read through the backend container, the only one that mounts
   # its volume to write it. Each copy shares with the one before what did not
-  # change, and is kept only when it is whole.
+  # change, and is kept only when it is whole. One run at a time.
   echo "[\$(ts)] Starting media backup"
-  if MEDIA_REACH="\${DC} exec -T backend" ./scripts/backup-media.sh; then
+  if MEDIA_REACH="\${DC} exec -T backend" flock -w 3600 "${BACKUP_DIR}/uploads/.lock" ./scripts/backup-media.sh; then
     echo "[\$(ts)] Media backup OK"
   else
     echo "[\$(ts)] Media backup FAILED" >&2

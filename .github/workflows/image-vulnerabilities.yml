@@ -24,7 +24,8 @@ on:
       - '**/docker-compose*.yml'
       - 'scripts/scan-container-images*.mjs'
       - 'scripts/use-own-base-images.sh'
-      - 'scripts/backup-media*'
+      - 'scripts/backup-*'
+      - 'scripts/install-backup-cron.sh'
       - '.github/workflows/image-vulnerabilities.yml'
   workflow_dispatch:
 
@@ -74,10 +75,12 @@ jobs:
           ./scripts/use-own-base-images.sh ghcr.io/circlesfera/circlesfera/mirror circlesfera-backend/Dockerfile
           docker build -t circlesfera-backend:scan -f circlesfera-backend/Dockerfile .
 
+      - name: Scan
+        run: node scripts/scan-container-images.mjs --own circlesfera-backend:scan --summary "$GITHUB_STEP_SUMMARY"
+
       - name: Test the nightly copy of the media
+        # Neither keeps the other from being seen.
+        if: ${{ !cancelled() }}
         env:
           MEDIA_IMAGE: circlesfera-backend:scan
         run: node --test scripts/backup-media.test.mjs
-
-      - name: Scan
-        run: node scripts/scan-container-images.mjs --own circlesfera-backend:scan --summary "$GITHUB_STEP_SUMMARY"

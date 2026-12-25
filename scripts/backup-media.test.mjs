@@ -41,7 +41,10 @@ describe('backup-media.sh', () => {
 
   const media = (name) => join(folder, 'media', name);
   const inCopies = (...name) => join(folder, 'copies', 'uploads', ...name);
-  const copies = () => readdirSync(inCopies()).toSorted();
+  const copies = () =>
+    readdirSync(inCopies())
+      .filter((name) => name.startsWith('uploads_'))
+      .toSorted();
 
   // Each file written is newer than the one before, whatever the clock says.
   const put = (name, text) => {
@@ -198,6 +201,49 @@ describe('backup-media.sh', () => {
     const bad = run(['check', join(folder, 'again')]);
     assert.equal(bad.status, 1);
     assert.match(bad.stdout, /2 the same, 1 different/);
+
+    // The next copy has it as it is in the media, and the one before as it was.
+    assert.match(copy('uploads_2'), /4 files, 2 of them new/);
+    const three = (night) =>
+      readFileSync(inCopies(night, 'video/three.mp4'), 'utf8');
+    assert.equal(three('uploads_2'), 'three');
+    assert.equal(three('uploads_1'), 'thr33');
+    assert.equal(run(['check', join(folder, 'last')]).status, 0);
+    assert.match(copy('uploads_3'), /4 files, 0 of them new/);
+  });
+
+  it('goes on when a file is deleted while they are copied, and names none', () => {
+    const gone = join(folder, 'gone.sh');
+    writeFileSync(
+      gone,
+      `case "$3" in *"tar -cf"*) rm "${slashes(media('image/one.jpg'))}" ;; esac\n${reach} "$@"\n`,
+    );
+    const done = run([], { MEDIA_REACH: `bash ${slashes(gone)}` });
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stdout, /2 files/);
+    assert.doesNotMatch(done.stdout + done.stderr, /jpg|mp4/);
+  });
+
+  // Whoever runs it as root reads everything, and Windows has no such folders.
+  const readsAll = process.platform === 'win32' || process.getuid?.() === 0;
+  it('keeps no copy when a folder cannot be read', { skip: readsAll }, () => {
+    copy('uploads_1');
+    chmodSync(media('video'), 0o000);
+    try {
+      const done = run();
+      assert.equal(done.status, 1);
+      assert.match(done.stderr, /Not all of the media could be read/);
+      assert.deepEqual(copies(), ['uploads_1']);
+    } finally {
+      chmodSync(media('video'), 0o755);
+    }
+  });
+
+  it('clears what a night cut short left, and never begins from it', () => {
+    copy('uploads_1');
+    mkdirSync(inCopies('uploads_2.partial'));
+    assert.match(copy('uploads_3'), /3 files, 0 of them new/);
+    assert.deepEqual(copies(), ['uploads_1', 'uploads_3']);
   });
 
   it('says when there is nothing to restore', () => {
