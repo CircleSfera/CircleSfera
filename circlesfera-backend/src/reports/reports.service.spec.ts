@@ -126,6 +126,7 @@ describe('ReportsService', () => {
           id: 'live-1',
           hostId: 'host-1',
           audience: 'EVERYONE',
+          guests: [] as object[],
           host: {
             isAccountBanned: false,
             suspendedUntil: null,
@@ -142,6 +143,16 @@ describe('ReportsService', () => {
             targetId: 'live-1',
           }),
         });
+        // Also by a guest of it, who need not be among those it was for.
+        find.mockResolvedValueOnce(
+          live({ audience: 'CLOSE_FRIENDS', guests: [{ id: 'g' }] }),
+        );
+        await report('LIVE', 'live-1');
+        expect(find.mock.calls[0][0].select.guests.where).toEqual({
+          profileId: 'reporter-1',
+          joinedAt: { not: null },
+        });
+        expect(mockPrismaService.report.create).toHaveBeenCalledTimes(2);
         mockPrismaService.report.create.mockClear();
 
         const missing = () =>

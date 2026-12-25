@@ -27,9 +27,9 @@ const REPLAY_MIN_MS = 10 * 60 * 1000;
 /**
  * The most a replay takes, by its length: the ceilings of its picture and
  * its sound (1296 kbps, as encoded below) and what the pieces add, 1400 kbps
- * in all.
+ * in all; twice, as it is kept in pieces and as one video.
  */
-const REPLAY_BYTES_PER_MS = 175;
+const REPLAY_BYTES_PER_MS = 350;
 
 /**
  * A picture that does not come for longer than this is a camera turned off,
@@ -625,6 +625,9 @@ export class LiveReplayMaker {
     // the deletion of the replay treat it as one.
     const baseName = randomUUID();
     const outputDir = path.join(process.cwd(), 'uploads', baseName);
+    // The same as one video, beside the folder, as every video has one: what
+    // is downloaded, and played where the pieces cannot be.
+    const video = `${outputDir}.mp4`;
     await fs.promises.mkdir(outputDir, { recursive: true });
     let keepOutput = false;
     // The files left out of the replay: kept, not deleted with the others.
@@ -667,6 +670,24 @@ export class LiveReplayMaker {
           });
           await fs.promises.writeFile(graphFile, graph);
           await runFfmpeg(args, { signal });
+          // Nothing is encoded again. It leaves the folder once it is whole.
+          const whole = path.join(outputDir, 'whole.mp4');
+          await runFfmpeg(
+            [
+              '-y',
+              '-i',
+              playlist,
+              '-map',
+              '0',
+              '-c',
+              'copy',
+              '-movflags',
+              '+faststart',
+              whole,
+            ],
+            { signal },
+          );
+          await fs.promises.rename(whole, video);
           // Of the replay itself, while the host is seen.
           await runFfmpeg(
             screenshotArgs(
@@ -719,9 +740,11 @@ export class LiveReplayMaker {
         .rm(work, { recursive: true, force: true })
         .catch(() => undefined);
       if (!keepOutput) {
-        await fs.promises
-          .rm(outputDir, { recursive: true, force: true })
-          .catch(() => undefined);
+        for (const left of [video, outputDir]) {
+          await fs.promises
+            .rm(left, { recursive: true, force: true })
+            .catch(() => undefined);
+        }
       }
     }
 

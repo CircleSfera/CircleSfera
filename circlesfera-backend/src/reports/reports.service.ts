@@ -181,8 +181,8 @@ export class ReportsService {
         authorProfileId = message.senderId;
         break;
       }
-      // A live is reported by whoever it was for, on air or later its
-      // recording, which keeps its audience.
+      // A live is reported by whoever it was for, or was on air in it as a
+      // guest.
       case ReportTargetType.LIVE: {
         const live = await this.prisma.liveStream.findUnique({
           where: { id: dto.targetId },
@@ -191,13 +191,18 @@ export class ReportsService {
             hostId: true,
             audience: true,
             host: { select: HOST_SHOWN_SELECT },
+            guests: {
+              where: { profileId: reporterId, joinedAt: { not: null } },
+              select: { id: true },
+            },
           },
         });
         const seen =
           live &&
           hostShown(live.host) &&
           !(await isBlockedEitherWay(this.prisma, reporterId, live.hostId)) &&
-          (await canWatchStream(this.prisma, live, reporterId));
+          (live.guests.length > 0 ||
+            (await canWatchStream(this.prisma, live, reporterId)));
         if (!live || !seen)
           throw AppException.NotFound(
             ErrorCode.STREAM_NOT_FOUND,

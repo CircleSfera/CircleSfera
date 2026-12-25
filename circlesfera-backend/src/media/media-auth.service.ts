@@ -1,6 +1,6 @@
+import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import { FollowStatus, Visibility } from '@prisma/client';
-import { canWatchLiveReplay } from '../common/policies/live-replay-access.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
@@ -90,10 +90,8 @@ interface MessageAccess {
  * post they archived is in their archive: its files are its author's only,
  * and so are those of the comments on such a post.
 
- * Live recording: its host's only until published; once published, the
- * Profile's audience (blocks hide it both ways; a private Profile's is its
- * accepted followers) and staff who moderate lives. That of a broadcast ended
- * by staff is for that staff only.
+ * Live recording: its host's only. Shared, it is a post and is decided as
+ * one. That of a broadcast staff ended is for staff who moderate lives only.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -288,9 +286,17 @@ export class MediaAuthService {
       inFolder.length > 0 && STREAM_FOLDER.test(first)
         ? [`${first}/`, `${first}.`]
         : [normalised];
-    const matchOn = <Column extends string>(...columns: Column[]) => ({
+    const videoName = path.posix.parse(normalised).name;
+    const recordingFolder =
+      inFolder.length === 0 && STREAM_FOLDER.test(videoName)
+        ? `${videoName}/`
+        : null;
+    const matching = <Column extends string>(
+      named: string[],
+      ...columns: Column[]
+    ) => ({
       OR: columns.flatMap((column) =>
-        needles.map(
+        named.map(
           (needle) =>
             ({ [column]: { contains: needle } }) as {
               [Name in Column]?: { contains: string };
@@ -298,6 +304,8 @@ export class MediaAuthService {
         ),
       ),
     });
+    const matchOn = <Column extends string>(...columns: Column[]) =>
+      matching(needles, ...columns);
     const urlMatch = matchOn('url', 'standardUrl', 'thumbnailUrl');
 
     let [
@@ -356,15 +364,16 @@ export class MediaAuthService {
         where: matchOn('mediaUrl'),
         select: { profileId: true },
       }),
-      // The recording of a broadcast: its host's until published.
+      // The recording of a broadcast. Its row names the folder of its pieces
+      // only: the same recording as one video is found by it.
       this.prisma.liveStream.findMany({
-        where: matchOn('hlsUrl', 'replayUrl', 'thumbnailUrl'),
-        select: {
-          hostId: true,
-          publishedAt: true,
-          endedByStaff: true,
-          audience: true,
-        },
+        where: matching(
+          recordingFolder ? [...needles, recordingFolder] : needles,
+          'hlsUrl',
+          'replayUrl',
+          'thumbnailUrl',
+        ),
+        select: { hostId: true, endedByStaff: true },
       }),
     ]);
 
@@ -482,12 +491,8 @@ export class MediaAuthService {
       ...editProject.map((item) =>
         Promise.resolve(item.profileId === viewerProfileId),
       ),
-      // Staff who moderate lives watch what is published, whoever it is for:
-      // it may have been reported.
-      ...liveStream.map(
-        async (item) =>
-          (await canWatchLiveReplay(this.prisma, item, viewerProfileId)) ||
-          (!!item.publishedAt && (await isStaff('live'))),
+      ...liveStream.map((item) =>
+        Promise.resolve(item.hostId === viewerProfileId),
       ),
     ];
 

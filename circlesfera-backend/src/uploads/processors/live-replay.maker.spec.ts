@@ -100,8 +100,19 @@ describe('LiveReplayMaker', () => {
       );
     }
   };
+  // Leaves the one video of the replay when it is asked for.
+  const writesWhole = (args: readonly string[]) => {
+    const out = args[args.length - 1];
+    if (out.endsWith('whole.mp4')) fs.writeFileSync(out, 'one video');
+  };
   const folders = () =>
-    fs.readdirSync(path.join(root, 'uploads')).filter((name) => name);
+    fs
+      .readdirSync(path.join(root, 'uploads'))
+      .filter((name) => !name.endsWith('.mp4'));
+  const videos = () =>
+    fs
+      .readdirSync(path.join(root, 'uploads'))
+      .filter((name) => name.endsWith('.mp4'));
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -119,7 +130,10 @@ describe('LiveReplayMaker', () => {
         to,
       })),
     );
-    vi.mocked(runFfmpeg).mockImplementation(async (args) => listsIn(args));
+    vi.mocked(runFfmpeg).mockImplementation(async (args) => {
+      listsIn(args);
+      writesWhole(args);
+    });
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     vi.stubEnv('LIVE_RECORDINGS_DIR', '');
     tx.liveStream.updateMany.mockResolvedValue({ count: 1 });
@@ -134,15 +148,15 @@ describe('LiveReplayMaker', () => {
 
   describe('hasRoom', () => {
     // A disk of 1000 blocks of 1 MB; 120 of them are always kept free. A
-    // replay of 90 seconds takes 15.75 MB at most.
+    // replay of 90 seconds takes 31.5 MB at most, in pieces and as one video.
     const diskWith = (bavail: number) =>
       vi
         .spyOn(fs.promises, 'statfs')
         .mockResolvedValue({ bavail, blocks: 1000, bsize: 1e6 } as fs.StatsFs);
 
     it.each([
-      [135, false],
-      [136, true],
+      [151, false],
+      [152, true],
     ])('for 90 seconds with %i MB free: %s', async (free, room) => {
       diskWith(free);
       await expect(maker.hasRoom(STREAM)).resolves.toBe(room);
@@ -211,10 +225,11 @@ describe('LiveReplayMaker', () => {
     const during: (string | null)[][] = [];
     vi.mocked(runFfmpeg).mockImplementation(async (args) => {
       listsIn(args);
+      writesWhole(args);
       during.push(marks());
     });
     await maker.make(STREAM);
-    expect(during).toEqual([[STREAM], [STREAM]]);
+    expect(during).toEqual([[STREAM], [STREAM], [STREAM]]);
     // Saved: it is the replay's folder and nothing else.
     expect(marks()).toEqual([null]);
   });
@@ -228,7 +243,9 @@ describe('LiveReplayMaker', () => {
     expect(folder).toMatch(/^[0-9a-f-]{36}$/);
     const out = path.join(root, 'uploads', folder);
     const playlist = path.join(out, 'master.m3u8');
-    const [stream, shot] = vi.mocked(runFfmpeg).mock.calls.map((c) => c[0]);
+    const [stream, whole, shot] = vi
+      .mocked(runFfmpeg)
+      .mock.calls.map((c) => c[0]);
     const list = stream[stream.indexOf('-i') + 1];
     const graphFile = stream[stream.indexOf('-/filter_complex') + 1];
     const told = composeArgs(
@@ -242,6 +259,10 @@ describe('LiveReplayMaker', () => {
     );
     expect(stream).toEqual(told.args);
     expect(graph).toBe(told.graph);
+    // The same as one video beside the folder, with nothing encoded again.
+    expect(whole.join(' ')).toContain(`-i ${playlist} -map 0 -c copy`);
+    expect(fs.readFileSync(`${out}.mp4`, 'utf8')).toBe('one video');
+    expect(fs.existsSync(path.join(out, 'whole.mp4'))).toBe(false);
     // Of the replay itself, a tenth into it.
     expect(shot).toEqual(
       expect.arrayContaining(['6', playlist, path.join(out, 'thumb.jpg')]),
@@ -278,7 +299,7 @@ describe('LiveReplayMaker', () => {
     ];
     await maker.make(STREAM);
     // Twenty seconds in all: a tenth is the end of the first two.
-    expect(vi.mocked(runFfmpeg).mock.calls[1][0]).toContain('60');
+    expect(vi.mocked(runFfmpeg).mock.calls[2][0]).toContain('60');
   });
 
   it('refuses a recording that holds nothing of its host', async () => {
@@ -304,6 +325,7 @@ describe('LiveReplayMaker', () => {
     tx.liveStream.updateMany.mockResolvedValue({ count: 0 });
     await maker.make(STREAM);
     expect(folders()).toEqual([]);
+    expect(videos()).toEqual([]);
     expect(storedFiles.record).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(recordings, FILE))).toBe(true);
   });
@@ -690,7 +712,7 @@ describe('LiveReplayMaker', () => {
       const cuts = vi
         .mocked(runFfmpeg)
         .mock.calls.map(([args]) => args.join(' '))
-        .filter((args) => args.includes('-c copy'));
+        .filter((args) => args.includes('.ogg') && args.includes('-c copy'));
       expect(cuts).toEqual([
         `-y -seek_timestamp 1 -ss 1.995 -i ${path.join(recordings, SOUND)} -t 18.005 -c copy -page_duration 20000 ${path.join(work, 'host-0.ogg')}`,
         `-y -seek_timestamp 1 -ss 1499.995 -i ${path.join(recordings, SOUND)} -t 10.005 -c copy -page_duration 20000 ${path.join(work, 'host-1.ogg')}`,

@@ -128,17 +128,27 @@ export class GetReportsQuery {
                 title: true,
                 thumbnailUrl: true,
                 replayUrl: true,
-                publishedAt: true,
                 endedByStaff: true,
+                // Its recording, once shared.
+                post: {
+                  select: {
+                    media: {
+                      take: 1,
+                      orderBy: { order: 'asc' },
+                      select: { standardUrl: true, thumbnailUrl: true },
+                    },
+                  },
+                },
                 host: { select: { username: true } },
               },
             });
             if (live) {
               // One its host keeps to themselves is not staff's to watch.
-              const shown = !!live.publishedAt || live.endedByStaff;
+              const kept = live.endedByStaff ? live : null;
+              const shared = live.post?.media[0];
               targetContent = {
-                thumbnail: shown ? live.thumbnailUrl : null,
-                videoUrl: shown ? live.replayUrl : null,
+                thumbnail: kept?.thumbnailUrl ?? shared?.thumbnailUrl ?? null,
+                videoUrl: kept?.replayUrl ?? shared?.standardUrl ?? null,
                 text: live.title,
                 type: 'LIVE',
                 author: live.host.username,

@@ -141,7 +141,12 @@ describe.skipIf(!hasFfmpeg)(
         parts = [];
       }
       expect(fs.readdirSync(recordings)).toEqual([]);
-      return path.join(root, saved[0].replayUrl);
+      const file = path.join(root, saved[0].replayUrl);
+      // The same as one video, whole and as long.
+      const video = `${path.dirname(file)}.mp4`;
+      expect(Math.abs(lengthOf(video) - lengthOf(file))).toBeLessThan(0.2);
+      expect(seen(video, 0.5, 360, 320)).toBe(seen(file, 0.5, 360, 320));
+      return file;
     };
 
     // The colour of a point of the replay at a moment.

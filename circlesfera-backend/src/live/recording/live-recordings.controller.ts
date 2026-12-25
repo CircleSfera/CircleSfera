@@ -1,11 +1,11 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
@@ -14,13 +14,12 @@ import {
   type CurrentUserData,
 } from '../../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
-import { ListPublishedRecordingsDto } from './dto/list-published-recordings.dto.js';
+import { ShareRecordingDto } from './dto/share-recording.dto.js';
 import { LiveRecordingsService } from './live-recordings.service.js';
 
 /**
- * The recordings of broadcasts: the host's archive and choices, and a
- * Profile's published "Lives". Every choice is the host's own, checked here
- * on the server.
+ * The recordings of broadcasts: the host's archive and choices. Every choice
+ * is the host's own, checked here on the server.
  */
 @Controller('live-recordings')
 @UseGuards(JwtAuthGuard)
@@ -31,21 +30,6 @@ export class LiveRecordingsController {
   @ApiResponse({ status: 200 })
   listArchive(@CurrentUser() user: CurrentUserData) {
     return this.recordings.listArchive(user.profileId);
-  }
-
-  @Get('profile/:profileId')
-  @ApiResponse({ status: 200 })
-  listPublished(
-    @CurrentUser() user: CurrentUserData,
-    @Param('profileId', ParseUUIDPipe) profileId: string,
-    @Query() query: ListPublishedRecordingsDto,
-  ) {
-    return this.recordings.listPublished(
-      profileId,
-      user.profileId,
-      query.cursor,
-      query.limit,
-    );
   }
 
   @Get(':streamId')
@@ -62,8 +46,9 @@ export class LiveRecordingsController {
   publish(
     @CurrentUser() user: CurrentUserData,
     @Param('streamId', ParseUUIDPipe) streamId: string,
+    @Body() dto: ShareRecordingDto,
   ) {
-    return this.recordings.publish(user.profileId, streamId);
+    return this.recordings.publish(user.profileId, streamId, dto.caption);
   }
 
   @Delete(':streamId')

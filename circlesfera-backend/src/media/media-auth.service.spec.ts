@@ -1308,52 +1308,37 @@ describe('MediaAuthService', () => {
   describe('Live recordings', () => {
     const replay = (over: Record<string, unknown> = {}) => ({
       hostId: 'host-1',
-      publishedAt: new Date('2026-10-01T00:00:00Z'),
       endedByStaff: false,
       ...over,
     });
     const segment = '/uploads/0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/720p_001.ts';
 
-    it('looks a recording up by its stream folder', async () => {
+    const folder = '0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
+
+    it.each([
+      ['a piece', segment],
+      ['the whole video', `/uploads/${folder}.mp4`],
+    ])('is its host’s only: %s', async (_what, file) => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([replay()]);
-      mockPrismaService.profile.findUnique.mockResolvedValue({
-        privacyLevel: 'PUBLIC',
-      });
-      expect(await service.isAccessAllowed(segment, null, null)).toBe(true);
+      expect(await service.isAccessAllowed(file, 'u-1', 'host-1')).toBe(true);
+      expect(await service.isAccessAllowed(file, 'u-2', 'viewer-1')).toBe(
+        false,
+      );
+      expect(await service.isAccessAllowed(file, null, null)).toBe(false);
+      // Found by its folder, the only thing its row names.
       expect(mockPrismaService.liveStream.findMany).toHaveBeenCalledWith({
         where: {
           OR: expect.arrayContaining([
-            {
-              replayUrl: {
-                contains: '0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/',
-              },
-            },
+            { replayUrl: { contains: `${folder}/` } },
           ]),
         },
-        select: {
-          hostId: true,
-          publishedAt: true,
-          endedByStaff: true,
-          audience: true,
-        },
+        select: { hostId: true, endedByStaff: true },
       });
-    });
-
-    it('keeps a recording not published for its host only', async () => {
-      mockPrismaService.liveStream.findMany.mockResolvedValue([
-        replay({ publishedAt: null }),
-      ]);
-      expect(await service.isAccessAllowed(segment, 'u-1', 'host-1')).toBe(
-        true,
-      );
-      expect(await service.isAccessAllowed(segment, 'u-2', 'viewer-1')).toBe(
-        false,
-      );
     });
 
     it('gives the recording of a broadcast ended by staff to staff who moderate lives only, not even to its host', async () => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([
-        replay({ endedByStaff: true, publishedAt: null }),
+        replay({ endedByStaff: true }),
       ]);
       expect(await service.isAccessAllowed(segment, 'u-1', 'host-1')).toBe(
         false,
@@ -1369,58 +1354,11 @@ describe('MediaAuthService', () => {
       // Another row naming the file still decides for itself.
       mockPrismaService.liveStream.findMany.mockResolvedValue([
         replay({ endedByStaff: true }),
-        replay({ publishedAt: null }),
+        replay(),
       ]);
       expect(
         await service.isAccessAllowed(segment, null, null, staffFor('live')),
       ).toBe(false);
-    });
-
-    it('gives staff who moderate lives a published recording, whoever it is for, and not one its host keeps', async () => {
-      const staffFor = (permission: string) => async (what: string) =>
-        what === permission;
-      mockPrismaService.liveStream.findMany.mockResolvedValue([
-        replay({ audience: 'CLOSE_FRIENDS' }),
-      ]);
-      expect(
-        await service.isAccessAllowed(segment, null, null, staffFor('live')),
-      ).toBe(true);
-      expect(
-        await service.isAccessAllowed(segment, null, null, staffFor('content')),
-      ).toBe(false);
-      mockPrismaService.liveStream.findMany.mockResolvedValue([
-        replay({ publishedAt: null }),
-      ]);
-      expect(
-        await service.isAccessAllowed(segment, null, null, staffFor('live')),
-      ).toBe(false);
-    });
-
-    it('hides a published recording across a block', async () => {
-      mockPrismaService.liveStream.findMany.mockResolvedValue([replay()]);
-      mockPrismaService.block.findFirst.mockResolvedValue({ id: 'b-1' });
-      expect(await service.isAccessAllowed(segment, 'u-2', 'viewer-1')).toBe(
-        false,
-      );
-    });
-
-    it("keeps a private Profile's published recording for its accepted followers", async () => {
-      mockPrismaService.liveStream.findMany.mockResolvedValue([replay()]);
-      mockPrismaService.profile.findUnique.mockResolvedValue({
-        privacyLevel: 'PRIVATE',
-      });
-      mockPrismaService.follow.findUnique.mockResolvedValueOnce({
-        status: 'ACCEPTED',
-      });
-      expect(await service.isAccessAllowed(segment, 'u-2', 'viewer-1')).toBe(
-        true,
-      );
-      mockPrismaService.follow.findUnique.mockResolvedValueOnce({
-        status: 'PENDING',
-      });
-      expect(await service.isAccessAllowed(segment, 'u-2', 'viewer-1')).toBe(
-        false,
-      );
     });
   });
 });

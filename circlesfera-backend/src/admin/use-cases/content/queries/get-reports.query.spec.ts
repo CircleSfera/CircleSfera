@@ -47,13 +47,25 @@ describe('GetReportsQuery', () => {
       title: 'Sunday chat',
       thumbnailUrl: '/uploads/x/thumb.jpg',
       replayUrl: '/uploads/x/master.m3u8',
-      publishedAt: null,
       endedByStaff: false,
+      post: null,
       host: { username: 'ana' },
       ...over,
     });
     const lives: Record<string, unknown> = {
-      published: live({ publishedAt: new Date() }),
+      // Its recording is a post now.
+      shared: live({
+        thumbnailUrl: null,
+        replayUrl: null,
+        post: {
+          media: [
+            {
+              standardUrl: '/uploads/x/master.m3u8',
+              thumbnailUrl: '/uploads/x/thumb.jpg',
+            },
+          ],
+        },
+      }),
       ended: live({ endedByStaff: true }),
       kept: live({}),
     };
@@ -61,9 +73,7 @@ describe('GetReportsQuery', () => {
       report: {
         findMany: vi
           .fn()
-          .mockResolvedValue(
-            ['published', 'ended', 'kept', 'gone'].map(report),
-          ),
+          .mockResolvedValue(['shared', 'ended', 'kept', 'gone'].map(report)),
         count: vi.fn().mockResolvedValue(4),
       },
       liveStream: {

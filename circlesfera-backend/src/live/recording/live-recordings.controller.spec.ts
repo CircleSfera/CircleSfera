@@ -6,7 +6,6 @@ import type { LiveRecordingsService } from './live-recordings.service.js';
 describe('LiveRecordingsController', () => {
   const recordings = {
     listArchive: vi.fn(async () => []),
-    listPublished: vi.fn(async () => ({ data: [], nextCursor: null })),
     getOwn: vi.fn(async () => ({})),
     publish: vi.fn(async () => ({ publishedAt: new Date() })),
     remove: vi.fn(async () => ({ success: true })),
@@ -27,15 +26,10 @@ describe('LiveRecordingsController', () => {
     await controller.getOwn(user, 's1');
     expect(recordings.getOwn).toHaveBeenCalledWith('p1', 's1');
 
-    await controller.publish(user, 's1');
-    expect(recordings.publish).toHaveBeenCalledWith('p1', 's1');
+    await controller.publish(user, 's1', { caption: 'Thanks' });
+    expect(recordings.publish).toHaveBeenCalledWith('p1', 's1', 'Thanks');
 
     await controller.remove(user, 's1');
     expect(recordings.remove).toHaveBeenCalledWith('p1', 's1');
-  });
-
-  it("lists a Profile's published recordings as the viewer sees them", async () => {
-    await controller.listPublished(user, 'host', { cursor: 'c', limit: 5 });
-    expect(recordings.listPublished).toHaveBeenCalledWith('host', 'p1', 'c', 5);
   });
 });

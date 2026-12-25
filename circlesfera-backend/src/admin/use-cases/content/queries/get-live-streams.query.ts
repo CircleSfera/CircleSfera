@@ -34,7 +34,7 @@ export class GetLiveStreamsQuery {
           endedAt: true,
           hlsUrl: true,
           replayUrl: true,
-          publishedAt: true,
+          postId: true,
           endedByStaff: true,
           host: {
             select: {
@@ -68,8 +68,7 @@ export class GetLiveStreamsQuery {
       return {
         ...stream,
         // One its host keeps to themselves is not staff's to watch.
-        replayUrl:
-          stream.endedByStaff || stream.publishedAt ? stream.replayUrl : null,
+        replayUrl: stream.endedByStaff ? stream.replayUrl : null,
         host: stream.host
           ? {
               id: stream.host.id,

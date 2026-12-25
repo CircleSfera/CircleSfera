@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../../common/errors/app.exception.js';
-import { replaysListedFor } from '../../common/policies/live-replay-access.policy.js';
+import type { PostsService } from '../../posts/posts.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
@@ -54,9 +54,11 @@ describe('LiveRecordingsService', () => {
     deleteContentFiles: vi.fn(async () => [KEY]),
     deleteFilesOfErasedContent: vi.fn(async () => [KEY]),
   };
+  const posts = { create: vi.fn() };
   const service = new LiveRecordingsService(
     prisma as unknown as PrismaService,
     uploads as unknown as UploadsService,
+    posts as unknown as PostsService,
   );
   const row = (over: Record<string, unknown> = {}) => ({
     id: 's1',
@@ -186,87 +188,107 @@ describe('LiveRecordingsService', () => {
     expect(item.daysLeft).toBe(0);
   });
 
-  describe('listPublished', () => {
-    it('lists a page of published recordings, with the cursor of the next', async () => {
-      prisma.liveStream.findMany.mockResolvedValue([
-        row({ id: 'a', publishedAt: NOW }),
-        row({ id: 'b', publishedAt: NOW }),
-        row({ id: 'c', publishedAt: NOW }),
-      ]);
-      const page = await service.listPublished('host', 'viewer', 'z', 2);
-      expect(prisma.liveStream.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            hostId: 'host',
-            endedByStaff: false,
-            recordingStatus: 'READY',
-            publishedAt: { not: null },
-            // Only the recordings of lives that were for the viewer.
-            AND: [replaysListedFor('host', 'viewer')],
-          },
-          take: 3,
-          cursor: { id: 'z' },
-          skip: 1,
-        }),
-      );
-      expect(page.data.map((item) => item.id)).toEqual(['a', 'b']);
-      expect(page.nextCursor).toBe('b');
-    });
-
-    it('answers the last page with no cursor', async () => {
-      prisma.liveStream.findMany.mockResolvedValue([row({ id: 'a' })]);
-      const page = await service.listPublished('host', null);
-      expect(page.nextCursor).toBeNull();
-      expect(prisma.liveStream.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 13 }),
-      );
-      await service.listPublished('host', null, undefined, 500);
-      expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(
-        expect.objectContaining({ take: 51 }),
-      );
-    });
-
-    it('lists none across a block', async () => {
-      prisma.block.findFirst.mockResolvedValue({ id: 'b' });
-      expect(await service.listPublished('host', 'viewer')).toEqual({
-        data: [],
-        nextCursor: null,
-      });
-      expect(prisma.liveStream.findMany).not.toHaveBeenCalled();
-    });
-  });
-
   describe('publish', () => {
-    it('puts a ready recording on the Profile', async () => {
-      prisma.liveStream.findFirst.mockResolvedValue({
-        status: 'ENDED',
-        recordingStatus: 'READY',
-        replayUrl: REPLAY,
-        publishedAt: null,
+    const ready = (over: Record<string, unknown> = {}) => ({
+      title: 'Hello',
+      audience: 'EVERYONE',
+      status: 'ENDED',
+      endedAt: daysAgo(3),
+      recordingStatus: 'READY',
+      replayUrl: REPLAY,
+      thumbnailUrl: `/uploads/${FOLDER}/thumb.jpg`,
+      ...over,
+    });
+    // Not shared yet, and then as it is.
+    const found = (row: unknown) =>
+      prisma.liveStream.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row);
+
+    beforeEach(() => {
+      prisma.liveStream.findFirst.mockReset();
+      posts.create.mockImplementation(async (_host, _dto, recording) => {
+        await recording.handOver(tx, 'post-1');
+        return { id: 'post-1' };
       });
-      const result = await service.publish('host', 's1');
-      expect(result.publishedAt).toBeInstanceOf(Date);
-      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
+    });
+
+    it('makes the recording a post of the host, and no longer the live’s', async () => {
+      found(ready());
+      const result = await service.publish('host', 's1', 'Thank you all');
+      expect(result).toEqual({
+        publishedAt: expect.any(Date),
+        postId: 'post-1',
+      });
+      expect(posts.create).toHaveBeenCalledWith(
+        'host',
+        {
+          type: 'FRAME',
+          caption: 'Thank you all',
+          visibility: 'PUBLIC',
+          media: [{ url: KEY, type: 'video' }],
+        },
+        {
+          stream: {
+            standardUrl: REPLAY,
+            thumbnailUrl: `/uploads/${FOLDER}/thumb.jpg`,
+          },
+          handOver: expect.any(Function),
+        },
+      );
+      expect(tx.liveStream.updateMany).toHaveBeenCalledWith({
         where: {
           id: 's1',
           hostId: 'host',
+          endedByStaff: false,
           recordingStatus: 'READY',
           publishedAt: null,
+          replayUrl: REPLAY,
         },
-        data: { publishedAt: result.publishedAt },
+        data: {
+          publishedAt: result.publishedAt,
+          postId: 'post-1',
+          recordingStatus: 'NONE',
+          replayUrl: null,
+          thumbnailUrl: null,
+        },
       });
     });
 
-    it('answers a recording already published as it is', async () => {
-      const publishedAt = daysAgo(1);
-      prisma.liveStream.findFirst.mockResolvedValue({
-        status: 'ENDED',
-        recordingStatus: 'READY',
-        replayUrl: REPLAY,
-        publishedAt,
+    it('keeps the audience of the live, and its title when nothing is written', async () => {
+      found(ready({ audience: 'CLOSE_FRIENDS', thumbnailUrl: null }));
+      await service.publish('host', 's1');
+      expect(posts.create).toHaveBeenCalledWith(
+        'host',
+        expect.objectContaining({ caption: 'Hello', visibility: 'PRIVATE' }),
+        expect.objectContaining({ stream: { standardUrl: REPLAY } }),
+      );
+      found(ready({ title: null }));
+      await service.publish('host', 's1');
+      expect(posts.create.mock.calls[1][1].caption).toBeUndefined();
+    });
+
+    it('answers one already shared as it is, with no other post', async () => {
+      const shared = { publishedAt: daysAgo(1), postId: 'post-1' };
+      prisma.liveStream.findFirst.mockResolvedValueOnce(shared);
+      expect(await service.publish('host', 's1')).toEqual(shared);
+      expect(posts.create).not.toHaveBeenCalled();
+    });
+
+    it('makes no post of one deleted, taken down or shared meanwhile', async () => {
+      found(ready());
+      tx.liveStream.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.publish('host', 's1')).rejects.toMatchObject({
+        status: 409,
       });
-      expect(await service.publish('host', 's1')).toEqual({ publishedAt });
-      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('never shares a practice', async () => {
+      found(ready({ audience: 'PRACTICE' }));
+      await expect(service.publish('host', 's1')).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(posts.create).not.toHaveBeenCalled();
     });
 
     it("refuses another's recording, or one of a broadcast ended by staff, as missing", async () => {
@@ -286,11 +308,7 @@ describe('LiveRecordingsService', () => {
       [{ status: 'ENDED', recordingStatus: 'PROCESSING' }],
       [{ status: 'ENDED', recordingStatus: 'NONE' }],
     ])('refuses a recording not ready (%o)', async (state) => {
-      prisma.liveStream.findFirst.mockResolvedValue({
-        ...state,
-        replayUrl: null,
-        publishedAt: null,
-      });
+      found(ready({ ...state, replayUrl: null }));
       await expect(service.publish('host', 's1')).rejects.toMatchObject({
         status: 409,
       });
@@ -303,20 +321,21 @@ describe('LiveRecordingsService', () => {
         status: 'ENDED',
         recordingStatus: 'READY',
         replayUrl: REPLAY,
-        publishedAt: NOW,
+        endedAt: null,
       });
     });
 
     it('deletes the recording and sets its files aside in one transaction', async () => {
       expect(await service.remove('host', 's1')).toEqual({ success: true });
       expect(tx.liveStream.updateMany).toHaveBeenCalledWith({
-        where: { id: 's1', hostId: 'host', recordingStatus: 'READY' },
-        data: {
-          recordingStatus: 'NONE',
-          replayUrl: null,
-          thumbnailUrl: null,
+        where: {
+          id: 's1',
+          hostId: 'host',
+          endedByStaff: false,
+          recordingStatus: 'READY',
           publishedAt: null,
         },
+        data: { recordingStatus: 'NONE', replayUrl: null, thumbnailUrl: null },
       });
       expect(uploads.releaseContentFiles).toHaveBeenCalledWith(
         [KEY],
@@ -326,13 +345,12 @@ describe('LiveRecordingsService', () => {
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
     });
 
-    it('counts the days of one never published from the end of the broadcast', async () => {
+    it('counts its days from the end of the broadcast', async () => {
       prisma.liveStream.findFirst.mockResolvedValue({
         status: 'ENDED',
         endedAt: daysAgo(29),
         recordingStatus: 'READY',
         replayUrl: REPLAY,
-        publishedAt: null,
       });
       await service.remove('host', 's1');
       expect(uploads.releaseContentFiles).toHaveBeenCalledWith(
@@ -375,7 +393,13 @@ describe('LiveRecordingsService', () => {
           endedByStaff: false,
           endedAt: { lt: daysAgo(30) },
         },
-        select: { id: true, hostId: true, replayUrl: true, endedAt: true },
+        select: {
+          id: true,
+          hostId: true,
+          replayUrl: true,
+          endedAt: true,
+          takenDownAt: true,
+        },
         orderBy: { id: 'asc' },
         take: 100,
       });
@@ -422,6 +446,14 @@ describe('LiveRecordingsService', () => {
             endedAt: new Date('2026-04-27T13:00:00Z'),
           },
           { id: 'z', hostId: 'h3', replayUrl: REPLAY, endedAt: null },
+          // Taken down a month after it ended: reviewed from then.
+          {
+            id: 'w',
+            hostId: 'h4',
+            replayUrl: REPLAY,
+            endedAt: new Date('2026-04-20T12:00:00Z'),
+            takenDownAt: new Date('2026-05-20T12:00:00Z'),
+          },
         ])
         .mockResolvedValueOnce([]);
       tx.$queryRaw.mockResolvedValueOnce([
@@ -469,11 +501,13 @@ describe('LiveRecordingsService', () => {
       const [gone, failed, waiting, saved, whole, stuck] = names;
       const file = (name: string, of: string) =>
         path.join(root, 'uploads', name, of);
+      const video = (name: string) => path.join(root, 'uploads', `${name}.mp4`);
       for (const name of [...names, 'folder']) {
         fs.mkdirSync(path.join(root, 'uploads', name), { recursive: true });
         fs.writeFileSync(file(name, '0.ts'), 'video');
         if (name !== whole) fs.writeFileSync(file(name, '.being-made'), name);
       }
+      for (const name of [gone, saved]) fs.writeFileSync(video(name), 'video');
       const streams: Record<string, unknown> = {
         [failed]: { recordingStatus: 'FAILED' },
         [waiting]: { recordingStatus: 'PROCESSING' },
@@ -491,7 +525,7 @@ describe('LiveRecordingsService', () => {
       try {
         await service.eraseExpired(NOW);
         expect(fs.readdirSync(path.join(root, 'uploads')).sort()).toEqual(
-          [waiting, saved, whole, stuck, 'folder'].sort(),
+          [waiting, saved, `${saved}.mp4`, whole, stuck, 'folder'].sort(),
         );
         expect(fs.existsSync(file(gone, '0.ts'))).toBe(false);
         // Saved after all: only its mark goes.
