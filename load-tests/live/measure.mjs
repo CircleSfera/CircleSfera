@@ -44,11 +44,11 @@ mkdirSync(OUT, { recursive: true });
 const FAMILIES = [
   {
     name: 'Lives of one person with 5 watching',
-    steps: [4, 8, 16, 24].map((lives) => ({ lives, onScreen: 1, watching: 5 })),
+    steps: [8, 16, 24, 36].map((lives) => ({ lives, onScreen: 1, watching: 5 })),
   },
   {
     name: 'One live, more and more watching',
-    steps: [25, 50, 100, 200].map((watching) => ({
+    steps: [50, 100, 200, 300].map((watching) => ({
       lives: 1,
       onScreen: 1,
       watching,
@@ -60,7 +60,7 @@ const FAMILIES = [
   },
   {
     name: 'People recorded',
-    steps: [1, 2, 3].map((recorded) => ({
+    steps: [1, 2, 3, 4, 5].map((recorded) => ({
       lives: recorded,
       onScreen: 1,
       watching: 0,
