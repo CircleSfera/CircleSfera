@@ -1,5 +1,5 @@
 import type { Redis } from 'ioredis';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AIService } from '../ai.service.js';
 import {
@@ -14,6 +14,7 @@ import {
   parseVector,
   TOPIC_SWEEP_CURSOR_KEY,
   type TopicAnchor,
+  topicsInForce,
 } from './post-topics.service.js';
 
 // The anchors the service embeds, in its order: the topics, then the
@@ -203,7 +204,73 @@ describe('parseVector', () => {
   });
 });
 
+describe('topicsInForce', () => {
+  it('starts at midnight UTC of the day the Privacy Policy says so', () => {
+    expect(topicsInForce(Date.parse('2027-01-19T23:59:59.999Z'))).toBe(false);
+    expect(topicsInForce(Date.parse('2027-01-20T00:00:00.000Z'))).toBe(true);
+  });
+});
+
 describe('PostTopicsService', () => {
+  // A day on which topics are in force, whatever day the suite runs.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-02-01') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('before the day topics are in force', () => {
+    const travel = asText(axis(topicIndex('travel')));
+    beforeEach(() => {
+      vi.setSystemTime(new Date('2027-01-19T23:59:59Z'));
+    });
+
+    it('gives no topic to a post, and asks the AI for nothing', async () => {
+      const { service, ai, store } = makeService(true, {
+        a: { topic: null, caption: 'Lisbon', vector: travel },
+        b: { topic: null, caption: '', vector: null },
+      });
+
+      await expect(
+        service.assignFromEmbedding('a', axis(topicIndex('travel'))),
+      ).resolves.toBeNull();
+      await service.assignWithoutWords('b');
+      await expect(service.sweep()).resolves.toMatchObject({
+        scanned: 0,
+        assigned: 0,
+      });
+
+      expect(store.get('a')?.topic).toBeNull();
+      expect(store.get('b')?.topic).toBeNull();
+      expect(ai.generateEmbeddings).not.toHaveBeenCalled();
+    });
+
+    it('drops the topic of a post whose words change, and the sweep gives it the new one from that day', async () => {
+      const { service, store } = makeService(true, {
+        a: { topic: 'music', caption: 'Lisbon', vector: travel },
+        b: { topic: 'music', caption: '', vector: null },
+        c: { topic: 'music', caption: 'Our new song', vector: travel },
+      });
+
+      await service.assignFromEmbedding('a', axis(topicIndex('travel')));
+      await service.assignWithoutWords('b');
+      expect([...store.values()].map((post) => post.topic)).toEqual([
+        null,
+        null,
+        'music',
+      ]);
+
+      vi.setSystemTime(new Date('2027-01-20T00:00:00Z'));
+      await service.sweep({ batchSize: 10, maxPerRun: 10, pauseMs: 0 });
+      expect([...store.values()].map((post) => post.topic)).toEqual([
+        'travel',
+        'other',
+        'music',
+      ]);
+    });
+  });
+
   describe('topicFor', () => {
     it('embeds the topics once and keeps them for every later post', async () => {
       const { service, ai } = makeService();

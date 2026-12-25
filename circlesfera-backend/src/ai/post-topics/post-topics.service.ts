@@ -1,5 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { POST_TOPIC_FALLBACK, type PostTopic } from '@circlesfera/shared';
+import {
+  POST_TOPIC_FALLBACK,
+  POST_TOPICS_IN_FORCE_FROM,
+  type PostTopic,
+} from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
@@ -39,6 +43,11 @@ export const TOPIC_SWEEP = {
 // and posts still waiting for their embedding would be read again each time.
 export const TOPIC_SWEEP_CURSOR_KEY = 'post-topics:sweep:after';
 const TOPIC_SWEEP_CURSOR_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+// Whether posts may be given a topic: from the day the Privacy Policy says so.
+export function topicsInForce(now: number = Date.now()): boolean {
+  return now >= Date.parse(`${POST_TOPICS_IN_FORCE_FROM}T00:00:00.000Z`);
+}
 
 // A vector a post's embedding is compared with: a topic's description, or
 // one of the excluded subjects (topic null).
@@ -134,7 +143,10 @@ export function parseVector(text: string): number[] | null {
   return null;
 }
 
-// Gives each post or Frame the topic its embedding is nearest to.
+// Gives each post or Frame the topic its embedding is nearest to, from the day
+// topics are in force. Until then a post is given none, and one whose words
+// change loses the topic it had, which is no longer that of its words; the
+// sweep gives every one its topic from that day.
 // The topics are never shown and no public response carries them.
 @Injectable()
 export class PostTopicsService {
@@ -196,6 +208,10 @@ export class PostTopicsService {
     vector: number[],
   ): Promise<PostTopic | null> {
     try {
+      if (!topicsInForce()) {
+        await this.leaveWithoutTopic(postId);
+        return null;
+      }
       const topic = await this.topicFor(vector);
       if (!topic) return null;
       await this.prisma.post.updateMany({
@@ -213,9 +229,20 @@ export class PostTopicsService {
 
   // A post with no words has nothing to tell what it is about: `other`.
   async assignWithoutWords(postId: string): Promise<void> {
+    if (!topicsInForce()) {
+      await this.leaveWithoutTopic(postId);
+      return;
+    }
     await this.prisma.post.updateMany({
       where: { id: postId },
       data: { topic: POST_TOPIC_FALLBACK },
+    });
+  }
+
+  private async leaveWithoutTopic(postId: string): Promise<void> {
+    await this.prisma.post.updateMany({
+      where: { id: postId },
+      data: { topic: null },
     });
   }
 
@@ -264,7 +291,7 @@ export class PostTopicsService {
       waitingForEmbedding: 0,
       byTopic: {},
     };
-    if (!this.ai.isConfigured()) return result;
+    if (!topicsInForce() || !this.ai.isConfigured()) return result;
     const anchors = await this.topicAnchors();
 
     let afterId = await this.readCursor();
