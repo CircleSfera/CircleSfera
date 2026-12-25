@@ -281,7 +281,7 @@ describe('UsersController', () => {
     );
 
     mockUsersService.markLegalNoticeSeen.mockClear();
-    for (const seen of ['2026-12-27#3', '2027-01-01', '', null, 2]) {
+    for (const seen of ['2026-12-27#9', '2027-01-01', '', null, 2]) {
       await request(app.getHttpServer())
         .post('/api/v1/users/me/legal-notice-seen')
         .set(BEARER)
