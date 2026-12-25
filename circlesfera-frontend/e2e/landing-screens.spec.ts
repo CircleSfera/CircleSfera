@@ -638,8 +638,11 @@ test('Safari draws the phones as Chrome does', async ({ page }) => {
       drawn(page, '/features', part, undefined, safari),
     ]);
     expect(here.length).toBeGreaterThan(5);
-    // Each writes the same colour, and rounds what it measures, its own way.
-    const places = (all: Piece[]) => all.map((one) => ({ ...one, look: '' }));
+    // Each writes colours and draws letters its own way, so a word is wider in
+    // one than in the other and moves what stands beside it. What each phone
+    // holds, and where it stands from top to bottom, is the same.
+    const places = (all: Piece[]) =>
+      all.map((one) => ({ ...one, x: 0, width: 0, look: '' }));
     expect
       .soft(differences(places(here), places(there), 3), `phone ${part}`)
       .toEqual([]);
