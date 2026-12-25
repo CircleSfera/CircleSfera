@@ -51,7 +51,6 @@ function useInvitation(token: string | null) {
     enabled: !!token,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
     networkMode: 'always',
   });
 }

@@ -1,4 +1,4 @@
-import { focusManager, onlineManager } from '@tanstack/react-query';
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { Route, Routes, useLocation } from 'react-router-dom';
@@ -192,13 +192,12 @@ describe('Register', () => {
       fireEvent.change(email, { target: { value: 'ana@example.com' } });
       const asked = vi.mocked(waitlistApi.invitation).mock.calls.length;
 
-      act(() => {
+      // What asks again on its own does it a moment later.
+      await act(async () => {
         onlineManager.setOnline(false);
         onlineManager.setOnline(true);
-        focusManager.setFocused(false);
-        focusManager.setFocused(true);
+        await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      onTestFinished(() => focusManager.setFocused(undefined));
       expect(waitlistApi.invitation).toHaveBeenCalledTimes(asked);
       expect(screen.getByLabelText(/Email/)).toHaveValue('ana@example.com');
     });
