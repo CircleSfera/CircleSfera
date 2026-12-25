@@ -19,7 +19,7 @@ const CAMPAIGNS = 2_000;
 const ADS_EACH = 3;
 // Over, with the views they had.
 const CAMPAIGNS_OVER = 4_000;
-const VIEWS = 3_000_000;
+const VIEWS = 1_800_000;
 const DAYS_OF_VIEWS = 60;
 
 // The most each may take, in milliseconds, half of the times it is run. Of

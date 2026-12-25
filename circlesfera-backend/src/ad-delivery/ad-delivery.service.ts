@@ -35,6 +35,10 @@ export const AD_VIEWS_PER_PERSON_PER_DAY = 3;
 // never all of them.
 const ADS_CONSIDERED = 30;
 const ADS_OF_ONE_ADVERTISER = 3;
+// How many ad sets have their ads read first, in their turn. When too few of
+// them can be shown, this many times more are read next.
+const AD_SETS_READ_FIRST = 60;
+const MORE_AD_SETS_EACH_TIME = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Who saw what is kept these days from the view: as long as the advertiser may
 // question what it cost, and it is given back if it is found to be false.
@@ -62,6 +66,30 @@ export type AdToShow = { postId: string; advertiserId: string; ad: ShownAd };
 // What says whether a Profile may advertise.
 const ADVERTISER = { id: true, accountType: true, verificationLevel: true };
 
+// What says whether an ad set reaches a person, and how often it comes first.
+const AD_SET_TURN = {
+  id: true,
+  countries: true,
+  languages: true,
+  topics: true,
+  budgetType: true,
+  budgetCents: true,
+  notChargedCents: true,
+  startsOn: true,
+  endsOn: true,
+  spentCents: true,
+  spendDay: true,
+  spentTodayCents: true,
+} satisfies Prisma.AdSetSelect;
+
+// The days and the campaign of an ad set that runs: paid, with no payment in
+// dispute.
+const running = (now: Date) => ({
+  startsOn: { lte: dayOf(now) },
+  endsOn: { gte: dayOf(now) },
+  campaign: { status: 'ACTIVE' as const, disputedAt: null },
+});
+
 // An ad on the air on a day: approved, of a post that may still be
 // advertised, of a paid campaign with no payment in dispute, and of a Profile
 // and an account in good standing. Never for the person who pays for it,
@@ -71,11 +99,9 @@ const onTheAir = (viewerUserId: string, now: Date) =>
     reviewStatus: 'APPROVED',
     post: ADVERTISABLE_POST,
     adSet: {
-      startsOn: { lte: dayOf(now) },
-      endsOn: { gte: dayOf(now) },
+      ...running(now),
       campaign: {
-        status: 'ACTIVE',
-        disputedAt: null,
+        ...running(now).campaign,
         profile: {
           userId: { not: viewerUserId },
           user: { isActive: true },
@@ -86,6 +112,31 @@ const onTheAir = (viewerUserId: string, now: Date) =>
       },
     },
   }) satisfies Prisma.AdWhereInput;
+
+// What is read of an ad to show it.
+const AD_TO_SHOW = {
+  id: true,
+  adSetId: true,
+  postId: true,
+  destinationUrl: true,
+  payerName: true,
+  adSet: {
+    select: {
+      campaign: {
+        select: { objective: true, profile: { select: ADVERTISER } },
+      },
+    },
+  },
+} satisfies Prisma.AdSelect;
+
+type DrawnAd = Prisma.AdGetPayload<{ select: typeof AD_TO_SHOW }> & {
+  postId: string;
+  advertiser: string;
+  reasons: AdReasons;
+};
+
+// The ads this person saw as often as a day allows, and the posts of the page.
+type LeftOut = { adIds: Set<string>; postIds: Set<string> };
 
 // Which ads fill the places of a page, and what their views and clicks do.
 @Injectable()
@@ -109,32 +160,18 @@ export class AdDeliveryService {
     now: Date = new Date(),
   ): Promise<AdToShow[]> {
     const day = dayOf(now);
-    const running = await this.prisma.ad.findMany({
+    // First the ad sets alone, by what they say themselves: with many
+    // campaigns on the air, reading the ads, posts and advertisers of all of
+    // them for each page would take far longer than choosing.
+    const sets = await this.prisma.adSet.findMany({
       where: {
-        AND: [
-          onTheAir(viewer.userId, now),
-          { adSet: { placements: { has: placement }, ...within(viewer) } },
-          // Among Frames there are only Frames.
-          ...(placement === 'FRAMES'
-            ? [{ post: { type: 'FRAME' } } as const]
-            : []),
-        ],
+        ...running(now),
+        placements: { has: placement },
+        ...within(viewer),
       },
-      select: {
-        id: true,
-        postId: true,
-        destinationUrl: true,
-        payerName: true,
-        adSet: {
-          include: {
-            campaign: {
-              select: { objective: true, profile: { select: ADVERTISER } },
-            },
-          },
-        },
-      },
+      select: AD_SET_TURN,
     });
-    const onPace = running.filter(({ adSet }) => isOnPace(adSet, now, day));
+    const onPace = sets.filter((adSet) => isOnPace(adSet, now, day));
     if (onPace.length === 0) return [];
 
     const [seen, watched] = await Promise.all([
@@ -148,82 +185,126 @@ export class AdDeliveryService {
       }),
       this.topicsOf(viewer, onPace, pagePostIds),
     ]);
-    const seenEnough = new Set(seen.map(({ adId }) => adId));
-    const onPage = new Set(pagePostIds);
-
-    const aimed = onPace.flatMap((ad) => {
-      const reasons = reasonsFor(ad.adSet, viewer, watched);
-      return reasons && !seenEnough.has(ad.id) && !onPage.has(ad.postId ?? '')
-        ? [{ ...ad, reasons }]
-        : [];
-    });
-    // Only while the Profile shows the mark of its company, whose name the
-    // person reads on the ad.
-    const names = await verifiedCompanyNames(this.prisma, this.crypto, [
-      ...new Map(
-        aimed.map(({ adSet: { campaign } }) => [
-          campaign.profile.id,
-          campaign.profile,
-        ]),
-      ).values(),
-    ]);
-    const allowed = aimed.filter((ad) =>
-      names.has(ad.adSet.campaign.profile.id),
-    );
-    // The ads of a set share what is left of its budget: more of them give it
-    // no more turns.
-    const inSet = new Map<string, number>();
-    for (const { adSet } of allowed) {
-      inSet.set(adSet.id, (inSet.get(adSet.id) ?? 0) + 1);
-    }
+    const leftOut: LeftOut = {
+      adIds: new Set(seen.map(({ adId }) => adId)),
+      postIds: new Set(pagePostIds),
+    };
     const seed = `${viewer.profileId}:${day.toISOString()}:${pagePostIds[0]}`;
-    const taken = new Map<string, number>();
-    const drawn = inTurnByBudget(
-      allowed.map((ad) => ({
-        ...ad,
-        budgetLeft: adBudgetLeft(ad.adSet) / (inSet.get(ad.adSet.id) ?? 1),
-      })),
+    // Each ad set by what is left of its budget: more ads in it give it no
+    // more turns.
+    const inTurn = inTurnByBudget(
+      onPace.flatMap((adSet) => {
+        const reasons = reasonsFor(adSet, viewer, watched);
+        return reasons
+          ? [{ id: adSet.id, reasons, budgetLeft: adBudgetLeft(adSet) }]
+          : [];
+      }),
       seed,
-    )
-      .filter(({ adSet }) => {
-        const { id } = adSet.campaign.profile;
-        const ofTheirs = (taken.get(id) ?? 0) + 1;
-        taken.set(id, ofTheirs);
-        return ofTheirs <= ADS_OF_ONE_ADVERTISER;
-      })
-      .slice(0, ADS_CONSIDERED);
-    return drawn.flatMap((ad) => {
+    );
+
+    let drawn: DrawnAd[] = [];
+    let read = 0;
+    let next = AD_SETS_READ_FIRST;
+    const found: DrawnAd[][] = [];
+    while (read < inTurn.length && drawn.length < ADS_CONSIDERED) {
+      found.push(
+        ...(await this.adsOf(
+          inTurn.slice(read, read + next),
+          viewer,
+          placement,
+          leftOut,
+          seed,
+          now,
+        )),
+      );
+      read += next;
+      next *= MORE_AD_SETS_EACH_TIME;
+      drawn = oneOfEachSetFirst(found);
+    }
+    return drawn.map(({ id, postId, advertiser, reasons, ...ad }) => {
       const { profile, objective } = ad.adSet.campaign;
-      const advertiser = names.get(profile.id);
-      if (!ad.postId || !advertiser) return [];
       return {
-        postId: ad.postId,
+        postId,
         advertiserId: profile.id,
         ad: {
-          id: ad.id,
+          id,
           placement,
           objective,
           advertiser,
           payer: ad.payerName,
           destinationUrl:
             objective === 'LINK_CLICKS' ? ad.destinationUrl : null,
-          reasons: ad.reasons,
+          reasons,
         },
       };
     });
+  }
+
+  // The ads of these ad sets that may go on the page, those of each set
+  // together and in the order drawn for them.
+  private async adsOf(
+    sets: Array<{ id: string; reasons: AdReasons }>,
+    viewer: AdViewer,
+    placement: AdPlacement,
+    leftOut: LeftOut,
+    seed: string,
+    now: Date,
+  ): Promise<DrawnAd[][]> {
+    const read = await this.prisma.ad.findMany({
+      where: {
+        AND: [
+          { adSetId: { in: sets.map(({ id }) => id) } },
+          onTheAir(viewer.userId, now),
+          // Among Frames there are only Frames.
+          ...(placement === 'FRAMES'
+            ? [{ post: { type: 'FRAME' } } as const]
+            : []),
+        ],
+      },
+      select: AD_TO_SHOW,
+    });
+    const ads = read.filter(
+      ({ id, postId }) =>
+        !leftOut.adIds.has(id) && !leftOut.postIds.has(postId ?? ''),
+    );
+    // Only while the Profile shows the mark of its company, whose name the
+    // person reads on the ad.
+    const names = await verifiedCompanyNames(this.prisma, this.crypto, [
+      ...new Map(
+        ads.map(({ adSet: { campaign } }) => [
+          campaign.profile.id,
+          campaign.profile,
+        ]),
+      ).values(),
+    ]);
+    const bySet = new Map<string, Array<(typeof ads)[number]>>();
+    for (const ad of ads) {
+      bySet.set(ad.adSetId, [...(bySet.get(ad.adSetId) ?? []), ad]);
+    }
+    return sets.map(({ id, reasons }) =>
+      inTurnByBudget(
+        (bySet.get(id) ?? []).map((ad) => ({ ...ad, budgetLeft: 1 })),
+        seed,
+      ).flatMap((ad) => {
+        const advertiser = names.get(ad.adSet.campaign.profile.id);
+        return ad.postId && advertiser
+          ? [{ ...ad, postId: ad.postId, advertiser, reasons }]
+          : [];
+      }),
+    );
   }
 
   // What the person is watching, read only when some ad is aimed at a topic,
   // never of someone who objects to it, and never before topics are in force.
   private async topicsOf(
     viewer: AdViewer,
-    ads: Array<{ adSet: { topics: string[] } }>,
+    adSets: Array<{ topics: string[] }>,
     postIds: string[],
   ): Promise<string[]> {
     if (
       viewer.objects ||
       !topicsInForce() ||
-      !ads.some(({ adSet }) => adSet.topics.length > 0)
+      !adSets.some(({ topics }) => topics.length > 0)
     ) {
       return [];
     }
@@ -538,6 +619,23 @@ function reasonsFor(
     return null;
   }
   return { language, country, interests, context };
+}
+
+// The ads of the sets in their turn, one of each set before the second of any,
+// and only some of one advertiser.
+function oneOfEachSetFirst(sets: DrawnAd[][]): DrawnAd[] {
+  const most = Math.max(0, ...sets.map((ads) => ads.length));
+  const taken = new Map<string, number>();
+  return Array.from({ length: most }, (_, i) =>
+    sets.flatMap((ads) => ads.slice(i, i + 1)),
+  )
+    .flat()
+    .filter(({ adSet: { campaign } }) => {
+      const ofTheirs = (taken.get(campaign.profile.id) ?? 0) + 1;
+      taken.set(campaign.profile.id, ofTheirs);
+      return ofTheirs <= ADS_OF_ONE_ADVERTISER;
+    })
+    .slice(0, ADS_CONSIDERED);
 }
 
 // Where a view or a click counts: where the app says, if the ad is bought for
