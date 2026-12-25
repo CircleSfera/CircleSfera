@@ -14,12 +14,12 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   canShareRecording,
   type LiveRecording,
-  recordingFile,
   recordingLength,
 } from '../../services/liveRecordings';
 import HlsVideoPlayer from '../common/HlsVideoPlayer';
 import { buttonLook } from '../ui/buttonLook';
 import { LiveControl, LiveFrame, LiveHost } from './LivePieces';
+import RecordingDownload from './RecordingDownload';
 import { useRecordingActions } from './useRecordingActions';
 
 interface LiveReplayPlayerProps {
@@ -249,14 +249,12 @@ function Replay({
                   </p>
                 )}
                 <div className="flex items-center">
-                  <a
-                    href={recordingFile(replayUrl)}
-                    download
-                    aria-label={t('live.recording.download')}
-                    className="live-icon flex h-11 w-11 items-center justify-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  <RecordingDownload
+                    replayUrl={replayUrl}
+                    className="live-icon flex h-11 w-11 items-center justify-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-40"
                   >
                     <Download className="h-6 w-6" aria-hidden />
-                  </a>
+                  </RecordingDownload>
                   <LiveControl
                     label={t('live.recording.delete')}
                     onClick={() => ask(askDelete)}

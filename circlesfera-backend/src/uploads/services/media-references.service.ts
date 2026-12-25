@@ -185,6 +185,11 @@ export class MediaReferencesService {
           keys.add(value.trim());
           const name = path.basename(value.trim());
           if (name) keys.add(name);
+          // The one video a stream was made of, or is kept as, beside its
+          // folder: used with it though no row names it.
+          if (name === 'master.m3u8') {
+            keys.add(`${path.posix.dirname(value.trim())}.mp4`);
+          }
         }
       }
     }

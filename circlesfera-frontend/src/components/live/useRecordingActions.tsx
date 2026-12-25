@@ -6,6 +6,7 @@ import {
   type LiveRecording,
   liveRecordingsApi,
 } from '../../services/liveRecordings';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { FORM_COLUMN } from '../ui/buttonWidth';
@@ -60,7 +61,8 @@ export function useRecordingActions({
       }
       onShared(postId);
     },
-    onError: () => toast.error(t('live.recording.share_failed')),
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, t, 'live.recording.share_failed')),
   });
   const deleting = useMutation({
     mutationFn: (recording: LiveRecording) =>

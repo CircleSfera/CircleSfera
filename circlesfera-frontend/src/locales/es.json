@@ -6409,7 +6409,9 @@
       "share_failed": "No se ha podido compartir. Inténtalo de nuevo.",
       "play_failed": "No se ha podido reproducir la grabación. Ciérrala e inténtalo de nuevo.",
       "share_what": "Será una publicación más de tu perfil. La verá quien pueda ver tu perfil.",
-      "not_shareable": "Era solo para tus mejores amigos, así que no se comparte."
+      "not_shareable": "Era solo para tus mejores amigos, así que no se comparte.",
+      "downloading": "Descargando…",
+      "download_failed": "No se ha podido descargar. Inténtalo de nuevo."
     },
     "host_fallback": "Creador Live",
     "host_n": "Host {{n}}",

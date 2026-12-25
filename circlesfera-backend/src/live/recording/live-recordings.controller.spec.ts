@@ -1,5 +1,7 @@
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CurrentUserData } from '../../auth/decorators/current-user.decorator.js';
+import { EmailVerifiedGuard } from '../../auth/guards/email-verified.guard.js';
 import { LiveRecordingsController } from './live-recordings.controller.js';
 import type { LiveRecordingsService } from './live-recordings.service.js';
 
@@ -17,6 +19,12 @@ describe('LiveRecordingsController', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('asks for a verified email to share, as to make any post', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, controller.publish)).toEqual([
+      EmailVerifiedGuard,
+    ]);
   });
 
   it("acts for the session's Profile only", async () => {

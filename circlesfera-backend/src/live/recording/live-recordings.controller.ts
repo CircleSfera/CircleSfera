@@ -13,6 +13,7 @@ import {
   CurrentUser,
   type CurrentUserData,
 } from '../../auth/decorators/current-user.decorator.js';
+import { EmailVerifiedGuard } from '../../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { ShareRecordingDto } from './dto/share-recording.dto.js';
 import { LiveRecordingsService } from './live-recordings.service.js';
@@ -41,7 +42,9 @@ export class LiveRecordingsController {
     return this.recordings.getOwn(user.profileId, streamId);
   }
 
+  // Makes a post, so it asks what making one does.
   @Post(':streamId/publish')
+  @UseGuards(EmailVerifiedGuard)
   @ApiResponse({ status: 201 })
   publish(
     @CurrentUser() user: CurrentUserData,

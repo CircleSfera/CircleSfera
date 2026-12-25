@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { FRAME_COVER_MAX_TIME_MS } from '../../common/constants/media-duration.constants.js';
+import { PUBLISHED_COVER_MAX_TIME_MS } from '../../common/constants/media-duration.constants.js';
 import {
   NotWithCoverTime,
   POST_CAPTION_MAX_LENGTH,
@@ -39,12 +39,12 @@ export class UpdatePostDto {
     required: false,
     type: () => Number,
     minimum: 0,
-    maximum: FRAME_COVER_MAX_TIME_MS,
+    maximum: PUBLISHED_COVER_MAX_TIME_MS,
   })
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(FRAME_COVER_MAX_TIME_MS)
+  @Max(PUBLISHED_COVER_MAX_TIME_MS)
   coverTimeMs?: number;
 
   // For a frame: the address of an image the author uploaded, to use as the

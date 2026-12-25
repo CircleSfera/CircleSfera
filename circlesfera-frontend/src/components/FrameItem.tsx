@@ -266,13 +266,14 @@ export default function FrameItem({
   ]);
 
   const libraryTrack = libraryTrackUrl(post);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
 
   useEffect(() => {
     if (isPlaying && videoRef.current) {
       // When a library track is played over it, the video's own sound is
       // muted; one with the song already mixed in keeps its sound.
-      const hasLibraryAudio = Boolean(libraryTrack);
-      videoRef.current.muted = hasLibraryAudio ? true : isMuted;
+      videoRef.current.muted = libraryTrack ? true : isMutedRef.current;
       videoRef.current.currentTime = 0;
       videoRef.current.play().catch(() => {
         logger.log('Autoplay blocked, falling back to muted');
@@ -291,7 +292,12 @@ export default function FrameItem({
         watchTimeRef.current = 0;
       }
     }
-  }, [isPlaying, post.id, libraryTrack, isMuted, setMuted]);
+  }, [isPlaying, post.id, libraryTrack, setMuted]);
+
+  // The sound goes on and off where the video is, without starting it again.
+  useEffect(() => {
+    if (videoRef.current && !libraryTrack) videoRef.current.muted = isMuted;
+  }, [isMuted, libraryTrack]);
 
   useSyncedLibraryAudio({
     enabled: isPlaying,
@@ -591,6 +597,7 @@ export default function FrameItem({
           type="range"
           min="0"
           max="100"
+          step="any"
           value={progress}
           onChange={handleSeek}
           className="w-full absolute inset-0 min-h-0 opacity-0 cursor-pointer z-40"

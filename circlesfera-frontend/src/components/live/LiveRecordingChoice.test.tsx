@@ -138,6 +138,17 @@ describe('LiveRecordingChoice', () => {
         'It couldn’t be shared. Try again.',
       ),
     );
+    // Why, when the server says it.
+    api.share.mockRejectedValue({
+      status: 403,
+      data: { errorCode: 'CONTENT_POSTING_DISABLED' },
+    });
+    press('Share', dialog);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenLastCalledWith(
+        'Posting is turned off right now.',
+      ),
+    );
     // Its words are still there to try again.
     expect(screen.getByLabelText('Caption')).toHaveValue('Hello');
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));

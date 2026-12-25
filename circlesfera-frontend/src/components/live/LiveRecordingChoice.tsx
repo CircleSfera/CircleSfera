@@ -6,10 +6,10 @@ import {
   canShareRecording,
   type LiveRecording,
   liveRecordingsApi,
-  recordingFile,
 } from '../../services/liveRecordings';
 import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_STACK } from '../ui/buttonWidth';
+import RecordingDownload from './RecordingDownload';
 import { useRecordingActions } from './useRecordingActions';
 
 // How often the summary asks whether the recording is ready.
@@ -97,13 +97,10 @@ export default function LiveRecordingChoice({
             </button>
           )}
           {recording.replayUrl && (
-            <a
-              href={recordingFile(recording.replayUrl)}
-              download
+            <RecordingDownload
+              replayUrl={recording.replayUrl}
               className={buttonLook('secondary')}
-            >
-              {t('live.recording.download')}
-            </a>
+            />
           )}
           <button
             type="button"

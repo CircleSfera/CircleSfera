@@ -80,6 +80,7 @@ describe('MediaReferencesService', () => {
     const prisma = prismaWith({
       comment: [{ voiceUrl: '/uploads/c.webm', url: null }],
       collection: [{ coverUrl: '/uploads/cover.jpg' }],
+      liveStream: [{ replayUrl: '/uploads/live/master.m3u8' }],
       editClips: [{ key: '/uploads/clip.mp4' }],
     });
     const service = new MediaReferencesService(
@@ -94,6 +95,10 @@ describe('MediaReferencesService', () => {
         'c.webm',
         '/uploads/cover.jpg',
         'cover.jpg',
+        // A stream, and the one video kept beside its folder.
+        '/uploads/live/master.m3u8',
+        'master.m3u8',
+        '/uploads/live.mp4',
         // A draft's clip is in use too.
         '/uploads/clip.mp4',
         'clip.mp4',

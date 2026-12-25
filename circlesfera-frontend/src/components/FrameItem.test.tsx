@@ -237,6 +237,14 @@ describe('FrameItem', () => {
       expect(video().muted).toBe(false);
     });
 
+    it('switches the sound where the video is, without starting it again', () => {
+      show(frame());
+      reportTime(12);
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+      expect(video().muted).toBe(false);
+      expect(video().currentTime).toBe(12);
+    });
+
     it('silences the video itself when a library track plays over it', () => {
       useFrameStore.setState({ isMuted: false });
       show(frame({ audio: { url: 'https://media.test/track.mp3' } } as never));

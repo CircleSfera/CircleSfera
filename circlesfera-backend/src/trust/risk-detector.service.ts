@@ -339,7 +339,7 @@ export class RiskDetectorService implements OnModuleInit {
   }
 
   // Distinct reporters in the last 7 days about the Profile itself or its
-  // posts, comments and messages.
+  // posts, stories, lives, comments and messages.
   private async distinctReportersLastWeek(
     profileId: string,
     userId: string,
@@ -353,6 +353,8 @@ export class RiskDetectorService implements OnModuleInit {
         AND (
           (r."targetType"::text = 'USER' AND r."targetId" = ${userId})
           OR (r."targetType"::text = 'POST' AND r."targetId" IN (SELECT id FROM posts WHERE "profileId" = ${profileId}))
+          OR (r."targetType"::text = 'STORY' AND r."targetId" IN (SELECT id FROM stories WHERE "profileId" = ${profileId}))
+          OR (r."targetType"::text = 'LIVE' AND r."targetId" IN (SELECT id FROM live_streams WHERE "hostId" = ${profileId}))
           OR (r."targetType"::text = 'COMMENT' AND r."targetId" IN (SELECT id FROM comments WHERE "profileId" = ${profileId}))
           OR (r."targetType"::text = 'MESSAGE' AND r."targetId" IN (SELECT id FROM messages WHERE "senderId" = ${profileId}))
         )

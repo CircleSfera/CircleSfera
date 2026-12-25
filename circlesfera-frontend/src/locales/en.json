@@ -6409,7 +6409,9 @@
       "share_failed": "It couldn’t be shared. Try again.",
       "play_failed": "The recording couldn’t be played. Close it and try again.",
       "share_what": "It becomes one more post on your profile, for whoever can see your profile.",
-      "not_shareable": "It was only for your close friends, so it isn’t shared."
+      "not_shareable": "It was only for your close friends, so it isn’t shared.",
+      "downloading": "Downloading…",
+      "download_failed": "It couldn’t be downloaded. Try again."
     },
     "host_fallback": "Live creator",
     "host_n": "Host {{n}}",

@@ -5,6 +5,7 @@ import { LiveRecordingsService } from '../src/live/recording/live-recordings.ser
 import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { RiskDetectorService } from '../src/trust/risk-detector.service.js';
 import { StoredFilesService } from '../src/uploads/services/stored-files.service.js';
 import type { UploadsService } from '../src/uploads/uploads.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -151,6 +152,29 @@ describe('The recording of a live shared as a post (e2e)', () => {
         where: { url: `/uploads/${live.name}.mp4` },
       }),
     ).toBe(1);
+  });
+
+  it('counts who reports a live among those who report its host', async () => {
+    const live = await recorded();
+    await prisma.report.create({
+      data: {
+        reporterId: people.viewer.profile,
+        targetType: 'LIVE',
+        targetId: live.id,
+      },
+    });
+    const detector = new RiskDetectorService(prisma, {} as never, {} as never);
+    // Read by the evaluation of a Profile, which writes: only the count here.
+    const reporters = await (
+      detector as unknown as {
+        distinctReportersLastWeek(
+          profile: string,
+          user: string,
+        ): Promise<number>;
+      }
+    ).distinctReportersLastWeek(people.host.profile, people.host.user);
+    expect(reporters).toBe(1);
+    await prisma.report.deleteMany({ where: { targetId: live.id } });
   });
 
   it('makes no post of one staff took down', async () => {
