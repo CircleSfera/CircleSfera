@@ -32,6 +32,7 @@ describe('the address to return to after signing in', () => {
     '/verify-email?token=t-1',
     '/reset-password?token=t-2',
     '/newsletter/unsubscribe?token=t-3',
+    '/waitlist/leave?token=t-4',
   ])('sends %j home instead', (raw) => {
     expect(safeReturnPath(raw)).toBe('/');
   });

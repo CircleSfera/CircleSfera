@@ -20,12 +20,14 @@ import {
   maskEmail,
 } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { WaitlistLeave } from './waitlist-leave.js';
 
 // No account owns these addresses, so emails use the default language.
 const mockPrisma = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
 
 const mockSendTransacEmail = vi.fn();
 const newsletterTokens = { tokenFor: (id: string) => `tok.${id}` };
+const waitlistTokens = { tokenForEmail: () => 'leave.token' };
 
 const { MockBrevoError } = vi.hoisted(() => {
   class MockBrevoError extends Error {
@@ -79,6 +81,7 @@ describe('EmailService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+        { provide: WaitlistLeave, useValue: waitlistTokens },
         {
           provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
           useValue: mockEmailQueue,
@@ -114,6 +117,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -231,8 +235,18 @@ describe('EmailService', () => {
           to: 'test@example.com',
           subject: 'Ya estás en la Waitlist de CircleSfera',
           html: expect.stringContaining('Tu sitio está guardado'),
+          headers: {
+            'List-Unsubscribe':
+              '<http://localhost:5173/api/v1/waitlist/leave?token=leave.token>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
         }),
       );
+      const { html } = mockEmailQueue.add.mock.calls[0][1];
+      expect(html).toContain(
+        'href="http://localhost:5173/waitlist/leave?token=leave.token"',
+      );
+      expect(html).toContain('Salir de la Waitlist de CircleSfera');
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
       ).not.toHaveBeenCalled();
@@ -743,6 +757,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -853,6 +868,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,

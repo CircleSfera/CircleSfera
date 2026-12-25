@@ -106,6 +106,7 @@ export function isCsrfExempt(normalizedPath: string): boolean {
     // A mail client's one-click unsubscribe posts without cookies. The
     // route has no session and asks for the signed token of its link.
     normalizedPath === '/api/v1/newsletter/unsubscribe' ||
+    normalizedPath === '/api/v1/waitlist/leave' ||
     // Slack posts slash commands and button clicks without cookies. Both
     // routes ask for Slack's signature of the request (SlackGuard), and a
     // click acts only as the member of staff behind that Slack account.

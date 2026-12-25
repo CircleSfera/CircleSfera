@@ -70,6 +70,12 @@ const cases: Case[] = [
     ['/auth/verify-email', { token: 'tok' }],
   ],
   [
+    'waitlist.leave',
+    () => waitlistApi.leave('tok'),
+    'post',
+    ['/waitlist/leave', { token: 'tok' }],
+  ],
+  [
     'auth.unsubscribeNewsletter',
     () => authApi.unsubscribeNewsletter('tok'),
     'post',

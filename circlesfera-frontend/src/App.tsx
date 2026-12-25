@@ -88,6 +88,7 @@ const AudioPage = lazy(() => import('./pages/AudioPage'));
 const PlacePage = lazy(() => import('./pages/PlacePage'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const WaitlistLeave = lazy(() => import('./pages/WaitlistLeave'));
 const NewsletterUnsubscribe = lazy(
   () => import('./pages/NewsletterUnsubscribe'),
 );
@@ -285,6 +286,7 @@ function App() {
         />
         {/* The Waitlist is on the front page. */}
         <Route path="/waitlist" element={<WaitlistRedirect />} />
+        <Route path="/waitlist/leave" element={<WaitlistLeave />} />
         <Route
           path="/accounts/emailsignup"
           element={<SignupLegacyRedirect />}

@@ -33,4 +33,14 @@ export class WaitlistService {
       await this.emailService.sendWaitlistJoinedEmail(email, locale);
     }
   }
+
+  /**
+   * Takes off the list the address with this hash, that of a WaitlistLeave
+   * link. One that is no longer there has nothing to delete.
+   */
+  async leave(emailHash: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      DELETE FROM "waitlist"
+      WHERE encode(sha256(convert_to(lower("email"), 'UTF8')), 'hex') = ${emailHash}`;
+  }
 }

@@ -41,21 +41,14 @@ interface LayoutOptions {
   note?: string;
   // The email has an address to answer to; otherwise it says it has none.
   canReply?: boolean;
-  // A newsletter: the link that unsubscribes its reader in one step.
-  unsubscribeUrl?: string;
+  // The link in the footer that leaves what sent the email, in one step.
+  leave?: { text: string; url: string };
 }
 
 function layout(
   ctx: EmailContext,
   copy: EmailCopy,
-  {
-    title,
-    content,
-    button,
-    note,
-    canReply = false,
-    unsubscribeUrl,
-  }: LayoutOptions,
+  { title, content, button, note, canReply = false, leave }: LayoutOptions,
 ): string {
   const year = String(new Date().getFullYear());
   const logoUrl = `${ctx.frontendUrl}/email/logo.png`;
@@ -146,9 +139,9 @@ function layout(
               ${fill(copy.footer, { year })}<br>
               ${canReply ? copy.replyable : copy.automated}<br>
               <a href="${ctx.frontendUrl}/privacy" target="_blank" style="color: ${BRAND.textMuted}; text-decoration: underline;">${copy.privacy}</a>${
-                unsubscribeUrl
+                leave
                   ? `<br>
-              <a href="${escapeHtml(unsubscribeUrl)}" target="_blank" style="color: ${BRAND.textMuted}; text-decoration: underline;">${copy.unsubscribe}</a>`
+              <a href="${escapeHtml(leave.url)}" target="_blank" style="color: ${BRAND.textMuted}; text-decoration: underline;">${leave.text}</a>`
                   : ''
               }
             </td>
@@ -164,7 +157,7 @@ function layout(
 // Each builder returns the subject and HTML in the recipient's language.
 // Values from people (names, staff notes, replies) are escaped here.
 export const EmailTemplates = {
-  waitlistJoined: (ctx: EmailContext): RenderedEmail => {
+  waitlistJoined: (ctx: EmailContext, leaveUrl: string): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     return {
       subject: copy.waitlistJoined.subject,
@@ -172,6 +165,7 @@ export const EmailTemplates = {
         title: copy.waitlistJoined.title,
         content: copy.waitlistJoined.body,
         note: copy.waitlistJoined.footer,
+        leave: { text: copy.waitlistLeave, url: leaveUrl },
       }),
     };
   },
@@ -280,7 +274,9 @@ export const EmailTemplates = {
         buttonText && buttonUrl
           ? { text: buttonText, url: buttonUrl }
           : undefined,
-      unsubscribeUrl,
+      leave: unsubscribeUrl
+        ? { text: EMAIL_COPY[ctx.locale].unsubscribe, url: unsubscribeUrl }
+        : undefined,
     }),
   }),
 

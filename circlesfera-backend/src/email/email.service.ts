@@ -22,6 +22,7 @@ import {
   type RenderedEmail,
 } from './email-templates.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { WaitlistLeave } from './waitlist-leave.js';
 
 // An address as the logs may show it: the first letter and the domain.
 export function maskEmail(address: string): string {
@@ -109,6 +110,7 @@ export class EmailService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(NewsletterUnsubscribe)
     private readonly newsletterUnsubscribe: NewsletterUnsubscribe,
+    @Inject(WaitlistLeave) private readonly waitlistLeave: WaitlistLeave,
   ) {
     const apiKey = this.configService.get<string>('BREVO_API_KEY');
     if (apiKey) {
@@ -168,15 +170,28 @@ export class EmailService {
 
   // Someone joined the waitlist: they are on it, and will be written to when
   // they can create an account. In the language they joined in, since there
-  // is no account to read it from.
+  // is no account to read it from. It carries the link that leaves the list.
   async sendWaitlistJoinedEmail(email: string, locale: EmailContext['locale']) {
+    const frontendUrl = this.frontendUrl();
+    const token = encodeURIComponent(this.waitlistLeave.tokenForEmail(email));
     await this.send(
       email,
-      EmailTemplates.waitlistJoined({
-        locale,
-        frontendUrl: this.frontendUrl(),
-      }),
+      EmailTemplates.waitlistJoined(
+        { locale, frontendUrl },
+        `${frontendUrl}/waitlist/leave?token=${token}`,
+      ),
+      undefined,
+      this.oneClick(`${frontendUrl}/api/v1/waitlist/leave?token=${token}`),
     );
+  }
+
+  // The headers that let a mail client offer its own button to leave, with
+  // one click and no page (RFC 8058).
+  private oneClick(url: string) {
+    return {
+      'List-Unsubscribe': `<${url}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    };
   }
 
   // Email verification link for a newly registered account.
@@ -256,10 +271,9 @@ export class EmailService {
       ),
       undefined,
       token
-        ? {
-            'List-Unsubscribe': `<${ctx.frontendUrl}/api/v1/newsletter/unsubscribe?token=${token}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-          }
+        ? this.oneClick(
+            `${ctx.frontendUrl}/api/v1/newsletter/unsubscribe?token=${token}`,
+          )
         : undefined,
     );
   }

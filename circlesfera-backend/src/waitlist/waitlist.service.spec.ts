@@ -6,9 +6,13 @@ import { WaitlistService } from './waitlist.service.js';
 describe('WaitlistService', () => {
   const findFirst = vi.fn();
   const createMany = vi.fn();
+  const $executeRaw = vi.fn();
   const sendWaitlistJoinedEmail = vi.fn();
   const service = new WaitlistService(
-    { waitlist: { findFirst, createMany } } as unknown as PrismaService,
+    {
+      waitlist: { findFirst, createMany },
+      $executeRaw,
+    } as unknown as PrismaService,
     { sendWaitlistJoinedEmail } as unknown as EmailService,
   );
 
@@ -41,6 +45,14 @@ describe('WaitlistService', () => {
     });
     expect(createMany).not.toHaveBeenCalled();
     expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
+  });
+
+  it('takes off the address of the link, and fails about nothing once it is gone', async () => {
+    $executeRaw.mockResolvedValue(0);
+    await expect(service.leave('hash-1')).resolves.toBe(undefined);
+    const [sql, ...values] = $executeRaw.mock.calls[0];
+    expect(sql.join('?')).toMatch(/DELETE FROM "waitlist"\s+WHERE .* = \?$/);
+    expect(values).toEqual(['hash-1']);
   });
 
   it('writes once to an email sent twice at the same moment', async () => {

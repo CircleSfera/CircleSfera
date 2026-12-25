@@ -83,6 +83,7 @@ describe('isCsrfExempt', () => {
       '/api/v1/security/csp-report',
       '/api/v1/helpdesk/inbound/email',
       '/api/v1/newsletter/unsubscribe',
+      '/api/v1/waitlist/leave',
       '/socket.io',
     ]) {
       expect(isCsrfExempt(path)).toBe(true);
