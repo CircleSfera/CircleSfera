@@ -37,6 +37,8 @@ describe('LiveCapacityService', () => {
     isEnabled: vi.fn(() => true),
     openRooms: vi.fn(async () => rooms),
     recordingsRunning: vi.fn(async () => 0),
+    peopleSent: vi.fn(async () => 12),
+    tracksRecorded: vi.fn(async () => 4),
   };
   let capacity: LiveCapacityService;
 
@@ -80,6 +82,13 @@ describe('LiveCapacityService', () => {
     await expect(capacity.report()).resolves.toMatchObject({
       lives: { onAir: 4, withoutRoom: 1, roomsRead: true },
       recordings: { running: 3, enabled: true },
+    });
+  });
+
+  it('says what fills the live service and the recorder', async () => {
+    await expect(capacity.load()).resolves.toEqual({
+      peopleSent: 12,
+      tracksRecorded: 4,
     });
   });
 

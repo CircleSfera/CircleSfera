@@ -16,6 +16,7 @@ import {
   FileOutput,
   MediaSource,
   Output,
+  type Room,
   RoomServiceClient,
   ServerError,
   StartEgressRequest,
@@ -244,11 +245,38 @@ export class LiveRecordingService {
    * not answer within ROOMS_ANSWER_MS. Never throws.
    */
   async openRooms(): Promise<Set<string> | null> {
+    const rooms = await this.readRooms();
+    return rooms && new Set(rooms.map((room) => room.name));
+  }
+
+  /**
+   * How many times someone on screen is sent to someone else in their room
+   * now, over every room: what fills the live service. Null when it could not
+   * be read. Never throws.
+   */
+  async peopleSent(): Promise<number | null> {
+    const rooms = await this.readRooms();
+    return (
+      rooms?.reduce(
+        (sent, { numParticipants, numPublishers }) =>
+          sent + numPublishers * Math.max(0, numParticipants - 1),
+        0,
+      ) ?? null
+    );
+  }
+
+  /** The cameras and microphones being recorded now: what fills the recorder. */
+  tracksRecorded(): Promise<number> {
+    return this.prisma.liveRecordingPart.count({
+      where: { status: 'RECORDING' },
+    });
+  }
+
+  private async readRooms(): Promise<Room[] | null> {
     const [key, secret] = this.credentials();
     if (!key || !secret || !this.apiUrl()) return null;
     try {
-      const rooms = await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
-      return new Set(rooms.map((room) => room.name));
+      return await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
     } catch (error: unknown) {
       this.logger.warn(
         `The live service's rooms could not be read: ${errorText(error)}`,

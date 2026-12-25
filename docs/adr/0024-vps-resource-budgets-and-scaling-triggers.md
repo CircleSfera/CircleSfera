@@ -234,4 +234,7 @@ Measured on the same kind of machine as above, with what the two ways take of th
 - **What a replay takes of the backend's memory:** 0.9 GB with 20 guests, the most it has; the files
   of any other are left out of it. A microphone turned off for an hour takes 70 MB, given to the
   converter as a sound; left for it to fill, it took 3.2 GB and put what came next out of place.
+- **Signal:** the resource alerts tell the team, once a day, when the lives reach 70% of the 400 people
+  sent above, or their recordings 70% of the 80 cameras and microphones of those 40 people
+  (`circlesfera-backend/src/health/resource-budgets.ts`). Nothing is refused by it.
 - **What is not known** stays as above: the speed of the server's own processors and network.

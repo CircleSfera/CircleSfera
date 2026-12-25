@@ -88,7 +88,12 @@ describe('LiveRecordingService', () => {
       updateMany: Mock;
       count: Mock;
     };
-    liveRecordingPart: { create: Mock; findMany: Mock; updateMany: Mock };
+    liveRecordingPart: {
+      count: Mock;
+      create: Mock;
+      findMany: Mock;
+      updateMany: Mock;
+    };
     profile: { findUnique: Mock };
     block: { findFirst: Mock; findMany: Mock };
     user: { findMany: Mock };
@@ -151,6 +156,7 @@ describe('LiveRecordingService', () => {
         count: vi.fn(async () => 0),
       },
       liveRecordingPart: {
+        count: vi.fn(async () => 0),
         create: vi.fn(async (args: { data: { file: string } }) => ({
           id: 'P_NEW',
           file: args.data.file,
@@ -221,6 +227,33 @@ describe('LiveRecordingService', () => {
       await expect(service.recordingsRunning()).resolves.toBe(2);
       expect(prisma.liveStream.count).toHaveBeenCalledWith({
         where: { recordingStatus: 'RECORDING', status: 'LIVE' },
+      });
+    });
+  });
+
+  describe('what the lives take', () => {
+    it('is each person on screen, for each of the others in their room', async () => {
+      sdk.listRooms.mockResolvedValueOnce([
+        // A host alone with 10 watching, two on screen with 5, nobody yet.
+        { name: 's1', numParticipants: 11, numPublishers: 1 },
+        { name: 's2', numParticipants: 7, numPublishers: 2 },
+        { name: 's3', numParticipants: 0, numPublishers: 0 },
+      ]);
+      await expect(service.peopleSent()).resolves.toBe(10 + 12);
+      sdk.listRooms.mockResolvedValueOnce([]);
+      await expect(service.peopleSent()).resolves.toBe(0);
+    });
+
+    it('is not known when the live service cannot be asked', async () => {
+      sdk.listRooms.mockRejectedValueOnce(new Error('unreachable'));
+      await expect(service.peopleSent()).resolves.toBeNull();
+    });
+
+    it('is each camera and microphone being recorded', async () => {
+      prisma.liveRecordingPart.count.mockResolvedValueOnce(6);
+      await expect(service.tracksRecorded()).resolves.toBe(6);
+      expect(prisma.liveRecordingPart.count).toHaveBeenCalledWith({
+        where: { status: 'RECORDING' },
       });
     });
   });
