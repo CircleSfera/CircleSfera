@@ -194,7 +194,7 @@ describe('AdDeliveryService', () => {
               language: 'es',
               country: 'ES',
               interests: [],
-              context: [],
+              context: false,
             },
           },
         },
@@ -296,7 +296,7 @@ describe('AdDeliveryService', () => {
           language: 'es',
           country: null,
           interests: ['fashion'],
-          context: [],
+          context: false,
         },
       ]);
       db.posts.push(postOf('page-1', { topic: 'travel' }));
@@ -305,7 +305,17 @@ describe('AdDeliveryService', () => {
           language: 'es',
           country: null,
           interests: [],
-          context: ['travel'],
+          context: true,
+        },
+      ]);
+      // Of one they chose too, only that they chose it: the two together
+      // would tell what the post is about.
+      expect(await why(viewer({ interests: ['travel'] }))).toEqual([
+        {
+          language: 'es',
+          country: null,
+          interests: ['travel'],
+          context: false,
         },
       ]);
       expect(ad.postId).toBe('ad-post-1');

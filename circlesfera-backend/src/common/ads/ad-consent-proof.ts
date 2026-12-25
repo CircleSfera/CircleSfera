@@ -1,3 +1,4 @@
+import { AD_OBJECTION_PROOF_IN_FORCE_FROM } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type { CryptoService } from '../services/crypto.service.js';
 
@@ -17,10 +18,15 @@ export function adConsentProofKey(
 }
 
 // Keeps, of the answers about ads of an account about to be erased, only what
-// proves them: the option, when, and the version of the texts. Called in the
-// transaction that erases the account, before its answers go with it.
+// proves them: the option, when, and the version of the texts; and, of an
+// objection to ads chosen by context, when it was made, once the Privacy Policy
+// says so. Called in the transaction that erases the account, before both go
+// with it.
 export async function keepAdConsentProof(
-  tx: Pick<Prisma.TransactionClient, 'user' | 'adConsent' | 'adConsentProof'>,
+  tx: Pick<
+    Prisma.TransactionClient,
+    'user' | 'adConsent' | 'adContextObjection' | 'adConsentProof'
+  >,
   crypto: Pick<CryptoService, 'fingerprint'>,
   userId: string,
   now: Date = new Date(),
@@ -30,7 +36,18 @@ export async function keepAdConsentProof(
     orderBy: { seq: 'asc' },
     select: { choice: true, textVersion: true, createdAt: true },
   });
-  if (answers.length === 0) return;
+  const objection =
+    now >= new Date(AD_OBJECTION_PROOF_IN_FORCE_FROM)
+      ? await tx.adContextObjection.findUnique({
+          where: { userId },
+          select: { createdAt: true },
+        })
+      : null;
+  const proofs = [
+    ...answers,
+    ...(objection ? [{ choice: null, textVersion: null, ...objection }] : []),
+  ];
+  if (proofs.length === 0) return;
   const { email } = await tx.user.findUniqueOrThrow({
     where: { id: userId },
     select: { email: true },
@@ -39,7 +56,7 @@ export async function keepAdConsentProof(
   const eraseAfter = new Date(now);
   eraseAfter.setUTCFullYear(now.getUTCFullYear() + AD_CONSENT_PROOF_YEARS);
   await tx.adConsentProof.createMany({
-    data: answers.map(({ choice, textVersion, createdAt }) => ({
+    data: proofs.map(({ choice, textVersion, createdAt }) => ({
       personKey,
       choice,
       textVersion,

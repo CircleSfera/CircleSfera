@@ -175,7 +175,7 @@ describe('Ads of campaigns (e2e)', () => {
       ad: {
         id: ad.id,
         advertiser: 'Acme SL',
-        reasons: { language: 'es', country, interests: [], context: [] },
+        reasons: { language: 'es', country, interests: [], context: false },
       },
     });
     // Read again, it is given once.
@@ -371,11 +371,25 @@ describe('Ads of campaigns (e2e)', () => {
       expect(await cameBack(early)).toBeNull();
       expect(
         await prisma.adRetention.findUnique({ where: { id: row.id } }),
-      ).toMatchObject({ userId: null, cameBack: false });
+      ).toBeNull();
+      const totals = () =>
+        prisma.adRetention.findMany({
+          where: { userId: null },
+          orderBy: { cameBack: 'asc' },
+          select: { cameBack: true, people: true, startedOn: true },
+        });
+      expect(await totals()).toEqual([
+        { cameBack: false, people: 1, startedOn: daysAgo(40) },
+      ]);
 
       await turn(false);
       await retention.countDue();
       expect(await cameBack(back)).toBeUndefined();
+      // Two did not come back and one did: a total of each, of nobody.
+      expect(await totals()).toEqual([
+        { cameBack: false, people: 2, startedOn: daysAgo(40) },
+        { cameBack: true, people: 1, startedOn: daysAgo(40) },
+      ]);
       expect((await retention.results()).withAds).toEqual({
         people: 3,
         counted: 3,

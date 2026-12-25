@@ -3,7 +3,11 @@ import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { EstimatePromotionReachQuery } from './estimate-promotion-reach.query.js';
 
 describe('EstimatePromotionReachQuery', () => {
-  const prisma = { $queryRaw: vi.fn(), post: { findFirst: vi.fn() } };
+  const prisma = {
+    $queryRaw: vi.fn(),
+    post: { findFirst: vi.fn() },
+    user: { findUnique: vi.fn() },
+  };
   const cache = { get: vi.fn(), set: vi.fn() };
   const query = new EstimatePromotionReachQuery(
     prisma as never,
@@ -69,6 +73,20 @@ describe('EstimatePromotionReachQuery', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('counts the people of the language of the buyer when none is chosen', async () => {
+    cache.get.mockResolvedValue({ ES: { es: 3000, en: 2000 } });
+    prisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
+    const { peopleRange } = await query.execute(5, 7, ['ES'], undefined, {
+      userId: 'ana',
+    });
+    expect(peopleRange).toEqual(
+      (await query.execute(5, 7, ['ES'], ['en'])).peopleRange,
+    );
+    expect(peopleRange).not.toEqual(
+      (await query.execute(5, 7, ['ES'], ['es', 'en'])).peopleRange,
+    );
   });
 
   it('reads the kept count instead of counting again; everywhere counts everyone', async () => {

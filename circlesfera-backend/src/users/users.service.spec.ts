@@ -966,6 +966,7 @@ describe('UsersService', () => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
       heldModels.adCampaign.findMany.mockResolvedValue([]);
       heldModels.adConsent.findMany.mockResolvedValue([]);
+      heldModels.adContextObjection.findUnique.mockResolvedValue(null);
       heldModels.adConsentProof.createMany.mockClear();
       message.create.mockImplementation(
         ({ data }: { data: { conversationId: string; senderId: string } }) =>
@@ -1115,6 +1116,46 @@ describe('UsersService', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('keeps the proof of an objection to ads chosen by context, answered or not', async () => {
+      const objectedAt = new Date('2026-12-02T10:00:00Z');
+      heldModels.adContextObjection.findUnique.mockResolvedValue({
+        createdAt: objectedAt,
+      });
+      mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+        email: 'ana@example.com',
+      });
+      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
+
+      vi.useFakeTimers();
+      try {
+        // Not before the Privacy Policy says so.
+        vi.setSystemTime(new Date('2027-01-19T23:59:59Z'));
+        await service.deleteScheduledUser('u_sched');
+        expect(heldModels.adConsentProof.createMany).not.toHaveBeenCalled();
+
+        vi.setSystemTime(new Date('2027-01-20T00:00:00Z'));
+        await service.deleteScheduledUser('u_sched');
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(heldModels.adContextObjection.findUnique).toHaveBeenCalledWith({
+        where: { userId: 'u_sched' },
+        select: { createdAt: true },
+      });
+      expect(heldModels.adConsentProof.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            personKey: 'ad-consent-proof:ana@example.com',
+            choice: null,
+            textVersion: null,
+            answeredAt: objectedAt,
+            eraseAfter: new Date('2030-01-20T00:00:00Z'),
+          },
+        ],
+      });
     });
 
     it('keeps no proof of who never answered, nor of an account restored meanwhile', async () => {
@@ -1346,7 +1387,7 @@ describe('UsersService', () => {
     // they would show the notice at every launch), and the whole value in
     // legalNoticeSeen, which the current app compares.
     it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
-      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#3');
+      expect(LEGAL_NOTICE_SEEN).toBe('2027-01-20');
       mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
@@ -1354,15 +1395,15 @@ describe('UsersService', () => {
       await expect(
         service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
       ).resolves.toEqual({
-        legalNoticeSeenVersion: '2026-12-27',
-        legalNoticeSeen: '2026-12-27#3',
+        legalNoticeSeenVersion: '2027-01-20',
+        legalNoticeSeen: '2027-01-20',
       });
       expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
         where: {
           id: 'u_legal',
           OR: [
             { legalNoticeSeenVersion: null },
-            { legalNoticeSeenVersion: { notIn: ['2027-01-20'] } },
+            { legalNoticeSeenVersion: { notIn: [] } },
           ],
         },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
@@ -1406,15 +1447,14 @@ describe('UsersService', () => {
 
     // Each notice an app in use may name stays known: without it, an app not
     // updated could neither sign anyone up nor close its card. A new notice
-    // is added to this list, never put in place of another. Those to come are
-    // known beforehand, so going back from a later version refuses nothing.
-    it('knows every notice ever named, and those to come', () => {
+    // is added to this list, never put in place of another.
+    it('knows every notice ever named, the one of the texts in force last', () => {
       expect(LEGAL_NOTICES).toEqual([
         '2026-12-27#2',
         '2026-12-27#3',
         '2027-01-20',
       ]);
-      expect(LEGAL_NOTICES[1]).toBe(LEGAL_NOTICE_SEEN);
+      expect(LEGAL_NOTICES.at(-1)).toBe(LEGAL_NOTICE_SEEN);
       expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
 
@@ -1424,12 +1464,7 @@ describe('UsersService', () => {
     it.each([
       ['never told', null, null, null],
       ['told of earlier texts', '2026-12-05', '2026-12-05', '2026-12-05'],
-      [
-        'told of the texts in force',
-        '2026-12-27#2',
-        '2026-12-27',
-        '2026-12-27#2',
-      ],
+      ['told of a revision', '2026-12-27#2', '2026-12-27', '2026-12-27#2'],
     ])(
       'records nothing when the app does not say which notice it showed (%s)',
       async (_who, kept, version, whole) => {

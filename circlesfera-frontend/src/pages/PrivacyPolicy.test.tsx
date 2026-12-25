@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import en from '../locales/en.json';
 import es from '../locales/es.json';
 import { renderWithProviders } from '../test/test-utils';
@@ -8,39 +8,17 @@ import PrivacyPolicy from './PrivacyPolicy';
 const SECTION_COUNT = 9;
 
 describe('PrivacyPolicy', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  // The approved wording, in force from the legal texts of 27 December 2026.
+  // The approved wording, at the end of section 5.
   const ES_SEARCH_ENGINES =
     'Lo que es público también puede verse fuera de CircleSfera. Si tu perfil es público y tienes 18 años o más, los buscadores pueden mostrar tu nombre, tu nombre de usuario, tu biografía y tu foto; si es un perfil de creador o de empresa, también tus fotos y vídeos públicos, salvo que lo desactives en Ajustes > Privacidad. Un enlace a tu perfil o a una publicación pública que se comparta fuera de CircleSfera muestra una tarjeta con la imagen, el autor y el comienzo del texto.';
 
   it('says what search engines and shared links show, in the approved words', () => {
-    expect(es.legal.privacy.sections.s5_search_engines).toBe(ES_SEARCH_ENGINES);
-    expect(en.legal.privacy.sections.s5_search_engines).toBe(
+    expect(es.legal.privacy.sections.s5_content.split('\n\n').at(-1)).toBe(
+      ES_SEARCH_ENGINES,
+    );
+    expect(en.legal.privacy.sections.s5_content.split('\n\n').at(-1)).toBe(
       'What is public can also be seen outside CircleSfera. If your profile is public and you are 18 or over, search engines may show your name, your username, your bio and your photo; if it is a creator or business profile, also your public photos and videos, unless you turn this off in Settings > Privacy. A link to your profile or to a public post that is shared outside CircleSfera shows a card with the image, the author and the beginning of the text.',
     );
-  });
-
-  it('before 27 December 2026 announces it at the end of section 5, under the day it applies from', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
-    renderWithProviders(<PrivacyPolicy />, { lng: 'es' });
-
-    expect(
-      await screen.findByText('Desde el 27 de diciembre de 2026:'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(ES_SEARCH_ENGINES)).toBeInTheDocument();
-  });
-
-  it('from 27 December 2026 it is part of section 5, with no announcement', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
-    renderWithProviders(<PrivacyPolicy />, { lng: 'es' });
-
-    expect(await screen.findByText(ES_SEARCH_ENGINES)).toBeInTheDocument();
-    expect(screen.queryByText(/^Desde el /)).not.toBeInTheDocument();
   });
 
   it('shows every section of the policy', async () => {
@@ -69,9 +47,7 @@ describe('PrivacyPolicy', () => {
       const sections = locale.legal.privacy.sections as Record<string, string>;
       const text = Object.values(sections).join('\n');
 
-      // A title and a text per section, and the search-engines paragraph of
-      // section 5.
-      expect(Object.keys(sections)).toHaveLength(SECTION_COUNT * 2 + 1);
+      expect(Object.keys(sections)).toHaveLength(SECTION_COUNT * 2);
       expect(text).not.toMatch(/\[[^\]]+\]|\{\{/);
       expect(text).toMatch(/72/);
       expect(text).toContain('legal@circlesfera.com');

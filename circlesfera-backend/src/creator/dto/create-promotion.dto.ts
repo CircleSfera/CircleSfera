@@ -94,7 +94,7 @@ export class CreatePromotionDto {
   countries?: string[];
 
   // Those the people it reaches use the app in. Left out, by an app from
-  // before it could be chosen, it reaches everybody.
+  // before it could be chosen, it is the one the buyer uses it in.
   @ApiProperty({
     required: false,
     enum: AD_LANGUAGES,

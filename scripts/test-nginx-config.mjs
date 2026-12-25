@@ -21,8 +21,8 @@
  *    from a script by named origins only, and its pattern ends at \z.
  * 6. The site map parts that exist reach /api/v1/sitemap/<kind>/<page>.
  * 7. The web app's nginx (circlesfera-frontend/nginx.conf) lists only the
- *    feature pages of FEATURE_SLUGS, and sends crawlers to the preview page
- *    for every address but a file the app ships.
+ *    pages of the site map and the feature pages of FEATURE_SLUGS, and sends
+ *    crawlers to the preview page for every address but a file the app ships.
  * 8. The three nginx an address goes through (the host's, in infra/host, this
  *    one and the web app's) write their access log in one format, without
  *    the tokens and grants an address may carry, and nothing of a request to
@@ -583,8 +583,26 @@ function verifyAccessLogs(formats, servers) {
 // The web app's own nginx (circlesfera-frontend/nginx.conf): which of its
 // pages search engines may list, and which addresses a crawler is sent to
 // the backend's preview page for.
-function verifyWebAppPolicies(content, featureSlugs) {
+function verifyWebAppPolicies(content, featureSlugs, sitePages) {
   const findings = [];
+
+  // CircleSfera's own pages are those the backend puts in the site map.
+  const own = ['/', '/accounts/login', '/accounts/signup'];
+  const pages =
+    /\^0\\\|\/\((pricing\|[a-z|-]+)\)/.exec(content)?.[1]?.split('|') ?? [];
+  const nginxPages = [...own, ...pages.map((page) => `/${page}`)];
+  const apart = [
+    ...sitePages.filter((page) => !nginxPages.includes(page)),
+    ...nginxPages.filter((page) => !sitePages.includes(page)),
+  ];
+  findings.push({
+    rule: 'Listed Pages Match The Site Map',
+    passed: apart.length === 0,
+    details:
+      apart.length === 0
+        ? `The ${sitePages.length} pages of the site map may be listed`
+        : `in only one of nginx and the site map: ${apart.join(', ')}`,
+  });
 
   // The features with a page of their own are those of circlesfera-shared.
   const listed = /\/features\/\(([a-z|]+)\)/.exec(content)?.[1]?.split('|');
@@ -616,6 +634,16 @@ function verifyWebAppPolicies(content, featureSlugs) {
   });
 
   return findings;
+}
+
+// The pages of the site map as the backend writes them.
+function siteMapPages() {
+  const source = readFileSync(
+    resolve(process.cwd(), 'circlesfera-backend/src/seo/seo.service.ts'),
+    'utf8',
+  );
+  const list = /STATIC_PAGES = \[([\s\S]*?)\n\];/.exec(source)?.[1] ?? '';
+  return [...list.matchAll(/path: '([^']+)'/g)].map((m) => m[1]);
 }
 
 // FEATURE_SLUGS as circlesfera-shared writes them.
@@ -663,7 +691,7 @@ function main() {
 
   const findings = [
     ...verifyTrafficPolicies(content),
-    ...verifyWebAppPolicies(webApp, sharedFeatureSlugs()),
+    ...verifyWebAppPolicies(webApp, sharedFeatureSlugs(), siteMapPages()),
     ...verifyAccessLogs(
       { host: hostLog, proxy: content, webApp },
       { proxy: content, webApp, ...hostSites },

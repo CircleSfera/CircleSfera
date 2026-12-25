@@ -22,6 +22,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // 3 say that lives are recorded: everyone is told again, as a revision of
   // the notice.
   '2026-12-27': '72b38e1a',
+  // Ads: what is kept to choose them and how to object, and who may buy them.
+  // Its fingerprint takes in the Community Guidelines, the words announced and
+  // those that replace them on the day.
+  '2027-01-20': '797008bc',
 };
 
 // Each payment of an ad campaign records the version of the advertising
@@ -30,6 +34,9 @@ const TEXTS_OF_VERSION: Record<string, string> = {
 // added here.
 const AD_TERMS_OF_VERSION: Record<string, string> = {
   '2026-12-23': 'ae7e5950',
+  // The languages an ad is aimed at are chosen too, a view is counted once per
+  // person, ad and day, and the totals of a campaign are always given.
+  '2026-12-24': 'd30782f6',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
@@ -56,20 +63,34 @@ describe('the version of the advertising terms', () => {
 });
 
 describe('the version of the legal texts', () => {
-  it('names the Privacy Policy and the Terms the app shows, in Spanish and English', () => {
+  it('names the texts the app shows and announces, in Spanish and English', () => {
+    const texts = ({ privacy, terms, community }: typeof es.legal) =>
+      [privacy, terms, community].map(({ sections, next, changes }) => ({
+        sections,
+        next,
+        changes,
+      }));
     const shown = fingerprint(
-      JSON.stringify({
-        es: {
-          privacy: es.legal.privacy.sections,
-          terms: es.legal.terms.sections,
-        },
-        en: {
-          privacy: en.legal.privacy.sections,
-          terms: en.legal.terms.sections,
-        },
-      }),
+      JSON.stringify({ es: texts(es.legal), en: texts(en.legal) }),
     );
 
     expect(TEXTS_OF_VERSION[LEGAL_TEXTS_VERSION]).toBe(shown);
   });
+
+  // The words that replace a list on the day were written from the list of
+  // then: a line added to the list meanwhile would be lost with them.
+  it.each([
+    ['es', es],
+    ['en', en],
+  ] as const)(
+    'keeps every line of the lists of today, in %s',
+    (_, { legal }) => {
+      const { sections, next } = legal.privacy;
+      for (const list of ['s2_content', 's3_content', 's6_content'] as const) {
+        expect(next[list].split('\n')).toEqual(
+          expect.arrayContaining(sections[list].split('\n')),
+        );
+      }
+    },
+  );
 });

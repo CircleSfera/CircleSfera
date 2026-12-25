@@ -43,7 +43,7 @@ function ownProfile(
   } as never);
 }
 
-const title = /We have updated the Privacy Policy and the Terms/;
+const title = /We have updated the Privacy Policy, the Terms and/;
 
 describe('LegalTextsNotice', () => {
   afterEach(() => {
@@ -54,7 +54,7 @@ describe('LegalTextsNotice', () => {
     // The texts of this version are in force; the announcement before that
     // day is tested on its own below.
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
+    vi.setSystemTime(new Date('2027-01-20T00:00:00Z'));
     vi.clearAllMocks();
     localStorage.clear();
     persistCookieConsent(false);
@@ -65,22 +65,55 @@ describe('LegalTextsNotice', () => {
     });
   });
 
-  it('tells a person who has not seen these texts, with their date and the way to both', async () => {
+  it('tells a person who has not seen these texts, with their date and the way to each', async () => {
     ownProfile({ legalNoticeSeenVersion: null });
     renderWithProviders(<LegalTextsNotice />);
 
     expect(
       await screen.findByRole('heading', {
-        name: 'We have updated the Privacy Policy and the Terms (December 27, 2026)',
+        name: 'We have updated the Privacy Policy, the Terms and the Community Guidelines (January 20, 2027)',
       }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+      'href',
+      '/terms',
+    );
+    expect(screen.getByRole('link', { name: 'Guidelines' })).toHaveAttribute(
+      'href',
+      '/guidelines',
+    );
     expect(
-      screen.getByRole('link', { name: 'Privacy Policy' }),
-    ).toHaveAttribute('href', '/privacy');
-    expect(
-      screen.getByRole('link', { name: 'Terms of Service' }),
-    ).toHaveAttribute('href', '/terms');
+      screen.getByText(/^The changes are about teams on Business profiles/),
+    ).toBeInTheDocument();
   });
+
+  // The notice records the current version as seen, whoever reads it: what
+  // changed in the one before has to be in it for who was not told of it.
+  it.each([
+    [null, true],
+    ['2026-12-05', true],
+    ['2026-12-27', true],
+    ['2026-12-27#2', true],
+    ['2026-12-27#3', false],
+  ])(
+    'tells who recorded %s what changed, before and after the day',
+    async (recorded, both) => {
+      const about = both
+        ? 'The changes are about teams on Business profiles, what search engines show, the recording of lives, how ads work and what you can choose.'
+        : 'The changes explain how ads work and what you can choose.';
+      for (const day of ['2027-01-05T10:00:00Z', '2027-02-05T10:00:00Z']) {
+        vi.setSystemTime(new Date(day));
+        ownProfile({ legalNoticeSeenVersion: recorded });
+        const { unmount } = renderWithProviders(<LegalTextsNotice />);
+        expect(await screen.findByText(about)).toBeInTheDocument();
+        unmount();
+      }
+    },
+  );
 
   it('says it in Spanish with the date in Spanish', async () => {
     ownProfile({ legalNoticeSeenVersion: '2026-01-01' });
@@ -88,7 +121,7 @@ describe('LegalTextsNotice', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Hemos actualizado la Política de Privacidad y los Términos (27 de diciembre de 2026)',
+        name: 'Hemos actualizado la Política de Privacidad, los Términos y las Normas de la Comunidad (20 de enero de 2027)',
       }),
     ).toBeInTheDocument();
     expect(
@@ -96,49 +129,60 @@ describe('LegalTextsNotice', () => {
     ).toBeInTheDocument();
   });
 
-  // The change to the Terms is announced in the app 15 days before it is in
-  // force, to everyone told of the texts of 5 December 2026 or earlier.
-  it('before the day the texts are in force, says the day both texts change, with the way to both', async () => {
-    vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
-    ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
+  // The change is announced in the app at least 15 days before it is in
+  // force, to everyone told of the texts in force or of earlier ones.
+  it('before the day the texts are in force, says the day the texts change, what it is about and the way to each', async () => {
+    vi.setSystemTime(new Date('2027-01-19T23:59:00Z'));
+    ownProfile({ legalNoticeSeenVersion: '2026-12-27#3' });
     renderWithProviders(<LegalTextsNotice />);
 
     expect(
       await screen.findByRole('heading', {
-        name: 'The Privacy Policy and the Terms change on December 27, 2026',
+        name: 'The Privacy Policy, the Terms and the Community Guidelines change on January 20, 2027',
       }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+      'href',
+      '/terms',
+    );
+    expect(screen.getByRole('link', { name: 'Guidelines' })).toHaveAttribute(
+      'href',
+      '/guidelines',
+    );
     expect(
-      screen.getByRole('link', { name: 'Privacy Policy' }),
-    ).toHaveAttribute('href', '/privacy');
-    expect(
-      screen.getByRole('link', { name: 'Terms of Service' }),
-    ).toHaveAttribute('href', '/terms');
+      screen.getByText(
+        'The changes explain how ads work and what you can choose.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('announces it in Spanish with the date in Spanish', async () => {
-    vi.setSystemTime(new Date('2026-12-12T09:00:00Z'));
-    ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
+    vi.setSystemTime(new Date('2027-01-05T09:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: '2026-12-27#3' });
     renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
 
     expect(
       await screen.findByRole('heading', {
-        name: 'La Política de Privacidad y los Términos cambian el 27 de diciembre de 2026',
+        name: 'La Política de Privacidad, los Términos y las Normas de la Comunidad cambian el 20 de enero de 2027',
       }),
     ).toBeInTheDocument();
   });
 
-  // A person never told of the texts of 5 December 2026 (null, or an older
-  // version): "Got it" records the current version, so the announcement must
+  // A person not told of the texts in force (null, an older version, or an
+  // earlier notice of them that said less): "Got it" records the current version, so the announcement must
   // carry that change too, or it would never be told.
   it('before the day, tells a person not told of the texts in force of both changes', async () => {
-    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    vi.setSystemTime(new Date('2027-01-05T10:00:00Z'));
     ownProfile({ legalNoticeSeenVersion: null });
     const { unmount } = renderWithProviders(<LegalTextsNotice />);
 
     expect(
       await screen.findByRole('heading', {
-        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026), and they change again on December 27, 2026',
+        name: 'We have updated the Privacy Policy and the Terms (December 27, 2026), and they change again on January 20, 2027, together with the Community Guidelines',
       }),
     ).toBeInTheDocument();
     unmount();
@@ -147,7 +191,7 @@ describe('LegalTextsNotice', () => {
     renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
     expect(
       await screen.findByRole('heading', {
-        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026), y vuelven a cambiar el 27 de diciembre de 2026',
+        name: 'Hemos actualizado la Política de Privacidad y los Términos (27 de diciembre de 2026), y vuelven a cambiar el 20 de enero de 2027, junto con las Normas de la Comunidad',
       }),
     ).toBeInTheDocument();
   });
@@ -161,66 +205,27 @@ describe('LegalTextsNotice', () => {
     expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 
-  // An app not updated, or one that went back a version.
-  it.each(['2027-01-20', '2027-01-20#2', '2031-06-01'])(
-    'shows nothing to a person told of later texts than those of this app (%s)',
-    async (later) => {
-      for (const server of ['current', 'old'] as const) {
-        ownProfile({ legalNoticeSeenVersion: later }, server);
-        const { queryClient, unmount } = renderWithProviders(
-          <LegalTextsNotice />,
-        );
+  // An earlier notice of the version in force told only part of it, and was
+  // recorded as the version alone.
+  it('before the day, tells a person who saw only that earlier notice of both changes', async () => {
+    vi.setSystemTime(new Date('2027-01-05T10:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: '2026-12-27' });
+    renderWithProviders(<LegalTextsNotice />);
 
-        await waitFor(() =>
-          expect(queryClient.getQueryState(['myProfile'])?.status).toBe(
-            'success',
-          ),
-        );
-        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-        expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
-        unmount();
-      }
-    },
-  );
+    expect(
+      await screen.findByRole('heading', { name: /and they change again on/ }),
+    ).toBeInTheDocument();
+  });
 
-  // An earlier notice of the texts of 27 December 2026 said only that the
-  // Terms change; a person who saw it, recorded as the version alone and not
-  // as LEGAL_NOTICE_SEEN, is told once more that both texts change.
-  // So is one who saw the second, from before lives were recorded.
-  it.each([LEGAL_TEXTS_VERSION, `${LEGAL_TEXTS_VERSION}#2`])(
-    'tells again a person who saw an earlier notice of the same version, that both texts change (%s)',
-    async (earlier) => {
-      vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
-      ownProfile({ legalNoticeSeenVersion: earlier });
-      const { unmount } = renderWithProviders(<LegalTextsNotice />);
-
-      expect(
-        await screen.findByRole('heading', {
-          name: 'The Privacy Policy and the Terms change on December 27, 2026',
-        }),
-      ).toBeInTheDocument();
-      unmount();
-
-      vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
-      renderWithProviders(<LegalTextsNotice />);
-      expect(
-        await screen.findByRole('heading', { name: title }),
-      ).toBeInTheDocument();
-    },
-  );
-
-  it('compares what was recorded, not the version alone that older app bundles read', async () => {
-    // Recorded '2026-12-27#3': the version alone ('2026-12-27') is what an
-    // older bundle hides the notice on; this one goes by the whole record.
-    ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_SEEN });
+  it('goes by the version alone with an API that sends nothing else', async () => {
+    ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_SEEN }, 'old');
     const { unmount } = renderWithProviders(<LegalTextsNotice />);
     await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
     unmount();
 
-    // An API from before the revisions sends the version alone: still told.
-    ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION }, 'old');
+    ownProfile({ legalNoticeSeenVersion: '2026-12-27' }, 'old');
     renderWithProviders(<LegalTextsNotice />);
     expect(
       await screen.findByRole('heading', { name: title }),
@@ -242,6 +247,19 @@ describe('LegalTextsNotice', () => {
     await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
+  });
+
+  // An app not updated, or one that went back a version.
+  it('shows nothing to a person told of later texts than those of this app', async () => {
+    for (const server of ['current', 'old'] as const) {
+      ownProfile({ legalNoticeSeenVersion: '2031-06-01#2' }, server);
+      const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+      await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+      await act(() => Promise.resolve());
+      expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+      unmount();
+    }
   });
 
   it('goes at "Got it" and records the texts as seen', async () => {
@@ -280,9 +298,7 @@ describe('LegalTextsNotice', () => {
     ownProfile({ legalNoticeSeenVersion: null });
     renderWithProviders(<LegalTextsNotice />);
 
-    await userEvent.click(
-      await screen.findByRole('link', { name: 'Terms of Service' }),
-    );
+    await userEvent.click(await screen.findByRole('link', { name: 'Terms' }));
 
     expect(screen.queryByText(title)).not.toBeInTheDocument();
     expect(legalNoticeApi.markSeen).toHaveBeenCalledTimes(1);

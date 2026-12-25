@@ -54,7 +54,7 @@ export class EstimatePromotionReachDto {
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
 
-  // Languages separated by commas; none for any.
+  // Languages separated by commas; none for the one of the buyer.
   @ApiProperty({ required: false, type: String })
   @IsOptional()
   @Transform(listOf((code) => code.toLowerCase()))

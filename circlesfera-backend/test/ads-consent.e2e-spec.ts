@@ -1,11 +1,18 @@
-import { AD_CONSENT_TEXT_VERSION, ADS_CONSENT_FLAG } from '@circlesfera/shared';
+import {
+  AD_CONSENT_TEXT_VERSION,
+  AD_OBJECTION_PROOF_IN_FORCE_FROM,
+  ADS_CONSENT_FLAG,
+} from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { adConsentProofKey } from '../src/common/ads/ad-consent-proof.js';
+import {
+  adConsentProofKey,
+  keepAdConsentProof,
+} from '../src/common/ads/ad-consent-proof.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -285,6 +292,27 @@ describe('Ads consent (e2e)', () => {
       'GENERAL',
     ]);
 
+    // The objection too, which has no option, once the Privacy Policy says so.
+    await keepAdConsentProof(
+      prisma,
+      app.get(CryptoService),
+      id,
+      new Date(AD_OBJECTION_PROOF_IN_FORCE_FROM),
+    );
+    const withObjection = await prisma.adConsentProof.findMany({
+      where: { personKey },
+      orderBy: { answeredAt: 'asc' },
+    });
+    await prisma.adConsentProof.deleteMany({ where: { personKey } });
+    expect(withObjection.map((proof) => proof.choice)).toEqual([
+      'PERSONALISED',
+      'GENERAL',
+      null,
+    ]);
+    expect(withObjection[2].answeredAt).toEqual(
+      exported.adContextObjection?.createdAt,
+    );
+
     await prisma.user.update({
       where: { id },
       data: { isActive: false, scheduledDeletionAt: new Date() },
@@ -300,9 +328,12 @@ describe('Ads consent (e2e)', () => {
       orderBy: { answeredAt: 'asc' },
     });
     await prisma.adConsentProof.deleteMany({ where: { personKey } });
+    const objectionToo =
+      new Date() >= new Date(AD_OBJECTION_PROOF_IN_FORCE_FROM);
     expect(proofs.map((proof) => proof.choice)).toEqual([
       'PERSONALISED',
       'GENERAL',
+      ...(objectionToo ? [null] : []),
     ]);
     // Nothing in it says who the person was.
     expect(JSON.stringify(proofs)).not.toContain(id);
