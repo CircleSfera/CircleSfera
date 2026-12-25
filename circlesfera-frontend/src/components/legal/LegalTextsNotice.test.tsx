@@ -161,6 +161,22 @@ describe('LegalTextsNotice', () => {
     expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 
+  // An app not updated, or one that went back a version.
+  it.each(['2027-01-20', '2027-01-20#2', '2031-06-01'])(
+    'shows nothing to a person told of later texts than those of this app (%s)',
+    async (later) => {
+      for (const server of ['current', 'old'] as const) {
+        ownProfile({ legalNoticeSeenVersion: later }, server);
+        const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+        await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+        await act(() => Promise.resolve());
+        expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+        unmount();
+      }
+    },
+  );
+
   // An earlier notice of the texts of 27 December 2026 said only that the
   // Terms change; a person who saw it, recorded as the version alone and not
   // as LEGAL_NOTICE_SEEN, is told once more that both texts change.

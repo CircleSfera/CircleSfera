@@ -58,12 +58,37 @@ export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';
 export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#2`;
 
 /**
- * Every notice an app says it showed, the oldest first and LEGAL_NOTICE_SEEN
- * last. An app not updated after the texts change names the notice it was
- * built with, and that one is what is recorded. When LEGAL_NOTICE_SEEN
- * changes, its former value stays here before it.
+ * The notice of the version that comes after this one, known before any app
+ * shows it. Going back to this version from the next one then still takes what
+ * an app already open says, and never tells again who was told of the later
+ * texts.
  */
-export const LEGAL_NOTICES: readonly string[] = [LEGAL_NOTICE_SEEN];
+export const LEGAL_NOTICE_NEXT = '2027-01-20';
+
+/**
+ * Every notice an app says it showed, the oldest first. An app not updated
+ * after the texts change names the notice it was built with, and that one is
+ * what is recorded. When LEGAL_NOTICE_SEEN changes, its former value stays
+ * here before it. After it comes only the next one.
+ */
+export const LEGAL_NOTICES: readonly string[] = [
+  LEGAL_NOTICE_SEEN,
+  LEGAL_NOTICE_NEXT,
+];
+
+/**
+ * Whether `recorded`, a recorded legalNoticeSeenVersion, is the notice this
+ * app shows or one of a later version, whatever its revision and even if this
+ * app does not know it: there is nothing left to tell that person here.
+ */
+export function toldOfCurrentNotice(
+  recorded: string | null | undefined,
+): boolean {
+  return (
+    recorded === LEGAL_NOTICE_SEEN ||
+    (recorded ?? '').split('#')[0] > LEGAL_TEXTS_VERSION
+  );
+}
 
 /**
  * Whether `seen`, a recorded legalNoticeSeenVersion, is the notice of the

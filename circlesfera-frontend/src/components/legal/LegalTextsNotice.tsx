@@ -1,9 +1,9 @@
 import {
-  LEGAL_NOTICE_SEEN,
   LEGAL_TEXTS_IN_FORCE_FROM,
   LEGAL_TEXTS_PREVIOUS_VERSION,
   LEGAL_TEXTS_VERSION,
   seenEarlierNoticeOfVersion,
+  toldOfCurrentNotice,
 } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
@@ -26,7 +26,7 @@ import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
 /**
  * The Privacy Policy and the Terms promise to tell people in the app when
  * they change. Shown once to each signed-in person whose last seen version
- * differs from the current version, with the way to both texts and their
+ * is before the current version, with the way to both texts and their
  * date; before that version is in force, it says the day both texts change,
  * and to a person not yet told of the version in force, that one as well,
  * so recording the current version as seen never skips a change.
@@ -74,7 +74,7 @@ export default function LegalTextsNotice() {
   if (
     !isAuthenticated ||
     !account ||
-    recorded === LEGAL_NOTICE_SEEN ||
+    toldOfCurrentNotice(recorded) ||
     dismissed ||
     !cookieChoiceMade ||
     isLegalPath(pathname)
