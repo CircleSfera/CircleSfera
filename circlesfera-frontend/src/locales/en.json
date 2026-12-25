@@ -6387,6 +6387,8 @@
     "more_options": "More options",
     "recording": {
       "title": "Recording of the live",
+      "pause": "Pause the recording",
+      "resume": "Play the recording",
       "untitled": "Live",
       "player_label": "Recording of the live",
       "play": "Play {{title}}",

@@ -6387,6 +6387,8 @@
     "more_options": "Más opciones",
     "recording": {
       "title": "Grabación del directo",
+      "pause": "Pausar la grabación",
+      "resume": "Reproducir la grabación",
       "untitled": "Directo",
       "player_label": "Grabación del directo",
       "play": "Reproducir {{title}}",

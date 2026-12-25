@@ -28,6 +28,8 @@ vi.mock('../common/HlsVideoPlayer', () => ({
   ),
 }));
 
+const HOST = { username: 'ana', avatar: null };
+
 const recording = (over: Partial<LiveRecording> = {}): LiveRecording => ({
   id: 's1',
   title: 'Morning chat',
@@ -56,7 +58,9 @@ describe('ProfileLives', () => {
       data: [recording()],
       nextCursor: null,
     });
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
 
     const tile = await screen.findByRole('button', {
       name: 'Play Morning chat',
@@ -68,6 +72,19 @@ describe('ProfileLives', () => {
     fireEvent.click(tile);
     const player = await screen.findByLabelText('Recording of the live');
     expect(player).toHaveAttribute('data-src', '/uploads/x/master.m3u8');
+    const screenOfIt = screen.getByRole('dialog', { name: 'Morning chat' });
+    expect(within(screenOfIt).getByText('ana')).toBeInTheDocument();
+    expect(within(screenOfIt).getByText('/ 2:05')).toBeInTheDocument();
+
+    fireEvent.change(within(screenOfIt).getByRole('slider'), {
+      target: { value: '48' },
+    });
+    expect(within(screenOfIt).getByText('0:48')).toBeInTheDocument();
+
+    fireEvent.keyDown(screenOfIt, { key: 'Escape' });
+    expect(
+      screen.queryByLabelText('Recording of the live'),
+    ).not.toBeInTheDocument();
   });
 
   it('lets whoever watches another’s recording report it, and nobody their own', async () => {
@@ -77,7 +94,7 @@ describe('ProfileLives', () => {
       nextCursor: null,
     });
     const other = renderWithProviders(
-      <ProfileLives profileId="p2" isMe={false} />,
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
     );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Play Morning chat' }),
@@ -102,7 +119,7 @@ describe('ProfileLives', () => {
     );
     other.unmount();
 
-    renderWithProviders(<ProfileLives profileId="p1" isMe />);
+    renderWithProviders(<ProfileLives host={HOST} profileId="p1" isMe />);
     fireEvent.click(
       await screen.findByRole('button', { name: 'Play Morning chat' }),
     );
@@ -113,7 +130,9 @@ describe('ProfileLives', () => {
   });
 
   it('says there are none yet', async () => {
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
     expect(await screen.findByText('No lives yet')).toBeInTheDocument();
     expect(
       screen.queryByText('Lives you publish after they end appear here.'),
@@ -122,7 +141,9 @@ describe('ProfileLives', () => {
 
   it('offers to try again when the lives cannot be loaded, instead of saying there are none', async () => {
     api.listPublished.mockRejectedValue(new Error('down'));
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
     expect(
       await screen.findByRole('button', { name: /try again|retry/i }),
     ).toBeInTheDocument();
@@ -131,14 +152,18 @@ describe('ProfileLives', () => {
 
   it('announces that the lives are loading', async () => {
     api.listPublished.mockReturnValue(new Promise(() => {}));
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
     expect(await screen.findByRole('status')).toHaveTextContent('Loading...');
   });
 
   it('says there is no connection when opened offline, instead of saying there are none', async () => {
     onlineManager.setOnline(false);
     try {
-      renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+      renderWithProviders(
+        <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+      );
       expect(
         await screen.findByText('No internet connection'),
       ).toBeInTheDocument();
@@ -152,7 +177,9 @@ describe('ProfileLives', () => {
     api.listPublished
       .mockResolvedValueOnce({ data: [recording()], nextCursor: 's1' })
       .mockRejectedValueOnce(new Error('down'));
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
     await screen.findByRole('button', { name: 'Play Morning chat' });
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     await waitFor(() => expect(api.listPublished).toHaveBeenCalledTimes(2));
@@ -179,7 +206,9 @@ describe('ProfileLives', () => {
         data: [recording({ id: 's2', recordingDurationMs: 3_725_000 })],
         nextCursor: null,
       });
-    renderWithProviders(<ProfileLives profileId="p2" isMe={false} />);
+    renderWithProviders(
+      <ProfileLives host={HOST} profileId="p2" isMe={false} />,
+    );
     expect(
       await screen.findByRole('button', { name: 'Play Live' }),
     ).toBeInTheDocument();
@@ -200,7 +229,7 @@ describe('ProfileLives', () => {
         thumbnailUrl: null,
       }),
     ]);
-    renderWithProviders(<ProfileLives profileId="p1" isMe />);
+    renderWithProviders(<ProfileLives host={HOST} profileId="p1" isMe />);
 
     expect(await screen.findByText('Your archive')).toBeInTheDocument();
     expect(screen.getByText('1 day left')).toBeInTheDocument();
@@ -225,7 +254,7 @@ describe('ProfileLives', () => {
     api.listMine.mockResolvedValue([
       recording({ id: 'k1', publishedAt: null, daysLeft: 3 }),
     ]);
-    renderWithProviders(<ProfileLives profileId="p1" isMe />);
+    renderWithProviders(<ProfileLives host={HOST} profileId="p1" isMe />);
 
     const confirm = async () => {
       fireEvent.click(

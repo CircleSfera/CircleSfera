@@ -21,6 +21,8 @@ import { buttonLook } from '../ui/buttonLook';
 
 interface ProfileLivesProps {
   profileId: string;
+  // Whose Profile it is, shown over a recording as it was over the live.
+  host: { username: string; avatar?: string | null };
   isMe: boolean;
 }
 
@@ -80,7 +82,11 @@ function RecordingTile({
  * Profile, first the archive of those not published, only for its owner,
  * each with the days left and the two choices.
  */
-export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
+export default function ProfileLives({
+  profileId,
+  host,
+  isMe,
+}: ProfileLivesProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [playing, setPlaying] = useState<LiveRecording | null>(null);
@@ -232,6 +238,7 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
       </section>
 
       <LiveReplayPlayer
+        host={host}
         recording={playing}
         onClose={() => setPlaying(null)}
         isMine={isMe}

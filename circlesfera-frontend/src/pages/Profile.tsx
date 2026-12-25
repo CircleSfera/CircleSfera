@@ -643,7 +643,11 @@ export default function Profile() {
               )}
 
               {activeTab === 'lives' && (
-                <ProfileLives profileId={profile.data.id} isMe={isMe} />
+                <ProfileLives
+                  profileId={profile.data.id}
+                  host={profile.data}
+                  isMe={isMe}
+                />
               )}
 
               {activeTab === 'saved' && renderSavedContent()}
