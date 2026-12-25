@@ -68,10 +68,14 @@ export default function AppealsTab() {
         status: params.status,
         adminNotes: params.adminNotes,
       }),
-    onSuccess: ({ status }) => {
+    onSuccess: ({ status, targetType }) => {
       adminToast(
         status === 'WITHDRAWN'
-          ? t('admin.appeals.toast_withdrawn')
+          ? t(
+              targetType === 'AD_ACCESS'
+                ? 'admin.appeals.toast_access_back'
+                : 'admin.appeals.toast_withdrawn',
+            )
           : t('admin.appeals.toast_updated'),
         'success',
       );
@@ -96,7 +100,8 @@ export default function AppealsTab() {
     });
   // What the appeal is about, from the facts the server gives: a strike is
   // its kind, the rule broken and what it brought; a restriction its score;
-  // an ad the rule it was rejected for and what its advertiser was told.
+  // an ad the rule it was rejected for, or an access withdrawn its reason, and
+  // what the advertiser was told.
   const aboutLine = (appeal: Appeal) => {
     const preview = appeal.targetPreview;
     if (preview?.strike) {
@@ -115,6 +120,10 @@ export default function AppealsTab() {
     if (preview?.adRejection) {
       const { rule, reason } = preview.adRejection;
       return [t(`admin.ad_rules.${rule}`), reason].filter(Boolean).join(' · ');
+    }
+    if (preview?.adWithdrawal) {
+      const { reason, explanation } = preview.adWithdrawal;
+      return [t(`adAccess.reasons.${reason}`), explanation].join(' · ');
     }
     if (preview?.restriction) {
       const { score, restrictedUntil } = preview.restriction;

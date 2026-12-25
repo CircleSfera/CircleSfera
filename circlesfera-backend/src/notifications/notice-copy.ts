@@ -1,4 +1,5 @@
 import type {
+  AdAccessWithdrawalReason,
   AdRejectionRule,
   CompanyRejectionReason,
   Locale,
@@ -14,11 +15,17 @@ import type { NotShownNotice } from '../common/promotions/promotion-not-shown.js
 type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
 
 // What is left before an ad whose appeal was won is shown: staff check it, or
-// its campaign, whose payment was given back, is paid again.
+// its campaign, whose payment was given back, is paid again. Or why it is not
+// shown: the campaign has ended, or the person may not advertise.
 // The last two are of a promotion, which ended when it was rejected: with money
 // to give back, and with none.
 export type AdAfterAppeal =
-  'REVIEW' | 'PAY_AGAIN' | 'PROMOTE_REFUNDED' | 'PROMOTE_AGAIN';
+  | 'REVIEW'
+  | 'PAY_AGAIN'
+  | 'OVER'
+  | 'NO_ACCESS'
+  | 'PROMOTE_REFUNDED'
+  | 'PROMOTE_AGAIN';
 
 export const AD_NEXT = {
   en: {
@@ -26,6 +33,8 @@ export const AD_NEXT = {
       'We still have to check your ad before it is shown. We will tell you when that is done.',
     PAY_AGAIN:
       'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
+    OVER: 'Its campaign has ended, so your ad is not shown again.',
+    NO_ACCESS: 'You cannot advertise at the moment, so your ad is not shown.',
     PROMOTE_AGAIN:
       'Your promotion is not shown again by itself. You can promote the post once more.',
     PROMOTE_REFUNDED:
@@ -36,6 +45,9 @@ export const AD_NEXT = {
       'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
     PAY_AGAIN:
       'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
+    OVER: 'Su campaña ya ha terminado, así que tu anuncio no vuelve a mostrarse.',
+    NO_ACCESS:
+      'Ahora mismo no puedes anunciarte, así que tu anuncio no se muestra.',
     PROMOTE_AGAIN:
       'Tu promoción no vuelve a mostrarse por sí sola. Puedes promocionar la publicación otra vez.',
     PROMOTE_REFUNDED:
@@ -159,6 +171,13 @@ export type Notice =
       // Whether the whole campaign was rejected with it.
       campaignRejected: boolean;
     }
+  // Staff took the access to advertising from the person, or gave it back.
+  | {
+      key: 'ad_access_withdrawn';
+      reason: AdAccessWithdrawalReason;
+      explanation: string;
+    }
+  | { key: 'ad_access_restored' }
   // Someone who saw what the Profile shared is worried about it.
   | { key: 'support_resources' }
   // Staff decided on the Profile's company verification.
@@ -170,6 +189,24 @@ export type Notice =
     };
 
 export type NoticeKey = Notice['key'];
+
+const AD_ACCESS_REASON: Record<
+  Locale,
+  Record<AdAccessWithdrawalReason, string>
+> = {
+  en: {
+    TERMS_BROKEN: 'your ads broke the advertising terms',
+    FRAUD: 'there are signs of fraud',
+    PAYMENT_TAKEN_BACK: 'your bank took back an advertising payment',
+    AUTHORITY: 'an authority ordered it',
+  },
+  es: {
+    TERMS_BROKEN: 'tus anuncios incumplen las condiciones de publicidad',
+    FRAUD: 'hay indicios de fraude',
+    PAYMENT_TAKEN_BACK: 'tu banco revirtió un pago de publicidad',
+    AUTHORITY: 'lo ha ordenado una autoridad',
+  },
+};
 
 const DATE_LOCALE: Record<Locale, string> = { en: 'en-GB', es: 'es-ES' };
 
@@ -570,6 +607,10 @@ function renderEn(n: Notice): string {
       return `Your campaign "${n.campaign}" was reviewed and its approved ads can now be shown.`;
     case 'ad_rejected':
       return `${endSentence(`Your ad "${n.ad}" was rejected: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No ad of its campaign was approved, so the campaign will not run.' : ''} ${APPEAL.en}`;
+    case 'ad_access_withdrawn':
+      return `${endSentence(`You can no longer advertise on CircleSfera: ${AD_ACCESS_REASON.en[n.reason]}. ${n.explanation}`)} The campaigns you had paid for have ended and we will give back what they did not spend. Your drafts stay, but they cannot be paid for. ${APPEAL.en}`;
+    case 'ad_access_restored':
+      return 'You can advertise on CircleSfera again. The campaigns that ended do not come back: write a new one when you want.';
     case 'company_verified':
       return 'Your company is verified. This profile shows "Verified company" while it has the Business plan.';
     case 'company_rejected':
@@ -729,6 +770,10 @@ function renderEs(n: Notice): string {
       return `Hemos revisado tu campaña «${n.campaign}» y sus anuncios aprobados ya pueden mostrarse.`;
     case 'ad_rejected':
       return `${endSentence(`Hemos rechazado tu anuncio «${n.ad}»: ${AD_RULE.es[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No se ha aprobado ningún anuncio de su campaña, así que no se mostrará.' : ''} ${APPEAL.es}`;
+    case 'ad_access_withdrawn':
+      return `${endSentence(`Ya no puedes anunciarte en CircleSfera: ${AD_ACCESS_REASON.es[n.reason]}. ${n.explanation}`)} Las campañas que habías pagado han terminado y te devolveremos lo que no hayan gastado. Tus borradores siguen ahí, pero no se pueden pagar. ${APPEAL.es}`;
+    case 'ad_access_restored':
+      return 'Puedes volver a anunciarte en CircleSfera. Las campañas que terminaron no vuelven: crea una nueva cuando quieras.';
     case 'company_verified':
       return 'Tu empresa está verificada. Este perfil muestra «Empresa verificada» mientras tenga el plan Business.';
     case 'company_rejected':

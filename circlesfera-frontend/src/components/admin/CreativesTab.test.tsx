@@ -7,7 +7,13 @@ import { adminToast } from './adminToast';
 import CreativesTab from './CreativesTab';
 
 vi.mock('../../services/creativeReview.service', () => ({
-  creativeReviewApi: { list: vi.fn(), decide: vi.fn() },
+  creativeReviewApi: {
+    list: vi.fn(),
+    decide: vi.fn(),
+    withdrawals: vi.fn(),
+    withdraw: vi.fn(),
+    restore: vi.fn(),
+  },
 }));
 vi.mock('./adminToast', () => ({ adminToast: vi.fn() }));
 
@@ -50,7 +56,12 @@ const ad = (over: Partial<AdReviewItem> = {}): AdReviewItem => ({
     objective: 'LINK_CLICKS',
     status: 'IN_REVIEW',
   },
-  advertiser: { profileId: 'p1', username: 'shop', companyName: 'Shop SL' },
+  advertiser: {
+    profileId: 'p1',
+    username: 'shop',
+    companyName: 'Shop SL',
+    accessWithdrawn: false,
+  },
   payments: [
     {
       country: 'ES',
@@ -94,6 +105,102 @@ describe('CreativesTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rejected' }));
     expect(await screen.findByText('No rejected ads')).toBeInTheDocument();
     expect(api.list).toHaveBeenLastCalledWith('REJECTED', 1, 20);
+  });
+
+  describe('the access to advertising', () => {
+    const NAME = 'Withdraw access';
+
+    it('is withdrawn from the advertiser of an ad already decided too, with its reason', async () => {
+      const { button } = await opened(
+        ad({
+          review: {
+            status: 'REJECTED',
+            reviewedAt: SENT,
+            rejectionRule: 'ALCOHOL',
+            rejectionReason: 'It is beer',
+          },
+        }),
+      );
+      expect(button('Reject')).toBeNull();
+      fireEvent.click(button(NAME)!);
+      const dialog = within(await screen.findByRole('dialog'));
+      const send = dialog.getByRole('button', { name: 'Withdraw' });
+      expect(send).toBeDisabled();
+      fireEvent.change(dialog.getByLabelText('Reason'), {
+        target: { value: 'FRAUD' },
+      });
+      fireEvent.change(dialog.getByLabelText('Explanation'), {
+        target: { value: '  Three cards that were stolen ' },
+      });
+      fireEvent.click(send);
+      await waitFor(() =>
+        expect(api.withdraw).toHaveBeenCalledWith({
+          profileId: 'p1',
+          reason: 'FRAUD',
+          explanation: 'Three cards that were stolen',
+        }),
+      );
+      await waitFor(() =>
+        expect(adminToast).toHaveBeenCalledWith(
+          'Access withdrawn. We have told the advertiser.',
+          'success',
+        ),
+      );
+    });
+
+    it('is not withdrawn twice', async () => {
+      const { panel, button } = await opened(
+        ad({ advertiser: { ...ad().advertiser, accessWithdrawn: true } }),
+      );
+      expect(button(NAME)).toBeNull();
+      expect(panel.getByText('Withdrawn')).toBeInTheDocument();
+    });
+
+    const none = { total: 0, page: 1, limit: 20, totalPages: 1 };
+    const row = {
+      id: 'w1',
+      reason: 'FRAUD',
+      explanation: 'Three cards that were stolen',
+      withdrawnAt: SENT,
+      username: 'shop',
+    };
+    const showList = async () => {
+      listed();
+      renderWithProviders(<CreativesTab />);
+      fireEvent.click(await screen.findByRole('button', { name: 'No access' }));
+    };
+
+    it('is given back from the list of those without it', async () => {
+      api.withdrawals.mockResolvedValue({
+        data: [row, { ...row, id: 'w2', username: null }],
+        meta: { ...none, total: 2 },
+      } as never);
+      await showList();
+      expect(await screen.findByText('@shop')).toBeInTheDocument();
+      expect(screen.getByText('Deleted profile')).toBeInTheDocument();
+      expect(screen.getAllByText('Signs of fraud')).toHaveLength(2);
+      expect(screen.getAllByText(row.explanation)).toHaveLength(2);
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'Give the access back' })[0],
+      );
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(api.restore).not.toHaveBeenCalled();
+      fireEvent.click(dialog.getByRole('button', { name: 'Give it back' }));
+      await waitFor(() => expect(api.restore).toHaveBeenCalledWith('w1'));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+    });
+
+    it('says when nobody is without it, and when the list cannot be read', async () => {
+      api.withdrawals.mockRejectedValueOnce(new Error('down'));
+      api.withdrawals.mockResolvedValue({ data: [], meta: none } as never);
+      await showList();
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      expect(
+        await screen.findByText('Nobody has their access withdrawn'),
+      ).toBeInTheDocument();
+    });
   });
 
   it('says that the ads could not be read, and reads them again', async () => {

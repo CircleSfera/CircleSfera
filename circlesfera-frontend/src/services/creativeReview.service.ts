@@ -1,7 +1,9 @@
 import type {
+  AdAccessWithdrawalItem,
   AdReviewItem,
   AdReviewStatus,
   DecideAdInput,
+  WithdrawAdAccessInput,
 } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
@@ -25,5 +27,21 @@ export const creativeReviewApi = {
   async decide(id: string, decision: DecideAdInput): Promise<AdReviewItem> {
     const { data } = await apiClient.patch(`${QUEUE}/${id}`, decision);
     return data;
+  },
+  /** Who has no access to advertising because staff withdrew it. */
+  async withdrawals(
+    page: number,
+    limit: number,
+  ): Promise<PaginatedResponse<AdAccessWithdrawalItem>> {
+    const { data } = await apiClient.get(`${QUEUE}/withdrawals`, {
+      params: { page, limit },
+    });
+    return data;
+  },
+  async withdraw(input: WithdrawAdAccessInput): Promise<void> {
+    await apiClient.post(`${QUEUE}/withdrawals`, input);
+  },
+  async restore(id: string): Promise<void> {
+    await apiClient.patch(`${QUEUE}/withdrawals/${id}/restore`);
   },
 };

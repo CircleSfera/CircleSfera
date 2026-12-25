@@ -218,7 +218,11 @@ describe('the review of ads', () => {
           placements: ['FEED'],
         },
         campaign: { name: 'Spring', status: 'IN_REVIEW' },
-        advertiser: { profileId: 'shop', companyName: 'Acme SL' },
+        advertiser: {
+          profileId: 'shop',
+          companyName: 'Acme SL',
+          accessWithdrawn: false,
+        },
         payments: [{ country: 'ES', postalCode: '28001', vatCents: 1050 }],
         addressToCheck: false,
         blockers: [],

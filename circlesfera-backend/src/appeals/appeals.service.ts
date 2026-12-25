@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppealStatus, NotificationType, type Prisma } from '@prisma/client';
+import { AdAccessWithdrawalsService } from '../ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
@@ -32,6 +33,12 @@ interface DecisionTime {
   latestAt: Date | null;
 }
 
+const notWithdrawn = () =>
+  AppException.NotFound(
+    ErrorCode.AD_ACCESS_NOT_WITHDRAWN,
+    'No withdrawal in force of yours has this id',
+  );
+
 @Injectable()
 export class AppealsService {
   constructor(
@@ -47,6 +54,8 @@ export class AppealsService {
     @Inject(ActionLimitsService)
     private readonly actionLimits: ActionLimitsService,
     @Inject(AdReviewService) private readonly adReview: AdReviewService,
+    @Inject(AdAccessWithdrawalsService)
+    private readonly adAccess: AdAccessWithdrawalsService,
   ) {}
 
   // The appealed item must belong to the appellant: approving an appeal
@@ -180,6 +189,23 @@ export class AppealsService {
         }
         return { targetId, recordedAt: ad.reviewedAt, latestAt: ad.updatedAt };
       }
+      case 'AD_ACCESS': {
+        // A person has one in force at most, so it may be left unnamed.
+        const withdrawal = await this.prisma.adAccessWithdrawal.findFirst({
+          where: {
+            userId,
+            restoredAt: null,
+            ...(targetId && { id: targetId }),
+          },
+          select: { id: true, createdAt: true },
+        });
+        if (!withdrawal) throw notWithdrawn();
+        return {
+          targetId: withdrawal.id,
+          recordedAt: withdrawal.createdAt,
+          latestAt: null,
+        };
+      }
       default:
         return { targetId: undefined, recordedAt: null, latestAt: null };
     }
@@ -242,6 +268,12 @@ export class AppealsService {
       // the post already erased.
       if (dto.targetType === 'POST_REMOVAL' && targetId) {
         await this.lockAppealedPost(tx, targetId);
+      }
+      // Giving the access back holds the same lock and closes its appeals:
+      // this one is either closed by it, or finds nothing left to appeal.
+      if (dto.targetType === 'AD_ACCESS' && targetId) {
+        const inForce = await this.adAccess.holdInForce(tx, targetId);
+        if (!inForce) throw notWithdrawn();
       }
       // Each decision is appealed once, whatever the outcome; a rejected
       // appeal is not reopened. A later decision about the same item (a
@@ -340,6 +372,7 @@ export class AppealsService {
           restriction?: { score: number; restrictedUntil: Date | null };
           // What staff told the advertiser, as they wrote it.
           adRejection?: { rule: string; reason: string | null };
+          adWithdrawal?: { reason: string; explanation: string };
         } | null = null;
 
         const primaryProfile = appeal.user?.profiles?.[0];
@@ -472,6 +505,19 @@ export class AppealsService {
               }),
             };
           }
+        } else if (appeal.targetType === 'AD_ACCESS' && appeal.targetId) {
+          const withdrawal = await this.prisma.adAccessWithdrawal.findUnique({
+            where: { id: appeal.targetId },
+            select: { reason: true, explanation: true, restoredAt: true },
+          });
+          if (withdrawal) {
+            const { reason, explanation, restoredAt } = withdrawal;
+            targetPreview = {
+              adWithdrawal: { reason, explanation },
+              moderationStatus: restoredAt ? 'RESTORED' : 'WITHDRAWN',
+              type: 'AD_ACCESS',
+            };
+          }
         }
 
         return {
@@ -508,7 +554,9 @@ export class AppealsService {
 
   async update(id: string, dto: UpdateAppealDto, adminId: string) {
     const appeal = await this.findOne(id);
-    if (appeal.targetType === 'AD_REJECTION') {
+    const isOfAds =
+      appeal.targetType === 'AD_REJECTION' || appeal.targetType === 'AD_ACCESS';
+    if (isOfAds) {
       // Decided once, but for one lost that staff then grant. Won, or
       // withdrawn, its rejection no longer stands: nothing is left to decide.
       if (
@@ -521,16 +569,22 @@ export class AppealsService {
           'This appeal does not wait for this decision',
         );
       }
-      const ad = await this.prisma.ad.findUnique({
-        where: { id: appeal.targetId ?? '' },
-        select: { reviewedById: true },
-      });
-      await assertAnotherReviewer(
-        this.prisma,
-        ad?.reviewedById,
-        adminId,
-        'appeals',
-      );
+      const where = { id: appeal.targetId ?? '' };
+      const decidedById =
+        appeal.targetType === 'AD_ACCESS'
+          ? (
+              await this.prisma.adAccessWithdrawal.findUnique({
+                where,
+                select: { withdrawnById: true },
+              })
+            )?.withdrawnById
+          : (
+              await this.prisma.ad.findUnique({
+                where,
+                select: { reviewedById: true },
+              })
+            )?.reviewedById;
+      await assertAnotherReviewer(this.prisma, decidedById, adminId, 'appeals');
     }
 
     // Profiles whose public view changes, to drop their cache afterwards.
@@ -550,13 +604,24 @@ export class AppealsService {
       );
       // Before anything is written: the appeal of a rejection that no longer
       // stands is not decided, and one open is withdrawn.
-      if (appeal.targetType === 'AD_REJECTION') {
-        const outcome = await this.adReview.decideAppeal(
-          tx,
-          { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
-          dto.status === 'APPROVED',
-          adminId,
-        );
+      if (isOfAds) {
+        const won = dto.status === 'APPROVED';
+        const outcome =
+          appeal.targetType === 'AD_REJECTION'
+            ? await this.adReview.decideAppeal(
+                tx,
+                { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
+                won,
+                adminId,
+              )
+            : (await this.adAccess.decideAppeal(
+                  tx,
+                  appeal.targetId ?? '',
+                  won,
+                  adminId,
+                ))
+              ? null
+              : 'STALE';
         if (outcome === 'STALE') {
           await tx.appeal.updateMany({
             where: { id, status: 'PENDING' },
@@ -686,7 +751,11 @@ export class AppealsService {
         data: {
           adminId,
           action:
-            dto.status === 'APPROVED' ? 'ACCOUNT_RESTORED' : 'REPORT_REVIEWED',
+            // The access to advertising is no account: giving it back is
+            // written down by itself.
+            dto.status === 'APPROVED' && appeal.targetType !== 'AD_ACCESS'
+              ? 'ACCOUNT_RESTORED'
+              : 'REPORT_REVIEWED',
           targetType: 'appeal',
           targetId: appeal.id,
           details: `Appeal ${dto.status}: ${dto.adminNotes || ''}`.trim(),
@@ -813,6 +882,13 @@ export class AppealsService {
         },
       });
       if (ad) return { id: ad.adSet.campaign.profileId };
+    }
+    if (appeal.targetType === 'AD_ACCESS' && appeal.targetId) {
+      const withdrawal = await this.prisma.adAccessWithdrawal.findUnique({
+        where: { id: appeal.targetId },
+        select: { profileId: true },
+      });
+      if (withdrawal?.profileId) return { id: withdrawal.profileId };
     }
     return this.prisma.profile.findFirst({
       where: { userId: appeal.userId },

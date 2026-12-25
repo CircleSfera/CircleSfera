@@ -8,9 +8,11 @@ import cookieParser from 'cookie-parser';
 import type Stripe from 'stripe';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AdAccessWithdrawalsService } from '../src/ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../src/ad-campaigns/ad-review.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
+import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -202,7 +204,12 @@ describe('Ad campaigns (e2e)', () => {
 
   it('ships closed: says so, and takes nothing', async () => {
     const res = await call('shop', 'get', '/access').expect(200);
-    expect(res.body).toEqual({ open: false, allowed: true, reason: null });
+    expect(res.body).toEqual({
+      open: false,
+      allowed: true,
+      reason: null,
+      withdrawal: null,
+    });
 
     const refused = await call('shop', 'post', '', {
       name: 'Spring',
@@ -222,12 +229,14 @@ describe('Ad campaigns (e2e)', () => {
       open: true,
       allowed: true,
       reason: null,
+      withdrawal: null,
     });
     // A Personal Profile.
     expect((await call('member', 'get', '/access').expect(200)).body).toEqual({
       open: true,
       allowed: false,
       reason: 'BUSINESS_PROFILE_REQUIRED',
+      withdrawal: null,
     });
     const refused = await call('member', 'post', '', {
       name: 'Spring',
@@ -914,6 +923,135 @@ describe('Ad campaigns (e2e)', () => {
     expect(res.body.errorCode).toBe('AD_CAMPAIGN_NOT_DRAFT');
   });
 
+  it('ends for good when staff withdraw the access to advertising, however many do at once', async () => {
+    await setOpen('true');
+    const campaignId = await storedCampaign();
+    const payment = await prisma.adCampaignPayment.create({
+      data: {
+        campaignId,
+        userId: userIdOf.shop,
+        status: 'PAID',
+        budgetCents: 2000,
+        vatCents: 420,
+        totalCents: 2420,
+        billingCountry: 'ES',
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date(),
+        paidAt: new Date(),
+      },
+    });
+    await prisma.adCampaign.update({
+      where: { id: campaignId },
+      data: { status: 'ACTIVE', spentCents: 500 },
+    });
+    const withdrawals = app.get(AdAccessWithdrawalsService);
+    const staff = await prisma.adminIdentity.create({
+      data: {
+        email: `adc_staff_${id}_3@example.com`,
+        displayName: 'Staff',
+        passwordHash: 'unused',
+      },
+      select: { id: true },
+    });
+    const withdraw = () =>
+      withdrawals.withdraw(staff.id, {
+        profileId: profileIdOf.shop,
+        reason: 'FRAUD',
+        explanation: 'Three cards that were stolen',
+      });
+    const done = await Promise.allSettled([withdraw(), withdraw()]);
+    expect(done.map((one) => one.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    const inForce = await prisma.adAccessWithdrawal.findMany({
+      where: { userId: userIdOf.shop, restoredAt: null },
+    });
+    expect(inForce).toHaveLength(1);
+    // The database itself refuses a second one.
+    await expect(
+      prisma.adAccessWithdrawal.create({
+        data: {
+          userId: userIdOf.shop,
+          reason: 'FRAUD',
+          explanation: 'Again',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    expect(
+      await prisma.adCampaign.findUnique({
+        where: { id: campaignId },
+        select: {
+          status: true,
+          payments: { select: { refundBudgetCents: true } },
+        },
+      }),
+    ).toEqual({ status: 'CANCELLED', payments: [{ refundBudgetCents: 1500 }] });
+    const access = async () =>
+      (await call('shop', 'get', '/access').expect(200)).body;
+    expect(await access()).toMatchObject({
+      allowed: false,
+      reason: 'ACCESS_WITHDRAWN',
+      withdrawal: { id: inForce[0].id, reason: 'FRAUD' },
+    });
+
+    await withdrawals.restore(staff.id, inForce[0].id);
+    expect(await access()).toMatchObject({ allowed: true, withdrawal: null });
+
+    // A payment that arrives while the access is being withdrawn waits for it.
+    const late = await prisma.adCampaignPayment.create({
+      data: {
+        campaignId: await storedCampaign(),
+        userId: userIdOf.shop,
+        budgetCents: 2000,
+        billingCountry: 'ES',
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date(),
+      },
+    });
+    let told: Promise<unknown> = Promise.resolve();
+    const meanwhile = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userIdOf.shop} FOR NO KEY UPDATE`;
+      told = recordAdPayment(
+        prisma,
+        {
+          id: `late_${id}`,
+          payment_intent: `pi_${id}_late`,
+          amount_total: 2420,
+          total_details: { amount_tax: 420 },
+          currency: 'eur',
+          metadata: { adPaymentId: late.id },
+        } as unknown as Stripe.Checkout.Session,
+        0,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return tx.adAccessWithdrawal.create({
+        data: {
+          userId: userIdOf.shop,
+          reason: 'FRAUD',
+          explanation: 'At the same moment',
+        },
+      });
+    });
+    await told;
+    expect(
+      await prisma.adCampaignPayment.findUnique({
+        where: { id: late.id },
+        select: { status: true, campaign: { select: { status: true } } },
+      }),
+    ).toEqual({ status: 'NOT_APPLIED', campaign: { status: 'DRAFT' } });
+    await prisma.transaction.delete({
+      where: { stripePaymentIntentId: `pi_${id}_late` },
+    });
+    await prisma.adCampaignPayment.delete({ where: { id: late.id } });
+    await prisma.adAccessWithdrawal.delete({ where: { id: meanwhile.id } });
+
+    // One more is in force when the account is erased.
+    await withdraw();
+    await prisma.adCampaignPayment.delete({ where: { id: payment.id } });
+    await setOpen('false');
+  });
+
   it('is in the data export and erased with the account', async () => {
     const users = app.get(UsersService);
     const exported = (await users.exportUserData(userIdOf.shop)) as {
@@ -921,7 +1059,9 @@ describe('Ad campaigns (e2e)', () => {
         adSets: Array<{ ads: Array<{ political: boolean }> }>;
       }>;
       payments: { adPayments: Array<{ status: string }> };
+      adAccessWithdrawals: Array<{ reason: string }>;
     };
+    expect(exported.adAccessWithdrawals).toHaveLength(2);
     expect(exported.payments.adPayments).toContainEqual(
       expect.objectContaining({
         status: 'PAID',
@@ -963,6 +1103,11 @@ describe('Ad campaigns (e2e)', () => {
     expect(
       await prisma.adCampaign.count({
         where: { profileId: profileIdOf.shop },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.adAccessWithdrawal.count({
+        where: { userId: userIdOf.shop },
       }),
     ).toBe(0);
     // What was paid stays, without the campaign nor the person.

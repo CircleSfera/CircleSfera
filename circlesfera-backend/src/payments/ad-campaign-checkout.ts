@@ -2,6 +2,7 @@ import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
+import { adAccessWithdrawalOf } from '../common/ads/ad-access.js';
 import {
   type AdBudgetRaise,
   budgetRaisesOf,
@@ -75,7 +76,8 @@ const stripeId = (value: string | { id: string } | null | undefined) =>
 // together or not at all. The money is recorded even when the campaign cannot
 // take it (erased meanwhile, no longer a draft, over before its budget grew,
 // paid with another amount, or by a person whose other payment the bank
-// disputes since the page was opened): the payment is then NOT_APPLIED, and is
+// disputes since the page was opened, or staff withdrew their access to
+// advertising): the payment is then NOT_APPLIED, and is
 // refunded whole. What was refunded of it already is
 // written with it, so a payment given back never starts its campaign.
 // Answers what staff are to be told, kept with the payment until they are;
@@ -95,6 +97,7 @@ export function recordAdPayment(
   return prisma.$transaction(async (tx) => {
     // Everything is read once the campaign is held, so two notices of the
     // same payment take turns.
+    await holdPayerOf(tx, paymentId);
     const campaignId = await holdCampaignOf(tx, paymentId);
     const recorded = await tx.transaction.findUnique({
       where: { stripePaymentIntentId },
@@ -133,14 +136,21 @@ export function recordAdPayment(
         : payment.campaign.status === 'DRAFT') &&
       payment.budgetCents === totalCents - vatCents &&
       payment.currency === currency &&
-      !(payment.userId && (await hasUnsettledAdDispute(tx, payment.userId)));
+      !(
+        payment.userId &&
+        ((await hasUnsettledAdDispute(tx, payment.userId)) ||
+          (await adAccessWithdrawalOf(tx, payment.userId)))
+      );
 
     if (payment) {
       const paidBudgetCents = totalCents - vatCents;
       await tx.adCampaignPayment.update({
         where: { id: payment.id },
         data: {
+          // What was paid, not what was asked for: the VAT that goes back with
+          // it is worked out from here.
           ...(!applies && {
+            budgetCents: paidBudgetCents,
             refundBudgetCents: paidBudgetCents,
             ...((givenBack || paidBudgetCents <= 0) && {
               closedAt: new Date(),
@@ -305,6 +315,22 @@ async function reviewNewAddress(
     'IN_REVIEW',
   );
   await settleAdReview(tx, campaignId);
+}
+
+// The person who pays is held before the campaign, the order in which staff
+// withdraw the access to advertising: the payment is either seen by it, or
+// finds the withdrawal.
+async function holdPayerOf(
+  tx: Prisma.TransactionClient,
+  paymentId: string | undefined,
+): Promise<void> {
+  if (!paymentId) return;
+  const payment = await tx.adCampaignPayment.findUnique({
+    where: { id: paymentId },
+    select: { userId: true },
+  });
+  if (!payment?.userId) return;
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${payment.userId} FOR SHARE`;
 }
 
 // Holds the campaign of a payment until the transaction ends, as every write

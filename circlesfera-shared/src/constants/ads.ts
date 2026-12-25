@@ -194,12 +194,14 @@ export type AdApprovalBlocker = (typeof AD_APPROVAL_BLOCKERS)[number];
  *
  * - NOT_OWNER: the session is not of the Profile's owner.
  * - PROFILE_RESTRICTED: the Profile is banned or suspended.
+ * - ACCESS_WITHDRAWN: staff withdrew the person's access to advertising.
  * - BUSINESS_PROFILE_REQUIRED: it is not a Business Profile.
  * - COMPANY_NOT_VERIFIED: it does not show the verified company mark now.
  */
 export const ADS_ACCESS_REFUSALS = [
   'NOT_OWNER',
   'PROFILE_RESTRICTED',
+  'ACCESS_WITHDRAWN',
   'BUSINESS_PROFILE_REQUIRED',
   'COMPANY_NOT_VERIFIED',
 ] as const;
@@ -214,6 +216,41 @@ export interface AdsAccess {
   allowed: boolean;
   /** Why it does not; null when it does. */
   reason: AdsAccessRefusal | null;
+  /** With ACCESS_WITHDRAWN, what staff said; it may be appealed once. */
+  withdrawal: AdAccessWithdrawal | null;
+}
+
+/** Why staff withdraw a person's access to advertising. */
+export const AD_ACCESS_WITHDRAWAL_REASONS = [
+  'TERMS_BROKEN',
+  'FRAUD',
+  'PAYMENT_TAKEN_BACK',
+  'AUTHORITY',
+] as const;
+
+export type AdAccessWithdrawalReason =
+  (typeof AD_ACCESS_WITHDRAWAL_REASONS)[number];
+
+/** A withdrawal in force, as the person reads it. */
+export interface AdAccessWithdrawal {
+  id: string;
+  reason: AdAccessWithdrawalReason;
+  /** As staff wrote it. */
+  explanation: string;
+  withdrawnAt: string;
+}
+
+/** The same in the list of staff. */
+export interface AdAccessWithdrawalItem extends AdAccessWithdrawal {
+  /** Of the Profile that was told; null once it is erased. */
+  username: string | null;
+}
+
+/** What POST /admin/creatives/withdrawals takes. */
+export interface WithdrawAdAccessInput {
+  profileId: string;
+  reason: AdAccessWithdrawalReason;
+  explanation: string;
 }
 
 /** How the review of an ad stands, as its owner reads it. */
@@ -557,6 +594,8 @@ export interface AdReviewItem {
     username: string;
     /** The legal name of its verified company. */
     companyName: string | null;
+    /** Whether its owner has no access to advertising now. */
+    accessWithdrawn: boolean;
   };
   /**
    * The payments to look at: where the company said it is, and the VAT charged.

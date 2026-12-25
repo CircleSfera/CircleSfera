@@ -1,4 +1,12 @@
 {
+  "adAccess": {
+    "reasons": {
+      "TERMS_BROKEN": "Advertising terms broken",
+      "FRAUD": "Signs of fraud",
+      "PAYMENT_TAKEN_BACK": "Advertising payment taken back by the bank",
+      "AUTHORITY": "Order of an authority"
+    }
+  },
   "vat": {
     "included": "Taxes included",
     "final_price": "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice."
@@ -603,6 +611,8 @@
       "type_restriction": "Temporary activity restriction",
       "type_promotion": "Rejected promotion",
       "type_ad": "Rejected ad",
+      "type_ad_access": "Access to advertising",
+      "access_back_hint": "You have your access to advertising back, so there is nothing left to decide.",
       "status_withdrawn": "Closed",
       "withdrawn_hint": "The ad changed, so the decision you appealed no longer applies."
     },
@@ -3046,9 +3056,11 @@
       "refusal": {
         "NOT_OWNER": "Only the owner of the profile can create, pay for and cancel campaigns.",
         "PROFILE_RESTRICTED": "This profile cannot advertise while it is banned or suspended.",
+        "ACCESS_WITHDRAWN": "We have withdrawn your access to advertising.",
         "BUSINESS_PROFILE_REQUIRED": "Campaigns are for Business profiles with a verified company.",
         "COMPANY_NOT_VERIFIED": "To advertise, your profile must show “Verified company”."
       },
+      "withdrawn": "We have withdrawn your access to advertising. Reason: {{reason}}.",
       "verify_company": "Verify my company",
       "see_plans": "See the plans",
       "empty": "No campaigns yet",
@@ -3779,9 +3791,12 @@
         "LABELED": "Labelled",
         "PENDING": "Waiting for review",
         "APPROVED": "Approved",
-        "REJECTED": "Rejected"
+        "REJECTED": "Rejected",
+        "WITHDRAWN": "Access withdrawn",
+        "RESTORED": "Access given back"
       },
       "toast_withdrawn": "The ad changed since, so this appeal needs no decision",
+      "toast_access_back": "The access was given back already, so this appeal needs no decision",
       "status_withdrawn": "Withdrawn",
       "rejected_for": "Rejected for"
     },
@@ -4239,6 +4254,8 @@
         "STRIKE": "Issued a strike",
         "AD_APPROVED": "Approved ad",
         "AD_REJECTED": "Rejected ad",
+        "AD_ACCESS_WITHDRAWN": "Withdrew access to ads",
+        "AD_ACCESS_RESTORED": "Gave back access to ads",
         "REFUND_SETTLED": "Recorded a refund",
         "DISPUTE_SETTLED": "Settled a dispute",
         "NEWSLETTER_SENT": "Sent a newsletter"
@@ -4269,6 +4286,7 @@
         "ACCOUNT_BOT_LABEL": "Bot label",
         "AD": "Ad",
         "AD_REJECTION": "Ad rejection",
+        "AD_ACCESS": "Access to ads withdrawn",
         "AD_PAYMENT": "Advertising payment",
         "DISPUTE": "Dispute",
         "WAITLIST": "Waitlist",
@@ -5434,7 +5452,8 @@
         "STRIKE": "Strike",
         "RESTRICTION": "Restriction",
         "PROMOTION_REJECTION": "Rejected promotion",
-        "AD_REJECTION": "Rejected ad"
+        "AD_REJECTION": "Rejected ad",
+        "AD_ACCESS": "Access to ads withdrawn"
       },
       "strike_kind": {
         "WARNING": "Warning",
@@ -5571,7 +5590,8 @@
       "filter": {
         "PENDING": "Waiting",
         "APPROVED": "Approved",
-        "REJECTED": "Rejected"
+        "REJECTED": "Rejected",
+        "NO_ACCESS": "No access"
       },
       "state": {
         "PENDING": "Waiting",
@@ -5639,7 +5659,28 @@
       },
       "decide_failed": "The decision could not be saved",
       "changed": "The advertiser changed this ad after you opened it, so this version can no longer be decided.",
-      "see_changes": "See the new version"
+      "see_changes": "See the new version",
+      "access": {
+        "label": "Access to advertising",
+        "is_withdrawn": "Withdrawn",
+        "withdraw": "Withdraw access",
+        "title": "Withdraw access to advertising from @{{username}}",
+        "hint": "It covers every profile of this person. Their campaigns end and what they did not spend is given back. They read the reason and the explanation as you write it, and may appeal.",
+        "reason": "Reason",
+        "placeholder": "What happened. If the law forbids telling it, say only that",
+        "confirm": "Withdraw",
+        "withdrawn": "Access withdrawn. We have told the advertiser.",
+        "failed": "It could not be saved",
+        "load_failed": "The list could not be loaded",
+        "empty": "Nobody has their access withdrawn",
+        "no_profile": "Deleted profile",
+        "since": "Since {{date}}",
+        "restore": "Give the access back",
+        "restore_confirm": "Give it back",
+        "restore_title": "Give the access to advertising back",
+        "restore_message": "They will be able to write and pay campaigns again. Those that ended do not come back. We will tell them.",
+        "restored": "Access given back. We have told the advertiser."
+      }
     },
     "refunds": {
       "title": "Refunds by hand",
@@ -7107,6 +7148,8 @@
       "AD_INTERESTS_INVALID": "Choose up to {{max}} different topics from the list.",
       "ADS_NOT_OPEN": "The Ads Manager is not open yet.",
       "ADS_PROFILE_RESTRICTED": "This profile can't advertise while it is banned or suspended.",
+      "ADS_ACCESS_WITHDRAWN": "The access to advertising is withdrawn.",
+      "AD_ACCESS_NOT_WITHDRAWN": "The access to advertising is not withdrawn now.",
       "ADS_BUSINESS_PROFILE_REQUIRED": "Only Business profiles can advertise.",
       "ADS_COMPANY_NOT_VERIFIED": "To advertise, this profile must show \"Verified company\". Verify your company in Settings.",
       "AD_CAMPAIGN_NOT_FOUND": "We couldn't find that campaign.",
@@ -7275,7 +7318,7 @@
       "AD_REVIEW_CLOSED": "This ad no longer waits for this decision.",
       "AD_NOT_APPROVABLE": "This ad cannot be approved now.",
       "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now.",
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "The decision before was yours, so somebody else of the team decides now.",
       "REFUND_ALREADY_SETTLED": "This refund was already settled.",
       "REFUND_OWED_CHANGED": "Not saved: what is owed has changed. Check whether this transfer is already written down.",
       "REFUND_WAITS_FOR_BANK": "The bank has not decided the dispute of this payment yet. Give nothing back for now.",

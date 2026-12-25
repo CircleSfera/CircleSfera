@@ -1,4 +1,7 @@
-import type { AdRejectionRule } from '@circlesfera/shared';
+import type {
+  AdAccessWithdrawalReason,
+  AdRejectionRule,
+} from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
 
@@ -9,7 +12,8 @@ export type AppealTargetType =
   | 'STRIKE'
   | 'RESTRICTION'
   | 'PROMOTION_REJECTION'
-  | 'AD_REJECTION';
+  | 'AD_REJECTION'
+  | 'AD_ACCESS';
 // WITHDRAWN: the decision appealed no longer stands, so nobody decides it.
 export type AppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
@@ -33,6 +37,7 @@ export interface Appeal {
     restriction?: { score: number; restrictedUntil: string | null };
     // What staff told the advertiser: the rule, and the facts as written.
     adRejection?: { rule: AdRejectionRule; reason: string | null };
+    adWithdrawal?: { reason: AdAccessWithdrawalReason; explanation: string };
   } | null;
   user?: {
     id: string;

@@ -87,7 +87,8 @@ function offersAppeal(notif: Notification): boolean {
   if (notif.type !== 'MODERATION') return false;
   if (
     notif.targetType === 'promotion_approved' ||
-    notif.targetType === 'ad_campaign_approved'
+    notif.targetType === 'ad_campaign_approved' ||
+    notif.targetType === 'ad_access_restored'
   ) {
     return false;
   }
@@ -421,6 +422,9 @@ export default function Notifications() {
     // So is a rejected ad.
     if (notif.targetType === 'ad_rejected' && notif.targetId) {
       return `/accounts/appeals?targetType=AD_REJECTION&targetId=${encodeURIComponent(notif.targetId)}`;
+    }
+    if (notif.targetType === 'ad_access_withdrawn' && notif.targetId) {
+      return `/accounts/appeals?targetType=AD_ACCESS&targetId=${encodeURIComponent(notif.targetId)}`;
     }
     const content = (notif.content || '').toLowerCase();
     if (notif.postId) {

@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdAccessWithdrawalsService } from '../ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -62,6 +63,7 @@ describe('AppealsService', () => {
       providers: [
         AppealsService,
         { provide: ActionLimitsService, useValue: mockActionLimits },
+        { provide: AdAccessWithdrawalsService, useValue: {} },
         { provide: AdReviewService, useValue: { decideAppeal: vi.fn() } },
         { provide: RiskDetectorService, useValue: mockRiskDetector },
         {

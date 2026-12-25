@@ -9,6 +9,7 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, type Prisma } from '@prisma/client';
+import { adAccessWithdrawalOf } from '../common/ads/ad-access.js';
 import { LIVE_AD_PAYMENT } from '../common/ads/ad-live-payments.js';
 import {
   askForReview,
@@ -287,8 +288,12 @@ export class AdReviewService {
       where,
       data: { overturnedReviewerId: ad.reviewedById },
     });
+    const status = await settleAdReview(tx, campaignId);
+    if (status === 'CANCELLED' || status === 'COMPLETED') return 'OVER';
+    const { userId } = ad.adSet.campaign.profile;
+    if (await adAccessWithdrawalOf(tx, userId)) return 'NO_ACCESS';
     // Given back, the campaign is paid again before anybody looks at the ad.
-    if ((await settleAdReview(tx, campaignId)) === 'DRAFT') return 'PAY_AGAIN';
+    if (status === 'DRAFT') return 'PAY_AGAIN';
     return again ? 'REVIEW' : null;
   }
 
@@ -383,6 +388,10 @@ export class AdReviewService {
 
   private async item(ad: ReviewRow): Promise<AdReviewItem> {
     const { campaign, startsOn, endsOn, ...audience } = ad.adSet;
+    const withdrawal = await adAccessWithdrawalOf(
+      this.prisma,
+      campaign.profile.userId,
+    );
     return {
       id: ad.id,
       name: ad.name,
@@ -420,6 +429,7 @@ export class AdReviewService {
         username: campaign.profile.username,
         companyName:
           campaign.profile.companyVerifications[0]?.legalName ?? null,
+        accessWithdrawn: withdrawal !== null,
       },
       payments: paymentsToLookAt(ad).map((payment) => ({
         country: payment.billingCountry,

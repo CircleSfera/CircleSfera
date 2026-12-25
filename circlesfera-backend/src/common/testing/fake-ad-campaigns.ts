@@ -190,6 +190,7 @@ export class FakeAdCampaigns {
 
   hiddenAdvertisers: Array<{ id: string; userId: string; profileId: string }> =
     [];
+  withdrawals: Array<Record<string, unknown> & { id: string }> = [];
   impressions: FakeImpression[] = [];
   dayStats: Array<Record<string, unknown> & { id: string }> = [];
 
@@ -547,6 +548,15 @@ export class FakeAdCampaigns {
         undefined,
         { status: 'PENDING', resolvedAt: null, createdAt: new Date() },
       ),
+      adAccessWithdrawal: this.table(
+        () => this.withdrawals,
+        (row) => ({
+          ...row,
+          profile: this.profiles.find(({ id }) => id === row.profileId) ?? null,
+        }),
+        undefined,
+        { restoredAt: null },
+      ),
       user: this.table(
         () => this.users,
         (row) => ({ ...row }),
@@ -611,20 +621,25 @@ export class FakeAdCampaigns {
       ...this.models(),
       $transaction: async <T>(work: (tx: unknown) => Promise<T>) => {
         const releases: Array<() => void> = [];
-        const $queryRaw = async (sql: TemplateStringsArray, id: string) => {
-          if (!/FOR (NO KEY )?UPDATE\s*$/.test(sql.join('?'))) {
+        const $queryRaw = async (
+          sql: TemplateStringsArray,
+          asked: string | string[],
+        ) => {
+          if (!/FOR ((NO KEY )?UPDATE|SHARE)\s*$/.test(sql.join('?'))) {
             throw new Error('The fake only reads row locks');
           }
-          while (this.held.has(id)) await this.held.get(id);
-          this.held.set(
-            id,
-            new Promise((resolve) => {
-              releases.push(() => {
-                this.held.delete(id);
-                resolve();
-              });
-            }),
-          );
+          for (const id of [asked].flat()) {
+            while (this.held.has(id)) await this.held.get(id);
+            this.held.set(
+              id,
+              new Promise((resolve) => {
+                releases.push(() => {
+                  this.held.delete(id);
+                  resolve();
+                });
+              }),
+            );
+          }
         };
         try {
           return await work({ ...this.models(), $queryRaw });

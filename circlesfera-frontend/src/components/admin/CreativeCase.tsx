@@ -1,10 +1,12 @@
 import {
+  AD_ACCESS_WITHDRAWAL_REASONS,
   AD_REJECTION_RULES,
+  type AdAccessWithdrawalReason,
   type AdReviewItem,
   type AdReviewStatus,
   type DecideAdInput,
 } from '@circlesfera/shared';
-import { CheckCircle, ExternalLink, XCircle } from 'lucide-react';
+import { Ban, CheckCircle, ExternalLink, XCircle } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { platformOrigin } from '../../utils/adminPanel';
@@ -41,6 +43,8 @@ interface Props {
   ad: AdReviewItem;
   deciding: boolean;
   onDecide: (input: DecideAdInput) => void;
+  // Takes the access to advertising from whoever owns the ad.
+  onWithdraw: (reason: AdAccessWithdrawalReason, explanation: string) => void;
   // Given when its advertiser changed it since it was opened: this version
   // is no longer decided, and it shows the new one.
   onSeeChanges?: () => void;
@@ -52,6 +56,7 @@ export default function CreativeCase({
   ad,
   deciding,
   onDecide,
+  onWithdraw,
   onSeeChanges,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -59,6 +64,8 @@ export default function CreativeCase({
   const checkId = useId();
   const [addressChecked, setAddressChecked] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const { accessWithdrawn } = ad.advertiser;
 
   const { status, rejectionRule, rejectionReason } = ad.review;
   const waiting = status === 'PENDING';
@@ -217,6 +224,11 @@ export default function CreativeCase({
         <CaseLine label={t('admin.creatives.sent')}>
           {formatDateTime(ad.submittedAt, language)}
         </CaseLine>
+        {accessWithdrawn && (
+          <CaseLine label={t('admin.creatives.access.label')}>
+            {t('admin.creatives.access.is_withdrawn')}
+          </CaseLine>
+        )}
       </dl>
 
       {waiting && open && ad.addressToCheck && (
@@ -235,9 +247,9 @@ export default function CreativeCase({
         </label>
       )}
 
-      {open && (
+      {(open || !accessWithdrawn) && (
         <div className={BUTTON_GROUP}>
-          {waiting && (
+          {open && waiting && (
             <Button
               variant="success"
               disabled={
@@ -257,16 +269,30 @@ export default function CreativeCase({
               {t('admin.creatives.approve')}
             </Button>
           )}
-          <Button
-            variant="danger"
-            disabled={deciding}
-            onClick={() => setRejecting(true)}
-          >
-            <XCircle size={16} aria-hidden />
-            {t(
-              waiting ? 'admin.creatives.reject' : 'admin.creatives.take_down',
-            )}
-          </Button>
+          {open && (
+            <Button
+              variant="danger"
+              disabled={deciding}
+              onClick={() => setRejecting(true)}
+            >
+              <XCircle size={16} aria-hidden />
+              {t(
+                waiting
+                  ? 'admin.creatives.reject'
+                  : 'admin.creatives.take_down',
+              )}
+            </Button>
+          )}
+          {!accessWithdrawn && (
+            <Button
+              variant="secondary"
+              disabled={deciding}
+              onClick={() => setWithdrawing(true)}
+            >
+              <Ban size={16} aria-hidden />
+              {t('admin.creatives.access.withdraw')}
+            </Button>
+          )}
         </div>
       )}
 
@@ -285,6 +311,22 @@ export default function CreativeCase({
             reason,
           })
         }
+      />
+
+      <RejectDialog
+        isOpen={withdrawing && !accessWithdrawn}
+        title={t('admin.creatives.access.title', {
+          username: ad.advertiser.username,
+        })}
+        hint={t('admin.creatives.access.hint')}
+        rules={AD_ACCESS_WITHDRAWAL_REASONS}
+        ruleLabel={(reason) => t(`adAccess.reasons.${reason}`)}
+        reasonLabel={t('admin.creatives.access.reason')}
+        reasonPlaceholder={t('admin.creatives.access.placeholder')}
+        confirmLabel={t('admin.creatives.access.confirm')}
+        deciding={deciding}
+        onClose={() => setWithdrawing(false)}
+        onReject={onWithdraw}
       />
     </div>
   );

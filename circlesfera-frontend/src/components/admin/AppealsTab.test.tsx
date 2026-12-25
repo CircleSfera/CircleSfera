@@ -69,6 +69,26 @@ describe('AppealsTab', () => {
     expect(within(panel).getByText('Rejected for')).toBeInTheDocument();
   });
 
+  it('says why an access to advertising was withdrawn', async () => {
+    vi.mocked(getAdminAppeals).mockResolvedValue(
+      page([
+        appeal({
+          targetType: 'AD_ACCESS',
+          targetPreview: {
+            moderationStatus: 'WITHDRAWN',
+            type: 'AD_ACCESS',
+            adWithdrawal: { reason: 'FRAUD', explanation: 'Stolen cards' },
+          },
+        }),
+      ]) as never,
+    );
+    renderWithProviders(<AppealsTab />);
+    const panel = within(await openCase());
+    expect(panel.getByText('Signs of fraud · Stolen cards')).toBeVisible();
+    expect(panel.getByText('Access withdrawn')).toBeVisible();
+    expect(panel.getByText('Access to ads withdrawn')).toBeVisible();
+  });
+
   it('opens on what waits and says when the queue is empty', async () => {
     vi.mocked(getAdminAppeals).mockResolvedValue(page([]) as never);
     const { i18n } = renderWithProviders(<AppealsTab />);
@@ -301,6 +321,16 @@ describe('AppealsTab', () => {
           .mocked(updateAdminAppeal)
           .mockResolvedValue({ status: 'WITHDRAWN' } as never),
       'admin.appeals.toast_withdrawn',
+      'success',
+    ],
+    [
+      'of an access given back meanwhile',
+      () =>
+        vi.mocked(updateAdminAppeal).mockResolvedValue({
+          status: 'WITHDRAWN',
+          targetType: 'AD_ACCESS',
+        } as never),
+      'admin.appeals.toast_access_back',
       'success',
     ],
     [
