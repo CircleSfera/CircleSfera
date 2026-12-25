@@ -37,6 +37,7 @@ import {
   RECORDING_FREE_DISK_SHARE,
   recordingsFolder,
   TRACK_TRIES_MAX,
+  UNRECORDED_TRIES,
 } from './live-recording.constants.js';
 
 // A part whose job the recorder never answered for after this long.
@@ -145,9 +146,10 @@ interface RunningStream {
  * keeping what each person sends just as they send it: each picture and each
  * sound in a file of its own, in the recorder's folder, from when it begins
  * to be sent. Nothing is encoded while the broadcast goes on, so recording it
- * takes little of the server; the replay composes the files afterwards. Switched on by LIVE_RECORDING_ENABLED, only where the
- * environment runs its own recorder. Nothing here stops a broadcast: a
- * recording that cannot be made leaves the broadcast as it is.
+ * takes little of the server; the replay composes the files afterwards.
+ * Switched on by LIVE_RECORDING_ENABLED, only where the environment runs its
+ * own recorder. Nothing here stops a broadcast: a recording that cannot be
+ * made leaves the broadcast as it is.
  */
 @Injectable()
 export class LiveRecordingService {
@@ -804,8 +806,8 @@ export class LiveRecordingService {
    * of a part that finished, and gives up a part that failed or was lost.
    * While the broadcast goes on, what is sent to it and no part holds is
    * recorded. Once it is over and so are its parts, it is made into its
-   * replay, when some part of the host's holds a file. A recording still waiting for its replay with
-   * no job kept for it is asked for again.
+   * replay, when some part of the host's holds a file. A recording still
+   * waiting for its replay with no job kept for it is asked for again.
    * Goes on where recording is switched off, for the recordings that had
    * begun: left as they were, their files would never go.
    * Safe on two servers: each change is made only from the state it was
@@ -931,8 +933,29 @@ export class LiveRecordingService {
       part.status = await this.checkPart(stream, part, over, now);
     }
     if (over) return this.finish(stream.id);
+    if (this.nothingOfHost(stream.recordingParts)) {
+      this.logger.error(
+        `Broadcast ${stream.id} is not being recorded: nothing of its host could be`,
+      );
+      await this.markFailed(stream.id);
+      await this.stop(stream.id);
+      return false;
+    }
     await this.recordWhatIsMissed(stream.id, stream.recordingParts);
     return false;
+  }
+
+  // Whether the recorder took nothing of the host's, asked again and again.
+  // The host is told that the broadcast is not recorded when it says so, and
+  // must not go on for hours believing that it is.
+  private nothingOfHost(parts: Part[]): boolean {
+    const ofHost = parts.filter((part) => part.role === 'HOST');
+    if (ofHost.some((part) => part.status !== 'FAILED')) return false;
+    const tries = new Map<string | null, number>();
+    for (const { trackId } of ofHost) {
+      tries.set(trackId, (tries.get(trackId) ?? 0) + 1);
+    }
+    return Math.max(0, ...tries.values()) >= UNRECORDED_TRIES;
   }
 
   private async checkPart(

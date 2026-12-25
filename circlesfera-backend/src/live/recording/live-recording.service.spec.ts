@@ -1167,6 +1167,38 @@ describe('LiveRecordingService', () => {
         );
       });
 
+      it.each([
+        ['nothing of the host was taken in three tries', {}, 3, true],
+        ['it was asked for twice', {}, 2, false],
+        ['something else of theirs is kept', { status: 'DONE' }, 3, false],
+        ['it was of a guest', { role: 'COHOST', status: 'DONE' }, 3, true],
+      ])(
+        'counts it as not recorded, or not yet, when %s',
+        async (_label, other, tries, lost) => {
+          prisma.liveStream.findMany.mockReset().mockResolvedValue([]);
+          prisma.liveStream.findMany.mockResolvedValueOnce([
+            running({
+              recordingParts: [
+                ...Array.from({ length: tries }, () =>
+                  hostPart({ status: 'FAILED', egressId: null }),
+                ),
+                hostPart({ status: 'FAILED', trackId: 'TR_A1', ...other }),
+              ],
+            }),
+          ]);
+          // What there is of a guest is stopped too.
+          held = [{ egressId: 'EG_C1' }];
+          await service.check(NOW);
+          const told = prisma.liveStream.updateMany.mock.calls.filter(
+            ([args]) =>
+              (args as { data: { recordingStatus: string } }).data
+                .recordingStatus === 'FAILED',
+          );
+          expect(told).toHaveLength(lost ? 1 : 0);
+          expect(sdk.stopEgress.mock.calls).toEqual(lost ? [['EG_C1']] : []);
+        },
+      );
+
       it('is not made into its replay though every part is over', async () => {
         jobs({
           EG_1: {

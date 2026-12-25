@@ -8,8 +8,17 @@ import * as path from 'node:path';
  */
 export const PERSON_PARTS_MAX = 200;
 
-/** How many times the recorder is asked for one picture or sound. */
-export const TRACK_TRIES_MAX = 5;
+/**
+ * How many times the recorder is asked for one picture or sound, a minute
+ * apart: it may be full, and have room once others end.
+ */
+export const TRACK_TRIES_MAX = 30;
+
+/**
+ * After how many of them, with nothing else of the host's kept, the broadcast
+ * counts as not recorded, and its host is told.
+ */
+export const UNRECORDED_TRIES = 3;
 
 /**
  * The share of the disk kept free: below it nothing more is recorded, as a
