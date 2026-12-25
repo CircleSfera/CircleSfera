@@ -18,6 +18,7 @@
  */
 
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import {
   appendFileSync,
   mkdirSync,
@@ -64,7 +65,7 @@ const FAMILIES = [
   },
   {
     name: 'People recorded',
-    steps: [1, 2, 3, 4, 5].map((recorded) => ({
+    steps: [4, 8, 16, 24, 32, 40].map((recorded) => ({
       lives: recorded,
       onScreen: 1,
       watching: 0,
@@ -109,8 +110,63 @@ const reading = () => ({
   machine: machineTimes(),
 });
 
-/** How many recordings are being made now. */
-async function recordingsGoingOn() {
+/** Asks the live service something, as the backend does. */
+async function ask(method, body) {
+  const part = (value) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const claims = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({
+    iss: process.env.LIVEKIT_API_KEY,
+    nbf: now - 10,
+    exp: now + 600,
+    video: { roomAdmin: true, roomRecord: true, room: body.room },
+  })}`;
+  const signed = createHmac('sha256', process.env.LIVEKIT_API_SECRET)
+    .update(claims)
+    .digest('base64url');
+  const answer = await fetch(
+    `${process.env.LIVEKIT_URL.replace(/^ws/, 'http')}/twirp/livekit.${method}`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${claims}.${signed}`,
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  const said = await answer.json();
+  if (!answer.ok) throw new Error(JSON.stringify(said));
+  return said;
+}
+
+/**
+ * Records whoever is on screen in a room as the app does: their camera and
+ * their microphone in a file each, as they are sent.
+ */
+async function record(room) {
+  const { participants } = await ask('RoomService/ListParticipants', { room });
+  const { tracks } = participants.find(({ tracks: own }) => own?.length > 0);
+  const jobs = [];
+  for (const { sid, type } of tracks)
+    jobs.push(
+      await ask('Egress/StartEgress', {
+        room_name: room,
+        media:
+          type === 'VIDEO'
+            ? { video_track_id: sid }
+            : { audio: { routes: [{ track_id: sid }] } },
+        preset: 'PASSTHROUGH',
+        outputs: [
+          { file: { filepath: `/out/${room}-${sid}`, disable_manifest: true } },
+        ],
+      }),
+    );
+  return JSON.stringify(jobs);
+}
+
+/** How many files the recorder is writing now. */
+async function filesGoingOn() {
   const { stdout } = await run('lk', ['egress', 'list', '--active', '--json']);
   return (JSON.parse(stdout) ?? []).filter(
     ({ status }) => status === 'EGRESS_ACTIVE' || status === 1,
@@ -164,41 +220,8 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
   const jobs = [];
   let refused = 0;
   for (const { room } of crowds.slice(0, recorded)) {
-    const request = join(OUT, `${room}.json`);
-    // As the app asks for a recording, but lying down, as the picture of the
-    // tool is: standing up, most of it would be black and cost nothing.
-    writeFileSync(
-      request,
-      JSON.stringify({
-        room_name: room,
-        identity: `${room}_pub_0`,
-        advanced: {
-          width: 1280,
-          height: 720,
-          framerate: 30,
-          video_codec: 'H264_MAIN',
-          video_bitrate: Number(process.env.RECORDING_KBPS ?? 1500),
-          audio_codec: 'AAC',
-          audio_bitrate: 96,
-          key_frame_interval: 2,
-        },
-        file_outputs: [
-          {
-            file_type: 'MP4',
-            filepath: `/out/${room}.mp4`,
-            disable_manifest: true,
-          },
-        ],
-      }),
-    );
     try {
-      const { stdout, stderr } = await run('lk', [
-        'egress',
-        'start',
-        '--type=participant',
-        request,
-      ]);
-      jobs.push(`${stdout}${stderr}`);
+      jobs.push(await record(room));
     } catch (error) {
       refused += 1;
       jobs.push(String(error));
@@ -213,7 +236,8 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
     live: memoryMb(groups.live),
     recorder: memoryMb(groups.recorder),
   };
-  const goingOn = recorded > 0 ? await recordingsGoingOn() : 0;
+  // A camera and a microphone each.
+  const goingOn = recorded > 0 ? (await filesGoingOn()) / 2 : 0;
   const ends = await Promise.all(crowds.map(({ ended }) => ended));
   writeFileSync(
     join(OUT, `scene-${scene}.txt`),
@@ -289,5 +313,5 @@ const each = perUnit(all);
 const said = (value, digits) =>
   Number.isFinite(value) ? value.toFixed(digits) : 'not known';
 say(
-  `### Of one processor of this machine\n\n- Each person on screen: ${said(each.onScreen, 4)}\n- Each picture and sound sent to someone watching: ${said(each.sent, 4)}\n- Each person recorded: ${said(each.recorded, 2)}`,
+  `### Of one processor of this machine\n\n- Each person on screen: ${said(each.onScreen, 4)}\n- Each picture and sound sent to someone watching: ${said(each.sent, 4)}\n- Each person recorded: ${said(each.recorded, 2)}, and ${said(each.recordedMb, 0)} MB`,
 );

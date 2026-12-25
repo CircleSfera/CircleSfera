@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRecordingLost } from '../../hooks/useRecordingLost';
 import { apiClient } from '../../services/api';
 import { renderWithProviders } from '../../test/test-utils';
+import { LIVE_ROOM } from '../../utils/liveRoom';
 import LiveBroadcaster from './LiveBroadcaster';
 
 type Handler = (data?: unknown) => void;
@@ -201,6 +202,8 @@ describe('LiveBroadcaster on the live connection', () => {
       audience: DEFAULT_LIVE_AUDIENCE,
     });
     expect(live.room).toMatchObject({
+      // The very same object each time, or the room would be made again.
+      options: LIVE_ROOM,
       token: 'lk-token',
       video: true,
       audio: true,

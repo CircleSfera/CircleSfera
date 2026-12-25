@@ -107,8 +107,11 @@ jobs:
           ws_url: ws://127.0.0.1:7880
           redis:
             address: 127.0.0.1:6379
+          enable_sync_engine: true
           cpu_cost:
-            participant_cpu_cost: 1
+            track_cpu_cost: 0.05
+            max_memory: 4
+            memory_cost: 0.04
           " "$recorder"
           for _ in $(seq 1 30); do
             if curl -sf http://127.0.0.1:7880 >/dev/null; then

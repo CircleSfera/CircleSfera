@@ -39,6 +39,7 @@ import {
   runFfmpeg,
   screenshotArgs,
   stderrTail,
+  stretchesOf,
   withTimeout,
 } from './ffmpeg-runner.js';
 
@@ -187,6 +188,47 @@ describe('ffmpeg runner', () => {
       child.emit('close', 0, null);
 
       await expect(running).resolves.toBeUndefined();
+    });
+  });
+
+  describe('stretchesOf', () => {
+    const read = async (pieces: string[]) => {
+      const answer = stretchesOf('/data/in.webm', 1.5);
+      for (const some of pieces) last().child.stdout?.emit('data', some);
+      last().child.emit('close', 0, null);
+      return answer;
+    };
+
+    it('says when the file holds something, cut where nothing comes for a while', async () => {
+      expect(
+        await read([
+          '0.500000,0.033000\n0.9',
+          '00000,0.033000\n2.400000,0.033000\n9.000000,0.500000\n9.200000,0.033000\n',
+        ]),
+      ).toEqual([
+        { from: 0.5, to: 2.433 },
+        { from: 9, to: 9.5 },
+      ]);
+      const { binary, args } = last();
+      expect(binary).toBe('ffprobe');
+      expect(args).toContain('packet=pts_time,duration_time');
+      expect(args.at(-1)).toBe('/data/in.webm');
+    });
+
+    it('gives a piece that does not say how long it lasts a moment', async () => {
+      expect(await read(['1.0,N/A\n'])).toEqual([{ from: 1, to: 1.1 }]);
+    });
+
+    it('answers none for a file that holds nothing', async () => {
+      expect(await read(['\nN/A,N/A\n'])).toEqual([]);
+    });
+
+    it('is stopped when its reader gives up', async () => {
+      const gone = new AbortController();
+      const answer = stretchesOf('/data/in.webm', 1, { signal: gone.signal });
+      gone.abort(new Error('too slow'));
+      await expect(answer).rejects.toThrow('too slow');
+      expect(last().child.kill).toHaveBeenCalledWith('SIGKILL');
     });
   });
 

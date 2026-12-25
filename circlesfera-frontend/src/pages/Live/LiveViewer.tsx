@@ -35,6 +35,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useSocketStore } from '../../stores/socketStore';
 import { apiErrorCode } from '../../utils/apiErrorMessage';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
+import { LIVE_ROOM } from '../../utils/liveRoom';
 import { hasElitePlan } from '../../utils/plans';
 
 const REACTION_EMOJIS = ['🔥', '❤️', '👏', '🚀', '⭐'];
@@ -502,6 +503,7 @@ function WatchedLive({ streamId }: { streamId?: string }) {
         audio={!!coHostToken}
         token={activeToken}
         serverUrl={serverUrl}
+        options={LIVE_ROOM}
         data-lk-theme="default"
         className="contents"
         onDisconnected={() => {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { AccessToken, WebhookEvent } from 'livekit-server-sdk';
+import { AccessToken, TrackSource, WebhookEvent } from 'livekit-server-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LiveRoomWebhookService } from './live-room-webhook.service.js';
@@ -45,6 +45,7 @@ describe('LiveRoomWebhookService', () => {
   let recording: {
     removeFromRoom: ReturnType<typeof vi.fn>;
     stopPublishing: ReturnType<typeof vi.fn>;
+    recordTrack: ReturnType<typeof vi.fn>;
   };
   let service: LiveRoomWebhookService;
 
@@ -72,6 +73,7 @@ describe('LiveRoomWebhookService', () => {
     recording = {
       removeFromRoom: vi.fn().mockResolvedValue(undefined),
       stopPublishing: vi.fn().mockResolvedValue(undefined),
+      recordTrack: vi.fn().mockResolvedValue(undefined),
     };
     service = new LiveRoomWebhookService(
       config({ LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET }),
@@ -151,6 +153,48 @@ describe('LiveRoomWebhookService', () => {
     );
 
     expect(recording.stopPublishing).toHaveBeenCalledWith(STREAM, VIEWER);
+  });
+
+  it('has what the host or a guest on air begins to send recorded, and nobody else', async () => {
+    const sends = (identity: string, over = {}) =>
+      service.enforce(
+        WebhookEvent.fromJson({
+          ...joined(identity, true),
+          event: 'track_published',
+          track: { sid: `TR_${identity}`, source: 'CAMERA' },
+          ...over,
+        } as never),
+      );
+    await sends(HOST);
+    await sends(GUEST);
+    await sends(VIEWER);
+    // The recorder and the like.
+    await sends(HOST, { participant: { identity: HOST, kind: 'EGRESS' } });
+    await service.enforce(WebhookEvent.fromJson(joined(HOST, true) as never));
+
+    expect(
+      recording.recordTrack.mock.calls.map(([stream, who, track]) => [
+        stream,
+        who,
+        track.sid,
+        track.source,
+      ]),
+    ).toEqual([
+      [STREAM, HOST, `TR_${HOST}`, TrackSource.CAMERA],
+      [STREAM, GUEST, `TR_${GUEST}`, TrackSource.CAMERA],
+    ]);
+  });
+
+  it('records nothing of a guest in a block with the host', async () => {
+    prisma.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+    await service.enforce(
+      WebhookEvent.fromJson({
+        ...joined(GUEST, true),
+        event: 'track_published',
+        track: { sid: 'TR_G', source: 'CAMERA' },
+      } as never),
+    );
+    expect(recording.recordTrack).not.toHaveBeenCalled();
   });
 
   it('leaves the host and a guest on air as they are', async () => {

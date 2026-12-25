@@ -66,6 +66,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useSocketStore } from '../../stores/socketStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
+import { LIVE_ROOM } from '../../utils/liveRoom';
 import { formatLiveStart } from '../../utils/liveSchedule';
 import { LIVES_RECORDED } from '../../utils/livesRecorded';
 
@@ -708,6 +709,7 @@ export default function LiveBroadcaster() {
         audio={true}
         token={token}
         serverUrl={serverUrl}
+        options={LIVE_ROOM}
         data-lk-theme="default"
         className="contents"
         onDisconnected={leaveAfterLostConnection}
