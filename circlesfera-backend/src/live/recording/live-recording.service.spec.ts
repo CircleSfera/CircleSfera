@@ -997,6 +997,14 @@ describe('LiveRecordingService', () => {
       expect(sdk.stopEgress).toHaveBeenCalledWith('EG_C1');
     });
 
+    it('does not throw when what is recorded cannot be read', async () => {
+      prisma.liveRecordingPart.findMany.mockRejectedValueOnce(
+        new Error('down'),
+      );
+      await expect(service.stop('s1')).resolves.toBeUndefined();
+      expect(sdk.stopEgress).not.toHaveBeenCalled();
+    });
+
     it('does not throw when the recorder cannot be reached', async () => {
       held = [{ egressId: 'EG_1' }];
       sdk.stopEgress.mockRejectedValue(new Error('unreachable'));
