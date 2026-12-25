@@ -67,6 +67,7 @@ import { useSocketStore } from '../../stores/socketStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { formatLiveStart } from '../../utils/liveSchedule';
+import { LIVES_RECORDED } from '../../utils/livesRecorded';
 
 /** A neutral picture with the person's initials, for someone without one. */
 const fallbackAvatar = (username: string) => initialsAvatarUrl(username);
@@ -607,6 +608,11 @@ export default function LiveBroadcaster() {
           <p className="px-1 text-center text-xs text-white/80">
             {t(`live.audience.hint_${audience}`)} {t('live.setup_hint')}
           </p>
+          {LIVES_RECORDED && audience !== 'PRACTICE' && (
+            <p className="px-1 text-center text-xs font-semibold text-white">
+              {t('live.recorded_hint')}
+            </p>
+          )}
           <button
             type="submit"
             disabled={isStarting}

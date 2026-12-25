@@ -805,13 +805,20 @@ describe('UploadsService', () => {
       const deleteSpy = vi.spyOn(provider, 'delete').mockResolvedValue();
 
       const tx = { storedFile: {} };
-      await service.releaseContentFiles(['/uploads/a.jpg', null], tx as never);
+      const since = new Date('2026-01-01');
+      await service.releaseContentFiles(
+        ['/uploads/a.jpg', null],
+        tx as never,
+        since,
+      );
 
-      // In the transaction that deletes the content, when one is given.
+      // In the transaction that deletes the content, when one is given, with
+      // the days counted from the moment given.
       expect(mockStoredFiles.release).toHaveBeenCalledWith(
         '',
         ['/uploads/a.jpg', null],
         tx,
+        since,
       );
       expect(deleteSpy).not.toHaveBeenCalled();
       expect(mockStoredFiles.forget).not.toHaveBeenCalled();

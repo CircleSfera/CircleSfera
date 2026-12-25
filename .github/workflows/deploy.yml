@@ -154,6 +154,11 @@ jobs:
             echo "❌ LIVE_RECORDING_ENABLED must be true or false in docker-compose.prod.yml."
             exit 1
           fi
+          # As the server decides: a hosted live service is never recorded.
+          if [ "$LIVE_RECORDING" = "true" ] && [[ "$LIVEKIT_URL" == *.livekit.cloud* ]]; then
+            echo "::warning::Broadcasts are not recorded: the live service is not this server's own."
+            LIVE_RECORDING=false
+          fi
           echo "Broadcasts recorded: $LIVE_RECORDING."
 
           {

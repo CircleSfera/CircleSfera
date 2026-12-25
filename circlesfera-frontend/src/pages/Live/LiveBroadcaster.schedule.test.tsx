@@ -47,6 +47,7 @@ vi.mock('../../stores/socketStore', () => ({
   useSocketStore: { getState: () => ({ socket: null }) },
 }));
 vi.mock('../../services/live', () => ({ liveApi: live }));
+vi.mock('../../utils/livesRecorded', () => ({ LIVES_RECORDED: true }));
 vi.mock('../../services/profile.service', () => ({
   profileApi: { getProfile: vi.fn() },
 }));
@@ -113,6 +114,17 @@ describe('LiveBroadcaster scheduling', () => {
       '/live/start',
       expect.anything(),
     );
+  });
+
+  it('tells the host the live is recorded, except a practice', () => {
+    const { i18n } = renderWithProviders(<LiveBroadcaster />);
+    const t = i18n!.t;
+    const hint = () => screen.queryByText(t('live.recorded_hint'));
+    expect(hint()).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: t('live.audience.PRACTICE') }),
+    );
+    expect(hint()).not.toBeInTheDocument();
   });
 
   it('explains instead of scheduling while practice is chosen', async () => {

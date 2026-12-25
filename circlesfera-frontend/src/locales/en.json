@@ -6273,6 +6273,7 @@
     "host_n": "Host {{n}}",
     "anonymous": "Viewer",
     "cohost_invite": {
+      "recorded": "The live is recorded, your camera and microphone included.",
       "badge": "Live invitation",
       "body": "invites you to join their live",
       "join": "Join",
@@ -6287,6 +6288,7 @@
     "cohost_input_label": "Username",
     "preview_refused": "The camera could not be opened. Allow the camera and the microphone for this site to see yourself before going live.",
     "setup_hint": "Only you see this picture until you go live.",
+    "recorded_hint": "The live is recorded. When it ends, you decide whether to publish it.",
     "duration": "Duration",
     "viewer_ended_title": "This live has ended",
     "viewer_ended_body": "@{{username}} is no longer live.",

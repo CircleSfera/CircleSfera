@@ -3,6 +3,7 @@ import { Radio, UserPlus, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { liveApi } from '../../services/live';
+import { LIVES_RECORDED } from '../../utils/livesRecorded';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 
@@ -98,6 +99,11 @@ export default function CoHostInviteBanner({
                 {invite.streamTitle && (
                   <p className="text-white/60 text-xs mt-0.5 truncate">
                     "{invite.streamTitle}"
+                  </p>
+                )}
+                {LIVES_RECORDED && (
+                  <p className="text-white/80 text-xs mt-1">
+                    {t('live.cohost_invite.recorded')}
                   </p>
                 )}
               </div>

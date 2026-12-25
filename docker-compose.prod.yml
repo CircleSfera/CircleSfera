@@ -108,6 +108,9 @@ services:
       # Broadcasts are recorded. The deploy reads it here for the web app too,
       # which shows the recordings of a profile only where they are made.
       - LIVE_RECORDING_ENABLED=true
+      # The recorder is asked inside this network, not through the public
+      # address.
+      - LIVEKIT_API_URL=http://livekit:7880
     volumes:
       - uploads_data:/app/circlesfera-backend/uploads
       # Analytics ETL CSV (BullMQ nightly job). A named volume, not a host

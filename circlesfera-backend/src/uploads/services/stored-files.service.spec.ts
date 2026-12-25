@@ -366,10 +366,14 @@ describe('StoredFilesService.release, in a transaction', () => {
       references as never,
     );
 
-    await files.release('', ['/uploads/a.jpg'], tx as never);
+    // The days the file is kept count from the moment given.
+    const since = new Date('2026-01-01');
+    await files.release('', ['/uploads/a.jpg'], tx as never, since);
 
     expect(references.inUse).toHaveBeenCalledWith(['/uploads/a.jpg'], tx);
-    expect(tx.storedFile.updateMany).toHaveBeenCalled();
+    expect(tx.storedFile.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { detachedAt: since } }),
+    );
     expect(prisma.storedFile.findMany).not.toHaveBeenCalled();
     expect(prisma.storedFile.updateMany).not.toHaveBeenCalled();
   });

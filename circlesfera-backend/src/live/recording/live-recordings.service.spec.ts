@@ -317,8 +317,28 @@ describe('LiveRecordingsService', () => {
           publishedAt: null,
         },
       });
-      expect(uploads.releaseContentFiles).toHaveBeenCalledWith([KEY], tx);
+      expect(uploads.releaseContentFiles).toHaveBeenCalledWith(
+        [KEY],
+        tx,
+        undefined,
+      );
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('counts the days of one never published from the end of the broadcast', async () => {
+      prisma.liveStream.findFirst.mockResolvedValue({
+        status: 'ENDED',
+        endedAt: daysAgo(29),
+        recordingStatus: 'READY',
+        replayUrl: REPLAY,
+        publishedAt: null,
+      });
+      await service.remove('host', 's1');
+      expect(uploads.releaseContentFiles).toHaveBeenCalledWith(
+        [KEY],
+        tx,
+        daysAgo(29),
+      );
     });
 
     it('releases nothing when another request deleted it first', async () => {

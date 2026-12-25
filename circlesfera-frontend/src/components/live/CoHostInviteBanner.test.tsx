@@ -9,6 +9,12 @@ vi.mock('../../services/live', () => ({
   liveApi: { acceptGuestInvite: vi.fn(), declineGuestInvite: vi.fn() },
 }));
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn() } }));
+const recorded = vi.hoisted(() => ({ on: false }));
+vi.mock('../../utils/livesRecorded', () => ({
+  get LIVES_RECORDED() {
+    return recorded.on;
+  },
+}));
 
 const invite = {
   streamId: 'stream-1',
@@ -17,7 +23,10 @@ const invite = {
 };
 
 describe('CoHostInviteBanner', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    recorded.on = false;
+  });
 
   function open() {
     const props = { onAccepted: vi.fn(), onDismiss: vi.fn() };
@@ -69,6 +78,21 @@ describe('CoHostInviteBanner', () => {
 
     expect(liveApi.declineGuestInvite).toHaveBeenCalledWith('stream-1');
     expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it('tells the guest, before they answer, that they are recorded', () => {
+    recorded.on = true;
+    const { t } = open();
+    expect(
+      screen.getByText(t('live.cohost_invite.recorded')),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing of a recording where none is made', () => {
+    const { t } = open();
+    expect(
+      screen.queryByText(t('live.cohost_invite.recorded')),
+    ).not.toBeInTheDocument();
   });
 
   it('renders nothing without an invite', () => {

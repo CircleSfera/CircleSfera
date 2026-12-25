@@ -541,6 +541,20 @@ describe('UsersService', () => {
         name: true,
         description: true,
       });
+      // So are the lives it was the host of, with their recordings, and those
+      // it was a guest in.
+      expect(profilesArgs.liveStreams.select).toMatchObject({
+        title: true,
+        startedAt: true,
+        recordingStatus: true,
+        replayUrl: true,
+        publishedAt: true,
+      });
+      expect(profilesArgs.liveGuestPlaces.select).toMatchObject({
+        joinedAt: true,
+        endedAt: true,
+        stream: { select: { host: { select: { username: true } } } },
+      });
       expect(profilesArgs.scheduledLives.select).toEqual({
         title: true,
         audience: true,

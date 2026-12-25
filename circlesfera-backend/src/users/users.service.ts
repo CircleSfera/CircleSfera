@@ -338,6 +338,39 @@ export class UsersService {
                 },
               },
               reports: true,
+              // The lives the Profile was the host of, with their recordings,
+              // and those it was a guest in.
+              liveStreams: {
+                orderBy: { startedAt: 'asc' },
+                select: {
+                  title: true,
+                  audience: true,
+                  startedAt: true,
+                  endedAt: true,
+                  recordingStatus: true,
+                  recordingDurationMs: true,
+                  replayUrl: true,
+                  publishedAt: true,
+                  endedByStaff: true,
+                },
+              },
+              liveGuestPlaces: {
+                orderBy: { invitedAt: 'asc' },
+                select: {
+                  status: true,
+                  invitedAt: true,
+                  joinedAt: true,
+                  endedAt: true,
+                  stream: {
+                    select: {
+                      title: true,
+                      startedAt: true,
+                      publishedAt: true,
+                      host: { select: { username: true } },
+                    },
+                  },
+                },
+              },
               // The lives the Profile scheduled, and those it asked to be
               // reminded of.
               scheduledLives: {
@@ -446,6 +479,11 @@ export class UsersService {
           ...m,
           content: m.content ? this.crypto.decrypt(m.content) : m.content,
         })),
+        // The recording of a live ended by staff is kept for their review, and
+        // is offered to nobody.
+        liveStreams: p.liveStreams?.map((live) =>
+          live.endedByStaff ? { ...live, replayUrl: null } : live,
+        ),
       })),
       settings: relations.settings,
       appeals: relations.appeals,
