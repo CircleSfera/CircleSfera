@@ -3,16 +3,13 @@ import * as path from 'node:path';
 import { ErrorCode } from '@circlesfera/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { LiveRecordingStatus } from '@prisma/client';
+import { type LiveRecordingStatus, Visibility } from '@prisma/client';
 import {
   APPEAL_WINDOW_MONTHS,
   appealDeadline,
 } from '../../appeals/appeal-window.js';
 import { AppException } from '../../common/errors/app.exception.js';
-import {
-  canSeeProfileLives,
-  replaysListedFor,
-} from '../../common/policies/live-replay-access.policy.js';
+import { PostsService } from '../../posts/posts.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import {
@@ -38,7 +35,6 @@ const JOB_FILE = /^(EG_[0-9A-Za-z]{12})\.json$/;
 // The folder of a replay: the name of the video it stands for.
 const REPLAY_FOLDER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ERASE_PAGE = 100;
-const PAGE_MAX = 50;
 
 // A replay's stream folder, and the name of the video it is recorded under.
 const REPLAY_PLAYLIST = /^\/uploads\/([0-9a-f-]{36})\/master\.m3u8$/i;
@@ -51,6 +47,7 @@ export function replayFileKey(replayUrl: string | null): string | null {
 
 const RECORDING_SELECT = {
   id: true,
+  audience: true,
   title: true,
   startedAt: true,
   endedAt: true,
@@ -59,6 +56,7 @@ const RECORDING_SELECT = {
   replayUrl: true,
   thumbnailUrl: true,
   publishedAt: true,
+  postId: true,
 } as const;
 
 interface RecordingRow {
@@ -71,12 +69,13 @@ interface RecordingRow {
   replayUrl: string | null;
   thumbnailUrl: string | null;
   publishedAt: Date | null;
+  postId: string | null;
 }
 
 /**
- * What the host does with the recordings of their broadcasts: publish one
- * on their Profile or delete it; the archive of those not yet published,
- * kept 30 days after the broadcast; and the Profile's published "Lives".
+ * What the host does with the recordings of their broadcasts: share one,
+ * which makes it a post, or delete it; and the archive of those they did
+ * neither with, kept 30 days after the broadcast.
  */
 @Injectable()
 export class LiveRecordingsService {
@@ -85,6 +84,7 @@ export class LiveRecordingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadsService,
+    private readonly posts: PostsService,
   ) {}
 
   // The days left before a recording not published is deleted.
@@ -127,6 +127,7 @@ export class LiveRecordingsService {
         replayUrl: null,
         thumbnailUrl: null,
         publishedAt: null,
+        postId: null,
         daysLeft: null,
       };
     }
@@ -157,53 +158,19 @@ export class LiveRecordingsService {
     return rows.map((row) => this.view(row, now));
   }
 
-  /**
-   * A Profile's published recordings, newest first, a page at a time, for
-   * whoever may see them: none across a block, and on a private Profile
-   * only for its accepted followers.
-   */
-  async listPublished(
-    hostId: string,
-    viewerProfileId: string | null,
-    cursor?: string,
-    limit = 12,
-  ) {
-    const take = Math.min(Math.max(limit, 1), PAGE_MAX);
-    if (!(await canSeeProfileLives(this.prisma, hostId, viewerProfileId))) {
-      return { data: [], nextCursor: null };
-    }
-    const rows = await this.prisma.liveStream.findMany({
-      where: {
-        hostId,
-        endedByStaff: false,
-        recordingStatus: 'READY',
-        publishedAt: { not: null },
-        // A recording keeps the audience its broadcast had.
-        AND: [replaysListedFor(hostId, viewerProfileId)],
-      },
-      select: RECORDING_SELECT,
-      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-      take: take + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    });
-    const page = rows.slice(0, take);
-    return {
-      data: page.map((row) => ({ ...row, daysLeft: null })),
-      nextCursor: rows.length > take ? page[page.length - 1].id : null,
-    };
-  }
-
   // The host's own recording, ended and ready, not of a broadcast ended by
   // staff. Any other is answered as missing or not ready.
   private async ownReady(hostId: string, streamId: string) {
     const row = await this.prisma.liveStream.findFirst({
       where: { id: streamId, hostId, endedByStaff: false },
       select: {
+        title: true,
+        audience: true,
         status: true,
         endedAt: true,
         recordingStatus: true,
         replayUrl: true,
-        publishedAt: true,
+        thumbnailUrl: true,
       },
     });
     if (!row) {
@@ -213,36 +180,80 @@ export class LiveRecordingsService {
       );
     }
     if (row.status !== 'ENDED' || row.recordingStatus !== 'READY') {
-      throw AppException.Conflict(
-        ErrorCode.RECORDING_NOT_READY,
-        'The recording is not ready',
-      );
+      throw this.notReady();
     }
     return row;
   }
 
-  /** Puts the recording on the host's Profile. Publishing twice is one. */
-  async publish(hostId: string, streamId: string) {
-    const row = await this.ownReady(hostId, streamId);
-    if (row.publishedAt) return { publishedAt: row.publishedAt };
-    const publishedAt = new Date();
-    await this.prisma.liveStream.updateMany({
-      where: {
-        id: streamId,
-        hostId,
-        recordingStatus: 'READY',
-        publishedAt: null,
-      },
-      data: { publishedAt },
+  /**
+   * Shares the recording: from then on it is a post of the host, a Frame with
+   * their words, and the archive has it no more. Asked twice, there is one
+   * post. A broadcast for some people only is not shared: a post has no way
+   * to be for them alone.
+   */
+  async publish(hostId: string, streamId: string, caption?: string) {
+    const shared = await this.prisma.liveStream.findFirst({
+      where: { id: streamId, hostId, publishedAt: { not: null } },
+      select: { publishedAt: true, postId: true },
     });
-    return { publishedAt };
+    if (shared) return shared;
+    const row = await this.ownReady(hostId, streamId);
+    const video = replayFileKey(row.replayUrl);
+    if (!video || !row.replayUrl || row.audience !== 'EVERYONE') {
+      throw this.notReady();
+    }
+    const publishedAt = new Date();
+    const post = await this.posts.create(
+      hostId,
+      {
+        type: 'FRAME',
+        caption: caption ?? row.title ?? undefined,
+        visibility: Visibility.PUBLIC,
+        media: [{ url: video, type: 'video' }],
+      },
+      {
+        stream: {
+          standardUrl: row.replayUrl,
+          ...(row.thumbnailUrl ? { thumbnailUrl: row.thumbnailUrl } : {}),
+        },
+        // Only of a recording still the host's to share: not one deleted,
+        // taken down by staff or shared by another request meanwhile.
+        handOver: async (tx, postId) => {
+          const { count } = await tx.liveStream.updateMany({
+            where: {
+              id: streamId,
+              hostId,
+              endedByStaff: false,
+              recordingStatus: 'READY',
+              publishedAt: null,
+              replayUrl: row.replayUrl,
+            },
+            data: {
+              publishedAt,
+              postId,
+              recordingStatus: 'NONE',
+              replayUrl: null,
+              thumbnailUrl: null,
+            },
+          });
+          if (count === 0) throw this.notReady();
+        },
+      },
+    );
+    return { publishedAt, postId: post.id };
+  }
+
+  private notReady() {
+    return AppException.Conflict(
+      ErrorCode.RECORDING_NOT_READY,
+      'The recording is not ready',
+    );
   }
 
   /**
-   * Deletes the recording, published or not. Its files are kept 30 days,
-   * readable by the host only, then erased, as those of other deleted
-   * content. Those of one never published are kept no longer than if it had
-   * not been deleted: 30 days from the end of the broadcast.
+   * Deletes a recording not shared. Its files are kept, readable by the host
+   * only, until 30 days from the end of the broadcast, no longer than if it
+   * had not been deleted.
    */
   async remove(hostId: string, streamId: string) {
     const row = await this.ownReady(hostId, streamId);
@@ -251,21 +262,27 @@ export class LiveRecordingsService {
     await this.prisma.$transaction(
       async (tx) => {
         const changed = await tx.liveStream.updateMany({
-          where: { id: streamId, hostId, recordingStatus: 'READY' },
+          // Not one shared or taken down by staff meanwhile.
+          where: {
+            id: streamId,
+            hostId,
+            endedByStaff: false,
+            recordingStatus: 'READY',
+            publishedAt: null,
+          },
           data: {
             recordingStatus: 'NONE',
             replayUrl: null,
             thumbnailUrl: null,
-            publishedAt: null,
           },
         });
-        if (changed.count > 0) {
-          await this.uploads.releaseContentFiles(
-            [replayFileKey(row.replayUrl)],
-            tx,
-            row.publishedAt ? undefined : (row.endedAt ?? undefined),
-          );
-        }
+        // Not deleted: its host is told, and finds where it is now.
+        if (changed.count === 0) throw this.notReady();
+        await this.uploads.releaseContentFiles(
+          [replayFileKey(row.replayUrl)],
+          tx,
+          row.endedAt ?? undefined,
+        );
       },
       { timeout: 30_000, maxWait: 5_000 },
     );
@@ -294,7 +311,7 @@ export class LiveRecordingsService {
       erased += await this.eraseReady(
         true,
         reviewed,
-        (endedAt) => appealDeadline(endedAt) <= now,
+        (since) => appealDeadline(since) <= now,
       );
       await this.eraseOldRecorderFiles(now);
       await this.eraseJobFiles();
@@ -322,7 +339,7 @@ export class LiveRecordingsService {
   private async eraseReady(
     endedByStaff: boolean,
     cutoff: Date,
-    over: (endedAt: Date) => boolean,
+    over: (since: Date) => boolean,
   ): Promise<number> {
     let erased = 0;
     let after: string | undefined;
@@ -335,14 +352,22 @@ export class LiveRecordingsService {
           endedAt: { lt: cutoff },
           ...(after ? { id: { gt: after } } : {}),
         },
-        select: { id: true, hostId: true, replayUrl: true, endedAt: true },
+        select: {
+          id: true,
+          hostId: true,
+          replayUrl: true,
+          endedAt: true,
+          takenDownAt: true,
+        },
         orderBy: { id: 'asc' },
         take: ERASE_PAGE,
       });
       if (page.length === 0) break;
       after = page[page.length - 1].id;
       for (const row of page) {
-        if (!row.endedAt || !over(row.endedAt)) continue;
+        // Taken down after the broadcast, it is reviewed from then.
+        const since = row.takenDownAt ?? row.endedAt;
+        if (!since || !over(since)) continue;
         try {
           // The row is held while its files go, so a publish at that moment
           // waits and then finds it gone. Files first: if one cannot be
@@ -462,10 +487,9 @@ export class LiveRecordingsService {
           where: { key: `/uploads/${name}.mp4` },
           select: { key: true },
         });
-        await fs.promises.rm(saved ? mark : folder, {
-          recursive: true,
-          force: true,
-        });
+        for (const left of saved ? [mark] : [`${folder}.mp4`, folder]) {
+          await fs.promises.rm(left, { recursive: true, force: true });
+        }
       } catch (error: unknown) {
         this.logger.warn(
           `The half-made replay ${name} could not be cleared; it is tried again tomorrow: ${error instanceof Error ? error.message : String(error)}`,

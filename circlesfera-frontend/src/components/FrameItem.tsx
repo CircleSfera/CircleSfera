@@ -43,6 +43,9 @@ import { storyStartRoute } from './story/storyStart';
 
 const PromoteModal = lazy(() => import('./creator/PromoteModal'));
 
+// Longer than this, a video shows how far it is without being pointed at.
+const LONG_VIDEO_SECONDS = 180;
+
 interface FrameItemProps {
   post: Post;
   isActive: boolean;
@@ -262,14 +265,16 @@ export default function FrameItem({
     templateOffered,
   ]);
 
+  // When a library track is played over the video, its own sound is muted;
+  // one with the song already mixed in keeps its sound.
   const libraryTrack = libraryTrackUrl(post);
+  const isVideoMuted = !!libraryTrack || isMuted;
+  const isVideoMutedRef = useRef(isVideoMuted);
+  isVideoMutedRef.current = isVideoMuted;
 
   useEffect(() => {
     if (isPlaying && videoRef.current) {
-      // When a library track is played over it, the video's own sound is
-      // muted; one with the song already mixed in keeps its sound.
-      const hasLibraryAudio = Boolean(libraryTrack);
-      videoRef.current.muted = hasLibraryAudio ? true : isMuted;
+      videoRef.current.muted = isVideoMutedRef.current;
       videoRef.current.currentTime = 0;
       videoRef.current.play().catch(() => {
         logger.log('Autoplay blocked, falling back to muted');
@@ -288,7 +293,12 @@ export default function FrameItem({
         watchTimeRef.current = 0;
       }
     }
-  }, [isPlaying, post.id, libraryTrack, isMuted, setMuted]);
+  }, [isPlaying, post.id, setMuted]);
+
+  // The sound goes on and off where the video is, without starting it again.
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.muted = isVideoMuted;
+  }, [isVideoMuted]);
 
   useSyncedLibraryAudio({
     enabled: isPlaying,
@@ -499,7 +509,7 @@ export default function FrameItem({
           className={`w-full h-full object-cover bg-black rounded-[20px] transition-all duration-300 ${isCovered ? SENSITIVE_BLUR : ''}`}
           loop
           playsInline
-          muted={isMuted}
+          muted={isVideoMuted}
           isNext={isNext}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
@@ -575,14 +585,23 @@ export default function FrameItem({
         menuButtonRef={menuButtonRef}
       />
 
-      <div className="absolute bottom-0 left-0 right-0 h-1.5 z-30 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-auto">
+      {/* A long one, as the recording of a live is, always shows where it
+          is, with room for a finger to move it. */}
+      <div
+        className={`absolute bottom-0 left-0 right-0 z-30 transition-opacity duration-300 pointer-events-auto ${
+          duration > LONG_VIDEO_SECONDS
+            ? 'h-5'
+            : 'h-1.5 opacity-0 group-hover:opacity-100'
+        }`}
+      >
         <input
           type="range"
           min="0"
           max="100"
+          step="any"
           value={progress}
           onChange={handleSeek}
-          className="w-full absolute inset-0 opacity-0 cursor-pointer z-40"
+          className="w-full absolute inset-0 min-h-0 opacity-0 cursor-pointer z-40"
           aria-label={t('frames.progress')}
         />
         <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">

@@ -21,6 +21,12 @@ export {
 /** The latest moment a frame's cover can be asked for: its longest length. */
 export const FRAME_COVER_MAX_TIME_MS = FRAME_MAX_DURATION_SEC * 1000;
 
+/**
+ * The same for a frame already published, which may be the recording of a
+ * live and last for hours.
+ */
+export const PUBLISHED_COVER_MAX_TIME_MS = 24 * 60 * 60 * 1000;
+
 export type MediaDurationKind = 'FRAME' | 'STORY' | 'POST';
 
 export function assertMediaDurationInRange(

@@ -335,6 +335,8 @@ export interface AdminReport {
   } | null;
   targetContent?: {
     thumbnail?: string | null;
+    // The recording of a reported live, when staff may watch it.
+    videoUrl?: string | null;
     text?: string | null;
     type?: string;
     author?: string;
@@ -1776,6 +1778,10 @@ export const adminApi = {
 
   endLiveStream: (id: string) =>
     apiClient.post<AdminLiveStream>(`admin/live/${id}/end`),
+
+  // Ends it on air, or takes its recording down.
+  removeLive: (id: string) =>
+    apiClient.delete<{ success: boolean }>(`admin/live/${id}`),
 
   // Tells the host of a broadcast on air what is wrong, with a reason.
   warnLiveHost: (id: string, reason: string) =>

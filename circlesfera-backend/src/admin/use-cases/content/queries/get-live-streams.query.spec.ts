@@ -71,8 +71,7 @@ describe('GetLiveStreamsQuery', () => {
   it('answers only what an answer can carry, and no recording its host keeps', async () => {
     const replayUrl = '/uploads/x/master.m3u8';
     const { prisma, query } = setup([
-      { id: 'kept', replayUrl, publishedAt: null, guests: [] },
-      { id: 'published', replayUrl, publishedAt: new Date(), guests: [] },
+      { id: 'kept', replayUrl, guests: [] },
       { id: 'ended', replayUrl, endedByStaff: true, guests: [] },
     ]);
 
@@ -83,11 +82,7 @@ describe('GetLiveStreamsQuery', () => {
     expect(include).toBeUndefined();
     expect(select).not.toHaveProperty('recordingSizeBytes');
     expect(select).not.toHaveProperty('recordingFile');
-    expect(data.map((live) => live.replayUrl)).toEqual([
-      null,
-      replayUrl,
-      replayUrl,
-    ]);
+    expect(data.map((live) => live.replayUrl)).toEqual([null, replayUrl]);
   });
 
   it('shows no co-host while nobody is on air, and no host once it is gone', async () => {

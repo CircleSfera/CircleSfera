@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
-import type { ModeratedContentType } from '../../common/policies/moderation-decision.js';
-import { removalNotice } from '../../notifications/removal-notice.js';
+import {
+  type RemovedKind,
+  removalNotice,
+} from '../../notifications/removal-notice.js';
 
 const logger = new Logger('TellAuthorOfRemoval');
 
@@ -13,7 +15,7 @@ const logger = new Logger('TellAuthorOfRemoval');
 export async function tellAuthorOfRemoval(
   send: (notice: ReturnType<typeof removalNotice>) => unknown,
   removed: {
-    kind: ModeratedContentType;
+    kind: RemovedKind;
     id: string;
     authorProfileId: string;
     note?: string;

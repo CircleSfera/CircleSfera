@@ -903,7 +903,8 @@
       "tabs": {
         "STORY": "Historias",
         "POST": "Publicaciones",
-        "FRAME": "Frames"
+        "FRAME": "Frames",
+        "LIVE": "Directos"
       },
       "kind": {
         "STORY": "historia",
@@ -926,6 +927,10 @@
         "FRAME": {
           "title": "No hay frames archivados",
           "message": "Archiva un frame desde su menú para quitarlo de tu perfil sin eliminarlo."
+        },
+        "LIVE": {
+          "title": "No hay directos",
+          "message": "La grabación de cada directo se guarda aquí 30 días, solo para ti."
         }
       },
       "error_title": "No se pudo cargar tu archivo",
@@ -949,7 +954,9 @@
       "deleted": "Movido a Eliminado recientemente",
       "delete_error": "No se pudo eliminar. Inténtalo de nuevo.",
       "archived": "Archivado. Solo tú lo ves, en tu archivo.",
-      "archive_error": "No se pudo archivar. Inténtalo de nuevo."
+      "archive_error": "No se pudo archivar. Inténtalo de nuevo.",
+      "days_left_one": "Queda {{count}} día",
+      "days_left_other": "Quedan {{count}} días"
     },
     "tags": {
       "pending_title": "Pendientes de aprobar",
@@ -1892,19 +1899,8 @@
     "tabs": {
       "posts": "Publicaciones",
       "frames": "Frames",
-      "lives": "Directos",
       "saved": "Guardado",
       "tagged": "Etiquetado"
-    },
-    "lives": {
-      "archive_title": "Tu archivo",
-      "archive_desc": "Solo tú ves estas grabaciones. Publícalas o se eliminarán cuando se acaben sus días.",
-      "published_title": "En tu perfil",
-      "days_left_one": "Queda {{count}} día",
-      "days_left_other": "Quedan {{count}} días",
-      "empty": "Aún no hay directos",
-      "empty_desc": "Aquí aparecen los directos que publicas cuando terminan.",
-      "more": "Ver más"
     },
     "stats": {
       "posts": "Publicaciones",
@@ -2601,7 +2597,8 @@
       "post": "este post",
       "comment": "este comentario",
       "story": "esta historia",
-      "message": "este mensaje"
+      "message": "este mensaje",
+      "live": "este directo"
     },
     "reasons": {
       "spam": "Es spam",
@@ -4313,6 +4310,7 @@
         "POST": "Publicación",
         "COMMENT": "Comentario",
         "STORY": "Historia",
+        "LIVE": "Directo",
         "PROMOTION": "Promoción",
         "PLATFORM_PLAN": "Plan",
         "SYSTEM": "Sistema",
@@ -6382,28 +6380,38 @@
     "viewers": "Espectadores",
     "likes": "Me gusta",
     "close_summary": "Cerrar",
+    "more_options": "Más opciones",
     "recording": {
       "title": "Grabación del directo",
+      "pause": "Pausar la grabación",
+      "resume": "Reproducir la grabación",
       "untitled": "Directo",
       "player_label": "Grabación del directo",
       "play": "Reproducir {{title}}",
-      "preparing": "Estamos preparando tu grabación. Puedes decidir qué hacer con ella aquí o más tarde en la pestaña Directos de tu perfil.",
+      "preparing": "Estamos preparando tu grabación. Puedes esperar aquí o encontrarla más tarde en tu archivo.",
       "preparing_short": "Preparando",
       "ready_one": "Tu grabación está lista. Si no haces nada, se guarda solo para ti {{count}} día y después se elimina.",
       "ready_other": "Tu grabación está lista. Si no haces nada, se guarda solo para ti {{count}} días y después se elimina.",
-      "publish": "Publicar en mi perfil",
-      "publish_short": "Publicar",
-      "delete_short": "Eliminar",
-      "delete": "Eliminar grabación",
+      "delete": "Eliminar",
       "delete_confirm_title": "¿Eliminar esta grabación?",
-      "delete_confirm_message": "Desaparece de tu perfil y de tu archivo. No se puede deshacer.",
-      "published": "Publicada en tu perfil.",
+      "delete_confirm_message": "Se borra para siempre. No se puede deshacer.",
       "deleted": "Grabación eliminada.",
-      "publish_failed": "No se ha podido publicar la grabación. Inténtalo de nuevo.",
       "delete_failed": "No se ha podido eliminar la grabación. Inténtalo de nuevo.",
       "not_recorded_limit": "Este directo no se ha grabado: se estaban grabando demasiados directos a la vez.",
       "not_recording": "Este directo no se está grabando, pero sigues en emisión.",
-      "not_recorded_failed": "No se ha podido grabar este directo."
+      "not_recorded_failed": "No se ha podido grabar este directo.",
+      "share": "Compartir",
+      "download": "Descargar",
+      "see_post": "Ver publicación",
+      "shared": "Compartido en tu perfil.",
+      "share_title": "Compartir el directo",
+      "caption_label": "Descripción",
+      "share_failed": "No se ha podido compartir. Inténtalo de nuevo.",
+      "play_failed": "No se ha podido reproducir la grabación. Ciérrala e inténtalo de nuevo.",
+      "share_what": "Será una publicación más de tu perfil. La verá quien pueda ver tu perfil.",
+      "not_shareable": "Era solo para tus mejores amigos, así que no se comparte.",
+      "downloading": "Descargando…",
+      "download_failed": "No se ha podido descargar. Inténtalo de nuevo."
     },
     "host_fallback": "Creador Live",
     "host_n": "Host {{n}}",

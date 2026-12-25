@@ -806,6 +806,7 @@ export class LiveService {
         data: {
           status: 'ON_AIR',
           joinedAt: new Date(),
+          wasOnAir: true,
           endedAt: null,
           toldRecorded,
         },

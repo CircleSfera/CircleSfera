@@ -80,6 +80,13 @@ import { FrameCoverService } from './services/frame-cover.service.js';
 import { PostDistributionService } from './services/post-distribution.service.js';
 
 // Core service for post CRUD, feed generation, pagination, and hashtag/mention extraction.
+/** The recording of a live, as it becomes a post. */
+export interface SharedRecording {
+  stream: { standardUrl: string; thumbnailUrl?: string };
+  /** Leaves it to the post, or throws, and no post is made. */
+  handOver: (tx: Prisma.TransactionClient, postId: string) => Promise<void>;
+}
+
 @Injectable()
 export class PostsService {
   private readonly logger = new Logger(PostsService.name);
@@ -109,7 +116,13 @@ export class PostsService {
   // Param profileId: The author's user ID
   // Param dto: Post creation data (caption, mediaUrl, mediaType, etc.)
   // Returns The created post with user profile and engagement counts
-  async create(profileId: string, dto: CreatePostDto) {
+  async create(
+    profileId: string,
+    dto: CreatePostDto,
+    // Given when the post is the recording of a live. Its length is not
+    // limited, and it stops being the live's as the post is written.
+    recording?: SharedRecording,
+  ) {
     const postingEnabled = await this.systemSettings.isEnabled(
       SYSTEM_SETTING_KEYS.CONTENT_POSTING_ENABLED,
     );
@@ -218,7 +231,9 @@ export class PostsService {
         throw new BadRequestException('FRAME_VIDEO_ONLY');
       }
       // Single-clip product surface — validate the primary video.
-      await assertVideoUrlDuration('FRAME', mediaItems[0].url);
+      if (!recording) {
+        await assertVideoUrlDuration('FRAME', mediaItems[0].url);
+      }
     } else {
       for (const item of mediaItems) {
         if ((item.type || '').toLowerCase() === 'video') {
@@ -297,7 +312,7 @@ export class PostsService {
             dto.media.map((item) => item.url),
           );
           const items = dto.media.map((item, index) => ({
-            item: { ...item, ...streams.get(item.url) },
+            item: { ...item, ...streams.get(item.url), ...recording?.stream },
             index,
             mediaId: randomUUID(),
           }));
@@ -346,6 +361,7 @@ export class PostsService {
           });
         }
 
+        await recording?.handOver(tx, post.id);
         return post;
       },
     );
@@ -567,11 +583,14 @@ export class PostsService {
         (frame) => this.injectIsLiked(frame, currentProfileId, content),
       );
 
+    // The recordings of lives are not among them: each is on its host's Profile
+    // and in the feed of who follows them.
     // Frames are usually randomized or trending, for now we will just show latest frames globally
     const [posts, total] = await Promise.all([
       this.prisma.post.findMany({
         where: {
           type: 'FRAME',
+          fromLive: { is: null },
           ...(await this.getGlobalVisibilityFilter(currentProfileId)),
         },
         skip,
@@ -583,6 +602,7 @@ export class PostsService {
       this.prisma.post.count({
         where: {
           type: 'FRAME',
+          fromLive: { is: null },
           ...(await this.getGlobalVisibilityFilter(currentProfileId)),
         },
       }),

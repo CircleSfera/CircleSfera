@@ -21,6 +21,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
 import { formatDateTime, formatDay, formatWaiting } from '../../utils/format';
+import HlsVideoPlayer from '../common/HlsVideoPlayer';
 import MediaThumb, {
   postThumbShape,
   type ThumbShape,
@@ -66,9 +67,25 @@ interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
 }
 
+// Removes what was reported: a live on air is ended, and one over loses its
+// recording.
+function removeReported(report: AdminReport) {
+  switch (report.targetType.toUpperCase()) {
+    case 'POST':
+      return adminApi.deletePost(report.targetId);
+    case 'STORY':
+      return adminApi.deleteStory(report.targetId);
+    case 'LIVE':
+      return adminApi.removeLive(report.targetId);
+    default:
+      return adminApi.deleteComment(report.targetId);
+  }
+}
+
 // A reported story or Frame is upright; a person or a comment square.
 function reportThumbShape(report: AdminReport): ThumbShape {
   if (report.targetType === 'STORY') return 'STORY';
+  if (report.targetType === 'LIVE') return 'LIVE';
   if (report.targetType === 'POST') {
     return postThumbShape(report.targetContent?.type);
   }
@@ -726,15 +743,7 @@ export default function ReportsTab({ onToast }: Props) {
                                   'admin.reports.confirm_delete_message',
                                 ),
                                 onConfirm: () => {
-                                  const deleteFn =
-                                    selectedReport.targetType.toUpperCase() ===
-                                    'POST'
-                                      ? adminApi.deletePost
-                                      : selectedReport.targetType.toUpperCase() ===
-                                          'STORY'
-                                        ? adminApi.deleteStory
-                                        : adminApi.deleteComment;
-                                  deleteFn(selectedReport.targetId)
+                                  removeReported(selectedReport)
                                     .then(() => {
                                       updateMutation.mutate({
                                         id: selectedReport.id,
@@ -814,7 +823,18 @@ export default function ReportsTab({ onToast }: Props) {
                     ) : (
                       <>
                         <div className="bg-black/40 rounded-lg flex-1 min-h-60 sm:min-h-70 flex items-center justify-center overflow-hidden">
-                          {selectedReport.targetContent?.thumbnail ? (
+                          {selectedReport.targetContent?.videoUrl ? (
+                            <HlsVideoPlayer
+                              key={selectedReport.id}
+                              src={selectedReport.targetContent.videoUrl}
+                              hlsUrl={selectedReport.targetContent.videoUrl}
+                              controls
+                              muted
+                              playsInline
+                              aria-label={t('live.recording.player_label')}
+                              className="aspect-9/16 h-[min(60vh,28rem)] object-contain"
+                            />
+                          ) : selectedReport.targetContent?.thumbnail ? (
                             <img
                               src={selectedReport.targetContent.thumbnail}
                               className="w-full h-full object-contain max-h-[min(60vh,28rem)]"

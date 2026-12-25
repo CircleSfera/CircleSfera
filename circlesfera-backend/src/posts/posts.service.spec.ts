@@ -558,6 +558,44 @@ describe('PostsService', () => {
       expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 2500);
     });
 
+    it('takes the recording of a live as long as it is, and leaves the live without it in the same transaction', async () => {
+      const mockTx = {
+        post: { create: vi.fn().mockResolvedValue({ id: 'frame-1' }) },
+        postMedia: { createMany: vi.fn() },
+        media: { createMany: vi.fn() },
+      };
+      mockPrismaService.$transaction.mockImplementation(async (cb) =>
+        cb(mockTx),
+      );
+      mockPrismaService.post.findUniqueOrThrow.mockResolvedValue({
+        id: 'frame-1',
+        media: [],
+      });
+      vi.mocked(assertVideoUrlDuration).mockClear();
+      const stream = {
+        standardUrl: '/uploads/v/master.m3u8',
+        thumbnailUrl: '/uploads/v/thumb.jpg',
+      };
+      const frame = {
+        type: 'FRAME' as const,
+        media: [{ url: '/uploads/v.mp4', type: 'video' }],
+      };
+      const handOver = vi.fn(async () => undefined);
+      await service.create('user-1', frame, { stream, handOver });
+
+      expect(assertVideoUrlDuration).not.toHaveBeenCalled();
+      expect(mockTx.postMedia.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ url: '/uploads/v.mp4', ...stream })],
+      });
+      expect(handOver).toHaveBeenCalledWith(mockTx, 'frame-1');
+
+      // One that cannot be handed over makes no post.
+      handOver.mockRejectedValueOnce(new Error('taken'));
+      await expect(
+        service.create('user-1', frame, { stream, handOver }),
+      ).rejects.toThrow('taken');
+    });
+
     it('makes the image chosen while creating the cover once the frame exists', async () => {
       const mockTx = {
         post: { create: vi.fn().mockResolvedValue({ id: 'frame-1' }) },
@@ -1179,6 +1217,16 @@ describe('PostsService', () => {
         'viewer-1',
       );
 
+      // The recordings of lives are not among the Frames to discover.
+      for (const { where } of [
+        mockPrismaService.post.findMany.mock.calls.at(-2)?.[0] ?? {},
+        mockPrismaService.post.count.mock.calls.at(-1)?.[0] ?? {},
+      ]) {
+        expect(where).toMatchObject({
+          type: 'FRAME',
+          fromLive: { is: null },
+        });
+      }
       expect(mockPaidPosts.among).toHaveBeenCalledWith(
         expect.any(Array),
         'viewer-1',

@@ -32,6 +32,7 @@ function build() {
     profile: { findFirst: vi.fn(), findUnique: vi.fn() },
     post: { findUnique: vi.fn() },
     story: { findUnique: vi.fn() },
+    liveStream: { findUnique: vi.fn() },
     comment: { findUnique: vi.fn() },
     message: { findUnique: vi.fn() },
   };
@@ -354,6 +355,23 @@ describe('ReviewReportUseCase.resolveWithPenalty — offending Profile', () => {
       );
     },
   );
+
+  it('a reported live is sanctioned on its host', async () => {
+    report('LIVE');
+    t.prisma.liveStream.findUnique.mockResolvedValue({
+      host: { id: 'p-host', userId: 'u-host' },
+    });
+    await t.useCase.resolveWithPenalty(adminId, reportId, 'STRIKE');
+    expect(t.strikes.applyViolation).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: 'p-host', userId: 'u-host' }),
+    );
+
+    // Gone meanwhile: nobody to sanction.
+    t.strikes.applyViolation.mockClear();
+    t.prisma.liveStream.findUnique.mockResolvedValue(null);
+    await t.useCase.resolveWithPenalty(adminId, reportId, 'STRIKE');
+    expect(t.strikes.applyViolation).not.toHaveBeenCalled();
+  });
 
   it('a reported message is sanctioned on its sender', async () => {
     report('MESSAGE');

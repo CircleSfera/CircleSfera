@@ -16,12 +16,18 @@ vi.mock('../../services/admin.service', () => ({
     getReports: vi.fn(),
     getUserDetail: vi.fn(),
     updateReport: vi.fn(),
+    removeLive: vi.fn(),
     claimReport: vi.fn(),
     unclaimReport: vi.fn(),
     reassignReport: vi.fn(),
     resolveReportWithPenalty: vi.fn(),
     bulkUpdateReports: vi.fn(),
   },
+}));
+vi.mock('../common/HlsVideoPlayer', () => ({
+  default: (props: { hlsUrl?: string; 'aria-label'?: string }) => (
+    <div role="img" aria-label={props['aria-label']} data-src={props.hlsUrl} />
+  ),
 }));
 vi.mock('../../stores/adminAuthStore', () => ({
   useAdminAuthStore: vi.fn(),
@@ -232,6 +238,45 @@ describe('ReportsTab', () => {
         status: 'REJECTED',
         internalNotes: 'Not spam, a promo',
       }),
+    );
+  });
+
+  it('plays a reported live’s recording, and takes the live down', async () => {
+    vi.mocked(adminApi.getReports).mockResolvedValue(
+      page([
+        report({
+          targetType: 'LIVE',
+          targetId: 'live-1',
+          targetContent: {
+            author: 'ana',
+            text: 'Sunday chat',
+            videoUrl: '/uploads/x/master.m3u8',
+          },
+        }),
+      ]) as never,
+    );
+    vi.mocked(adminApi.removeLive).mockResolvedValue({} as never);
+    vi.mocked(adminApi.updateReport).mockResolvedValue({} as never);
+    const { i18n } = await openReport();
+
+    expect(
+      screen.getByLabelText(i18n!.t('live.recording.player_label')),
+    ).toHaveAttribute('data-src', '/uploads/x/master.m3u8');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n!.t('admin.reports.delete_content'),
+      }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+    await waitFor(() =>
+      expect(adminApi.removeLive).toHaveBeenCalledWith('live-1'),
+    );
+    await waitFor(() =>
+      expect(adminApi.updateReport).toHaveBeenCalledWith(
+        'r1',
+        expect.objectContaining({ status: 'RESOLVED' }),
+      ),
     );
   });
 

@@ -15,7 +15,7 @@ import type { Report } from '../types';
 
 export const reportsApi = {
   create: (data: {
-    targetType: 'USER' | 'POST' | 'COMMENT' | 'STORY' | 'MESSAGE';
+    targetType: 'USER' | 'POST' | 'COMMENT' | 'STORY' | 'MESSAGE' | 'LIVE';
     targetId: string;
     reason: string;
     details?: string;

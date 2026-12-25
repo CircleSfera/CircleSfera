@@ -20,7 +20,16 @@ export { ReportReason, ReportTargetType };
 export class CreateReportDto {
   @ApiProperty({
     required: true,
-    enum: ['POST', 'USER', 'STORY', 'COMMENT', 'MESSAGE', 'PAYMENT', 'SYSTEM'],
+    enum: [
+      'POST',
+      'USER',
+      'STORY',
+      'COMMENT',
+      'MESSAGE',
+      'PAYMENT',
+      'SYSTEM',
+      'LIVE',
+    ],
   })
   @IsEnum(ReportTargetType)
   @IsNotEmpty()

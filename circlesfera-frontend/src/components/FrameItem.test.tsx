@@ -237,10 +237,22 @@ describe('FrameItem', () => {
       expect(video().muted).toBe(false);
     });
 
+    it('switches the sound where the video is, without starting it again', () => {
+      show(frame());
+      reportTime(12);
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+      expect(video().muted).toBe(false);
+      expect(video().currentTime).toBe(12);
+    });
+
     it('silences the video itself when a library track plays over it', () => {
       useFrameStore.setState({ isMuted: false });
       show(frame({ audio: { url: 'https://media.test/track.mp3' } } as never));
 
+      expect(video().muted).toBe(true);
+      // Switching the sound is switching the track's.
+      fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
       expect(video().muted).toBe(true);
     });
 
@@ -338,6 +350,17 @@ describe('FrameItem', () => {
       fireEvent.keyDown(window, { key: 'm' });
 
       expect(useFrameStore.getState().isMuted).toBe(true);
+    });
+
+    it('always shows how far a long video is, as the recording of a live', () => {
+      show(frame());
+      const bar = screen.getByRole('slider', {
+        name: 'Video progress',
+      }).parentElement;
+      reportTime(5, 180);
+      expect(bar).toHaveClass('opacity-0');
+      reportTime(5, 2525);
+      expect(bar).not.toHaveClass('opacity-0');
     });
 
     it('moves the video when the progress bar is dragged', () => {

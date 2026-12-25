@@ -123,6 +123,22 @@ describe('LiveViewer', () => {
     expect(screen.queryByText('Creador Live')).not.toBeInTheDocument();
   });
 
+  it('lets whoever watches report the live', async () => {
+    mockJoin();
+    const { i18n } = renderViewer();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('live.more_options'),
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n!.t('report.title') }),
+    );
+    expect(
+      await screen.findByText('Why are you reporting this live?'),
+    ).toBeInTheDocument();
+  });
+
   it('uses Spanish live chrome', async () => {
     mockJoin();
     const { i18n } = renderWithProviders(

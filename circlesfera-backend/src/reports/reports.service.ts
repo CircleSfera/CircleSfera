@@ -19,10 +19,16 @@ import { isNotice } from '../chat/message-kind.js';
 import type { PaginationDto } from '../common/dto/pagination.dto.js';
 import { createPaginatedResult } from '../common/dto/pagination.dto.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import { SHOWN_COMMENT_STATUSES } from '../common/policies/removed-content.policy.js';
 import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
 import { PUBLIC_USER_SELECT } from '../common/selects/public-user.select.js';
+import {
+  canWatchStream,
+  HOST_SHOWN_SELECT,
+  hostShown,
+} from '../live/live-audience.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type CreateReportDto,
@@ -173,6 +179,39 @@ export class ReportsService {
             'A notice cannot be reported',
           );
         authorProfileId = message.senderId;
+        break;
+      }
+      // A live is reported by whoever it was for, or was on air in it as a
+      // guest.
+      case ReportTargetType.LIVE: {
+        const live = await this.prisma.liveStream.findUnique({
+          where: { id: dto.targetId },
+          select: {
+            id: true,
+            hostId: true,
+            audience: true,
+            host: { select: HOST_SHOWN_SELECT },
+            guests: {
+              where: {
+                profileId: reporterId,
+                OR: [{ wasOnAir: true }, { joinedAt: { not: null } }],
+              },
+              select: { id: true },
+            },
+          },
+        });
+        const seen =
+          live &&
+          hostShown(live.host) &&
+          !(await isBlockedEitherWay(this.prisma, reporterId, live.hostId)) &&
+          (live.guests.length > 0 ||
+            (await canWatchStream(this.prisma, live, reporterId)));
+        if (!live || !seen)
+          throw AppException.NotFound(
+            ErrorCode.STREAM_NOT_FOUND,
+            'Target live not found',
+          );
+        authorProfileId = live.hostId;
         break;
       }
       case ReportTargetType.PAYMENT: {

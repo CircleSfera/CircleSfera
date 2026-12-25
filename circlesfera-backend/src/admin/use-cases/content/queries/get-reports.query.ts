@@ -80,6 +80,7 @@ export class GetReportsQuery {
         let targetContent: {
           thumbnail?: string | null;
           text?: string | null;
+          videoUrl?: string | null;
           type?: string;
           author?: string;
         } | null = null;
@@ -118,6 +119,39 @@ export class GetReportsQuery {
                 text: null,
                 type: 'STORY',
                 author: story.profile?.username,
+              };
+            }
+          } else if (report.targetType === 'LIVE') {
+            const live = await this.prisma.liveStream.findUnique({
+              where: { id: report.targetId },
+              select: {
+                title: true,
+                thumbnailUrl: true,
+                replayUrl: true,
+                endedByStaff: true,
+                // Its recording, once shared.
+                post: {
+                  select: {
+                    media: {
+                      take: 1,
+                      orderBy: { order: 'asc' },
+                      select: { standardUrl: true, thumbnailUrl: true },
+                    },
+                  },
+                },
+                host: { select: { username: true } },
+              },
+            });
+            if (live) {
+              // One its host keeps to themselves is not staff's to watch.
+              const kept = live.endedByStaff ? live : null;
+              const shared = live.post?.media[0];
+              targetContent = {
+                thumbnail: kept?.thumbnailUrl ?? shared?.thumbnailUrl ?? null,
+                videoUrl: kept?.replayUrl ?? shared?.standardUrl ?? null,
+                text: live.title,
+                type: 'LIVE',
+                author: live.host.username,
               };
             }
           } else if (report.targetType === 'COMMENT') {

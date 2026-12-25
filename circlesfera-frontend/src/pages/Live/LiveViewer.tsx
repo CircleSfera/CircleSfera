@@ -4,7 +4,15 @@ import { BUTTON_STACK } from '../../components/ui/buttonWidth';
 import '@livekit/components-styles';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, HelpCircle, LogOut, Send, X } from 'lucide-react';
+import {
+  Flag,
+  Heart,
+  HelpCircle,
+  LogOut,
+  MoreHorizontal,
+  Send,
+  X,
+} from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -18,6 +26,7 @@ import {
   LiveControl,
   LiveFrame,
   LiveHost,
+  LiveSheet,
   LiveStatus,
 } from '../../components/live/LivePieces';
 import LivePinnedComment, {
@@ -28,6 +37,8 @@ import LiveQnAPanel, {
 } from '../../components/live/LiveQnAPanel';
 import LiveSoundPrompt from '../../components/live/LiveSoundPrompt';
 import { MirrorOwnCamera } from '../../components/live/MirrorOwnCamera';
+import ReportModal from '../../components/modals/ReportModal';
+import { OptionRow } from '../../components/sheets/OptionsSheet';
 import { LIVEKIT_URL } from '../../constants/livekit';
 import { apiClient as api } from '../../services/api';
 import { type LiveGuest, liveApi } from '../../services/live';
@@ -90,6 +101,11 @@ function WatchedLive({ streamId }: { streamId?: string }) {
 
   // Phase 2 State
   const [isQnAOpen, setIsQnAOpen] = useState(false);
+  const [areOptionsOpen, setAreOptionsOpen] = useState(false);
+  const [isReporting, setIsReporting] = useState(false);
+  // The live being reported: the one on screen when the report was opened,
+  // whatever happens to it, or to a guest's place in it, meanwhile.
+  const [reportedId, setReportedId] = useState('');
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [highlightedQuestion, setHighlightedQuestion] =
     useState<LiveQuestion | null>(null);
@@ -435,47 +451,79 @@ function WatchedLive({ streamId }: { streamId?: string }) {
   const hostName =
     streamDetails?.host?.profile?.username || t('live.host_fallback');
 
+  const startReport = () => {
+    setReportedId(activeStreamId ?? '');
+    setIsReporting(true);
+  };
+  // In the live and in the screen that says it ended, so a report being
+  // written goes on when the live ends.
+  const reportDialog = (
+    <ReportModal
+      key="report"
+      isOpen={isReporting}
+      onClose={() => setIsReporting(false)}
+      targetType="LIVE"
+      targetId={reportedId}
+    />
+  );
+
   if (hasEnded) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center px-4 text-white">
-        <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-          <img
-            src={
-              streamDetails?.host?.profile?.avatar || fallbackAvatar(hostName)
-            }
-            alt=""
-            className="h-20 w-20 rounded-full object-cover ring-2 ring-white/20"
-          />
-          <div>
-            <h1 className="mb-2 text-2xl font-semibold">
-              {t('live.viewer_ended_title')}
-            </h1>
-            <p className="text-sm text-white/60">
-              {t('live.viewer_ended_body', { username: hostName })}
-            </p>
-          </div>
-          <div className={`${BUTTON_STACK} mx-auto`}>
-            {streamDetails?.host?.profile?.username && (
+      <>
+        <div
+          key="ended"
+          className="flex min-h-dvh flex-col items-center justify-center px-4 text-white"
+        >
+          <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+            <img
+              src={
+                streamDetails?.host?.profile?.avatar || fallbackAvatar(hostName)
+              }
+              alt=""
+              className="h-20 w-20 rounded-full object-cover ring-2 ring-white/20"
+            />
+            <div>
+              <h1 className="mb-2 text-2xl font-semibold">
+                {t('live.viewer_ended_title')}
+              </h1>
+              <p className="text-sm text-white/60">
+                {t('live.viewer_ended_body', { username: hostName })}
+              </p>
+            </div>
+            <div className={`${BUTTON_STACK} mx-auto`}>
+              {streamDetails?.host?.profile?.username && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/${streamDetails.host.profile.username}`)
+                  }
+                  className={buttonLook('primary')}
+                >
+                  {t('live.viewer_ended_profile')}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() =>
-                  navigate(`/${streamDetails.host.profile.username}`)
-                }
-                className={buttonLook('primary')}
+                onClick={() => navigate(-1)}
+                className={buttonLook('secondary')}
               >
-                {t('live.viewer_ended_profile')}
+                {t('common.close')}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className={buttonLook('secondary')}
-            >
-              {t('common.close')}
-            </button>
+              {/* Only of a live this person was shown. */}
+              {streamDetails && (
+                <button
+                  type="button"
+                  onClick={startReport}
+                  className={buttonLook('ghost')}
+                >
+                  {t('report.title')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+        {reportDialog}
+      </>
     );
   }
 
@@ -520,6 +568,8 @@ function WatchedLive({ streamId }: { streamId?: string }) {
             .get(`/live/${activeStreamId}`)
             .then((res: any) => {
               if (res.data?.status === 'ENDED') {
+                // The one that ended may be another than the one opened.
+                setStreamDetails(res.data);
                 setHasEnded(true);
                 return;
               }
@@ -752,12 +802,20 @@ function WatchedLive({ streamId }: { streamId?: string }) {
                   <Send className="h-4 w-4" aria-hidden />
                 </LiveControl>
               ) : (
-                <LiveControl
-                  label={t('live.qna.title')}
-                  onClick={() => setIsQnAOpen(true)}
-                >
-                  <HelpCircle className="h-6 w-6" aria-hidden />
-                </LiveControl>
+                <>
+                  <LiveControl
+                    label={t('live.qna.title')}
+                    onClick={() => setIsQnAOpen(true)}
+                  >
+                    <HelpCircle className="h-6 w-6" aria-hidden />
+                  </LiveControl>
+                  <LiveControl
+                    label={t('live.more_options')}
+                    onClick={() => setAreOptionsOpen(true)}
+                  >
+                    <MoreHorizontal className="h-6 w-6" aria-hidden />
+                  </LiveControl>
+                </>
               )}
             </form>
           </div>
@@ -769,8 +827,24 @@ function WatchedLive({ streamId }: { streamId?: string }) {
             questions={questions}
             onAskQuestion={handleAskQuestion}
           />
+          <LiveSheet
+            isOpen={areOptionsOpen}
+            onClose={() => setAreOptionsOpen(false)}
+            title={t('live.more_options')}
+          >
+            <OptionRow
+              icon={Flag}
+              label={t('report.title')}
+              onClick={() => {
+                setAreOptionsOpen(false);
+                startReport();
+              }}
+              variant="danger"
+            />
+          </LiveSheet>
         </LiveFrame>
       </LiveKitRoom>
+      {reportDialog}
       <style>{`
         .animate-float-up {
           animation: floatUp 2s ease-in forwards;

@@ -903,7 +903,8 @@
       "tabs": {
         "STORY": "Stories",
         "POST": "Posts",
-        "FRAME": "Frames"
+        "FRAME": "Frames",
+        "LIVE": "Lives"
       },
       "kind": {
         "STORY": "story",
@@ -926,6 +927,10 @@
         "FRAME": {
           "title": "No archived frames",
           "message": "Archive a frame from its menu to take it off your profile without deleting it."
+        },
+        "LIVE": {
+          "title": "No lives",
+          "message": "The recording of each live is kept here for 30 days, only for you."
         }
       },
       "error_title": "Your archive could not be loaded",
@@ -949,7 +954,9 @@
       "deleted": "Moved to Recently deleted",
       "delete_error": "It could not be deleted. Try again.",
       "archived": "Archived. Only you see it, in your archive.",
-      "archive_error": "It could not be archived. Try again."
+      "archive_error": "It could not be archived. Try again.",
+      "days_left_one": "{{count}} day left",
+      "days_left_other": "{{count}} days left"
     },
     "tags": {
       "pending_title": "Waiting for approval",
@@ -1892,19 +1899,8 @@
     "tabs": {
       "posts": "Posts",
       "frames": "Frames",
-      "lives": "Lives",
       "saved": "Saved",
       "tagged": "Tagged"
-    },
-    "lives": {
-      "archive_title": "Your archive",
-      "archive_desc": "Only you can see these recordings. Publish them or they are deleted when their days run out.",
-      "published_title": "On your profile",
-      "days_left_one": "{{count}} day left",
-      "days_left_other": "{{count}} days left",
-      "empty": "No lives yet",
-      "empty_desc": "Lives you publish after they end appear here.",
-      "more": "Show more"
     },
     "stats": {
       "posts": "Posts",
@@ -2601,7 +2597,8 @@
       "post": "this post",
       "comment": "this comment",
       "story": "this story",
-      "message": "this message"
+      "message": "this message",
+      "live": "this live"
     },
     "reasons": {
       "spam": "It's spam",
@@ -4313,6 +4310,7 @@
         "POST": "Post",
         "COMMENT": "Comment",
         "STORY": "Story",
+        "LIVE": "Live",
         "PROMOTION": "Promotion",
         "PLATFORM_PLAN": "Plan",
         "SYSTEM": "System",
@@ -6382,28 +6380,38 @@
     "viewers": "Viewers",
     "likes": "Likes",
     "close_summary": "Close",
+    "more_options": "More options",
     "recording": {
       "title": "Recording of the live",
+      "pause": "Pause the recording",
+      "resume": "Play the recording",
       "untitled": "Live",
       "player_label": "Recording of the live",
       "play": "Play {{title}}",
-      "preparing": "Your recording is being prepared. You can choose what to do with it here or later in the Lives tab of your profile.",
+      "preparing": "Your recording is being prepared. You can wait here or find it later in your archive.",
       "preparing_short": "Preparing",
       "ready_one": "Your recording is ready. If you do nothing, it stays only for you for {{count}} day and is then deleted.",
       "ready_other": "Your recording is ready. If you do nothing, it stays only for you for {{count}} days and is then deleted.",
-      "publish": "Publish on my profile",
-      "publish_short": "Publish",
-      "delete_short": "Delete",
-      "delete": "Delete recording",
+      "delete": "Delete",
       "delete_confirm_title": "Delete this recording?",
-      "delete_confirm_message": "It disappears from your profile and your archive. You can’t undo this.",
-      "published": "Published on your profile.",
+      "delete_confirm_message": "It’s deleted for good. You can’t undo this.",
       "deleted": "Recording deleted.",
-      "publish_failed": "The recording couldn’t be published. Try again.",
       "delete_failed": "The recording couldn’t be deleted. Try again.",
       "not_recorded_limit": "This live wasn’t recorded: too many lives were being recorded at the same time.",
       "not_recording": "This live is not being recorded, but you are still on air.",
-      "not_recorded_failed": "This live couldn’t be recorded."
+      "not_recorded_failed": "This live couldn’t be recorded.",
+      "share": "Share",
+      "download": "Download",
+      "see_post": "See post",
+      "shared": "Shared on your profile.",
+      "share_title": "Share your live",
+      "caption_label": "Caption",
+      "share_failed": "It couldn’t be shared. Try again.",
+      "play_failed": "The recording couldn’t be played. Close it and try again.",
+      "share_what": "It becomes one more post on your profile, for whoever can see your profile.",
+      "not_shareable": "It was only for your close friends, so it isn’t shared.",
+      "downloading": "Downloading…",
+      "download_failed": "It couldn’t be downloaded. Try again."
     },
     "host_fallback": "Live creator",
     "host_n": "Host {{n}}",

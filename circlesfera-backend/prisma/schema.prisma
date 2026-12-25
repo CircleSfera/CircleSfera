@@ -727,6 +727,9 @@ model Post {
   /// credit; emptied if the template goes.
   templateId       String?
   madeWithTemplate StudioTemplate? @relation("MadeWithTemplate", fields: [templateId], references: [id], onDelete: SetNull)
+  /// The live this is the recording of. On the Profile and in the feed it is a
+  /// Frame like any other, and it is left out of the Frames people discover.
+  fromLive         LiveStream?
   /// The template others may use, offered from this Frame.
   studioTemplate   StudioTemplate? @relation("TemplateOfPost")
 
@@ -1401,12 +1404,18 @@ model LiveStream {
   recordingFile       String?
   recordingDurationMs Int?
   recordingSizeBytes  BigInt?
-  // When the host put the recording on their Profile. Null: it is in the
+  // When the host shared the recording, which is a post from then on: its
+  // files, its picture and who sees it are the post's. Null: it is in the
   // host's archive, deleted 30 days after the broadcast ended.
   publishedAt         DateTime?
-  // Ended by staff: the recording is kept for their review, never offered to
-  // the host.
+  // The post it was shared as, while there is one.
+  postId              String?             @unique
+  // Ended by staff, or its recording taken down by them: the recording is kept
+  // for their review, never offered to the host.
   endedByStaff        Boolean             @default(false)
+  // When staff took the recording down after the broadcast was over: it is
+  // kept for their review from then. Null when they ended the broadcast.
+  takenDownAt         DateTime?
 
   // A host's streams are erased with the host.
   host           Profile             @relation("LiveStreamHost", fields: [hostId], references: [id], onDelete: Cascade)
@@ -1415,6 +1424,7 @@ model LiveStream {
   guests         LiveGuest[]
   // The scheduled live this live was started from, if any.
   scheduledFrom  ScheduledLive[]
+  post           Post?               @relation(fields: [postId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([hostId])
@@ -1447,6 +1457,9 @@ model LiveGuest {
   // Whether the guest's app told them the live is recorded when they went on
   // air: only then are their camera and microphone recorded.
   toldRecorded Boolean @default(false)
+  // Whether they have been on air in it, kept when they are invited again:
+  // who was may report it once it is over.
+  wasOnAir     Boolean @default(false)
 
   stream  LiveStream @relation(fields: [streamId], references: [id], onDelete: Cascade)
   profile Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
@@ -3919,6 +3932,8 @@ enum ReportTargetType {
   MESSAGE
   PAYMENT
   SYSTEM
+  /// A live: on air, or its recording.
+  LIVE
 }
 
 enum Role {

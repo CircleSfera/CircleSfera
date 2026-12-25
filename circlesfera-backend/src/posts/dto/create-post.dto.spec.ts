@@ -3,7 +3,10 @@ import { plainToInstance } from 'class-transformer';
 import { type ValidationError, validate } from 'class-validator';
 import { describe, expect, it } from 'vitest';
 import { SendMessageDto } from '../../chat/dto/send-message.dto.js';
-import { FRAME_COVER_MAX_TIME_MS } from '../../common/constants/media-duration.constants.js';
+import {
+  FRAME_COVER_MAX_TIME_MS,
+  PUBLISHED_COVER_MAX_TIME_MS,
+} from '../../common/constants/media-duration.constants.js';
 import { CreateStoryDto } from '../../stories/dto/create-story.dto.js';
 import { CreatePostDto, POST_FILE_URL_MAX_LENGTH } from './create-post.dto.js';
 import { UpdatePostDto } from './update-post.dto.js';
@@ -151,14 +154,22 @@ describe('the moment of the cover of a frame', () => {
   };
 
   it.each([
-    ['creating', CreatePostDto],
-    ['editing', UpdatePostDto],
+    [
+      'the longest frame, when creating',
+      CreatePostDto,
+      FRAME_COVER_MAX_TIME_MS,
+    ],
+    [
+      'the recording of a live, when editing',
+      UpdatePostDto,
+      PUBLISHED_COVER_MAX_TIME_MS,
+    ],
   ])(
-    'is a whole number of milliseconds within the longest frame, when %s',
-    async (_when, dto) => {
+    'is a whole number of milliseconds within %s',
+    async (_what, dto, longest) => {
       expect(await rules(dto, 0)).toEqual([]);
-      expect(await rules(dto, FRAME_COVER_MAX_TIME_MS)).toEqual([]);
-      expect(await rules(dto, FRAME_COVER_MAX_TIME_MS + 1)).toEqual(['max']);
+      expect(await rules(dto, longest)).toEqual([]);
+      expect(await rules(dto, longest + 1)).toEqual(['max']);
       expect(await rules(dto, -1)).toEqual(['min']);
       expect(await rules(dto, 1.5)).toEqual(['isInt']);
       expect(await rules(dto, '1000')).toContain('isInt');

@@ -1,6 +1,6 @@
+import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
-import { FollowStatus, Visibility } from '@prisma/client';
-import { canWatchLiveReplay } from '../common/policies/live-replay-access.policy.js';
+import { FollowStatus, ReportStatus, Visibility } from '@prisma/client';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
@@ -90,10 +90,13 @@ interface MessageAccess {
  * post they archived is in their archive: its files are its author's only,
  * and so are those of the comments on such a post.
 
- * Live recording: its host's only until published; once published, the
- * Profile's audience (blocks hide it both ways; a private Profile's is its
- * accepted followers). That of a broadcast ended by staff is for staff who
- * moderate lives only.
+ * Reported and not settled yet: staff who moderate content see the files of a
+ * post whoever it is for, and staff who moderate lives those of a post a
+ * reported live was shared as. Without them the report cannot be judged. Not
+ * while its author has it archived or deleted: it is nobody else's then.
+ *
+ * Live recording: its host's only. Shared, it is a post and is decided as
+ * one. That of a broadcast staff ended is for staff who moderate lives only.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -288,9 +291,17 @@ export class MediaAuthService {
       inFolder.length > 0 && STREAM_FOLDER.test(first)
         ? [`${first}/`, `${first}.`]
         : [normalised];
-    const matchOn = <Column extends string>(...columns: Column[]) => ({
+    const videoName = path.posix.parse(normalised).name;
+    const recordingFolder =
+      inFolder.length === 0 && STREAM_FOLDER.test(videoName)
+        ? `${videoName}/`
+        : null;
+    const matching = <Column extends string>(
+      named: string[],
+      ...columns: Column[]
+    ) => ({
       OR: columns.flatMap((column) =>
-        needles.map(
+        named.map(
           (needle) =>
             ({ [column]: { contains: needle } }) as {
               [Name in Column]?: { contains: string };
@@ -298,6 +309,8 @@ export class MediaAuthService {
         ),
       ),
     });
+    const matchOn = <Column extends string>(...columns: Column[]) =>
+      matching(needles, ...columns);
     const urlMatch = matchOn('url', 'standardUrl', 'thumbnailUrl');
 
     let [
@@ -356,15 +369,16 @@ export class MediaAuthService {
         where: matchOn('mediaUrl'),
         select: { profileId: true },
       }),
-      // The recording of a broadcast: its host's until published.
+      // The recording of a broadcast. Its row names the folder of its pieces
+      // only: the same recording as one video is found by it.
       this.prisma.liveStream.findMany({
-        where: matchOn('hlsUrl', 'replayUrl', 'thumbnailUrl'),
-        select: {
-          hostId: true,
-          publishedAt: true,
-          endedByStaff: true,
-          audience: true,
-        },
+        where: matching(
+          recordingFolder ? [...needles, recordingFolder] : needles,
+          'hlsUrl',
+          'replayUrl',
+          'thumbnailUrl',
+        ),
+        select: { hostId: true, endedByStaff: true },
       }),
     ]);
 
@@ -466,8 +480,13 @@ export class MediaAuthService {
     }
 
     const accessChecks: Promise<boolean>[] = [
-      ...postMedia.map((media) =>
-        this.checkPostAccess(media.post, viewerUserId, viewerProfileId),
+      ...postMedia.map(
+        async (media) =>
+          (await this.checkPostAccess(
+            media.post,
+            viewerUserId,
+            viewerProfileId,
+          )) || this.isReportedToStaff(media.postId, isStaff),
       ),
       ...story.map((item) =>
         this.checkStoryAccess(item, viewerUserId, viewerProfileId),
@@ -483,7 +502,7 @@ export class MediaAuthService {
         Promise.resolve(item.profileId === viewerProfileId),
       ),
       ...liveStream.map((item) =>
-        canWatchLiveReplay(this.prisma, item, viewerProfileId),
+        Promise.resolve(item.hostId === viewerProfileId),
       ),
     ];
 
@@ -567,6 +586,35 @@ export class MediaAuthService {
       ),
     ]);
     return results.every(Boolean);
+  }
+
+  // Whether the viewer is staff with an open report of the post to judge, or
+  // of the live it was shared from.
+  private async isReportedToStaff(
+    postId: string,
+    isStaff: (what: StaffArea) => Promise<boolean>,
+  ): Promise<boolean> {
+    const open = {
+      status: { in: [ReportStatus.PENDING, ReportStatus.REVIEWING] },
+    };
+    if (await isStaff('content')) {
+      const report = await this.prisma.report.findFirst({
+        where: { targetType: 'POST', targetId: postId, ...open },
+        select: { id: true },
+      });
+      if (report) return true;
+    }
+    if (!(await isStaff('live'))) return false;
+    const live = await this.prisma.liveStream.findUnique({
+      where: { postId },
+      select: { id: true },
+    });
+    if (!live) return false;
+    const report = await this.prisma.report.findFirst({
+      where: { targetType: 'LIVE', targetId: live.id, ...open },
+      select: { id: true },
+    });
+    return !!report;
   }
 
   private async checkPostAccess(

@@ -65,12 +65,13 @@ const STRIKE_NOTICE_KEYS: Record<string, string> = {
     'notifications.types.moderation_restriction_review',
 };
 
-// Notices that staff removed a post, story or comment. Only a post (or
+// Notices that staff removed a post, story, comment or live. Only a post (or
 // frame) can be appealed, and the server says whether it still can be.
 const REMOVAL_NOTICES = new Set([
   'post_removed',
   'story_removed',
   'comment_removed',
+  'live_removed',
 ]);
 
 const isRemovalNotice = (notif: Notification) =>
@@ -80,7 +81,7 @@ const isRemovalNotice = (notif: Notification) =>
 
 /**
  * Whether a moderation notice offers a way to appeal. An approval is good
- * news, and a removed story or comment cannot be appealed. A notice that
+ * news, and a removed story, comment or live cannot be appealed. A notice that
  * has just arrived carries no answer yet: a removal just decided can be.
  */
 function offersAppeal(notif: Notification): boolean {

@@ -241,6 +241,13 @@ describe('renderNotice', () => {
       }),
     ).toBe('Moderation restored your post.');
     expect(
+      renderNotice('es', {
+        key: 'report_updated',
+        reportType: 'LIVE',
+        status: 'RESOLVED',
+      }),
+    ).toContain('Tu denuncia sobre un directo');
+    expect(
       renderNotice('en', {
         key: 'profile_suspended_cause',
         until,
