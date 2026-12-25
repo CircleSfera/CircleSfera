@@ -24,3 +24,24 @@ export const RSS_ALERT_BYTES = 1024 * 1024 * 1024;
  * nothing else would show it. No alert when Redis has no maxmemory (0).
  */
 export const REDIS_MEMORY_ALERT_RATIO = 0.8;
+
+/**
+ * What the live service takes under its ceiling in production: about this
+ * many times a person on screen sent to a person watching, over every live.
+ * Measured on another machine (ops-live-load-test.yml); ADR-0024 has the
+ * figures. Past it, every live gets worse.
+ */
+export const LIVE_PEOPLE_SENT_MOST = 400;
+
+/**
+ * The cameras and microphones the recorder takes at once under its ceiling
+ * in production, worked out from the same test: two for each person. Past it,
+ * a live goes on unrecorded.
+ */
+export const LIVE_TRACKS_RECORDED_MOST = 80;
+
+/**
+ * Share of either past which the Operations alert job tells the team, in time
+ * to add capacity. Nothing is refused by it.
+ */
+export const LIVE_ALERT_RATIO = 0.7;

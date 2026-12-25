@@ -2,11 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DISK_ALERT_RATIO,
   HEAP_ALERT_BYTES,
+  LIVE_PEOPLE_SENT_MOST,
+  LIVE_TRACKS_RECORDED_MOST,
   REDIS_MEMORY_ALERT_RATIO,
   RSS_ALERT_BYTES,
 } from '../health/resource-budgets.js';
+import type { LiveLoad } from '../live/capacity/live-capacity.service.js';
 import { ALERT_PENDING_MS } from '../observability/daily-alert-gate.js';
 import {
+  crossedByLives,
   crossedThresholds,
   ResourceAlertsService,
 } from './resource-alerts.service.js';
@@ -94,12 +98,17 @@ function slack() {
 function setup(
   collect: () => Promise<ServerResources>,
   redis: object = fakeRedis(),
+  load: () => Promise<LiveLoad> = async () => ({
+    peopleSent: 0,
+    tracksRecorded: 0,
+  }),
 ) {
   const events = slack();
   const service = new ResourceAlertsService(
     { collect: vi.fn(collect) } as never,
     redis as never,
     events as never,
+    { load } as never,
   );
   return { service, events };
 }
@@ -218,6 +227,44 @@ describe('the resource alert thresholds', () => {
   });
 });
 
+describe('the alerts of lives', () => {
+  it('warn at 70% of what was measured, not before', () => {
+    expect(
+      crossedByLives({
+        peopleSent: 0.7 * LIVE_PEOPLE_SENT_MOST - 1,
+        tracksRecorded: 0.7 * LIVE_TRACKS_RECORDED_MOST - 1,
+      }),
+    ).toEqual([]);
+    expect(
+      crossedByLives({
+        peopleSent: 0.7 * LIVE_PEOPLE_SENT_MOST,
+        tracksRecorded: 0.75 * LIVE_TRACKS_RECORDED_MOST,
+      }),
+    ).toEqual([
+      {
+        key: 'lives',
+        message:
+          'Lives at 70% of what the live service was measured to take (280 of about 400 times a person on screen is sent to one watching; alert at 70%): past it every live gets worse',
+      },
+      {
+        key: 'live_recordings',
+        message:
+          'Recordings of lives at 75% of what the recorder takes (60 of about 80 cameras and microphones; alert at 70%): past it lives go on unrecorded',
+      },
+    ]);
+  });
+
+  it('say nothing of a live service that could not be asked', () => {
+    expect(crossedByLives({ peopleSent: null, tracksRecorded: 0 })).toEqual([]);
+    expect(
+      crossedByLives({
+        peopleSent: LIVE_PEOPLE_SENT_MOST,
+        tracksRecorded: null,
+      }).map(({ key }) => key),
+    ).toEqual(['lives']);
+  });
+});
+
 describe('ResourceAlertsService', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -317,6 +364,23 @@ describe('ResourceAlertsService', () => {
     redis.state.down = true;
     await expect(service.checkThresholds(EVENING)).resolves.toEqual([]);
     expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells of the resources and of the lives, each though the other cannot be read', async () => {
+    const full = async () => ({ peopleSent: 400, tracksRecorded: 0 });
+    const down = async () => {
+      throw new Error('down');
+    };
+    await expect(
+      setup(down, fakeRedis(), full).service.checkThresholds(MORNING),
+    ).resolves.toEqual(['lives']);
+    await expect(
+      setup(
+        async () => overBudget(),
+        fakeRedis(),
+        down,
+      ).service.checkThresholds(MORNING),
+    ).resolves.toEqual(['disk']);
   });
 
   it('says nothing while every resource is within budget', async () => {

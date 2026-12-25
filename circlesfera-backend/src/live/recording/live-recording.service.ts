@@ -16,6 +16,7 @@ import {
   FileOutput,
   MediaSource,
   Output,
+  type Room,
   RoomServiceClient,
   ServerError,
   StartEgressRequest,
@@ -50,6 +51,8 @@ const GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
 // How long the live service is given to list its rooms, or who is in one.
 const ROOMS_ANSWER_MS = 3000;
+// How long the count of what is being recorded may take.
+const COUNT_ANSWER_MS = 3000;
 // How long it is given to look for someone in a room. It asks their
 // connection three times, a second each, before it says that nobody answers.
 const PERSON_ANSWER_MS = 7000;
@@ -244,11 +247,51 @@ export class LiveRecordingService {
    * not answer within ROOMS_ANSWER_MS. Never throws.
    */
   async openRooms(): Promise<Set<string> | null> {
+    const rooms = await this.readRooms();
+    return rooms && new Set(rooms.map((room) => room.name));
+  }
+
+  /**
+   * How many times someone on screen is sent to someone else in their room
+   * now, over every room: what fills the live service. Null when it could not
+   * be read. Never throws.
+   */
+  async peopleSent(): Promise<number | null> {
+    const rooms = await this.readRooms();
+    return (
+      rooms?.reduce(
+        (sent, { numParticipants, numPublishers }) =>
+          sent + numPublishers * Math.max(0, numParticipants - 1),
+        0,
+      ) ?? null
+    );
+  }
+
+  /**
+   * The cameras and microphones being recorded now: what fills the recorder.
+   * Null when they could not be counted within COUNT_ANSWER_MS. Never throws.
+   */
+  async tracksRecorded(): Promise<number | null> {
+    try {
+      return await inTime(
+        this.prisma.liveRecordingPart.count({
+          where: { status: 'RECORDING' },
+        }),
+        COUNT_ANSWER_MS,
+      );
+    } catch (error: unknown) {
+      this.logger.warn(
+        `What is being recorded could not be counted: ${errorText(error)}`,
+      );
+      return null;
+    }
+  }
+
+  private async readRooms(): Promise<Room[] | null> {
     const [key, secret] = this.credentials();
     if (!key || !secret || !this.apiUrl()) return null;
     try {
-      const rooms = await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
-      return new Set(rooms.map((room) => room.name));
+      return await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
     } catch (error: unknown) {
       this.logger.warn(
         `The live service's rooms could not be read: ${errorText(error)}`,

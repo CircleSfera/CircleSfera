@@ -41,6 +41,13 @@ export interface LiveCapacityReport {
   recordings: { running: number; enabled: boolean };
 }
 
+/** What fills the live service and the recorder, for the alerts. */
+export interface LiveLoad {
+  // Each is null when it could not be read.
+  peopleSent: number | null;
+  tracksRecorded: number | null;
+}
+
 /**
  * How many lives and recordings run now on CircleSfera's own live server,
  * for staff. Nothing is refused by these counts.
@@ -100,6 +107,18 @@ export class LiveCapacityService {
       },
       roomsRead: true,
     };
+  }
+
+  /**
+   * What the lives and their recordings take now. One that cannot be read
+   * does not lose the other. Never throws.
+   */
+  async load(): Promise<LiveLoad> {
+    const [peopleSent, tracksRecorded] = await Promise.all([
+      this.recording.peopleSent(),
+      this.recording.tracksRecorded(),
+    ]);
+    return { peopleSent, tracksRecorded };
   }
 
   /** The counts, for staff. */

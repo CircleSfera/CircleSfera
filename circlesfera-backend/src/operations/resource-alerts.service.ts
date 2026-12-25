@@ -3,7 +3,16 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
-import { REDIS_MEMORY_ALERT_RATIO } from '../health/resource-budgets.js';
+import {
+  LIVE_ALERT_RATIO,
+  LIVE_PEOPLE_SENT_MOST,
+  LIVE_TRACKS_RECORDED_MOST,
+  REDIS_MEMORY_ALERT_RATIO,
+} from '../health/resource-budgets.js';
+import {
+  LiveCapacityService,
+  type LiveLoad,
+} from '../live/capacity/live-capacity.service.js';
 import { DailyAlertGate, utcDay } from '../observability/daily-alert-gate.js';
 import {
   type ServerResources,
@@ -17,7 +26,9 @@ export type ResourceAlertKey =
   | 'rss'
   | 'database_unreachable'
   | 'redis_unreachable'
-  | 'redis_memory';
+  | 'redis_memory'
+  | 'lives'
+  | 'live_recordings';
 
 export interface ResourceAlert {
   key: ResourceAlertKey;
@@ -88,6 +99,29 @@ export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
 }
 
 /**
+ * Whether the lives, or their recordings, are near what was measured that the
+ * server takes. Nothing is refused by it.
+ */
+export function crossedByLives(load: LiveLoad): ResourceAlert[] {
+  const alerts: ResourceAlert[] = [];
+  const sent = (load.peopleSent ?? 0) / LIVE_PEOPLE_SENT_MOST;
+  if (sent >= LIVE_ALERT_RATIO) {
+    alerts.push({
+      key: 'lives',
+      message: `Lives at ${percent(sent)} of what the live service was measured to take (${load.peopleSent} of about ${LIVE_PEOPLE_SENT_MOST} times a person on screen is sent to one watching; alert at ${percent(LIVE_ALERT_RATIO)}): past it every live gets worse`,
+    });
+  }
+  const recorded = (load.tracksRecorded ?? 0) / LIVE_TRACKS_RECORDED_MOST;
+  if (recorded >= LIVE_ALERT_RATIO) {
+    alerts.push({
+      key: 'live_recordings',
+      message: `Recordings of lives at ${percent(recorded)} of what the recorder takes (${load.tracksRecorded} of about ${LIVE_TRACKS_RECORDED_MOST} cameras and microphones; alert at ${percent(LIVE_ALERT_RATIO)}): past it lives go on unrecorded`,
+    });
+  }
+  return alerts;
+}
+
+/**
  * Tells the team, through the incident channel (Slack, the
  * system.incident event), when a resource crosses its ALERT threshold,
  * at most once per threshold per day (UTC).
@@ -102,18 +136,24 @@ export class ResourceAlertsService {
     private readonly resources: ServerResourcesService,
     @Inject(REDIS_CLIENT) redis: Redis,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
+    @Inject(LiveCapacityService) private readonly lives: LiveCapacityService,
   ) {
     this.gate = new DailyAlertGate(redis, 'ops:resource-alert');
   }
 
   @Cron(CronExpression.EVERY_10_MINUTES)
   async checkThresholds(now = new Date()): Promise<ResourceAlertKey[]> {
-    let alerts: ResourceAlert[];
+    // One that cannot be read does not silence the other.
+    const alerts: ResourceAlert[] = [];
     try {
-      alerts = crossedThresholds(await this.resources.collect());
+      alerts.push(...crossedThresholds(await this.resources.collect()));
     } catch (error) {
       this.logger.warn('Could not read the server resources', error);
-      return [];
+    }
+    try {
+      alerts.push(...crossedByLives(await this.lives.load()));
+    } catch (error) {
+      this.logger.warn('Could not read what the lives take', error);
     }
     const day = utcDay(now);
     const sent: ResourceAlertKey[] = [];
