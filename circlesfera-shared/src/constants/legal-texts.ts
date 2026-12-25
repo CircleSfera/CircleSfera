@@ -15,7 +15,8 @@
  * account holders, so it joins this version. Privacy section 5 also says what
  * search engines and shared links show of a public profile and its posts; the
  * posts of creator and business profiles are listed for search engines from
- * the day this version is in force.
+ * the day this version is in force. And Privacy sections 2 and 3 say that
+ * lives are recorded, what for and on what ground.
  */
 export const LEGAL_TEXTS_VERSION = '2026-12-27';
 
@@ -61,19 +62,17 @@ export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';
  * Revision 2: the Privacy Policy (section 5) joined the announced version
  * after its notice had said only that the Terms change, so everyone is told
  * again.
+ * Revision 3: the recording of lives joined it (Privacy sections 2 and 3).
  */
-export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#2`;
+export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#3`;
 
 /**
- * The notices that come after this one, the oldest first, known before any app
- * shows them: a revision of this version, and the next version. Going back to
- * this one then still takes what an app already open says, and never tells
- * again who was told of the later texts.
+ * The notice of the version that comes after this one, known before any app
+ * shows it. Going back to this version from the next one then still takes what
+ * an app already open says, and never tells again who was told of the later
+ * texts.
  */
-const LEGAL_NOTICES_TO_COME: readonly string[] = [
-  `${LEGAL_TEXTS_VERSION}#3`,
-  '2027-01-20',
-];
+const LEGAL_NOTICE_NEXT = '2027-01-20';
 
 /**
  * Every notice an app says it showed, the oldest first. An app not updated
@@ -82,8 +81,9 @@ const LEGAL_NOTICES_TO_COME: readonly string[] = [
  * here before it. After it come only those not shown yet.
  */
 export const LEGAL_NOTICES: readonly string[] = [
+  `${LEGAL_TEXTS_VERSION}#2`,
   LEGAL_NOTICE_SEEN,
-  ...LEGAL_NOTICES_TO_COME,
+  LEGAL_NOTICE_NEXT,
 ];
 
 /**

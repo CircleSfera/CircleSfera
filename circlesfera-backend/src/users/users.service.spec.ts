@@ -1345,7 +1345,7 @@ describe('UsersService', () => {
     // they would show the notice at every launch), and the whole value in
     // legalNoticeSeen, which the current app compares.
     it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
-      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
+      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#3');
       mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
@@ -1354,16 +1354,14 @@ describe('UsersService', () => {
         service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
       ).resolves.toEqual({
         legalNoticeSeenVersion: '2026-12-27',
-        legalNoticeSeen: '2026-12-27#2',
+        legalNoticeSeen: '2026-12-27#3',
       });
       expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
         where: {
           id: 'u_legal',
           OR: [
             { legalNoticeSeenVersion: null },
-            {
-              legalNoticeSeenVersion: { notIn: ['2026-12-27#3', '2027-01-20'] },
-            },
+            { legalNoticeSeenVersion: { notIn: ['2027-01-20'] } },
           ],
         },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
@@ -1415,7 +1413,7 @@ describe('UsersService', () => {
         '2026-12-27#3',
         '2027-01-20',
       ]);
-      expect(LEGAL_NOTICES[0]).toBe(LEGAL_NOTICE_SEEN);
+      expect(LEGAL_NOTICES[1]).toBe(LEGAL_NOTICE_SEEN);
       expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
 
