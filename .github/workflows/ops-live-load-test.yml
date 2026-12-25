@@ -1,0 +1,141 @@
+name: Ops — live load test
+
+# Measures what lives, the people watching them and their recordings take of a
+# server. The live service and the recorder are started inside this job, from
+# the images and with the ceilings of docker-compose.prod.yml, and the people
+# are made up. It never touches production, staging or real users' data. Run
+# it by hand when either image or the way lives are recorded changes; it also
+# runs on pull requests that change the test itself.
+on:
+  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths:
+      - load-tests/live/**
+      - .github/workflows/ops-live-load-test.yml
+
+concurrency:
+  group: live-load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LK_VERSION: 3.0.2
+  LK_SHA256: dd942cea1be7a9bd7731cb571da8b0b803100885428b1828c172181d4183f76f
+
+permissions:
+  contents: read
+  # The pinned images the jobs start from are kept in this repository's
+  # own registry.
+  packages: read
+
+jobs:
+  measure:
+    name: What lives take
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      redis:
+        # Our own copy of the pinned image (see scripts/mirror-images.txt).
+        image: ghcr.io/circlesfera/circlesfera/mirror/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        ports:
+          - 6379:6379
+    env:
+      # Of the live service of this job alone, which ends with it.
+      LIVEKIT_URL: ws://127.0.0.1:7880
+      # The tool signs in with the key below, not with an account of LiveKit.
+      LIVEKIT_LEGACY_AUTH: '1'
+      LIVEKIT_API_KEY: live-load-test
+      LIVEKIT_API_SECRET: live-load-test-secret-of-this-job-only-1234567890
+      OUT_DIR: /tmp/live-load
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: Check how the figures are worked out
+        run: node --test load-tests/live/
+
+      - name: Install the tool that makes up the people
+        run: |
+          archive="lk_${LK_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "/tmp/$archive" \
+            "https://github.com/livekit/livekit-cli/releases/download/v${LK_VERSION}/$archive"
+          echo "${LK_SHA256}  /tmp/$archive" | sha256sum --check
+          mkdir -p /tmp/lk
+          tar -xzf "/tmp/$archive" -C /tmp/lk
+          sudo install /tmp/lk/lk /usr/local/bin/lk
+          lk --version
+
+      - name: Start the live service and the recorder of production
+        run: |
+          image() {
+            grep -oE "$1:[^ ]+@sha256:[0-9a-f]{64}" docker-compose.prod.yml | head -1
+          }
+          live="$(image livekit/livekit-server)"
+          recorder="$(image livekit/egress)"
+          echo "$live"
+          echo "$recorder"
+          # Room for the packets of everybody made up, who share this machine.
+          sudo sysctl -w net.core.rmem_max=5000000 net.core.wmem_max=5000000
+          docker run -d --name live --network host --cpus 2 --memory 1g \
+            --memory-swap 1g -e LIVEKIT_CONFIG="
+          port: 7880
+          rtc:
+            tcp_port: 7881
+            udp_port: 7882
+            use_external_ip: false
+          redis:
+            address: 127.0.0.1:6379
+          keys:
+            $LIVEKIT_API_KEY: $LIVEKIT_API_SECRET
+          " "$live"
+          mkdir -p /tmp/recordings
+          chmod 777 /tmp/recordings
+          docker run -d --name recorder --network host --cpus 4 --memory 4g \
+            --memory-swap 4g -v /tmp/recordings:/out -e EGRESS_CONFIG_BODY="
+          api_key: $LIVEKIT_API_KEY
+          api_secret: $LIVEKIT_API_SECRET
+          ws_url: ws://127.0.0.1:7880
+          redis:
+            address: 127.0.0.1:6379
+          cpu_cost:
+            participant_cpu_cost: 1
+          " "$recorder"
+          for _ in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:7880 >/dev/null; then
+              echo "The live service is up."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs live
+          exit 1
+
+      - name: Measure
+        run: node load-tests/live/measure.mjs
+
+      - name: Say what the services wrote
+        if: always()
+        run: |
+          mkdir -p "$OUT_DIR"
+          docker logs live > "$OUT_DIR/live.log" 2>&1 || true
+          docker logs recorder > "$OUT_DIR/recorder.log" 2>&1 || true
+          ls -l /tmp/recordings || true
+
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-load
+          path: /tmp/live-load
+          retention-days: 30
+          if-no-files-found: ignore
