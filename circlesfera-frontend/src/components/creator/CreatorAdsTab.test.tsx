@@ -302,6 +302,35 @@ describe('CreatorAdsTab', () => {
       );
     });
 
+    it.each([
+      ['the Ads Manager is closed', false, true],
+      ['nothing is sold, as in the apps', true, false],
+    ])(
+      'the withdrawal of the access and its appeal, also when %s',
+      async (_case, open, selling) => {
+        sells.value = selling;
+        api.list.mockResolvedValue({ data: [campaign()] });
+        api.access.mockResolvedValue({
+          open,
+          allowed: false,
+          reason: 'ACCESS_WITHDRAWN',
+          withdrawal: {
+            id: 'w-1',
+            reason: 'FRAUD',
+            explanation: 'Three cards that were stolen',
+            withdrawnAt: '2026-12-20T10:00:00.000Z',
+          },
+        });
+        show();
+        expect(
+          await screen.findByRole('button', { name: 'Appeal' }),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: 'New campaign' }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
     it('in the apps, nothing to buy: what there is, and its end', async () => {
       sells.value = false;
       await showCampaign({ status: 'ACTIVE' });

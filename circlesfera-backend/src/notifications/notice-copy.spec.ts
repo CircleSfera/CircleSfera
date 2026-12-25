@@ -467,7 +467,7 @@ describe('company verification notices', () => {
     };
     const es = renderNotice('es', notice);
     expect(es).toContain(
-      'Ya no puedes anunciarte en CircleSfera: tu banco revirtió un pago de publicidad. El pago del 3 de marzo. Tus campañas han terminado y te devolveremos lo que no hayan gastado.',
+      'Ya no puedes anunciarte en CircleSfera: tu banco revirtió un pago de publicidad. El pago del 3 de marzo. Las campañas que habías pagado han terminado y te devolveremos lo que no hayan gastado. Tus borradores siguen ahí, pero no se pueden pagar.',
     );
     expect(es).toMatch(/apel|reclam/i);
     expect(renderNotice('en', notice)).toContain('took back');

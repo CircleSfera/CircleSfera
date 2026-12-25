@@ -37,7 +37,9 @@ export default function CampaignList({ access, onOpen }: Props) {
   const failed = !!error && campaigns.length === 0;
   if (isLoading) return <RowsLoading />;
   const canWrite = !!access?.open && access.allowed && sellsInApp();
-  const refusal = access?.open && sellsInApp() ? access.reason : null;
+  // A withdrawal is told always, also where nothing can be bought.
+  const refusal =
+    access?.withdrawal || (access?.open && sellsInApp()) ? access.reason : null;
 
   return (
     <div className="space-y-4 pb-8">

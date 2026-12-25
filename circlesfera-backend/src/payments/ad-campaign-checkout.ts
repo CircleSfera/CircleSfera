@@ -97,6 +97,7 @@ export function recordAdPayment(
   return prisma.$transaction(async (tx) => {
     // Everything is read once the campaign is held, so two notices of the
     // same payment take turns.
+    await holdPayerOf(tx, paymentId);
     const campaignId = await holdCampaignOf(tx, paymentId);
     const recorded = await tx.transaction.findUnique({
       where: { stripePaymentIntentId },
@@ -318,6 +319,22 @@ async function reviewNewAddress(
 
 // Holds the campaign of a payment until the transaction ends, as every write
 // to a campaign does.
+// The person who pays is held before the campaign, the order in which staff
+// withdraw the access to advertising: the payment is either seen by it, or
+// finds the withdrawal.
+async function holdPayerOf(
+  tx: Prisma.TransactionClient,
+  paymentId: string | undefined,
+): Promise<void> {
+  if (!paymentId) return;
+  const payment = await tx.adCampaignPayment.findUnique({
+    where: { id: paymentId },
+    select: { userId: true },
+  });
+  if (!payment?.userId) return;
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${payment.userId} FOR SHARE`;
+}
+
 async function holdCampaignOf(
   tx: Prisma.TransactionClient,
   paymentId: string | undefined,

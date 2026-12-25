@@ -12,6 +12,7 @@ import { AdAccessWithdrawalsService } from '../src/ad-campaigns/ad-access-withdr
 import { AdReviewService } from '../src/ad-campaigns/ad-review.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
+import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -996,6 +997,55 @@ describe('Ad campaigns (e2e)', () => {
 
     await withdrawals.restore(staff.id, inForce[0].id);
     expect(await access()).toMatchObject({ allowed: true, withdrawal: null });
+
+    // A payment that arrives while the access is being withdrawn waits for it.
+    const late = await prisma.adCampaignPayment.create({
+      data: {
+        campaignId: await storedCampaign(),
+        userId: userIdOf.shop,
+        budgetCents: 2000,
+        billingCountry: 'ES',
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date(),
+      },
+    });
+    let told: Promise<unknown> = Promise.resolve();
+    const meanwhile = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userIdOf.shop} FOR NO KEY UPDATE`;
+      told = recordAdPayment(
+        prisma,
+        {
+          id: `late_${id}`,
+          payment_intent: `pi_${id}_late`,
+          amount_total: 2420,
+          total_details: { amount_tax: 420 },
+          currency: 'eur',
+          metadata: { adPaymentId: late.id },
+        } as unknown as Stripe.Checkout.Session,
+        0,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return tx.adAccessWithdrawal.create({
+        data: {
+          userId: userIdOf.shop,
+          reason: 'FRAUD',
+          explanation: 'At the same moment',
+        },
+      });
+    });
+    await told;
+    expect(
+      await prisma.adCampaignPayment.findUnique({
+        where: { id: late.id },
+        select: { status: true, campaign: { select: { status: true } } },
+      }),
+    ).toEqual({ status: 'NOT_APPLIED', campaign: { status: 'DRAFT' } });
+    await prisma.transaction.delete({
+      where: { stripePaymentIntentId: `pi_${id}_late` },
+    });
+    await prisma.adCampaignPayment.delete({ where: { id: late.id } });
+    await prisma.adAccessWithdrawal.delete({ where: { id: meanwhile.id } });
+
     // One more is in force when the account is erased.
     await withdraw();
     await prisma.adCampaignPayment.delete({ where: { id: payment.id } });

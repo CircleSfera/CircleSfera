@@ -896,6 +896,33 @@ describe('paying a campaign', () => {
       expect(db.payments[0].status).toBe('PAID');
     });
 
+    it('waits for a withdrawal of the access being written, and finds it', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      let release = () => {};
+      db.held.set(
+        owner.userId,
+        new Promise((resolve) => {
+          release = () => {
+            db.held.delete(owner.userId);
+            resolve();
+          };
+        }),
+      );
+      const told = payOn(provider.sessions[0]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.payments[0].status).toBe('PENDING');
+      db.withdrawals.push({
+        id: 'withdrawal',
+        userId: owner.userId,
+        restoredAt: null,
+      });
+      release();
+      await told;
+      expect(db.payments[0].status).toBe('NOT_APPLIED');
+      expect(campaign.status).toBe('DRAFT');
+    });
+
     it.each([
       [
         'the campaign was erased meanwhile',

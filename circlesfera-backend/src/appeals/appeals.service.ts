@@ -33,6 +33,12 @@ interface DecisionTime {
   latestAt: Date | null;
 }
 
+const notWithdrawn = () =>
+  AppException.NotFound(
+    ErrorCode.AD_ACCESS_NOT_WITHDRAWN,
+    'No withdrawal in force of yours has this id',
+  );
+
 @Injectable()
 export class AppealsService {
   constructor(
@@ -184,19 +190,18 @@ export class AppealsService {
         return { targetId, recordedAt: ad.reviewedAt, latestAt: ad.updatedAt };
       }
       case 'AD_ACCESS': {
-        if (!targetId) throw new BadRequestException('targetId is required');
+        // A person has one in force at most, so it may be left unnamed.
         const withdrawal = await this.prisma.adAccessWithdrawal.findFirst({
-          where: { id: targetId, userId, restoredAt: null },
-          select: { createdAt: true },
+          where: {
+            userId,
+            restoredAt: null,
+            ...(targetId && { id: targetId }),
+          },
+          select: { id: true, createdAt: true },
         });
-        if (!withdrawal) {
-          throw AppException.NotFound(
-            ErrorCode.AD_ACCESS_NOT_WITHDRAWN,
-            'No withdrawal in force of yours has this id',
-          );
-        }
+        if (!withdrawal) throw notWithdrawn();
         return {
-          targetId,
+          targetId: withdrawal.id,
           recordedAt: withdrawal.createdAt,
           latestAt: null,
         };
@@ -263,6 +268,12 @@ export class AppealsService {
       // the post already erased.
       if (dto.targetType === 'POST_REMOVAL' && targetId) {
         await this.lockAppealedPost(tx, targetId);
+      }
+      // Giving the access back holds the same lock and closes its appeals:
+      // this one is either closed by it, or finds nothing left to appeal.
+      if (dto.targetType === 'AD_ACCESS' && targetId) {
+        const inForce = await this.adAccess.holdInForce(tx, targetId);
+        if (!inForce) throw notWithdrawn();
       }
       // Each decision is appealed once, whatever the outcome; a rejected
       // appeal is not reopened. A later decision about the same item (a
@@ -740,7 +751,11 @@ export class AppealsService {
         data: {
           adminId,
           action:
-            dto.status === 'APPROVED' ? 'ACCOUNT_RESTORED' : 'REPORT_REVIEWED',
+            // The access to advertising is no account: giving it back is
+            // written down by itself.
+            dto.status === 'APPROVED' && appeal.targetType !== 'AD_ACCESS'
+              ? 'ACCOUNT_RESTORED'
+              : 'REPORT_REVIEWED',
           targetType: 'appeal',
           targetId: appeal.id,
           details: `Appeal ${dto.status}: ${dto.adminNotes || ''}`.trim(),

@@ -86,7 +86,8 @@ export class AdAccessWithdrawalsService {
         );
       }
       const { userId } = profile;
-      // Two at once are one after the other.
+      // Two at once are one after the other, and so is a payment of theirs:
+      // it either is ended here or finds the withdrawal.
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
       if (await adAccessWithdrawalOf(tx, userId)) {
         throw AppException.Conflict(
@@ -138,14 +139,6 @@ export class AdAccessWithdrawalsService {
         where: { targetType: 'AD_ACCESS', targetId: id, status: 'PENDING' },
         data: { status: 'WITHDRAWN', resolvedAt: new Date() },
       });
-      await tx.adminAuditLog.create({
-        data: {
-          adminId,
-          action: AdminAction.AD_ACCESS_RESTORED,
-          targetType: 'ad_access',
-          targetId: id,
-        },
-      });
       return withdrawal.profileId;
     });
     if (profileId) this.tell(profileId, { key: 'ad_access_restored' }, id);
@@ -161,7 +154,15 @@ export class AdAccessWithdrawalsService {
     adminId: string,
   ): Promise<boolean> {
     if (won) return (await this.giveBack(tx, id, adminId)) !== null;
-    // Held, so one won at the same moment is seen.
+    return this.holdInForce(tx, id);
+  }
+
+  // Holds a withdrawal and answers whether it is in force: one given back at
+  // the same moment is seen.
+  async holdInForce(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<boolean> {
     await tx.$queryRaw`SELECT id FROM "ad_access_withdrawals" WHERE id = ${id} FOR UPDATE`;
     const inForce = await tx.adAccessWithdrawal.count({
       where: { id, restoredAt: null },
@@ -180,6 +181,14 @@ export class AdAccessWithdrawalsService {
       data: { restoredAt: new Date(), restoredById: adminId },
     });
     if (count === 0) return null;
+    await tx.adminAuditLog.create({
+      data: {
+        adminId,
+        action: AdminAction.AD_ACCESS_RESTORED,
+        targetType: 'ad_access',
+        targetId: id,
+      },
+    });
     return tx.adAccessWithdrawal.findUnique({
       where: { id },
       select: { profileId: true },
@@ -205,8 +214,7 @@ export class AdAccessWithdrawalsService {
     await assertAnotherReviewer(tx, last.withdrawnById, adminId, 'content');
   }
 
-  // Every campaign is held, a draft too: one being paid at the same moment is
-  // either ended here or finds the withdrawal.
+  // Every campaign is held, a draft too, so none changes meanwhile.
   private async endCampaignsOf(
     tx: Prisma.TransactionClient,
     userId: string,

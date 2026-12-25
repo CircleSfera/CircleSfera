@@ -213,6 +213,24 @@ describe('the Ads Manager', () => {
         errorCode: 'ADS_ACCESS_WITHDRAWN',
         status: 403,
       });
+      // Refused for it, it is always said why: both are read at once.
+      const models = db.prisma();
+      const read = vi
+        .fn(models.adAccessWithdrawal.findFirst)
+        .mockResolvedValueOnce(db.withdrawals[1] as never)
+        .mockResolvedValue(null as never);
+      const once = new AdsAccessService(
+        {
+          ...models,
+          adAccessWithdrawal: { ...models.adAccessWithdrawal, findFirst: read },
+        } as never,
+        {} as never,
+        { isEnabled: async () => true } as never,
+      );
+      expect(await once.access(owner)).toMatchObject({
+        reason: 'ACCESS_WITHDRAWN',
+        withdrawal: { id: 'w1' },
+      });
       db.withdrawals.pop();
       await expect(access.assertMayWrite(owner)).resolves.toBeUndefined();
     });

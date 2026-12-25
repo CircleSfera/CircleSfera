@@ -357,15 +357,36 @@ describe('the appeal of a rejected ad', () => {
     it('is taken from the person it is of, once, while it is in force', async () => {
       const gone = { errorCode: 'AD_ACCESS_NOT_WITHDRAWN' };
       await expect(service.create('eva', ofAccess)).rejects.toMatchObject(gone);
-      await expect(
-        service.create('ana', { ...ofAccess, targetId: undefined }),
-      ).rejects.toThrow('targetId is required');
-      await service.create('ana', ofAccess);
+      // The person need not know its id.
+      await service.create('ana', { ...ofAccess, targetId: undefined });
+      expect(db.appeals[0].targetId).toBe('withdrawal-1');
       await expect(service.create('ana', ofAccess)).rejects.toMatchObject({
         errorCode: 'APPEAL_ALREADY_MADE',
       });
       withdrawal.restoredAt = new Date();
       await expect(service.create('ana', ofAccess)).rejects.toMatchObject(gone);
+    });
+
+    it('is not left open when the access is given back while it is written', async () => {
+      let release = () => {};
+      db.held.set(
+        'withdrawal-1',
+        new Promise((resolve) => {
+          release = () => {
+            db.held.delete('withdrawal-1');
+            resolve();
+          };
+        }),
+      );
+      const written = service.create('ana', ofAccess);
+      const refused = expect(written).rejects.toMatchObject({
+        errorCode: 'AD_ACCESS_NOT_WITHDRAWN',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      withdrawal.restoredAt = new Date();
+      release();
+      await refused;
+      expect(db.appeals).toEqual([]);
     });
 
     it('is decided by somebody else, and won gives the access back', async () => {
@@ -379,6 +400,10 @@ describe('the appeal of a rejected ad', () => {
         restoredAt: expect.any(Date),
         restoredById: 'staff-2',
       });
+      expect(db.auditLogs).toMatchObject([
+        { action: 'AD_ACCESS_RESTORED', targetId: 'withdrawal-1' },
+        { action: 'REPORT_REVIEWED', targetType: 'appeal' },
+      ]);
       expect(notify).toHaveBeenCalledWith(
         expect.objectContaining({
           recipientId: 'shop',

@@ -608,7 +608,7 @@ function renderEn(n: Notice): string {
     case 'ad_rejected':
       return `${endSentence(`Your ad "${n.ad}" was rejected: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No ad of its campaign was approved, so the campaign will not run.' : ''} ${APPEAL.en}`;
     case 'ad_access_withdrawn':
-      return `${endSentence(`You can no longer advertise on CircleSfera: ${AD_ACCESS_REASON.en[n.reason]}. ${n.explanation}`)} Your campaigns have ended and we will give back what they did not spend. ${APPEAL.en}`;
+      return `${endSentence(`You can no longer advertise on CircleSfera: ${AD_ACCESS_REASON.en[n.reason]}. ${n.explanation}`)} The campaigns you had paid for have ended and we will give back what they did not spend. Your drafts stay, but they cannot be paid for. ${APPEAL.en}`;
     case 'ad_access_restored':
       return 'You can advertise on CircleSfera again. The campaigns that ended do not come back: write a new one when you want.';
     case 'company_verified':
@@ -771,7 +771,7 @@ function renderEs(n: Notice): string {
     case 'ad_rejected':
       return `${endSentence(`Hemos rechazado tu anuncio «${n.ad}»: ${AD_RULE.es[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No se ha aprobado ningún anuncio de su campaña, así que no se mostrará.' : ''} ${APPEAL.es}`;
     case 'ad_access_withdrawn':
-      return `${endSentence(`Ya no puedes anunciarte en CircleSfera: ${AD_ACCESS_REASON.es[n.reason]}. ${n.explanation}`)} Tus campañas han terminado y te devolveremos lo que no hayan gastado. ${APPEAL.es}`;
+      return `${endSentence(`Ya no puedes anunciarte en CircleSfera: ${AD_ACCESS_REASON.es[n.reason]}. ${n.explanation}`)} Las campañas que habías pagado han terminado y te devolveremos lo que no hayan gastado. Tus borradores siguen ahí, pero no se pueden pagar. ${APPEAL.es}`;
     case 'ad_access_restored':
       return 'Puedes volver a anunciarte en CircleSfera. Las campañas que terminaron no vuelven: crea una nueva cuando quieras.';
     case 'company_verified':

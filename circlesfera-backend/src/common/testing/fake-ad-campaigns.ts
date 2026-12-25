@@ -625,7 +625,7 @@ export class FakeAdCampaigns {
           sql: TemplateStringsArray,
           asked: string | string[],
         ) => {
-          if (!/FOR (NO KEY )?UPDATE\s*$/.test(sql.join('?'))) {
+          if (!/FOR ((NO KEY )?UPDATE|SHARE)\s*$/.test(sql.join('?'))) {
             throw new Error('The fake only reads row locks');
           }
           for (const id of [asked].flat()) {
