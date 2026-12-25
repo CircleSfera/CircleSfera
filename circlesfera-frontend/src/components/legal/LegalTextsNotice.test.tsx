@@ -1,4 +1,8 @@
-import { LEGAL_NOTICE_SEEN, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import {
+  LEGAL_NOTICE_NEXT,
+  LEGAL_NOTICE_SEEN,
+  LEGAL_TEXTS_VERSION,
+} from '@circlesfera/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,6 +163,19 @@ describe('LegalTextsNotice', () => {
     await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
+  });
+
+  // An app not updated, or one that went back a version.
+  it('shows nothing to a person told of later texts than those of this app', async () => {
+    for (const server of ['current', 'old'] as const) {
+      ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_NEXT }, server);
+      const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+      await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+      await act(() => Promise.resolve());
+      expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+      unmount();
+    }
   });
 
   // An earlier notice of the texts of 27 December 2026 said only that the
