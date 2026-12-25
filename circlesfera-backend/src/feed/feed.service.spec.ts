@@ -1018,10 +1018,11 @@ describe('FeedService', () => {
       planFeatures: string[] = [],
       dateOfBirth: Date | null = OF_AGE,
       limit = 10,
+      botLabeledAt: Date | null = null,
     ) {
       mockCache.get.mockResolvedValue(null);
       // The plans are read only for someone who may be shown ads at all.
-      if (dateOfBirth === OF_AGE) {
+      if (dateOfBirth === OF_AGE && !botLabeledAt) {
         mockPrismaService.platformSubscription.findMany.mockResolvedValueOnce(
           planFeatures.length > 0 ? [{ plan: { features: planFeatures } }] : [],
         );
@@ -1045,7 +1046,12 @@ describe('FeedService', () => {
         .mockResolvedValueOnce({
           userId: 'viewer-user',
           verificationLevel,
-          user: { dateOfBirth, signupCountry: null, settings: null },
+          user: {
+            dateOfBirth,
+            botLabeledAt,
+            signupCountry: null,
+            settings: null,
+          },
         });
       mockPrismaService.promotion.findMany.mockClear();
       if (promoted) {
@@ -1136,6 +1142,28 @@ describe('FeedService', () => {
         );
       },
     );
+
+    it('shows no promoted post to an account labelled as automated', async () => {
+      const res = await feedSeenBy(
+        'BASIC',
+        false,
+        {},
+        [],
+        OF_AGE,
+        10,
+        new Date(),
+      );
+
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+      expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.profile.findUnique).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          include: {
+            user: { select: expect.objectContaining({ botLabeledAt: true }) },
+          },
+        }),
+      );
+    });
 
     it('gives the place of a promotion whose post is not shown to the next one', async () => {
       mockPrismaService.promotion.findMany.mockReset();

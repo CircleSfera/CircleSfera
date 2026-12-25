@@ -2406,9 +2406,8 @@ model Ad {
 // How many times one person saw one ad on one day (UTC); none yet when it was
 // given to them and they have not seen it. It caps how often they see it,
 // makes them count, and cost, once a day, and lets only a person it was given
-// to count at all. The advertiser never reads it: only the totals. Kept a few
-// days after the campaign is completed or cancelled, and 90 days at most, then
-// purged.
+// to count at all. The advertiser never reads it: only the totals. Kept 90
+// days while its campaign runs, and 60 once it is over, then purged.
 model AdImpression {
   id        String      @id @default(uuid())
   adId      String

@@ -17,9 +17,15 @@ export type HandRefundWay = (typeof HAND_REFUND_WAYS)[number];
 //   nothing back besides.
 // - REFUNDED_OUTSIDE: part of what was owed was given back by hand already.
 // - DISPUTED_IN_PART: the bank took back only a part.
+// - VIEWS_NOT_REAL: views charged turned out to be of automated accounts once
+//   the rest had been given back.
 // - FAILED: the bank or the provider did not give it back.
 export type HandRefundReason =
-  'WAITING_BANK' | 'REFUNDED_OUTSIDE' | 'DISPUTED_IN_PART' | 'FAILED';
+  | 'WAITING_BANK'
+  | 'REFUNDED_OUTSIDE'
+  | 'DISPUTED_IN_PART'
+  | 'VIEWS_NOT_REAL'
+  | 'FAILED';
 
 // The note staff leave when they settle a refund or a lost dispute: the
 // reference of the transfer, or what was checked. Kept in the audit log.

@@ -49,6 +49,7 @@ export type FakePayment = {
   refundAttempts: number | null;
   refundSkippedAt: Date | null;
   refundSkippedReason: string | null;
+  refundWaivedCents: number | null;
   refundedCents: number | null;
   creditNoteId: string | null;
   refundId: string | null;
@@ -124,6 +125,7 @@ export const NOT_GIVEN_BACK = {
   refundAttempts: null,
   refundSkippedAt: null,
   refundSkippedReason: null,
+  refundWaivedCents: null,
   refundedCents: null,
   creditNoteId: null,
   refundId: null,
@@ -225,6 +227,12 @@ export class FakeAdCampaigns {
         ({ profileId }) => profileId === row.id,
       );
     }
+    if (name === 'ads') {
+      return this.ads.filter(({ adSetId }) => adSetId === row.id);
+    }
+    if (name === 'impressions') {
+      return this.impressions.filter(({ adId }) => adId === row.id);
+    }
     const from = { adSets: this.adSets, payments: this.payments }[name] as
       | Row[]
       | undefined;
@@ -242,8 +250,13 @@ export class FakeAdCampaigns {
       }
       if (key === 'NOT') return !this.matches(row, wanted as Where);
       if (key === 'user') {
+        const person = this.users.find(({ id }) => id === row.userId);
         return this.matches(
-          (row.user ?? { isActive: true }) as Row,
+          (row.user ?? {
+            isActive: true,
+            botLabeledAt: null,
+            ...person,
+          }) as Row,
           wanted as Where,
         );
       }
@@ -417,6 +430,8 @@ export class FakeAdCampaigns {
   });
 
   private withAdSets = (campaign: FakeCampaign) => ({
+    spentCents: 0,
+    peopleReached: 0,
     ...campaign,
     adSets: this.adSets
       .filter((adSet) => adSet.campaignId === campaign.id)
@@ -561,6 +576,7 @@ export class FakeAdCampaigns {
       ad: this.table(
         () => this.ads,
         (row) => ({
+          peopleReached: 0,
           ...row,
           adSet: this.withCampaign(
             this.adSets.find((adSet) => adSet.id === row.adSetId),

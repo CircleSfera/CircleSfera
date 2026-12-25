@@ -49,6 +49,8 @@ describe('CreatePromotionUseCase', () => {
       create: vi.fn(),
       update: vi.fn(),
     },
+    paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
+    adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
   const mockStripeService = {
@@ -191,6 +193,19 @@ describe('CreatePromotionUseCase', () => {
     ).rejects.toMatchObject({ errorCode: 'PAYER_UNDER_AGE' });
     expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
     expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('sells nothing to whoever has with them the money of advertising that was shown', async () => {
+    mockPrismaService.paymentDispute.findMany.mockResolvedValueOnce([
+      { transaction: { adPaymentId: 'ad-payment-1' } },
+    ]);
+    mockPrismaService.adCampaignPayment.findMany.mockResolvedValueOnce([
+      { status: 'PAID', budgetCents: 1000, refundBudgetCents: 600 },
+    ]);
+    await expect(
+      useCase.execute('user-1', 'post', 'post-100', 7, 50, 'EUR'),
+    ).rejects.toMatchObject({ errorCode: ErrorCode.PAYMENT_TAKEN_BACK });
+    expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
   });
 
   it('writes down no promotion while payments are paused', async () => {

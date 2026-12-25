@@ -1,6 +1,6 @@
-import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { type Prisma, PromotionStatus } from '@prisma/client';
+import { mayBeShownAds } from '../../../../common/ads/ad-viewer.js';
 import {
   PROMOTION_VIEWS_PER_PERSON_PER_DAY,
   promotionViewCostCents,
@@ -14,7 +14,6 @@ import {
   spentOn,
   utcDay,
 } from '../../../../common/promotions/promotion-pacing.js';
-import { adAgeOf } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 @Injectable()
@@ -33,7 +32,7 @@ export class RecordPromotionInteractionUseCase {
   async recordView(promotionId: string, viewerId: string) {
     if (
       !viewerId ||
-      !(await this.mayBeShownAds(viewerId)) ||
+      !(await mayBeShownAds(this.prisma, viewerId)) ||
       !(await this.wasShown(promotionId, viewerId))
     ) {
       return { success: false };
@@ -147,7 +146,7 @@ export class RecordPromotionInteractionUseCase {
   // or yesterday (a page opened before midnight), also when it has ended
   // since: they were shown it while it ran.
   async recordClick(promotionId: string, viewerId?: string) {
-    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
+    if (!viewerId || !(await mayBeShownAds(this.prisma, viewerId))) {
       return { success: false };
     }
 
@@ -248,9 +247,5 @@ export class RecordPromotionInteractionUseCase {
       select: { day: true },
     });
     return shown !== null;
-  }
-
-  private async mayBeShownAds(userId: string): Promise<boolean> {
-    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
 }

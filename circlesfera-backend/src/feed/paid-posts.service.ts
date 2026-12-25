@@ -1,8 +1,4 @@
-import {
-  ADS_MIN_AGE,
-  type AdPlacement,
-  type ShownAd,
-} from '@circlesfera/shared';
+import { type AdPlacement, type ShownAd } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma, Promotion } from '@prisma/client';
 import {
@@ -12,6 +8,7 @@ import {
 } from '../ad-delivery/ad-delivery.service.js';
 import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { byTurns } from '../ad-delivery/ad-turn.js';
+import { AD_VIEWER_SELECT, isAdViewer } from '../common/ads/ad-viewer.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
 import {
   loadViewerContent,
@@ -29,7 +26,6 @@ import {
   utcDay,
 } from '../common/promotions/promotion-pacing.js';
 import { inTurn } from '../common/promotions/promotion-turn.js';
-import { adAgeFrom } from '../common/utils/ad-age.util.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
@@ -123,15 +119,15 @@ export class PaidPostsService {
   }
 
   // Who is looking, or null of someone who is shown nothing that is paid for:
-  // under ADS_MIN_AGE, with no date of birth, or on a Profile whose plan
-  // (Premium, Elite Creator, Business) includes seeing none.
+  // under ADS_MIN_AGE, with no date of birth, labelled as automated, or on a
+  // Profile whose plan (Premium, Elite Creator, Business) includes seeing none.
   private async viewerOf(profileId: string): Promise<AdViewer | null> {
     const profile = await this.prisma.profile.findUnique({
       where: { id: profileId },
       include: {
         user: {
           select: {
-            dateOfBirth: true,
+            ...AD_VIEWER_SELECT,
             signupCountry: true,
             settings: { select: { country: true } },
             adContextObjection: { select: { userId: true } },
@@ -141,7 +137,7 @@ export class PaidPostsService {
       },
     });
     if (!profile?.user) return null;
-    if (!adAgeFrom(profile.user.dateOfBirth, ADS_MIN_AGE).ofAge) return null;
+    if (!isAdViewer(profile.user)) return null;
     const features = await profilePlanFeatures(this.prisma, profileId);
     if (features.has('no_promoted_content')) return null;
     const objects = !!profile.user.adContextObjection;

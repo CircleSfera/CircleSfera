@@ -1,5 +1,4 @@
 import {
-  ADS_MIN_AGE,
   type AdPlacement,
   type AdReasons,
   type ShownAd,
@@ -10,9 +9,9 @@ import type { Prisma } from '@prisma/client';
 import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
+import { mayBeShownAds } from '../common/ads/ad-viewer.js';
 import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { adAgeOf } from '../common/utils/ad-age.util.js';
 import { verifiedCompanyNames } from '../company-verification/company-mark.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -33,9 +32,11 @@ export const AD_VIEWS_PER_PERSON_PER_DAY = 3;
 const ADS_CONSIDERED = 30;
 const ADS_OF_ONE_ADVERTISER = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Who saw what is kept these days once the campaign is over, and never longer
-// than AD_IMPRESSION_KEPT_DAYS, what the privacy policy states for activity.
-const KEPT_DAYS_ONCE_OVER = 7;
+// Who saw what is kept these days from the view: as long as the advertiser may
+// question what it cost, and it is given back if it is found to be false.
+// While the campaign runs, AD_IMPRESSION_KEPT_DAYS: as long as the privacy
+// policy states for activity.
+const KEPT_DAYS_ONCE_OVER = 60;
 
 // Who is looking, and at what. The caller has already made sure that they may
 // be shown ads at all: their age and their plan.
@@ -248,8 +249,8 @@ export class AdDeliveryService {
   // A view of an ad by a signed-in person: half of it on screen for a second.
   // It counts, and costs, the first time that person sees it on a day, and
   // nothing after; never more on a day than its budget, nor more than what is
-  // left. One of an ad that was not given to them, of someone too young for
-  // ads, or of one that may no longer be shown does nothing.
+  // left. One of an ad that was not given to them, of an account that is shown
+  // no ads, or of one that may no longer be shown does nothing.
   async recordView(
     adId: string,
     userId: string,
@@ -272,7 +273,7 @@ export class AdDeliveryService {
         },
       },
     });
-    if (!known || !(await this.mayBeShownAds(userId))) return refused;
+    if (!known || !(await mayBeShownAds(this.prisma, userId))) return refused;
     // Counted today already: only how often they saw it changes, with no need
     // to wait for the campaign.
     const again = await this.prisma.adImpression.updateMany({
@@ -381,7 +382,7 @@ export class AdDeliveryService {
       where: { id: adId },
       select: { adSet: { select: { campaignId: true, placements: true } } },
     });
-    if (!ad || !(await this.mayBeShownAds(userId))) return refused;
+    if (!ad || !(await mayBeShownAds(this.prisma, userId))) return refused;
     return this.prisma.$transaction(async (tx) => {
       // The campaign first and then the person's row, as a view does.
       await holdAdCampaign(tx, ad.adSet.campaignId);
@@ -470,10 +471,6 @@ export class AdDeliveryService {
     } catch (error) {
       this.logger.error('Old ad impressions were not erased', error);
     }
-  }
-
-  private async mayBeShownAds(userId: string): Promise<boolean> {
-    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
 }
 

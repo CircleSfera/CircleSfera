@@ -67,7 +67,7 @@ export class AdminDisputesService {
     return {
       data: disputes.map(({ settledAt, ...dispute }) => ({
         ...dispute,
-        // Whether the person cannot buy advertising because of it.
+        // Whether what the person may buy is limited because of it.
         stopsBuying:
           dispute.status === STOPS_BUYING.status &&
           settledAt === null &&

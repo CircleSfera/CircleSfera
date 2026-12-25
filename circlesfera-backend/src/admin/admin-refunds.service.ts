@@ -22,6 +22,7 @@ import {
 import {
   isStoppedByDispute,
   NOTHING_WAS_OWED,
+  VIEWS_NOT_REAL,
 } from '../common/payments/refund-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SettleRefundDto } from './dto/admin-refunds.dto.js';
@@ -95,6 +96,7 @@ function reasonOf(
   // Stopped by a dispute whose end was not told yet.
   if (code && isStoppedByDispute(code)) return 'WAITING_BANK';
   if (bank.lost.length > 0) return 'DISPUTED_IN_PART';
+  if (code === VIEWS_NOT_REAL) return 'VIEWS_NOT_REAL';
   return givenCents > 0 ? 'REFUNDED_OUTSIDE' : 'FAILED';
 }
 

@@ -43,6 +43,7 @@ describe('EstimatePromotionReachQuery', () => {
     // proven against the database in test/promotion-audience.e2e-spec.ts.
     const sql = prisma.$queryRaw.mock.calls[0][0].join('');
     expect(sql).toContain('"isTestAccount" = false');
+    expect(sql).toContain('"botLabeledAt" IS NULL');
     expect(sql).toContain("'no_promoted_content' = ANY");
   });
 

@@ -404,7 +404,7 @@ export async function followAdPayment(
 async function owedOf(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
-): Promise<{ owedCents: number; unspentCents: number; givenCents: number }> {
+): Promise<{ owedCents: number; unspentCents: number; isSettled: boolean }> {
   const payment = await tx.adCampaignPayment.findUniqueOrThrow({
     where: { id: adPaymentId },
     select: {
@@ -430,8 +430,12 @@ async function owedOf(
     paid,
     await bankSideOf(tx, paid?.stripePaymentIntentId),
   );
-  const givenCents = (paid?.refundedCents ?? 0) + transferredCents;
-  return { owedCents, unspentCents, givenCents };
+  // Given back in part already, or given up: only staff know what is left, as
+  // the app refunds the whole.
+  const isSettled =
+    (paid?.refundedCents ?? 0) + transferredCents > 0 ||
+    payment.refundWaivedCents !== null;
+  return { owedCents, unspentCents, isSettled };
 }
 
 async function isAnyDisputed(
@@ -480,21 +484,18 @@ async function settleRefundOf(
     if ((await tx.adCampaignPayment.count({ where: closedByLoss })) === 0) {
       return false;
     }
-    const { owedCents, givenCents } = await owedOf(tx, adPaymentId);
+    const { owedCents, isSettled } = await owedOf(tx, adPaymentId);
     if (owedCents === 0) return false;
-    // Part of it given back already, only staff know what is left: the app
-    // refunds the whole.
-    const isForStaff = givenCents > 0;
     await tx.adCampaignPayment.updateMany({
       where: closedByLoss,
       data: {
         closedAt: null,
         refundAttempts: null,
-        refundSkippedAt: isForStaff ? new Date() : null,
-        refundSkippedReason: isForStaff ? refundFailedReason(false) : null,
+        refundSkippedAt: isSettled ? new Date() : null,
+        refundSkippedReason: isSettled ? refundFailedReason(false) : null,
       },
     });
-    return isForStaff;
+    return isSettled;
   }
   if (what === 'refunded') {
     // Given back whole by hand, nothing more is owed. Our own refund closes
