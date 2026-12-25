@@ -11,6 +11,7 @@ import {
   vi,
 } from 'vitest';
 import { authApi, profileApi } from '../services';
+import { waitlistApi } from '../services/waitlist.service';
 import { useAuthStore } from '../stores/authStore';
 import { renderWithProviders } from '../test/test-utils';
 import Register from './Register';
@@ -18,6 +19,9 @@ import Register from './Register';
 vi.mock('../services', () => ({
   authApi: { register: vi.fn() },
   profileApi: { getMyProfile: vi.fn() },
+}));
+vi.mock('../services/waitlist.service', () => ({
+  waitlistApi: { invitation: vi.fn() },
 }));
 const registration = vi.hoisted(() => ({ open: true as boolean | undefined }));
 vi.mock('../hooks/useRegistrationOpen', () => ({
@@ -94,6 +98,105 @@ describe('Register', () => {
 
     expect(screen.getByText('/?next=%2Fp%2Fpost-1')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
+  });
+
+  describe('with the personal link of the Waitlist', () => {
+    const openLink = () =>
+      renderWithProviders(
+        <Routes>
+          <Route path="/accounts/signup" element={<Register />} />
+          <Route path="/" element={<Address />} />
+        </Routes>,
+        {
+          routerProps: {
+            initialEntries: ['/accounts/signup?invitation=tok.sig'],
+          },
+        },
+      );
+    const invited = (email: string) =>
+      vi
+        .mocked(waitlistApi.invitation)
+        .mockResolvedValue({ data: { email } } as never);
+
+    it('creates the account before sign-ups open, with the invited address and no other', async () => {
+      registration.open = false;
+      invited('eva@example.com');
+      vi.mocked(authApi.register).mockResolvedValue({} as never);
+      vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+        data: { id: 'p1', username: 'ana' },
+      } as never);
+      const { i18n } = openLink();
+
+      const email = await screen.findByLabelText(/Email/);
+      expect(email).toHaveValue('eva@example.com');
+      expect(email).toHaveAttribute('readonly');
+      expect(email).toHaveAccessibleDescription(/left on the Waitlist/);
+      expect(waitlistApi.invitation).toHaveBeenCalledWith('tok.sig');
+
+      const field = (key: string, value: string) =>
+        fireEvent.change(
+          screen.getByLabelText(i18n!.t(key), { exact: false }),
+          { target: { value } },
+        );
+      field('auth.register.username_label', 'eva');
+      field('auth.register.password_label', 'secret123');
+      field('auth.register.dob_label', yearsAgo(20));
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n!.t('auth.register.sign_up') }),
+      );
+      await waitFor(() =>
+        expect(authApi.register).toHaveBeenCalledWith(
+          expect.objectContaining({
+            email: 'eva@example.com',
+            invitation: 'tok.sig',
+          }),
+        ),
+      );
+    });
+
+    it('lets another address be written once sign-ups are open', async () => {
+      invited('eva@example.com');
+      openLink();
+      const email = await screen.findByLabelText(/Email/);
+      expect(email).toHaveValue('eva@example.com');
+      expect(email).not.toHaveAttribute('readonly');
+    });
+
+    it('says that a link is over, with the way to sign in', async () => {
+      registration.open = false;
+      vi.mocked(waitlistApi.invitation).mockRejectedValue({
+        response: { status: 400 },
+      });
+      openLink();
+      expect(
+        await screen.findByRole('heading', { name: /no longer works/ }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button'));
+      expect(navigate).toHaveBeenCalledWith('/accounts/login');
+    });
+
+    it('signs up as anyone with a link that is over once sign-ups are open', async () => {
+      vi.mocked(waitlistApi.invitation).mockRejectedValue({
+        response: { status: 400 },
+      });
+      openLink();
+      expect(await screen.findByLabelText(/Email/)).toHaveValue('');
+    });
+
+    it('asks again when the link could not be looked at, and never says it is over', async () => {
+      registration.open = false;
+      vi.mocked(waitlistApi.invitation).mockRejectedValue(new Error('offline'));
+      openLink();
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(screen.queryByText(/no longer works/)).not.toBeInTheDocument();
+
+      invited('eva@example.com');
+      fireEvent.click(retry);
+      expect(await screen.findByLabelText(/Email/)).toHaveValue(
+        'eva@example.com',
+      );
+    });
   });
 
   it('shows neither until it is known which', () => {

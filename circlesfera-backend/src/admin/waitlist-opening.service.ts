@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 
-// How many are told at a time: those who have waited longest. The emails that
+// The most that are told at a time: those who have waited longest. The emails that
 // confirm the accounts they create leave by the same way, and must not wait
 // behind the whole list.
 export const TOLD_AT_ONCE = 200;
@@ -18,7 +18,10 @@ const WAITING = Prisma.sql`
   AND NOT EXISTS (SELECT 1 FROM "users" u WHERE lower(u."email") = lower(w."email"))
   AND NOT EXISTS (SELECT 1 FROM "sign_ins" s WHERE lower(s."email") = lower(w."email"))`;
 
-/** Tells the people of the Waitlist that they can create their account. */
+/**
+ * Tells the people of the Waitlist that they can create their account. While
+ * sign-ups are closed they come in first, each with a link of their own.
+ */
 @Injectable()
 export class WaitlistOpeningService {
   private readonly logger = new Logger(WaitlistOpeningService.name);
@@ -40,32 +43,29 @@ export class WaitlistOpeningService {
     return count;
   }
 
-  /** Whether accounts can be created, who is still to be told, and how many
-   * of them the next time tells. */
+  /** Whether sign-ups are open to everyone, and who is still to be told. */
   async state() {
     const [open, waiting] = await Promise.all([this.isOpen(), this.waiting()]);
-    return { open, waiting, next: Math.min(waiting, TOLD_AT_ONCE) };
+    return { open, waiting };
   }
 
   /**
-   * Tells the next ones, each once whoever else is telling them at the same
+   * Tells as many of the next ones, each once whoever else is telling them at the same
    * moment. One whose email cannot be queued stays to be told, and the rest
    * with them.
    */
-  async tellNext(adminId: string) {
-    if (!(await this.isOpen())) {
-      throw new ConflictException('Registration is not open');
-    }
+  async tellNext(adminId: string, count: number) {
     // Marked as told by an email that is skipped, they would never be told.
     if (!this.emails.sends) {
       throw new ConflictException('Emails are not being sent');
     }
+    const open = await this.isOpen();
     const next = await this.prisma.$queryRaw<
       { id: string; email: string; locale: Locale | null }[]
     >`
       SELECT w."id", w."email", w."locale"::text AS "locale"
       FROM "waitlist" w WHERE ${WAITING}
-      ORDER BY w."createdAt", w."id" LIMIT ${TOLD_AT_ONCE}`;
+      ORDER BY w."createdAt", w."id" LIMIT ${Math.min(count, TOLD_AT_ONCE)}`;
 
     let told = 0;
     let failed = false;
@@ -74,14 +74,18 @@ export class WaitlistOpeningService {
         // Written before it is sent: a stop in between leaves one marked and
         // not written to, never one told twice. One whose address changed
         // since it was read waits for the next time, with the new one.
-        const { count } = await this.prisma.waitlist.updateMany({
+        const { count: marked } = await this.prisma.waitlist.updateMany({
           where: { id, email, toldOpenAt: null },
           data: { toldOpenAt: new Date() },
         });
-        if (count === 0) continue;
+        if (marked === 0) continue;
         try {
           await this.emails.failingWhenUnqueued(() =>
-            this.emails.sendWaitlistOpenEmail(email, locale ?? DEFAULT_LOCALE),
+            this.emails.sendWaitlistOpenEmail(
+              email,
+              locale ?? DEFAULT_LOCALE,
+              !open,
+            ),
           );
           told += 1;
         } catch (error) {
@@ -96,14 +100,18 @@ export class WaitlistOpeningService {
       }
     } finally {
       // Whatever stopped it, those already written to are recorded.
-      if (told > 0) await this.record(adminId, told);
+      if (told > 0) await this.record(adminId, told, open);
     }
     return { told, failed, waiting: await this.waiting() };
   }
 
   // A record that cannot be written does not make it look as if nobody had
   // been told: pressed again, it would write to the next ones.
-  private async record(adminId: string, told: number): Promise<void> {
+  private async record(
+    adminId: string,
+    told: number,
+    open: boolean,
+  ): Promise<void> {
     try {
       await this.prisma.adminAuditLog.create({
         data: {
@@ -112,7 +120,7 @@ export class WaitlistOpeningService {
           targetType: 'waitlist',
           targetId: 'GLOBAL',
           // How many, never who.
-          details: `Told: ${told}`,
+          details: `${open ? 'Told' : 'Invited'}: ${told}`,
         },
       });
     } catch (error) {

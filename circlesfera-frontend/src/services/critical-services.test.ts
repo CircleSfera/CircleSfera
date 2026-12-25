@@ -70,6 +70,12 @@ const cases: Case[] = [
     ['/auth/verify-email', { token: 'tok' }],
   ],
   [
+    'waitlist.invitation',
+    () => waitlistApi.invitation('tok'),
+    'post',
+    ['/waitlist/invitation', { token: 'tok' }, { timeout: 4000 }],
+  ],
+  [
     'waitlist.leave',
     () => waitlistApi.leave('tok'),
     'post',

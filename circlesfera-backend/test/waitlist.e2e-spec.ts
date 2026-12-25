@@ -8,7 +8,10 @@ import {
 } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
 import { EmailService } from '../src/email/email.service.js';
-import { WaitlistLeave } from '../src/email/waitlist-leave.js';
+import {
+  WaitlistInvitation,
+  WaitlistLeave,
+} from '../src/email/waitlist-leave.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
@@ -67,6 +70,17 @@ describe('Waitlist (e2e)', () => {
       await waitlist.leave(hash);
       expect(await there()).toBe(0);
       expect(await prisma.waitlist.count({ where: { email: other } })).toBe(1);
+
+      // A personal link invites its address while it waits, and no longer.
+      const invited = (to: string) =>
+        waitlist.invitedEmail(app.get(WaitlistInvitation).tokenForEmail(to));
+      expect(await invited(other.toUpperCase())).toBe(other);
+      expect(await invited(email)).toBeNull();
+      await prisma.waitlist.update({
+        where: { email: other },
+        data: { status: 'REGISTERED' },
+      });
+      expect(await invited(other)).toBeNull();
     } finally {
       await prisma.waitlist.deleteMany({ where: { email: other } });
     }
@@ -117,7 +131,7 @@ describe('Waitlist (e2e)', () => {
     const ours = () => sent.filter((to) => to.includes(suffix)).sort();
     try {
       // Those who have waited longest, up to as many as are told at a time.
-      expect(await opening.tellNext(null!)).toMatchObject({
+      expect(await opening.tellNext(null!, TOLD_AT_ONCE)).toMatchObject({
         told: TOLD_AT_ONCE,
       });
       expect(ours()).toEqual([
@@ -126,7 +140,10 @@ describe('Waitlist (e2e)', () => {
         ...many.slice(0, TOLD_AT_ONCE - 2),
       ]);
       // The rest, once each though told by two at the same moment.
-      await Promise.all([opening.tellNext(null!), opening.tellNext(null!)]);
+      await Promise.all([
+        opening.tellNext(null!, TOLD_AT_ONCE),
+        opening.tellNext(null!, TOLD_AT_ONCE),
+      ]);
       expect(ours()).toEqual([address('ana'), address('eva'), ...many]);
       expect(
         await prisma.waitlist.count({

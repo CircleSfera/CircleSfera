@@ -3,6 +3,7 @@ import type { Locale } from '@prisma/client';
 import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
 import { emailEquals } from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
+import { WaitlistInvitation } from '../email/waitlist-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -10,6 +11,8 @@ export class WaitlistService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(WaitlistInvitation)
+    private readonly invitations: WaitlistInvitation,
   ) {}
 
   /**
@@ -41,6 +44,22 @@ export class WaitlistService {
     if (count > 0) {
       await this.emailService.sendWaitlistJoinedEmail(email, locale);
     }
+  }
+
+  /**
+   * The address a personal link invites to create its account, or nothing when
+   * the link is not genuine or that address is no longer waiting: it has its
+   * account, left the list or was corrected.
+   */
+  async invitedEmail(token: unknown): Promise<string | null> {
+    const emailHash = this.invitations.verify(token);
+    if (!emailHash) return null;
+    const [entry] = await this.prisma.$queryRaw<{ email: string }[]>`
+      SELECT "email" FROM "waitlist"
+      WHERE "status" = 'VALID'
+        AND encode(sha256(convert_to(lower("email"), 'UTF8')), 'hex') = ${emailHash}
+      LIMIT 1`;
+    return entry?.email ?? null;
   }
 
   /**

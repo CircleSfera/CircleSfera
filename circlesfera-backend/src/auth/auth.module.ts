@@ -8,6 +8,7 @@ import {
 } from '../common/constants/queue-policy.constants.js';
 import { EmailModule } from '../email/email.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { WaitlistModule } from '../waitlist/waitlist.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasskeyModule } from './passkey/passkey.module.js';
@@ -22,6 +23,7 @@ import { TwoFactorModule } from './two-factor/two-factor.module.js';
     PrismaModule,
     JwtModule.register({}),
     EmailModule,
+    WaitlistModule,
     AbuseModule,
     forwardRef(() => PasskeyModule),
     TwoFactorModule,

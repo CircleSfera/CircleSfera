@@ -20,12 +20,13 @@ import {
   maskEmail,
 } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
-import { WaitlistLeave } from './waitlist-leave.js';
+import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 // No account owns these addresses, so emails use the default language.
 const mockPrisma = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
 
 const mockSendTransacEmail = vi.fn();
+const invitationTokens = { tokenForEmail: () => 'invitation.token' };
 const newsletterTokens = { tokenFor: (id: string) => `tok.${id}` };
 const waitlistTokens = { tokenForEmail: () => 'leave.token' };
 
@@ -82,6 +83,7 @@ describe('EmailService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
         { provide: WaitlistLeave, useValue: waitlistTokens },
+        { provide: WaitlistInvitation, useValue: invitationTokens },
         {
           provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
           useValue: mockEmailQueue,
@@ -118,6 +120,7 @@ describe('EmailService', () => {
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
           { provide: WaitlistLeave, useValue: waitlistTokens },
+          { provide: WaitlistInvitation, useValue: invitationTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -254,7 +257,7 @@ describe('EmailService', () => {
     });
 
     it('tells the Waitlist that accounts can be created, with the way in and the way out', async () => {
-      await service.sendWaitlistOpenEmail('test@example.com', 'en');
+      await service.sendWaitlistOpenEmail('test@example.com', 'en', false);
       const mail = mockEmailQueue.add.mock.calls[0][1];
       expect(mail).toMatchObject({
         to: 'test@example.com',
@@ -262,11 +265,19 @@ describe('EmailService', () => {
         headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       });
       expect(mail.html).toContain(
-        'href="http://localhost:5173/accounts/signup"',
+        'href="http://localhost:5173/accounts/signup?invitation=invitation.token"',
       );
+      expect(mail.html).not.toContain('before we open to everyone');
       expect(mail.html).toContain(
         'href="http://localhost:5173/waitlist/leave?token=leave.token"',
       );
+    });
+
+    it('says to the Waitlist that it comes in before everyone, while it does', async () => {
+      await service.sendWaitlistOpenEmail('test@example.com', 'es', true);
+      const { html } = mockEmailQueue.add.mock.calls[0][1];
+      expect(html).toContain('Te toca entrar');
+      expect(html).toContain('antes de que abramos a todo el mundo');
     });
 
     it('should enqueue a verification email', async () => {
@@ -775,6 +786,7 @@ describe('EmailService', () => {
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
           { provide: WaitlistLeave, useValue: waitlistTokens },
+          { provide: WaitlistInvitation, useValue: invitationTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -886,6 +898,7 @@ describe('EmailService', () => {
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
           { provide: WaitlistLeave, useValue: waitlistTokens },
+          { provide: WaitlistInvitation, useValue: invitationTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,

@@ -11,6 +11,8 @@ export interface RegisterDto {
   dateOfBirth: string;
   captchaToken?: string;
   visitorId?: string;
+  // The token of the personal link sent to someone of the Waitlist.
+  invitation?: string;
   // App language at sign-up ('en' or 'es'), for the account's emails.
   locale?: 'en' | 'es';
   // False when the person says no to the newsletter at sign-up.

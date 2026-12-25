@@ -16,6 +16,7 @@ import { requestAbuseMeta } from '../abuse/device-signal.service.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
 import { tokenOfLink } from '../email/signed-id.js';
 import { WaitlistLeave } from '../email/waitlist-leave.js';
+import { InvitationDto } from './dto/invitation.dto.js';
 import { JoinWaitlistDto } from './dto/join-waitlist.dto.js';
 import { WaitlistService } from './waitlist.service.js';
 
@@ -48,6 +49,21 @@ export class WaitlistController {
       meta.turnstileBypassToken,
     );
     await this.waitlist.join(dto.email, dto.locale);
+  }
+
+  // The address of a personal link, for the sign-up page it opens. Only whoever
+  // holds the link gets it. In the body, so that it is not in the logs.
+  @Post('invitation')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    short: { limit: 5, ttl: 1000 },
+    medium: { limit: 30, ttl: 60_000 },
+  })
+  @ApiResponse({ status: HttpStatus.OK })
+  async invitation(@Body() dto: InvitationDto): Promise<{ email: string }> {
+    const email = await this.waitlist.invitedEmail(dto.token);
+    if (!email) throw new BadRequestException('Invalid link');
+    return { email };
   }
 
   // Leaves the list from the link in one of its emails. A mail client posts

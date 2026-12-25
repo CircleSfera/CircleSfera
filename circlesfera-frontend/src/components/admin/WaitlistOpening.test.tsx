@@ -13,9 +13,9 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 const api = vi.mocked(adminApi);
-const state = (open: boolean, waiting: number, next = waiting) =>
+const state = (open: boolean, waiting: number) =>
   api.getWaitlistOpening.mockResolvedValue({
-    data: { open, waiting, next },
+    data: { open, waiting },
   } as never);
 const tellThem = async () => {
   renderWithProviders(<WaitlistOpening />);
@@ -28,11 +28,40 @@ describe('WaitlistOpening', () => {
     vi.clearAllMocks();
   });
 
-  it('has no button while accounts cannot be created', async () => {
-    state(false, 3);
+  it('invites a few before everyone while sign-ups are closed, or as many as chosen', async () => {
+    state(false, 130);
+    api.tellWaitlistOpen.mockResolvedValue({
+      data: { told: 50, failed: false, waiting: 80 },
+    } as never);
     renderWithProviders(<WaitlistOpening />);
-    expect(await screen.findByText(/Sign-ups are closed/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    const sizes = await screen.findByRole('group', { name: 'How many people' });
+    expect(
+      within(sizes)
+        .getAllByRole('button')
+        .map((size) => size.textContent),
+    ).toEqual(['10', '50', '130']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('to the 10 people');
+    expect(dialog).toHaveTextContent('Each link creates one account');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(within(sizes).getByRole('button', { name: '50' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.tellWaitlistOpen).toHaveBeenCalledWith(50));
+  });
+
+  it('offers no size to choose when everyone fits in the smallest', async () => {
+    state(false, 7);
+    renderWithProviders(<WaitlistOpening />);
+    expect(
+      await screen.findByRole('button', { name: 'Invite' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('is not there once everyone knows', async () => {
@@ -43,7 +72,7 @@ describe('WaitlistOpening', () => {
   });
 
   it('says how many it writes to, and writes only once confirmed', async () => {
-    state(true, 250, 200);
+    state(true, 250);
     api.tellWaitlistOpen.mockResolvedValue({
       data: { told: 200, failed: false, waiting: 50 },
     } as never);
@@ -56,7 +85,7 @@ describe('WaitlistOpening', () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('200 people told'),
     );
-    expect(api.tellWaitlistOpen).toHaveBeenCalledTimes(1);
+    expect(api.tellWaitlistOpen).toHaveBeenCalledExactlyOnceWith(200);
     // How many are left is asked again.
     await waitFor(() =>
       expect(api.getWaitlistOpening).toHaveBeenCalledTimes(2),

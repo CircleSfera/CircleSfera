@@ -1,7 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
-import { WaitlistLeave } from './waitlist-leave.js';
+import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 const withSecret = (secret: string | undefined) =>
   new NewsletterUnsubscribe({
@@ -39,6 +39,18 @@ describe('NewsletterUnsubscribe', () => {
     expect(tokens.verify(waitlist.tokenFor('one'))).toBeNull();
     expect(waitlist.verify(tokens.tokenFor('one'))).toBeNull();
     expect(waitlist.verify(waitlist.tokenFor('one'))).toBe('one');
+  });
+
+  it('creates no account with the link that leaves the Waitlist, nor leaves with an invitation', () => {
+    const config = {
+      get: () => 'a-long-server-secret',
+    } as unknown as ConfigService;
+    const leave = new WaitlistLeave(config);
+    const invitation = new WaitlistInvitation(config);
+    const email = 'ana@example.com';
+    expect(invitation.verify(leave.tokenForEmail(email))).toBeNull();
+    expect(leave.verify(invitation.tokenForEmail(email))).toBeNull();
+    expect(invitation.verify(invitation.tokenForEmail(email))).not.toBeNull();
   });
 
   it('names an address of the Waitlist by its hash, the same however it is written', () => {

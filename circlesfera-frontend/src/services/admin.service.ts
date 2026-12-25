@@ -544,12 +544,10 @@ export interface WaitlistEntry {
 }
 
 export interface WaitlistOpeningState {
-  /** Whether accounts can be created now. */
+  /** Whether sign-ups are open to everyone, or only to those invited. */
   open: boolean;
   /** Who is still to be told. */
   waiting: number;
-  /** How many of them the next time tells. */
-  next: number;
 }
 
 export interface FirewallSignature {
@@ -1467,9 +1465,11 @@ export const adminApi = {
   getWaitlistOpening: () =>
     apiClient.get<WaitlistOpeningState>('admin/waitlist/opening'),
 
-  tellWaitlistOpen: () =>
+  /** Writes to as many as said, those who have waited longest first. */
+  tellWaitlistOpen: (count: number) =>
     apiClient.post<{ told: number; failed: boolean; waiting: number }>(
       'admin/waitlist/opening',
+      { count },
     ),
 
   deleteWaitlist: (id: string) => apiClient.delete(`admin/waitlist/${id}`),

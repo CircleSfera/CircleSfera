@@ -47,6 +47,7 @@ import { isUsernameTaken, lockUsername } from '../profiles/username-lock.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
+import { WaitlistService } from '../waitlist/waitlist.service.js';
 import type {
   ChangePasswordDto,
   LoginDto,
@@ -131,12 +132,22 @@ export class AuthService {
     private readonly accountStateService: AccountStateService,
     @Inject(PasswordChangeLimit)
     private readonly passwordChangeLimit: PasswordChangeLimit,
+    @Inject(WaitlistService) private readonly waitlist: WaitlistService,
   ) {}
 
   // Whether an account can be created now. While it cannot, the app offers
   // the waitlist instead.
   isRegistrationOpen(): Promise<boolean> {
     return this.systemSettings.isEnabled(SYSTEM_SETTING_KEYS.REGISTRATION_OPEN);
+  }
+
+  // Whether this address may create its account while sign-ups are closed: the
+  // people of the Waitlist come in first, each with the link sent to them and
+  // no other address.
+  private async isInvited(dto: RegisterDto): Promise<boolean> {
+    if (!dto.invitation) return false;
+    const invited = await this.waitlist.invitedEmail(dto.invitation);
+    return !!invited && normalizeEmail(invited) === normalizeEmail(dto.email);
   }
 
   // Register a new user with email, username, and password.
@@ -154,7 +165,7 @@ export class AuthService {
       meta.ip,
       meta.turnstileBypassToken,
     );
-    if (!(await this.isRegistrationOpen())) {
+    if (!(await this.isRegistrationOpen()) && !(await this.isInvited(dto))) {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EmailService } from '../email/email.service.js';
+import type { WaitlistInvitation } from '../email/waitlist-leave.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { WaitlistService } from './waitlist.service.js';
 
@@ -8,13 +9,18 @@ describe('WaitlistService', () => {
   const createMany = vi.fn();
   const updateMany = vi.fn();
   const $executeRaw = vi.fn();
+  const $queryRaw = vi.fn();
   const sendWaitlistJoinedEmail = vi.fn();
   const service = new WaitlistService(
     {
       waitlist: { findFirst, createMany, updateMany },
       $executeRaw,
+      $queryRaw,
     } as unknown as PrismaService,
     { sendWaitlistJoinedEmail } as unknown as EmailService,
+    {
+      verify: (token: unknown) => (token === 'genuine' ? 'hash-1' : null),
+    } as unknown as WaitlistInvitation,
   );
 
   beforeEach(() => {
@@ -67,6 +73,20 @@ describe('WaitlistService', () => {
     const [sql, ...values] = $executeRaw.mock.calls[0];
     expect(sql.join('?')).toMatch(/DELETE FROM "waitlist"\s+WHERE .* = \?$/);
     expect(values).toEqual(['hash-1']);
+  });
+
+  it('says whom a link invites while they wait, and nobody otherwise', async () => {
+    $queryRaw.mockResolvedValueOnce([{ email: 'Ana@example.com' }]);
+    expect(await service.invitedEmail('genuine')).toBe('Ana@example.com');
+    expect($queryRaw.mock.lastCall?.slice(1)).toEqual(['hash-1']);
+
+    // Left the list, or has its account.
+    $queryRaw.mockResolvedValueOnce([]);
+    expect(await service.invitedEmail('genuine')).toBeNull();
+
+    $queryRaw.mockClear();
+    expect(await service.invitedEmail('forged')).toBeNull();
+    expect($queryRaw).not.toHaveBeenCalled();
   });
 
   it('writes once to an email sent twice at the same moment', async () => {

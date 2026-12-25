@@ -22,7 +22,7 @@ import {
   type RenderedEmail,
 } from './email-templates.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
-import { WaitlistLeave } from './waitlist-leave.js';
+import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 // An address as the logs may show it: the first letter and the domain.
 export function maskEmail(address: string): string {
@@ -117,6 +117,8 @@ export class EmailService {
     @Inject(NewsletterUnsubscribe)
     private readonly newsletterUnsubscribe: NewsletterUnsubscribe,
     @Inject(WaitlistLeave) private readonly waitlistLeave: WaitlistLeave,
+    @Inject(WaitlistInvitation)
+    private readonly waitlistInvitation: WaitlistInvitation,
   ) {
     const apiKey = this.configService.get<string>('BREVO_API_KEY');
     if (apiKey) {
@@ -181,9 +183,21 @@ export class EmailService {
     await this.sendToWaitlist(email, locale, EmailTemplates.waitlistJoined);
   }
 
-  // Accounts can be created now: what the Waitlist was joined for.
-  async sendWaitlistOpenEmail(email: string, locale: EmailContext['locale']) {
-    await this.sendToWaitlist(email, locale, EmailTemplates.waitlistOpen);
+  // They can create their account now: what the Waitlist was joined for. The
+  // link is theirs alone, and works before sign-ups open to everyone, which
+  // the email says when it is so.
+  async sendWaitlistOpenEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    beforeEveryone: boolean,
+  ) {
+    const token = encodeURIComponent(
+      this.waitlistInvitation.tokenForEmail(email),
+    );
+    const signUpUrl = `${this.frontendUrl()}/accounts/signup?invitation=${token}`;
+    await this.sendToWaitlist(email, locale, (ctx, leaveUrl) =>
+      EmailTemplates.waitlistOpen(ctx, { signUpUrl, leaveUrl, beforeEveryone }),
+    );
   }
 
   private async sendToWaitlist(

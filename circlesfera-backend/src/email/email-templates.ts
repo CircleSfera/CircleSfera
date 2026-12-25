@@ -170,17 +170,25 @@ export const EmailTemplates = {
     };
   },
 
-  waitlistOpen: (ctx: EmailContext, leaveUrl: string): RenderedEmail => {
+  waitlistOpen: (
+    ctx: EmailContext,
+    {
+      signUpUrl,
+      leaveUrl,
+      beforeEveryone,
+    }: { signUpUrl: string; leaveUrl: string; beforeEveryone: boolean },
+  ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     return {
       subject: copy.waitlistOpen.subject,
       html: layout(ctx, copy, {
-        title: copy.waitlistOpen.title,
-        content: copy.waitlistOpen.body,
-        button: {
-          text: copy.waitlistOpen.button,
-          url: `${ctx.frontendUrl}/accounts/signup`,
-        },
+        title: beforeEveryone
+          ? copy.waitlistOpen.firstTitle
+          : copy.waitlistOpen.title,
+        content: beforeEveryone
+          ? copy.waitlistOpen.firstBody
+          : copy.waitlistOpen.body,
+        button: { text: copy.waitlistOpen.button, url: signUpUrl },
         note: copy.waitlistOpen.footer,
         leave: { text: copy.waitlistLeave, url: leaveUrl },
       }),

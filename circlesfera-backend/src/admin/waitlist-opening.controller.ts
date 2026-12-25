@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -17,6 +18,7 @@ import {
   RequireStaffPermissions,
 } from '../auth/guards/admin.guard.js';
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
+import { TellWaitlistDto } from './dto/tell-waitlist.dto.js';
 import { WaitlistOpeningService } from './waitlist-opening.service.js';
 
 // Writes to many people at once, so it asks for the same permission as the
@@ -40,7 +42,10 @@ export class WaitlistOpeningController {
   @RequireStaffPermissions('system')
   @HttpCode(HttpStatus.OK)
   @ApiResponse({ status: HttpStatus.OK })
-  tellNext(@CurrentAdmin() admin: CurrentAdminData) {
-    return this.opening.tellNext(admin.adminId);
+  tellNext(
+    @CurrentAdmin() admin: CurrentAdminData,
+    @Body() dto: TellWaitlistDto,
+  ) {
+    return this.opening.tellNext(admin.adminId, dto.count);
   }
 }

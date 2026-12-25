@@ -21,6 +21,7 @@ import { CryptoService } from '../common/services/crypto.service.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
+import { WaitlistService } from '../waitlist/waitlist.service.js';
 import {
   AuthService,
   EMAIL_ALREADY_REGISTERED,
@@ -182,6 +183,8 @@ describe('AuthService', () => {
     getJob: vi.fn(),
   };
 
+  const mockWaitlist = { invitedEmail: vi.fn() };
+
   const mockSystemSettings = {
     isEnabled: vi.fn(async (key: string) => {
       if (key === 'registration_open') return true;
@@ -209,6 +212,7 @@ describe('AuthService', () => {
           useValue: mockUsersQueue,
         },
         { provide: SystemSettingsService, useValue: mockSystemSettings },
+        { provide: WaitlistService, useValue: mockWaitlist },
         {
           provide: TurnstileService,
           useValue: {
@@ -484,6 +488,46 @@ describe('AuthService', () => {
         return false;
       });
       await expect(service.register(dto)).rejects.toThrow(BadRequestException);
+    });
+
+    describe('while sign-ups are closed', () => {
+      const signUp = (change: object) => {
+        mockSystemSettings.isEnabled.mockResolvedValue(false);
+        mockPrismaService.user.findUnique.mockResolvedValue(null);
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        mockPrismaService.user.create.mockClear();
+        mockPrismaService.user.create.mockResolvedValue({
+          id: '1',
+          email: dto.email,
+        });
+        return service.register({ ...dto, ...change });
+      };
+
+      it('lets in someone of the Waitlist with the link sent to them, however the address is written', async () => {
+        mockWaitlist.invitedEmail.mockResolvedValueOnce(
+          dto.email.toUpperCase(),
+        );
+        await signUp({ invitation: 'genuine' });
+        expect(mockWaitlist.invitedEmail).toHaveBeenLastCalledWith('genuine');
+        expect(mockPrismaService.user.create).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['the link of another address', 'eva@example.com'],
+        ['a link that is not genuine, or over', null],
+      ])('refuses %s', async (_what, invited) => {
+        mockWaitlist.invitedEmail.mockResolvedValueOnce(invited);
+        await expect(signUp({ invitation: 'token' })).rejects.toThrow(
+          'REGISTRATION_CLOSED',
+        );
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses whoever has no link, without looking at the Waitlist', async () => {
+        mockWaitlist.invitedEmail.mockClear();
+        await expect(signUp({})).rejects.toThrow('REGISTRATION_CLOSED');
+        expect(mockWaitlist.invitedEmail).not.toHaveBeenCalled();
+      });
     });
 
     it('never asks for an invite code: there are none', async () => {

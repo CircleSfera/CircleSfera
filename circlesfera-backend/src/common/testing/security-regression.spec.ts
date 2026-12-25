@@ -149,6 +149,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         mockCryptoService,
         new AccountStateService(),
         {} as never,
+        {} as never,
       );
     });
 
@@ -442,6 +443,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         {} as any,
         {} as any,
         new AccountStateService(),
+        {} as never,
         {} as never,
       );
     });

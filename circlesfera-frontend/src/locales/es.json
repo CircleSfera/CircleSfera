@@ -1225,7 +1225,15 @@
       "cancel": "Cancelar y volver al login"
     },
     "captcha_required": "Completa la verificación de seguridad.",
-    "captcha_unavailable": "La verificación de seguridad aún no está lista. Recarga la página dentro de un minuto."
+    "captcha_unavailable": "La verificación de seguridad aún no está lista. Recarga la página dentro de un minuto.",
+    "invitation": {
+      "email_hint": "La dirección que dejaste en la Waitlist.",
+      "over_title": "Este enlace ya no sirve",
+      "over_body": "Si ya creaste tu cuenta con él, entra. Si no, vuelve a apuntarte a la Waitlist y te escribiremos.",
+      "failed_title": "No hemos podido abrir tu invitación",
+      "failed_body": "Tu sitio sigue guardado. Comprueba tu conexión e inténtalo de nuevo.",
+      "retry": "Reintentar"
+    }
   },
   "legal": {
     "nav": {
@@ -4773,7 +4781,6 @@
       "toast_delete_error": "No se pudo eliminar el registro",
       "told_on": "Avisado el {{date}}",
       "opening": {
-        "closed": "El registro está cerrado. Cuando lo abras en Configuración, podrás avisar aquí a la Waitlist.",
         "waiting_one": "{{count}} persona aún no sabe que puede crear su cuenta.",
         "waiting_other": "{{count}} personas aún no saben que pueden crear su cuenta.",
         "button": "Avisarles",
@@ -4786,7 +4793,13 @@
         "told_one": "{{count}} persona avisada",
         "told_other": "{{count}} personas avisadas",
         "stopped": "No se ha podido avisar a todas. Inténtalo de nuevo.",
-        "error": "No se ha podido avisar. Inténtalo de nuevo."
+        "error": "No se ha podido avisar. Inténtalo de nuevo.",
+        "group": "Cuántas personas",
+        "invite_waiting_one": "{{count}} persona espera su invitación. Entra antes de que abras el registro.",
+        "invite_waiting_other": "{{count}} personas esperan su invitación. Entran antes de que abras el registro.",
+        "invite_button": "Invitar",
+        "invite_title": "¿Invitar a la Waitlist?",
+        "invite_note": "Cada enlace crea una sola cuenta, con el correo que esa persona dejó."
       }
     },
     "verification": {
