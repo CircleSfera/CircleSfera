@@ -363,9 +363,11 @@ describe('LiveRecordingsService', () => {
       );
     });
 
-    it('releases nothing when another request deleted it first', async () => {
+    it('says it was not deleted when another request shared or deleted it first', async () => {
       tx.liveStream.updateMany.mockResolvedValue({ count: 0 });
-      await service.remove('host', 's1');
+      await expect(service.remove('host', 's1')).rejects.toMatchObject({
+        status: 409,
+      });
       expect(uploads.releaseContentFiles).not.toHaveBeenCalled();
     });
 

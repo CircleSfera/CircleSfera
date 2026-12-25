@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { RemoveLiveUseCase } from '../src/admin/use-cases/content/commands/remove-live.use-case.js';
 import { LiveRecordingsService } from '../src/live/recording/live-recordings.service.js';
 import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
@@ -175,6 +176,70 @@ describe('The recording of a live shared as a post (e2e)', () => {
     ).distinctReportersLastWeek(people.host.profile, people.host.user);
     expect(reporters).toBe(1);
     await prisma.report.deleteMany({ where: { targetId: live.id } });
+  });
+
+  it('lets staff see one shared from a private account only while a report of it is open', async () => {
+    const live = await recorded();
+    await recordings.publish(people.host.profile, live.id);
+    const file = `/uploads/${live.name}.mp4`;
+    const seenByStaff = () =>
+      media.isAccessAllowed(file, null, null, async (what) => what === 'live');
+    await prisma.profile.update({
+      where: { id: people.host.profile },
+      data: { privacyLevel: 'PRIVATE' },
+    });
+    try {
+      expect(await seenByStaff()).toBe(false);
+      const report = await prisma.report.create({
+        data: { targetType: 'LIVE', targetId: live.id },
+      });
+      expect(await seenByStaff()).toBe(true);
+      await prisma.report.update({
+        where: { id: report.id },
+        data: { status: 'REJECTED' },
+      });
+      expect(await seenByStaff()).toBe(false);
+      expect(await seenBy('viewer', file)).toBe(false);
+    } finally {
+      await prisma.report.deleteMany({ where: { targetId: live.id } });
+      await prisma.profile.update({
+        where: { id: people.host.profile },
+        data: { privacyLevel: 'PUBLIC' },
+      });
+    }
+  });
+
+  it('tells the host once however many staff take a live down at the same moment', async () => {
+    const live = await recorded();
+    const use = new RemoveLiveUseCase(
+      prisma,
+      {} as never,
+      {} as never,
+      { execute: vi.fn() } as never,
+      {
+        create: async (notice: {
+          recipientId: string;
+          targetType: string;
+          targetId: string;
+        }) => {
+          // Time enough for the other to look for it before it is written.
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          await prisma.notification.create({
+            data: {
+              recipientId: notice.recipientId,
+              targetType: notice.targetType,
+              targetId: notice.targetId,
+              type: 'MODERATION',
+              content: 'Removed',
+            },
+          });
+        },
+      } as never,
+    );
+    await Promise.all([1, 2].map(() => use.execute('admin', live.id)));
+    expect(
+      await prisma.notification.count({ where: { targetId: live.id } }),
+    ).toBe(1);
   });
 
   it('makes no post of one staff took down', async () => {

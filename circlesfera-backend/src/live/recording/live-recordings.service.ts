@@ -276,13 +276,13 @@ export class LiveRecordingsService {
             thumbnailUrl: null,
           },
         });
-        if (changed.count > 0) {
-          await this.uploads.releaseContentFiles(
-            [replayFileKey(row.replayUrl)],
-            tx,
-            row.endedAt ?? undefined,
-          );
-        }
+        // Not deleted: its host is told, and finds where it is now.
+        if (changed.count === 0) throw this.notReady();
+        await this.uploads.releaseContentFiles(
+          [replayFileKey(row.replayUrl)],
+          tx,
+          row.endedAt ?? undefined,
+        );
       },
       { timeout: 30_000, maxWait: 5_000 },
     );

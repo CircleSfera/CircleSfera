@@ -250,6 +250,10 @@ describe('FrameItem', () => {
       show(frame({ audio: { url: 'https://media.test/track.mp3' } } as never));
 
       expect(video().muted).toBe(true);
+      // Switching the sound is switching the track's.
+      fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+      expect(video().muted).toBe(true);
     });
 
     it('keeps a sensitive frame covered, still and silent, until it is pressed', () => {

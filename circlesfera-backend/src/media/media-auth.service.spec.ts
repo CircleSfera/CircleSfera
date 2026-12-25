@@ -44,6 +44,10 @@ describe('MediaAuthService', () => {
     },
     liveStream: {
       findMany: vi.fn(),
+      findUnique: vi.fn(),
+    },
+    report: {
+      findFirst: vi.fn(),
     },
     conversation: {
       findMany: vi.fn(),
@@ -1015,6 +1019,71 @@ describe('MediaAuthService', () => {
           'viewer-p',
         ),
       ).toBe(true);
+    });
+  });
+
+  // A report of what a private account shows its followers is judged by staff
+  // who can see it, and only while it is open.
+  describe('Reported posts', () => {
+    const staffFor = (permission: string) => async (what: string) =>
+      what === permission;
+    const reported = (targetType: 'POST' | 'LIVE' | null) =>
+      mockPrismaService.report.findFirst.mockImplementation(
+        async ({ where }) =>
+          where.targetType === targetType &&
+          where.targetId === (targetType === 'POST' ? 'post-1' : 'live-1')
+            ? { id: 'r' }
+            : null,
+      );
+    const asked = (isStaff?: (what: string) => Promise<boolean>) =>
+      service.isAccessAllowed('/uploads/x.mp4', null, null, isStaff);
+
+    beforeEach(() => {
+      mockPrismaService.report.findFirst.mockReset();
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        {
+          postId: 'post-1',
+          post: {
+            profileId: 'author-1',
+            visibility: 'PUBLIC',
+            moderationStatus: 'VISIBLE',
+            profile: { privacyLevel: 'PRIVATE' },
+          },
+        },
+      ]);
+      mockPrismaService.liveStream.findUnique.mockResolvedValue({
+        id: 'live-1',
+      });
+    });
+
+    it('shows a reported post of a private account to staff who moderate content', async () => {
+      reported('POST');
+      expect(await asked(staffFor('content'))).toBe(true);
+      expect(await asked(staffFor('live'))).toBe(false);
+      // Only a report nobody settled yet.
+      expect(
+        mockPrismaService.report.findFirst.mock.calls[0][0].where.status,
+      ).toEqual({ in: ['PENDING', 'REVIEWING'] });
+    });
+
+    it('shows the post a reported live was shared as to staff who moderate lives', async () => {
+      reported('LIVE');
+      expect(await asked(staffFor('live'))).toBe(true);
+      expect(await asked(staffFor('content'))).toBe(false);
+    });
+
+    it('shows staff nothing of one nobody reported, nor of one that was no live', async () => {
+      reported(null);
+      expect(await asked(async () => true)).toBe(false);
+      reported('LIVE');
+      mockPrismaService.liveStream.findUnique.mockResolvedValue(null);
+      expect(await asked(async () => true)).toBe(false);
+    });
+
+    it('looks for no report for whoever is not staff', async () => {
+      reported('POST');
+      expect(await asked()).toBe(false);
+      expect(mockPrismaService.report.findFirst).not.toHaveBeenCalled();
     });
   });
 

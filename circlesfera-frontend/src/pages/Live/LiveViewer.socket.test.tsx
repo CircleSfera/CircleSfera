@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Link, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,9 +73,20 @@ vi.mock('../../components/live/CinematicStage', () => ({
   default: () => null,
 }));
 vi.mock('../../components/modals/ReportModal', () => ({
-  default: ({ targetId }: { targetId: string }) => (
-    <span data-testid="reports">{targetId}</span>
-  ),
+  default: ({ isOpen, targetId }: { isOpen: boolean; targetId: string }) => {
+    // Its form is its own: gone if the dialog is made again.
+    const [words, setWords] = useState('');
+    return isOpen ? (
+      <div data-testid="reports">
+        {targetId}
+        <input
+          aria-label="report words"
+          value={words}
+          onChange={(event) => setWords(event.target.value)}
+        />
+      </div>
+    ) : null;
+  },
 }));
 vi.mock('../../components/live/LivePinnedComment', () => ({
   default: ({
@@ -152,6 +164,11 @@ vi.mock('react-router-dom', async (original) => ({
 
 const fire = (name: string, data?: unknown) =>
   act(() => (live.handlers.get(name) as Handler)(data));
+
+const openReport = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+};
 
 /** What the server answers about the live from now on. */
 const answerLive = (extra: object = {}) =>
@@ -589,9 +606,13 @@ describe('LiveViewer on the live connection', () => {
 
   it('reports the live on the screen, also once a guest in another', async () => {
     await watch();
+    openReport();
     expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
     fire('live:guest_invite', { streamId: 'stream-2', host: {} });
     fireEvent.click(screen.getByRole('button', { name: 'accept invite' }));
+    // The one being written stays of the live it was opened in.
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
+    openReport();
     expect(screen.getByTestId('reports')).toHaveTextContent('stream-2');
   });
 
@@ -879,5 +900,23 @@ describe('LiveViewer on the live connection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'See their profile' }));
     expect(live.navigate).toHaveBeenCalledWith('/alice');
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
+  });
+
+  it('keeps a report being written when the live ends', async () => {
+    await watch();
+    openReport();
+    fireEvent.change(screen.getByLabelText('report words'), {
+      target: { value: 'What happened' },
+    });
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { status: 'ENDED', host: { profile: { username: 'alice' } } },
+    } as never);
+    await act(async () => (live.room.onDisconnected as () => void)());
+
+    await screen.findByRole('heading', { name: 'This live has ended' });
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
+    expect(screen.getByLabelText('report words')).toHaveValue('What happened');
   });
 });

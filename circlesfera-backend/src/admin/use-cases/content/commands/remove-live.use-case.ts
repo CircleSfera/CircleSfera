@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { isRemoved } from '../../../../common/policies/removed-content.policy.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
+import { REMOVAL_TARGET_TYPES } from '../../../../notifications/removal-notice.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { tellAuthorOfRemoval } from '../../../utils/tell-author-of-removal.js';
 import { DeletePostUseCase } from './delete-post.use-case.js';
@@ -45,38 +46,56 @@ export class RemoveLiveUseCase {
       where: { id: streamId, endedByStaff: false },
       data: { endedByStaff: true, takenDownAt: new Date() },
     });
+    // One removal of a live at a time: a second one waits here, and then finds
+    // the host already told.
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "live_streams" WHERE "id" = ${streamId} FOR UPDATE`;
+        await this.settle(adminId, streamId, live.hostId);
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
+    return { success: true };
+  }
+
+  // What is left of a removal once the live is kept for staff: its post, the
+  // audit log and telling the host.
+  private async settle(adminId: string, streamId: string, hostId: string) {
     // Read once nothing more can be shared: a post made just before counts.
     const shared = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
       select: { post: { select: { id: true, moderationStatus: true } } },
     });
-    if (shared?.post) {
-      if (!isRemoved(shared.post)) {
-        await this.deletePost.execute(adminId, shared.post.id);
-      }
-      return { success: true };
+    const post = shared?.post;
+    if (post && !isRemoved(post)) {
+      await this.deletePost.execute(adminId, post.id);
+      return;
     }
 
+    const removed = post
+      ? ({ kind: 'POST', id: post.id } as const)
+      : ({ kind: 'LIVE', id: streamId } as const);
     const told = await this.prisma.notification.findFirst({
       where: {
-        recipientId: live.hostId,
-        targetType: 'live_removed',
-        targetId: streamId,
+        recipientId: hostId,
+        targetType: REMOVAL_TARGET_TYPES[removed.kind],
+        targetId: removed.id,
       },
       select: { id: true },
     });
-    if (told) return { success: true };
-    await this.logAdminAction.execute(
-      adminId,
-      AdminAction.CONTENT_REMOVED,
-      'live_stream',
-      streamId,
-    );
+    if (told) return;
+    // The removal of a post is in the log already.
+    if (!post) {
+      await this.logAdminAction.execute(
+        adminId,
+        AdminAction.CONTENT_REMOVED,
+        'live_stream',
+        streamId,
+      );
+    }
     await tellAuthorOfRemoval((notice) => this.notifications.create(notice), {
-      kind: 'LIVE',
-      id: streamId,
-      authorProfileId: live.hostId,
+      ...removed,
+      authorProfileId: hostId,
     });
-    return { success: true };
   }
 }

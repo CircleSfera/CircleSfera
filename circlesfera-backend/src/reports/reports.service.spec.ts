@@ -150,7 +150,8 @@ describe('ReportsService', () => {
         await report('LIVE', 'live-1');
         expect(find.mock.calls[0][0].select.guests.where).toEqual({
           profileId: 'reporter-1',
-          joinedAt: { not: null },
+          // Kept when they are invited again, unlike when they joined.
+          wasOnAir: true,
         });
         expect(mockPrismaService.report.create).toHaveBeenCalledTimes(2);
         mockPrismaService.report.create.mockClear();

@@ -130,7 +130,10 @@ function Replay({
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
                 onWaiting={() => setIsWaiting(true)}
-                onPlaying={() => setIsWaiting(false)}
+                onPlaying={() => {
+                  setIsWaiting(false);
+                  setHasFailed(false);
+                }}
                 onCanPlay={() => setIsWaiting(false)}
                 onError={() => {
                   setIsWaiting(false);

@@ -505,6 +505,9 @@ describe('ArchiveSettings', () => {
       expect(within(player).getByRole('alert')).toHaveTextContent(
         /couldn’t be played/,
       );
+      // It plays after all: a new grant was asked for.
+      fireEvent.playing(video);
+      expect(within(player).queryByRole('alert')).toBeNull();
     });
   });
 });

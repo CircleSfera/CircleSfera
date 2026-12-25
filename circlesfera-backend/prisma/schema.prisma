@@ -1457,6 +1457,9 @@ model LiveGuest {
   // Whether the guest's app told them the live is recorded when they went on
   // air: only then are their camera and microphone recorded.
   toldRecorded Boolean @default(false)
+  // Whether they have been on air in it, kept when they are invited again:
+  // who was may report it once it is over.
+  wasOnAir     Boolean @default(false)
 
   stream  LiveStream @relation(fields: [streamId], references: [id], onDelete: Cascade)
   profile Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)

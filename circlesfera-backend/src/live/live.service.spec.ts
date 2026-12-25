@@ -21,6 +21,7 @@ interface GuestRow {
   joinedAt: Date | null;
   endedAt: Date | null;
   toldRecorded?: boolean;
+  wasOnAir?: boolean;
 }
 
 // The guests of lives, kept as the table would: rows matched on their own
@@ -1243,6 +1244,7 @@ describe('LiveService', () => {
           seedGuest('stream-1', 'ana', status, {
             joinedAt: new Date(1),
             endedAt: new Date(2),
+            wasOnAir: true,
           });
           profilesFound('ana');
 
@@ -1253,6 +1255,8 @@ describe('LiveService', () => {
             status: 'INVITED',
             joinedAt: null,
             endedAt: null,
+            // That they were on air stays known: they may report the live.
+            wasOnAir: true,
           });
         }
       });
@@ -1381,6 +1385,7 @@ describe('LiveService', () => {
           status: 'ON_AIR',
           joinedAt: expect.any(Date),
           toldRecorded: true,
+          wasOnAir: true,
         });
         expect(mockServer.emit).toHaveBeenCalledWith('live:cohost_joined', {
           coHostId: 'ana',

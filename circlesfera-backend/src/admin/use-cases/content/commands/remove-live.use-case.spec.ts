@@ -11,6 +11,8 @@ describe('RemoveLiveUseCase', () => {
   const prisma = {
     liveStream: { findUnique: vi.fn(), updateMany: vi.fn() },
     notification: { findFirst: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
   };
   const endLive = { execute: vi.fn() };
   const deletePost = { execute: vi.fn() };
@@ -44,6 +46,7 @@ describe('RemoveLiveUseCase', () => {
     vi.clearAllMocks();
     prisma.liveStream.updateMany.mockResolvedValue({ count: 1 });
     prisma.notification.findFirst.mockResolvedValue(null);
+    prisma.$transaction.mockImplementation((run) => run(prisma));
   });
 
   it('takes the recording of one that is over from its host, keeps it for staff and tells the host once', async () => {
@@ -89,8 +92,41 @@ describe('RemoveLiveUseCase', () => {
     expect(notifications.create).not.toHaveBeenCalled();
 
     live('ENDED', { id: 'post-1', moderationStatus: 'REMOVED' });
+    prisma.notification.findFirst.mockResolvedValue({ id: 'n' });
     await useCase.execute('admin-1', 'live-1');
+    expect(prisma.notification.findFirst.mock.calls[0][0].where).toEqual({
+      recipientId: 'host',
+      targetType: 'post_removed',
+      targetId: 'post-1',
+    });
     expect(deletePost.execute).toHaveBeenCalledTimes(1);
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('tells the host of a removed post whose notice was never written, without removing it again', async () => {
+    live('ENDED', { id: 'post-1', moderationStatus: 'REMOVED' });
+    await useCase.execute('admin-1', 'live-1');
+    expect(deletePost.execute).not.toHaveBeenCalled();
+    expect(log.execute).not.toHaveBeenCalled();
+    expect(notifications.create.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          recipientId: 'host',
+          targetType: 'post_removed',
+          targetId: 'post-1',
+          postId: 'post-1',
+        }),
+      ],
+    ]);
+  });
+
+  it('holds the live while it looks whether the host was told, so two at once tell them once', async () => {
+    live('ENDED');
+    await useCase.execute('admin-1', 'live-1');
+    expect(prisma.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE');
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.notification.findFirst.mock.invocationCallOrder[0],
+    );
   });
 
   it('refuses one that does not exist', async () => {

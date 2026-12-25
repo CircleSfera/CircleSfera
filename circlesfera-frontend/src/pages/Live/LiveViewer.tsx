@@ -103,6 +103,9 @@ function WatchedLive({ streamId }: { streamId?: string }) {
   const [isQnAOpen, setIsQnAOpen] = useState(false);
   const [areOptionsOpen, setAreOptionsOpen] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
+  // The live being reported: the one on screen when the report was opened,
+  // whatever happens to it, or to a guest's place in it, meanwhile.
+  const [reportedId, setReportedId] = useState('');
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [highlightedQuestion, setHighlightedQuestion] =
     useState<LiveQuestion | null>(null);
@@ -448,47 +451,79 @@ function WatchedLive({ streamId }: { streamId?: string }) {
   const hostName =
     streamDetails?.host?.profile?.username || t('live.host_fallback');
 
+  const startReport = () => {
+    setReportedId(activeStreamId ?? '');
+    setIsReporting(true);
+  };
+  // In the live and in the screen that says it ended, so a report being
+  // written goes on when the live ends.
+  const reportDialog = (
+    <ReportModal
+      key="report"
+      isOpen={isReporting}
+      onClose={() => setIsReporting(false)}
+      targetType="LIVE"
+      targetId={reportedId}
+    />
+  );
+
   if (hasEnded) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center px-4 text-white">
-        <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-          <img
-            src={
-              streamDetails?.host?.profile?.avatar || fallbackAvatar(hostName)
-            }
-            alt=""
-            className="h-20 w-20 rounded-full object-cover ring-2 ring-white/20"
-          />
-          <div>
-            <h1 className="mb-2 text-2xl font-semibold">
-              {t('live.viewer_ended_title')}
-            </h1>
-            <p className="text-sm text-white/60">
-              {t('live.viewer_ended_body', { username: hostName })}
-            </p>
-          </div>
-          <div className={`${BUTTON_STACK} mx-auto`}>
-            {streamDetails?.host?.profile?.username && (
+      <>
+        <div
+          key="ended"
+          className="flex min-h-dvh flex-col items-center justify-center px-4 text-white"
+        >
+          <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+            <img
+              src={
+                streamDetails?.host?.profile?.avatar || fallbackAvatar(hostName)
+              }
+              alt=""
+              className="h-20 w-20 rounded-full object-cover ring-2 ring-white/20"
+            />
+            <div>
+              <h1 className="mb-2 text-2xl font-semibold">
+                {t('live.viewer_ended_title')}
+              </h1>
+              <p className="text-sm text-white/60">
+                {t('live.viewer_ended_body', { username: hostName })}
+              </p>
+            </div>
+            <div className={`${BUTTON_STACK} mx-auto`}>
+              {streamDetails?.host?.profile?.username && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/${streamDetails.host.profile.username}`)
+                  }
+                  className={buttonLook('primary')}
+                >
+                  {t('live.viewer_ended_profile')}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() =>
-                  navigate(`/${streamDetails.host.profile.username}`)
-                }
-                className={buttonLook('primary')}
+                onClick={() => navigate(-1)}
+                className={buttonLook('secondary')}
               >
-                {t('live.viewer_ended_profile')}
+                {t('common.close')}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className={buttonLook('secondary')}
-            >
-              {t('common.close')}
-            </button>
+              {/* Only of a live this person was shown. */}
+              {streamDetails && (
+                <button
+                  type="button"
+                  onClick={startReport}
+                  className={buttonLook('ghost')}
+                >
+                  {t('report.title')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+        {reportDialog}
+      </>
     );
   }
 
@@ -800,21 +835,14 @@ function WatchedLive({ streamId }: { streamId?: string }) {
               label={t('report.title')}
               onClick={() => {
                 setAreOptionsOpen(false);
-                setIsReporting(true);
+                startReport();
               }}
               variant="danger"
             />
           </LiveSheet>
         </LiveFrame>
       </LiveKitRoom>
-      {activeStreamId && (
-        <ReportModal
-          isOpen={isReporting}
-          onClose={() => setIsReporting(false)}
-          targetType="LIVE"
-          targetId={activeStreamId}
-        />
-      )}
+      {reportDialog}
       <style>{`
         .animate-float-up {
           animation: floatUp 2s ease-in forwards;

@@ -192,7 +192,7 @@ export class ReportsService {
             audience: true,
             host: { select: HOST_SHOWN_SELECT },
             guests: {
-              where: { profileId: reporterId, joinedAt: { not: null } },
+              where: { profileId: reporterId, wasOnAir: true },
               select: { id: true },
             },
           },

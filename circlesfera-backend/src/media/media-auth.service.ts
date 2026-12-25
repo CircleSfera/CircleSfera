@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
-import { FollowStatus, Visibility } from '@prisma/client';
+import { FollowStatus, ReportStatus, Visibility } from '@prisma/client';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
@@ -90,6 +90,10 @@ interface MessageAccess {
  * post they archived is in their archive: its files are its author's only,
  * and so are those of the comments on such a post.
 
+ * Reported and not settled yet: staff who moderate content see the files of a
+ * post whatever its audience, and staff who moderate lives those of a post a
+ * reported live was shared as. Without them the report cannot be judged.
+ *
  * Live recording: its host's only. Shared, it is a post and is decided as
  * one. That of a broadcast staff ended is for staff who moderate lives only.
  */
@@ -475,8 +479,13 @@ export class MediaAuthService {
     }
 
     const accessChecks: Promise<boolean>[] = [
-      ...postMedia.map((media) =>
-        this.checkPostAccess(media.post, viewerUserId, viewerProfileId),
+      ...postMedia.map(
+        async (media) =>
+          (await this.checkPostAccess(
+            media.post,
+            viewerUserId,
+            viewerProfileId,
+          )) || this.isReportedToStaff(media.postId, isStaff),
       ),
       ...story.map((item) =>
         this.checkStoryAccess(item, viewerUserId, viewerProfileId),
@@ -576,6 +585,35 @@ export class MediaAuthService {
       ),
     ]);
     return results.every(Boolean);
+  }
+
+  // Whether the viewer is staff with an open report of the post to judge, or
+  // of the live it was shared from.
+  private async isReportedToStaff(
+    postId: string,
+    isStaff: (what: StaffArea) => Promise<boolean>,
+  ): Promise<boolean> {
+    const open = {
+      status: { in: [ReportStatus.PENDING, ReportStatus.REVIEWING] },
+    };
+    if (await isStaff('content')) {
+      const report = await this.prisma.report.findFirst({
+        where: { targetType: 'POST', targetId: postId, ...open },
+        select: { id: true },
+      });
+      if (report) return true;
+    }
+    if (!(await isStaff('live'))) return false;
+    const live = await this.prisma.liveStream.findUnique({
+      where: { postId },
+      select: { id: true },
+    });
+    if (!live) return false;
+    const report = await this.prisma.report.findFirst({
+      where: { targetType: 'LIVE', targetId: live.id, ...open },
+      select: { id: true },
+    });
+    return !!report;
   }
 
   private async checkPostAccess(
