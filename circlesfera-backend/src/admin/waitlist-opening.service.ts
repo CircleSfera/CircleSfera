@@ -56,6 +56,10 @@ export class WaitlistOpeningService {
     if (!(await this.isOpen())) {
       throw new ConflictException('Registration is not open');
     }
+    // Marked as told by an email that is skipped, they would never be told.
+    if (!this.emails.sends) {
+      throw new ConflictException('Emails are not being sent');
+    }
     const next = await this.prisma.$queryRaw<
       { id: string; email: string; locale: Locale | null }[]
     >`
@@ -65,31 +69,42 @@ export class WaitlistOpeningService {
 
     let told = 0;
     let failed = false;
-    for (const { id, email, locale } of next) {
-      // Written before it is sent: a stop in between leaves one untold, never
-      // one told twice.
-      const { count } = await this.prisma.waitlist.updateMany({
-        where: { id, toldOpenAt: null },
-        data: { toldOpenAt: new Date() },
-      });
-      if (count === 0) continue;
-      try {
-        await this.emails.failingWhenUnqueued(() =>
-          this.emails.sendWaitlistOpenEmail(email, locale ?? DEFAULT_LOCALE),
-        );
-        told += 1;
-      } catch (error) {
-        this.logger.error('The opening could not be told', error);
-        await this.prisma.waitlist.updateMany({
-          where: { id },
-          data: { toldOpenAt: null },
+    try {
+      for (const { id, email, locale } of next) {
+        // Written before it is sent: a stop in between leaves one marked and
+        // not written to, never one told twice. One whose address changed
+        // since it was read waits for the next time, with the new one.
+        const { count } = await this.prisma.waitlist.updateMany({
+          where: { id, email, toldOpenAt: null },
+          data: { toldOpenAt: new Date() },
         });
-        failed = true;
-        break;
+        if (count === 0) continue;
+        try {
+          await this.emails.failingWhenUnqueued(() =>
+            this.emails.sendWaitlistOpenEmail(email, locale ?? DEFAULT_LOCALE),
+          );
+          told += 1;
+        } catch (error) {
+          this.logger.error('The opening could not be told', error);
+          failed = true;
+          await this.prisma.waitlist.updateMany({
+            where: { id },
+            data: { toldOpenAt: null },
+          });
+          break;
+        }
       }
+    } finally {
+      // Whatever stopped it, those already written to are recorded.
+      if (told > 0) await this.record(adminId, told);
     }
+    return { told, failed, waiting: await this.waiting() };
+  }
 
-    if (told > 0) {
+  // A record that cannot be written does not make it look as if nobody had
+  // been told: pressed again, it would write to the next ones.
+  private async record(adminId: string, told: number): Promise<void> {
+    try {
       await this.prisma.adminAuditLog.create({
         data: {
           adminId,
@@ -100,7 +115,8 @@ export class WaitlistOpeningService {
           details: `Told: ${told}`,
         },
       });
+    } catch (error) {
+      this.logger.error(`Not in the audit log: ${told} told`, error);
     }
-    return { told, failed, waiting: await this.waiting() };
   }
 }

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TOLD_AT_ONCE,
@@ -12,6 +12,7 @@ describe('WaitlistOpeningService', () => {
     adminAuditLog: { create: vi.fn() },
   };
   const emails = {
+    sends: true,
     failingWhenUnqueued: vi.fn((act: () => Promise<unknown>) => act()),
     sendWaitlistOpenEmail: vi.fn(),
   };
@@ -50,6 +51,18 @@ describe('WaitlistOpeningService', () => {
     expect(emails.sendWaitlistOpenEmail).not.toHaveBeenCalled();
   });
 
+  it('marks nobody as told while emails do not leave', async () => {
+    emails.sends = false;
+    try {
+      await expect(service.tellNext('admin-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(prisma.waitlist.updateMany).not.toHaveBeenCalled();
+    } finally {
+      emails.sends = true;
+    }
+  });
+
   it('writes to each in their language, and the log says how many, not who', async () => {
     prisma.$queryRaw
       .mockResolvedValueOnce([person('ana'), person('eva', null)])
@@ -79,7 +92,8 @@ describe('WaitlistOpeningService', () => {
     prisma.waitlist.updateMany.mockResolvedValue({ count: 0 });
     expect(await service.tellNext('admin-1')).toMatchObject({ told: 0 });
     expect(prisma.waitlist.updateMany).toHaveBeenCalledWith({
-      where: { id: 'ana', toldOpenAt: null },
+      // Nor to an address that changed since it was read.
+      where: { id: 'ana', email: 'ana@example.com', toldOpenAt: null },
       data: { toldOpenAt: expect.any(Date) },
     });
     expect(emails.sendWaitlistOpenEmail).not.toHaveBeenCalled();
@@ -103,5 +117,36 @@ describe('WaitlistOpeningService', () => {
       data: { toldOpenAt: null },
     });
     expect(emails.sendWaitlistOpenEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('records those already written to when the database stops answering', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([person('ana'), person('eva')]);
+    prisma.waitlist.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockRejectedValueOnce(new Error('database down'));
+    await expect(service.tellNext('admin-1')).rejects.toThrow('database down');
+    expect(prisma.adminAuditLog.create.mock.lastCall?.[0].data).toMatchObject({
+      details: 'Told: 1',
+    });
+  });
+
+  it('says how many were told even when the record cannot be written', async () => {
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([person('ana')])
+      .mockResolvedValueOnce([{ count: 4 }]);
+    prisma.adminAuditLog.create.mockRejectedValueOnce(new Error('no log'));
+    try {
+      expect(await service.tellNext('admin-1')).toEqual({
+        told: 1,
+        failed: false,
+        waiting: 4,
+      });
+      expect(logged).toHaveBeenCalledTimes(1);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

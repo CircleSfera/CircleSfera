@@ -103,6 +103,12 @@ export class EmailService {
     return this.mustQueue.exit(act);
   }
 
+  /** Whether emails leave at all: without a key each is skipped, and only a
+   * line in the log says so. */
+  get sends(): boolean {
+    return this.brevo !== null;
+  }
+
   constructor(
     @Inject(ConfigService) private configService: ConfigService,
     @InjectQueue(QUEUE_NAMES.EMAIL_PROCESSING)

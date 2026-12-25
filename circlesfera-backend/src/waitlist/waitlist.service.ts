@@ -14,16 +14,25 @@ export class WaitlistService {
 
   /**
    * Puts an email on the waitlist and confirms it by email. One that is
-   * already there stays as it was and is not written to again, so nobody can
-   * fill a mailbox by sending the same address many times.
+   * already there keeps its place and is not written to again, so nobody can
+   * fill a mailbox by sending the same address many times; one already told
+   * that accounts could be created waits to be told again.
    */
   async join(email: string, locale: Locale = DEFAULT_LOCALE): Promise<void> {
     // One left before emails had one form may be there with its capitals.
     const there = await this.prisma.waitlist.findFirst({
       where: emailEquals(email),
-      select: { id: true },
+      select: { id: true, toldOpenAt: true },
     });
-    if (there) return;
+    if (there) {
+      if (there.toldOpenAt) {
+        await this.prisma.waitlist.updateMany({
+          where: { id: there.id },
+          data: { toldOpenAt: null },
+        });
+      }
+      return;
+    }
     // Two requests at the same moment both get here: one row is written.
     const { count } = await this.prisma.waitlist.createMany({
       data: [{ email, locale }],

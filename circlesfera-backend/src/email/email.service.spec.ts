@@ -125,7 +125,8 @@ describe('EmailService', () => {
         ],
       }).compile();
       const devService = module.get<EmailService>(EmailService);
-      expect(devService).toBeDefined();
+      expect(devService.sends).toBe(false);
+      expect(service.sends).toBe(true);
 
       // Attempting to send an email without API key should exit early without error
       await devService.sendWaitlistJoinedEmail('test@example.com', 'en');

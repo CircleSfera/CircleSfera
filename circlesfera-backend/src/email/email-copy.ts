@@ -184,7 +184,7 @@ const en: EmailCopy = {
   waitlistOpen: {
     subject: 'You can create your CircleSfera account',
     title: 'The door is open',
-    body: 'You joined the Waitlist to know when you could create your account. You can now. You must be 16 or older.',
+    body: 'You are on the CircleSfera Waitlist to know when you could create your account. You can now. You must be 16 or older.',
     button: 'Create my account',
     footer:
       'If you would rather not, use the link below and we will delete this address.',
@@ -378,7 +378,7 @@ const es: EmailCopy = {
   waitlistOpen: {
     subject: 'Ya puedes crear tu cuenta en CircleSfera',
     title: 'La puerta está abierta',
-    body: 'Te apuntaste a la Waitlist para saber cuándo podías crear tu cuenta. Ya puedes. Debes tener 16 años o más.',
+    body: 'Estás en la Waitlist de CircleSfera para saber cuándo podías crear tu cuenta. Ya puedes. Debes tener 16 años o más.',
     button: 'Crear mi cuenta',
     footer:
       'Si prefieres no hacerlo, usa el enlace de abajo y borramos esta dirección.',
