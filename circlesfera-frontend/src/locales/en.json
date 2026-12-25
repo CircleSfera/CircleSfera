@@ -6661,11 +6661,11 @@
       "help": "Help"
     },
     "hero": {
-      "subtitle": "Photos, videos, messages and lives with your people. And if you don’t know why something shows up, ask: it tells you.",
+      "subtitle": "Share photos, videos and lives with your people. You always know why you see each post.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
-      "title": "Nothing shows up here just because."
+      "title": "Your World, Connected."
     },
     "features": {
       "title": "What you can do.",
@@ -6754,9 +6754,16 @@
       "rights": "© 2026 CircleSfera. All rights reserved."
     },
     "why": {
-      "next": "Next post",
       "tag_1": "mountains",
-      "tag_2": "travel"
+      "tag_2": "travel",
+      "post_by": "Post by @{{username}}",
+      "title": "You always know why you see it.",
+      "subtitle": "Pick a post and see what the app answers.",
+      "posts": {
+        "marta": "Someone you follow",
+        "norte": "A paid post",
+        "sara": "A topic you like"
+      }
     },
     "controls": {
       "title": "Don’t like it? Gone.",
@@ -6807,6 +6814,36 @@
         "desc": "Download your data and delete your account in Settings."
       },
       "all": "See all five principles"
+    },
+    "screens": {
+      "frames": {
+        "hills": "A day in the hills",
+        "sea": "A sea of clouds",
+        "dunes": "The road to the very end"
+      },
+      "chat": {
+        "m1": "Shall we meet on Saturday?",
+        "m2": "Yes! At 12?",
+        "m3": "Look at this place",
+        "m4": "I will bring the camera",
+        "m5": "See you there!"
+      },
+      "live": {
+        "title": "Live concert",
+        "c1": "It sounds so good",
+        "c2": "Will you play one more?",
+        "c3": "I love this one",
+        "c4": "Hello from Cádiz"
+      },
+      "feed": {
+        "marta": "The last light of the day",
+        "norte": "Raspberry cake today",
+        "sara": "A day in the hills"
+      }
+    },
+    "motion": {
+      "pause": "Pause the animations",
+      "play": "Resume the animations"
     }
   },
   "backoffice": {

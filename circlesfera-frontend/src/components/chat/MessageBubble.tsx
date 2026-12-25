@@ -185,7 +185,7 @@ export default memo(function MessageBubble({
             {/* Media Content */}
             {msg.gif ? (
               <div
-                className={`overflow-hidden rounded-[18px] ${gifOnly ? 'mb-1' : 'mb-1 -mx-2 -mt-2'}`}
+                className={`overflow-hidden ${gifOnly ? 'mb-1 rounded-[18px]' : 'mb-2 -mx-5 -mt-2 rounded-t-[inherit]'}`}
               >
                 <img
                   src={msg.gif.url}
@@ -196,7 +196,7 @@ export default memo(function MessageBubble({
                   }
                   width={msg.gif.width}
                   height={msg.gif.height}
-                  className="block max-w-60 w-full h-auto"
+                  className={`block w-full h-auto ${gifOnly ? 'max-w-60' : ''}`}
                   loading="lazy"
                 />
               </div>
@@ -210,7 +210,8 @@ export default memo(function MessageBubble({
               <AudioPlayer src={mediaUrl} created={false} />
             ) : (
               mediaUrl && (
-                <div className="mb-2 -mx-2 -mt-2 overflow-hidden rounded-t-[18px]">
+                // The picture fills the bubble from side to side.
+                <div className="mb-2 -mx-5 -mt-2 overflow-hidden rounded-t-[inherit]">
                   <img
                     src={msg.thumbnailUrl || msg.standardUrl || mediaUrl}
                     srcSet={
@@ -220,9 +221,7 @@ export default memo(function MessageBubble({
                     }
                     sizes="(max-width: 768px) 70vw, 400px"
                     alt={t('common.alt.attachment')}
-                    className={`max-w-full object-cover transition-transform hover:scale-105 duration-300 ${
-                      !msg.content ? 'rounded-b-[18px]' : ''
-                    }`}
+                    className="w-full object-cover transition-transform hover:scale-105 duration-300"
                     loading="lazy"
                   />
                 </div>
@@ -325,7 +324,7 @@ export default memo(function MessageBubble({
               bubble and push the next message down, so they never lie over
               another one. From tablet width there is room beside the bubble. */}
           <div
-            className={`flex items-center gap-2 z-10 transition-all duration-200 max-md:h-0 max-md:overflow-hidden max-md:opacity-0 max-md:group-hover/msg:h-12 max-md:group-hover/msg:mt-1 max-md:group-hover/msg:overflow-visible max-md:group-hover/msg:opacity-100 max-md:group-focus-within/msg:h-12 max-md:group-focus-within/msg:mt-1 max-md:group-focus-within/msg:overflow-visible max-md:group-focus-within/msg:opacity-100 md:absolute md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:pointer-events-none md:group-hover/msg:opacity-100 md:group-hover/msg:pointer-events-auto md:group-focus-within/msg:opacity-100 md:group-focus-within/msg:pointer-events-auto ${
+            className={`flex items-center gap-2 z-10 transition-all duration-200 max-md:w-0 max-md:min-w-full max-md:h-0 max-md:overflow-hidden max-md:opacity-0 max-md:group-hover/msg:h-12 max-md:group-hover/msg:mt-1 max-md:group-hover/msg:overflow-visible max-md:group-hover/msg:opacity-100 max-md:group-focus-within/msg:h-12 max-md:group-focus-within/msg:mt-1 max-md:group-focus-within/msg:overflow-visible max-md:group-focus-within/msg:opacity-100 md:absolute md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:pointer-events-none md:group-hover/msg:opacity-100 md:group-hover/msg:pointer-events-auto md:group-focus-within/msg:opacity-100 md:group-focus-within/msg:pointer-events-auto ${
               isMe
                 ? 'max-md:justify-end md:right-[calc(100%+0.5rem)] md:flex-row-reverse'
                 : 'max-md:justify-start md:left-[calc(100%+0.5rem)]'

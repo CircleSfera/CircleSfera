@@ -95,7 +95,11 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           </Link>
 
           {/* On the front page the Waitlist is right below. */}
-          {!joinedBelow && <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>}
+          {!joinedBelow && (
+            <SignupCTA variant="secondary">
+              {t('landing.nav.sign_up')}
+            </SignupCTA>
+          )}
 
           {showLinks && (
             <button

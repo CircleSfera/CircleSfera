@@ -77,7 +77,7 @@ function PricingQuestions() {
   });
   if (questions.length === 0) return null;
   return (
-    <div className="mt-6">
+    <div className="mt-6 w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-mt-4">
       <ArticleLinks articles={questions} />
     </div>
   );
@@ -634,7 +634,7 @@ export default function Pricing() {
         )}
 
         {/* What holds for every plan */}
-        <dl className="mx-auto mt-16 grid max-w-3xl gap-10 text-center sm:mt-24 md:grid-cols-2 md:gap-x-16">
+        <dl className="mx-auto mt-16 grid max-w-5xl gap-10 text-center sm:mt-24 md:grid-cols-2 lg:grid-cols-4 lg:gap-x-8">
           {ASSURANCES.map((key) => (
             <div key={key}>
               <dt className="flex flex-col items-center gap-3 text-lg font-bold tracking-tight text-white">
@@ -648,12 +648,12 @@ export default function Pricing() {
           ))}
         </dl>
 
-        <section className="mx-auto mt-16 max-w-lg sm:mt-24">
-          <h2 className={`text-center ${SECTION_TITLE}`}>
+        <section className="mx-auto mt-16 grid max-w-lg justify-items-center sm:mt-24 lg:max-w-none lg:grid-cols-[20rem_32rem] lg:grid-rows-[auto_1fr] lg:justify-center lg:justify-items-start lg:gap-x-24">
+          <h2 className={`text-center lg:text-left ${SECTION_TITLE}`}>
             {t('landing.faq.title')}
           </h2>
           <PricingQuestions />
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6">
             <MarketingCTA to="/help" variant="secondary">
               {t('pricingPage.all_questions')}
             </MarketingCTA>

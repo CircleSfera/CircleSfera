@@ -23,6 +23,8 @@ async function expectInOrder(page: Page) {
       const parent = walker.currentNode.parentElement;
       if (!content || !parent) continue;
       if (['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(parent.tagName)) continue;
+      // A phone drawn to scale is a picture of the app, not text of the page.
+      if (parent.closest('.landing-phone[aria-hidden]')) continue;
       const box = parent.getBoundingClientRect();
       if (box.width < 1 || box.height < 1) continue;
       const size = Number.parseFloat(getComputedStyle(parent).fontSize);

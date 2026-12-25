@@ -67,18 +67,16 @@ export const Support = () => {
         description={t('supportPage.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-4xl px-6 pb-16 sm:pb-24">
-        <MarketingPageHeader
-          className="pt-12 pb-8 sm:pt-20 sm:pb-12"
-          title={t('supportPage.title')}
-          description={t('supportPage.description')}
-        />
-
-        {/* What they already wrote, before the form to write again */}
-        {userEmail && <MyRequests />}
-
-        <div className="mx-auto grid w-fit max-w-full gap-14 lg:grid-cols-[22rem_20rem] lg:gap-20">
-          <div className="mx-auto w-76 max-w-full lg:w-full">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-12 sm:pb-24 sm:pt-20">
+        <div className="mx-auto grid w-fit max-w-full gap-x-28 gap-y-12 lg:grid-cols-[26rem_24rem] lg:grid-rows-[auto_1fr]">
+          <MarketingPageHeader
+            beside
+            title={t('supportPage.title')}
+            description={t('supportPage.description')}
+          />
+          <div className="mx-auto w-76 max-w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:w-full">
+            {/* What they already wrote, before the form to write again */}
+            {userEmail && <MyRequests />}
             <p className="mb-6 text-base leading-relaxed text-white/60">
               {userEmail
                 ? t('supportPage.write_desc')
@@ -170,7 +168,7 @@ export const Support = () => {
             )}
           </div>
 
-          <section className="mx-auto w-76 max-w-full lg:w-full">
+          <section className="mx-auto w-76 max-w-full lg:mx-0 lg:w-full">
             <h2 className={ITEM_TITLE}>{t('supportPage.steps_title')}</h2>
             <ol className="mt-4 space-y-5">
               {STEPS.map((step) => (

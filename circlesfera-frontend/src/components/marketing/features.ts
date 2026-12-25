@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Radio,
 } from 'lucide-react';
-import type { CapturedScreen } from './AppCapture';
 
 export const FEATURE_KEYS = [
   'feed',
@@ -17,14 +16,6 @@ export const FEATURE_KEYS = [
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
-
-export const FEATURE_SCREENS: Record<FeatureKey, CapturedScreen> = {
-  feed: 'story',
-  frames: 'frames',
-  direct: 'chat',
-  live: 'live',
-  creator: 'creator',
-};
 
 /** The icon of each part, the one the app's own menu gives it. */
 export const FEATURE_ICONS: Record<FeatureKey, LucideIcon> = {

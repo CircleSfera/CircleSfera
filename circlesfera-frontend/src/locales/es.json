@@ -6661,11 +6661,11 @@
       "help": "Ayuda"
     },
     "hero": {
-      "subtitle": "Fotos, vídeos, mensajes y directos con tu gente. Y si no sabes por qué te sale algo, pregúntalo: te lo dice.",
+      "subtitle": "Comparte fotos, vídeos y directos con tu gente. Siempre sabes por qué ves cada publicación.",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
-      "title": "Aquí nada te sale porque sí."
+      "title": "Tu mundo, conectado."
     },
     "features": {
       "title": "Qué puedes hacer.",
@@ -6754,9 +6754,16 @@
       "rights": "© 2026 CircleSfera. Todos los derechos reservados."
     },
     "why": {
-      "next": "Siguiente publicación",
       "tag_1": "montaña",
-      "tag_2": "viajes"
+      "tag_2": "viajes",
+      "post_by": "Publicación de @{{username}}",
+      "title": "Siempre sabes por qué lo ves.",
+      "subtitle": "Elige una publicación y mira qué responde la app.",
+      "posts": {
+        "marta": "Alguien a quien sigues",
+        "norte": "Una publicación pagada",
+        "sara": "Un tema que te gusta"
+      }
     },
     "controls": {
       "title": "¿No te gusta? Fuera.",
@@ -6807,6 +6814,36 @@
         "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
       },
       "all": "Ver los cinco principios"
+    },
+    "screens": {
+      "frames": {
+        "hills": "Un día en la sierra",
+        "sea": "Un mar de nubes",
+        "dunes": "La carretera hasta el final"
+      },
+      "chat": {
+        "m1": "¿Quedamos el sábado?",
+        "m2": "¡Sí! ¿A las 12?",
+        "m3": "Mira qué sitio",
+        "m4": "Llevo la cámara",
+        "m5": "¡Allí nos vemos!"
+      },
+      "live": {
+        "title": "Concierto en directo",
+        "c1": "Qué bien suena",
+        "c2": "¿Tocas otra?",
+        "c3": "Esta me encanta",
+        "c4": "Saludos desde Cádiz"
+      },
+      "feed": {
+        "marta": "La última luz del día",
+        "norte": "Hoy, tarta de frambuesa",
+        "sara": "Un día en la sierra"
+      }
+    },
+    "motion": {
+      "pause": "Pausar las animaciones",
+      "play": "Reanudar las animaciones"
     }
   },
   "backoffice": {

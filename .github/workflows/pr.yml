@@ -176,8 +176,6 @@ jobs:
       # they only need the frontend that is already running. They include the
       # composer captures in e2e/composer-visual.spec.ts-snapshots, whose
       # *-linux.png files are taken in this same Playwright image.
-      # e2e/marketing-captures.spec.ts skips itself unless MARKETING_CAPTURES
-      # is set.
       - name: Check the screens of the app
         run: |
           cd circlesfera-frontend
