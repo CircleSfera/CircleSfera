@@ -871,6 +871,18 @@ const cases: Case[] = [
     ['admin/waitlist/w1'],
   ],
   [
+    'getWaitlistOpening',
+    () => adminApi.getWaitlistOpening(),
+    'get',
+    ['admin/waitlist/opening'],
+  ],
+  [
+    'tellWaitlistOpen',
+    () => adminApi.tellWaitlistOpen(),
+    'post',
+    ['admin/waitlist/opening'],
+  ],
+  [
     'sendBroadcast',
     () => adminApi.sendBroadcast({ subject: 's', title: 't', content: 'c' }),
     'post',
