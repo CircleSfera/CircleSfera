@@ -203,7 +203,12 @@ describe('Ad campaigns (e2e)', () => {
 
   it('ships closed: says so, and takes nothing', async () => {
     const res = await call('shop', 'get', '/access').expect(200);
-    expect(res.body).toEqual({ open: false, allowed: true, reason: null });
+    expect(res.body).toEqual({
+      open: false,
+      allowed: true,
+      reason: null,
+      withdrawal: null,
+    });
 
     const refused = await call('shop', 'post', '', {
       name: 'Spring',
@@ -223,12 +228,14 @@ describe('Ad campaigns (e2e)', () => {
       open: true,
       allowed: true,
       reason: null,
+      withdrawal: null,
     });
     // A Personal Profile.
     expect((await call('member', 'get', '/access').expect(200)).body).toEqual({
       open: true,
       allowed: false,
       reason: 'BUSINESS_PROFILE_REQUIRED',
+      withdrawal: null,
     });
     const refused = await call('member', 'post', '', {
       name: 'Spring',
