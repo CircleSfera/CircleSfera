@@ -11,6 +11,9 @@ name: Image vulnerabilities
 # application dependency of our own image. Everything else is a warning in the
 # summary: it waits for the maintainer of that image. The log names images and
 # advisories only.
+#
+# The nightly copy of the media reads it with the tools of the backend image,
+# so its test runs here too, against that image.
 on:
   schedule:
     - cron: '30 5 * * *'
@@ -21,6 +24,7 @@ on:
       - '**/docker-compose*.yml'
       - 'scripts/scan-container-images*.mjs'
       - 'scripts/use-own-base-images.sh'
+      - 'scripts/backup-media*'
       - '.github/workflows/image-vulnerabilities.yml'
   workflow_dispatch:
 
@@ -69,6 +73,11 @@ jobs:
           echo "$REGISTRY_TOKEN" | skopeo login ghcr.io --username "$REGISTRY_USER" --password-stdin
           ./scripts/use-own-base-images.sh ghcr.io/circlesfera/circlesfera/mirror circlesfera-backend/Dockerfile
           docker build -t circlesfera-backend:scan -f circlesfera-backend/Dockerfile .
+
+      - name: Test the nightly copy of the media
+        env:
+          MEDIA_IMAGE: circlesfera-backend:scan
+        run: node --test scripts/backup-media.test.mjs
 
       - name: Scan
         run: node scripts/scan-container-images.mjs --own circlesfera-backend:scan --summary "$GITHUB_STEP_SUMMARY"

@@ -102,7 +102,7 @@ Per-package scripts: see [backend README](./circlesfera-backend/README.md) and [
 ## Production notes
 
 - Deploy: GitHub Actions → OVH VPS, `docker-compose.prod.yml`, TLS on the host.
-- Backups: `scripts/backup-postgres.sh`, `scripts/backup-uploads.sh` (nightly via `scripts/install-backup-cron.sh`) — Notion → [Backup & Recovery](https://app.notion.com/p/3e9dfa08f2f581f4b21bca7f1356434c).
+- Backups: `scripts/backup-postgres.sh`, `scripts/backup-media.sh` (nightly via `scripts/install-backup-cron.sh`) — Notion → [Backup & Recovery](https://app.notion.com/p/3e9dfa08f2f581f4b21bca7f1356434c).
 - Admin Panel: `admin.circlesfera.com`, separate operator auth ([ADR-0013](./docs/adr/0013-admin-panel-admin-identity.md)).
 
 ## License

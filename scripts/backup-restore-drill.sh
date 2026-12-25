@@ -5,8 +5,9 @@
 # - Database: restores the newest daily dump into a temporary database inside
 #   the Postgres container, compares table, migration and row counts with the
 #   live database, then drops the temporary database.
-# - Media: extracts the newest media archive into a temporary folder on the
-#   host, compares the file count with the live volume, then deletes it.
+# - Media: restores the newest copy of the media into a temporary folder on
+#   the host, compares the file count with the live volume and some of the files
+#   byte by byte (backup-media.sh), then deletes it.
 # It prints only counts, sizes and PASS/FAIL lines, never data, and exits 1
 # when either check fails. Run from /srv/circlesfera.
 set -euo pipefail
@@ -22,14 +23,14 @@ trap cleanup EXIT
 FAIL=0
 
 # Room on the disk first: the drill restores a second copy of the database
-# into the live Postgres and unpacks the media archive on the same disk, and
-# a full disk would stop production. It needs four times the dump (a dump is
-# compressed) and the archive once more, plus a tenth to spare.
+# into the live Postgres and the media on the same disk, and a full disk would
+# stop production. It needs four times the dump (a dump is
+# compressed) and the media once more, plus a tenth to spare.
 NEWEST_DUMP=$(ls -1t "$B"/postgres/full/pg_backup_*.dump 2>/dev/null | head -n 1 || true)
-NEWEST_ARCHIVE=$(ls -1t "$B"/uploads/uploads_*.tar 2>/dev/null | head -n 1 || true)
+NEWEST_MEDIA=$(find "$B/uploads" -maxdepth 1 -type d -name 'uploads_*' ! -name '*.partial' 2>/dev/null | sort | tail -n 1 || true)
 need=0
 [ -n "$NEWEST_DUMP" ] && need=$((need + 4 * $(stat -c %s "$NEWEST_DUMP")))
-[ -n "$NEWEST_ARCHIVE" ] && need=$((need + $(stat -c %s "$NEWEST_ARCHIVE")))
+[ -n "$NEWEST_MEDIA" ] && need=$((need + $(du -s -B1 "$NEWEST_MEDIA" | cut -f1)))
 need=$((need + need / 10))
 free=$(df --output=avail -B1 "$B" | tail -n 1 | tr -d ' ')
 echo "disk: $((free / 1048576)) MB free, $((need / 1048576)) MB needed"
@@ -89,22 +90,11 @@ else
 fi
 
 echo "=== Media ==="
-ARCHIVE=$(ls -1t "$B"/uploads/uploads_*.tar 2>/dev/null | head -n 1 || true)
-if [ -z "$ARCHIVE" ]; then
-  echo "no media archive (uploads_*.tar) found"
+if MEDIA_REACH="$DC exec -T backend" ./scripts/backup-media.sh check "$WORK/uploads"; then
+  echo "RESULT media: PASS"
+else
   echo "RESULT media: FAIL"
   FAIL=1
-else
-  echo "archive: $(basename "$ARCHIVE") ($(du -h "$ARCHIVE" | cut -f1))"
-  tar -xf "$ARCHIVE" -C "$WORK"
-  R=$(find "$WORK/uploads" -type f | wc -l)
-  RS=$(du -sh "$WORK/uploads" | cut -f1)
-  L=$($DC exec -T backend sh -c 'find /app/circlesfera-backend/uploads -type f | wc -l')
-  printf "%-22s %10s %10s\n" "check" "restored" "live"
-  printf "%-22s %10s %10s\n" "files" "$R" "$L"
-  echo "restored size: $RS"
-  # The archive is from the last backup, so live media may have grown since.
-  if [ "$R" -gt 0 ] && [ "$R" -le "$L" ]; then echo "RESULT media: PASS"; else echo "RESULT media: FAIL"; FAIL=1; fi
 fi
 
 if [ "$FAIL" = 1 ]; then echo "Drill FAILED"; exit 1; fi
