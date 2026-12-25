@@ -50,7 +50,7 @@ describe('CreatorController', () => {
   const mockExportAnalyticsCsvUC = { execute: vi.fn() };
   const mockGetCreatorPostsQ = { execute: vi.fn() };
   const mockGetCreatorStoriesQ = { execute: vi.fn() };
-  const mockGetPromotionsQ = { execute: vi.fn() };
+  const mockGetPromotionsQ = { execute: vi.fn(), state: vi.fn() };
   const mockEstimatePromotionReachQ = { execute: vi.fn() };
   const mockCreatePromotionUC = { execute: vi.fn() };
   const mockManagePromotionUC = {
@@ -419,6 +419,19 @@ describe('CreatorController', () => {
       expect(res.body).toEqual({ id: 'promo-1', refundedAt: null });
     },
   );
+
+  it('says how one the person bought stands', async () => {
+    mockGetPromotionsQ.state.mockResolvedValue({ status: 'REJECTED' });
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/creator/promotions/promo-1/state')
+      .set(BEARER)
+      .expect(200);
+    expect(res.body).toEqual({ status: 'REJECTED' });
+    expect(mockGetPromotionsQ.state).toHaveBeenCalledWith(
+      TEST_USER.userId,
+      'promo-1',
+    );
+  });
 
   // Creator and Business Profiles promote without a platform plan: the Account
   // Type decides, so no promotion route may carry a plan check.

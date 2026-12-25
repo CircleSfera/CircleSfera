@@ -34,7 +34,7 @@ export type RefundPromotionResult =
 // How long a claim to refund a promotion holds: one older was left by a try
 // that stopped half-way, and is taken over (the provider is asked first for
 // the refund that try made, if it made one).
-const REFUND_CLAIM_MS = 10 * 60 * 1000;
+export const REFUND_CLAIM_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class RefundPromotionUseCase {

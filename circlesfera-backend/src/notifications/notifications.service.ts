@@ -409,7 +409,8 @@ export class NotificationsService {
               data: {
                 type: data.type,
                 postId: data.postId,
-                url: `/${(notification as any).sender?.username}`,
+                // One nobody sent opens the list it is in.
+                url: `/${(notification as any).sender?.username ?? 'notifications'}`,
               },
             },
             pushGroupOf(data.type),

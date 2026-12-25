@@ -3,7 +3,12 @@ import { GetPromotionsQuery } from './get-promotions.query.js';
 
 describe('GetPromotionsQuery', () => {
   const prisma = {
-    promotion: { updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    promotion: {
+      updateMany: vi.fn(),
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+    },
     post: { findUnique: vi.fn() },
   };
   const query = new GetPromotionsQuery(prisma as never);
@@ -45,6 +50,7 @@ describe('GetPromotionsQuery', () => {
   it('has nothing to say of one that is shown, and gives only what the list needs of its post', async () => {
     expect(await listed('ACTIVE', post())).toEqual({
       ...promo('ACTIVE'),
+      moneyBack: null,
       notShown: null,
       target: {
         caption: 'Hello',
@@ -78,6 +84,72 @@ describe('GetPromotionsQuery', () => {
     },
   );
 
+  it('lists the rejected ones with why, for them to be appealed', async () => {
+    prisma.promotion.findMany.mockResolvedValue([
+      {
+        ...promo('REJECTED'),
+        rejectionRule: 'MISLEADING',
+        rejectionReason: 'No such discount',
+      },
+    ]);
+    prisma.promotion.count.mockResolvedValue(1);
+    prisma.post.findUnique.mockResolvedValue(post());
+    expect((await query.execute('buyer')).data[0]).toMatchObject({
+      status: 'REJECTED',
+      rejectionRule: 'MISLEADING',
+      rejectionReason: 'No such discount',
+      notShown: null,
+    });
+    const { status } = prisma.promotion.findMany.mock.calls[0][0].where;
+    expect(status.in).toContain('REJECTED');
+  });
+
+  it.each([
+    [{ refundedAt: new Date() }, 'DONE'],
+    [{ refundedAt: new Date(), refundSkippedReason: 'nothing_owed' }, null],
+    [{}, 'UNDER_WAY'],
+    // Left to staff, disputed, spent or never paid: nothing is promised.
+    [{ refundSkippedAt: new Date() }, null],
+    [{ disputedAt: new Date() }, null],
+    [{ budgetCents: 0 }, null],
+    [{ chargedAt: null }, null],
+    [{ status: 'ACTIVE' }, null],
+  ])(
+    'says what happens with the money of a rejected one: %o is %s',
+    async (over, refund) => {
+      prisma.promotion.findMany.mockResolvedValue([
+        {
+          ...promo('REJECTED'),
+          chargedAt: new Date(),
+          budgetCents: 500,
+          refundedAt: null,
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+          disputedAt: null,
+          ...over,
+        },
+      ]);
+      prisma.promotion.count.mockResolvedValue(1);
+      prisma.post.findUnique.mockResolvedValue(post());
+      expect((await query.execute('buyer')).data[0].moneyBack).toBe(refund);
+    },
+  );
+
+  it('says how one of their own stands, and nothing of another', async () => {
+    prisma.promotion.findFirst.mockResolvedValueOnce({ status: 'REJECTED' });
+    await expect(query.state('buyer', 'promo-1')).resolves.toEqual({
+      status: 'REJECTED',
+    });
+    expect(prisma.promotion.findFirst).toHaveBeenCalledWith({
+      where: { id: 'promo-1', userId: 'buyer' },
+      select: { status: true },
+    });
+    prisma.promotion.findFirst.mockResolvedValueOnce(null);
+    await expect(query.state('other', 'promo-1')).rejects.toThrow(
+      'Promotion not found',
+    );
+  });
+
   it('keeps to staff how its refund is followed', async () => {
     prisma.promotion.findMany.mockResolvedValue([
       { ...promo('CANCELLED'), refundSkippedReason: 'x', refundWaivedCents: 5 },
@@ -85,7 +157,12 @@ describe('GetPromotionsQuery', () => {
     prisma.promotion.count.mockResolvedValue(1);
     prisma.post.findUnique.mockResolvedValue(null);
     expect((await query.execute('buyer')).data).toEqual([
-      { ...promo('CANCELLED'), notShown: null, target: null },
+      {
+        ...promo('CANCELLED'),
+        moneyBack: null,
+        notShown: null,
+        target: null,
+      },
     ]);
   });
 

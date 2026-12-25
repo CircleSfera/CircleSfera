@@ -89,7 +89,25 @@ export default function Creator() {
     handledPromoReturn.current = true;
 
     if (status === 'success') {
-      creatorToast(t('creator.promotions.payment_success'), 'success');
+      // Staff may have rejected it, or its buyer cancelled it, while it was
+      // being paid: it will not run, and the money goes back.
+      const id = searchParams.get('id');
+      const say = (state?: string) =>
+        state === 'REJECTED'
+          ? creatorToast(t('creator.promotions.payment_rejected'), 'error')
+          : state === 'CANCELLED'
+            ? creatorToast(t('creator.promotions.payment_of_cancelled'), 'info')
+            : state
+              ? creatorToast(t('creator.promotions.payment_success'), 'success')
+              : creatorToast(t('creator.promotions.payment_received'), 'info');
+      if (id) {
+        creatorApi.getPromotionState(id).then(
+          ({ data }) => say(data.status),
+          () => say(),
+        );
+      } else {
+        say();
+      }
     } else if (status === 'cancelled') {
       creatorToast(t('creator.promotions.payment_cancelled'), 'error');
     }

@@ -48,6 +48,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'live_host_warned', reason: 'Showing a phone number' },
   { key: 'bot_labeled' },
   { key: 'promotion_approved' },
+  { key: 'promotion_not_shown', reason: 'POST_NOT_FOUND' as never },
   { key: 'promotion_rejected', rule: 'MISLEADING', reason: 'No such discount' },
   { key: 'profile_warning', rule: 'SPAM', expires: day },
   {

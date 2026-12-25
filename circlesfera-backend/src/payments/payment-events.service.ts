@@ -17,6 +17,7 @@ import {
   refundFailedReason,
   STOPPED_BY_DISPUTE,
 } from '../common/payments/refund-errors.js';
+import { PAID_ONCE_ENDED } from '../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { REFUND_STOPPED_BY_DISPUTE } from '../stripe/stripe.service.js';
 import {
@@ -210,10 +211,11 @@ export class PaymentEventsService {
         });
         if (count === 0) {
           // Paid in a page opened before it was cancelled or rejected: it is
-          // not shown, and the job that refunds those gives it all back.
+          // not shown, the job that refunds those gives it all back, and
+          // whoever paid is told so.
           ({ count } = await tx.promotion.updateMany({
             where: { id: promotionId },
-            data: { chargedAt },
+            data: { chargedAt, notShownReason: PAID_ONCE_ENDED },
           }));
         }
         const exists = count > 0;

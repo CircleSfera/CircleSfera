@@ -2081,6 +2081,12 @@ model Promotion {
   // Set while the bank disputes its payment, and kept if the bank gives the
   // money back: meanwhile it is not shown and nothing of it is refunded.
   disputedAt            DateTime?
+  // Why it is shown to nobody though it was paid, since when for that reason,
+  // and the reason its buyer was told last: empty again once it is shown, so
+  // they are told once each time it stops, and again when the reason changes.
+  notShownReason        String?
+  notShownSince         DateTime?
+  notShownTold          String?
   // The rule it breaks and the facts, told to the advertiser when staff
   // reject it; it may be appealed once. No rule in the ones rejected before
   // staff chose it from a list.

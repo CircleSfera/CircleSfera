@@ -193,6 +193,14 @@ export class CreatorController {
     };
   }
 
+  // How one the person bought stands, once they come back from paying.
+  @Get('promotions/:id/state')
+  @UseGuards(CreatorAccountGuard)
+  @ApiResponse({ status: 200 })
+  async promotionState(@Req() req: AuthRequest, @Param('id') id: string) {
+    return this.getPromotionsQ.state(req.user.userId, id);
+  }
+
   @Post('promotions')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 201, type: Object })

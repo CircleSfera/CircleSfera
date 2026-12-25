@@ -18,6 +18,7 @@ describe('ReviewPromotionUseCase', () => {
   const prisma = {
     promotion: { findUnique: vi.fn() },
     $transaction: vi.fn(),
+    post: { findFirst: vi.fn() },
     profile: { findFirst: vi.fn() },
   };
   const notifications = { create: vi.fn() };
@@ -34,6 +35,7 @@ describe('ReviewPromotionUseCase', () => {
     row = {
       id: 'promo-1',
       userId: 'owner',
+      targetId: 'post-1',
       status: 'ACTIVE',
       chargedAt: new Date(),
       stripePaymentIntentId: 'cs_1',
@@ -94,6 +96,21 @@ describe('ReviewPromotionUseCase', () => {
       'Status changed to REJECTED (MISLEADING): There is no such discount',
       undefined,
       tx,
+    );
+  });
+
+  it('tells the Profile whose post it is, of the several a person may have', async () => {
+    prisma.post.findFirst.mockResolvedValue({ profileId: 'profile-shop' });
+    await reject();
+    expect(prisma.post.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'post-1',
+        profile: expect.objectContaining({ userId: 'owner' }),
+      },
+      select: { profileId: true },
+    });
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientId: 'profile-shop' }),
     );
   });
 

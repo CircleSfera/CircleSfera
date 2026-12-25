@@ -9,7 +9,38 @@ const INTERNAL = [
   'refundSkippedAt',
   'refundSkippedReason',
   'refundWaivedCents',
+  'notShownReason',
+  'notShownSince',
+  'notShownTold',
 ] as const satisfies (keyof Promotion)[];
+
+/**
+ * What the person who bought a promotion that ended is told of the money it
+ * did not spend: given back, or on its way. Null when nothing was owed, and
+ * when nobody can promise it yet: the bank disputes the payment, or the
+ * refund was left to staff.
+ */
+export function refundOfEnded(
+  promotion: Pick<
+    Promotion,
+    | 'budgetCents'
+    | 'chargedAt'
+    | 'disputedAt'
+    | 'refundedAt'
+    | 'refundSkippedAt'
+    | 'refundSkippedReason'
+  >,
+): 'DONE' | 'UNDER_WAY' | null {
+  if (promotion.refundedAt) {
+    return promotion.refundSkippedReason === NOTHING_WAS_OWED ? null : 'DONE';
+  }
+  return promotion.chargedAt &&
+    promotion.budgetCents > 0 &&
+    !promotion.refundSkippedAt &&
+    !promotion.disputedAt
+    ? 'UNDER_WAY'
+    : null;
+}
 
 type Internal = (typeof INTERNAL)[number];
 

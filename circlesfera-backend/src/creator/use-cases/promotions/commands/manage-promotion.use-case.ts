@@ -6,9 +6,10 @@ import {
 } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
-import { NOTHING_WAS_OWED } from '../../../../common/payments/refund-errors.js';
+import { PAID_ONCE_ENDED } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
+import { refundOfEnded } from '../own-promotion.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
 
 // Prisma row + money fields (guards IDE lag after cents migration).
@@ -115,23 +116,19 @@ export class ManagePromotionUseCase {
       throw new BadRequestException('Cannot cancel completed promotion');
     }
     if (promo.status === PromotionStatus.CANCELLED) {
+      const money = refundOfEnded(promo);
       return {
         ...promo,
         refund: {
           amountCents: 0,
           amount: 0,
           currency: promo.currency,
-          status: promo.refundedAt
-            ? promo.refundSkippedReason === NOTHING_WAS_OWED
-              ? 'none'
-              : 'already_refunded'
-            : // Charged with budget left: the end-date job refunds it.
-              promo.chargedAt &&
-                promo.budgetCents > 0 &&
-                !promo.refundSkippedAt &&
-                !promo.disputedAt
-              ? 'in_progress'
-              : 'none',
+          status:
+            money === 'DONE'
+              ? 'already_refunded'
+              : money === 'UNDER_WAY'
+                ? 'in_progress'
+                : 'none',
         },
       };
     }
@@ -227,6 +224,14 @@ export class ManagePromotionUseCase {
       },
     });
     const updated = await this.requireOwnedPromotion(userId, promotionId);
+    // Paid while it was being cancelled: the job that refunds those gives it
+    // all back, and its buyer is told so.
+    if (!promo.chargedAt && updated.chargedAt) {
+      await this.prisma.promotion.updateMany({
+        where: { id: promotionId },
+        data: { notShownReason: PAID_ONCE_ENDED },
+      });
+    }
 
     return { ...updated, refund: refundResult };
   }
