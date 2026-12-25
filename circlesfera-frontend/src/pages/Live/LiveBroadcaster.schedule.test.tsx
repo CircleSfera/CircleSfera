@@ -160,6 +160,10 @@ describe('LiveBroadcaster scheduling', () => {
     expect(
       within(sheet).getByText(t('live.schedule.reminders', { count: 2 })),
     ).toBeInTheDocument();
+    // Started from here, it is recorded whatever the setup has chosen.
+    expect(
+      within(sheet).getByText(t('live.recorded_hint')),
+    ).toBeInTheDocument();
     fireEvent.click(
       within(sheet).getByRole('button', { name: t('live.schedule.start_now') }),
     );

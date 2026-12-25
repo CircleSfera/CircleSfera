@@ -15,7 +15,10 @@ const SCREENS = [
 
 const pedro = { username: 'pedro', avatar: null };
 
-async function stubLive(page: Page, invitation: { invitedAt: string } | null) {
+async function stubLive(
+  page: Page,
+  invitation: { invitedAt: string; recorded: boolean } | null,
+) {
   await page.route('**/api/v1/live/**', (route) =>
     route.fulfill({
       json: {
@@ -87,11 +90,19 @@ for (const { name, width, height } of SCREENS) {
       page,
     }, info) => {
       await prepareAuthenticatedSession(page);
-      await stubLive(page, { invitedAt: new Date().toISOString() });
+      await stubLive(page, {
+        invitedAt: new Date().toISOString(),
+        recorded: true,
+      });
       await page.goto('/live/stream-1');
 
       await expect(
         page.getByText('@pedro te invita a participar en su directo'),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          'El directo se graba, también tu cámara y tu micrófono.',
+        ),
       ).toBeVisible();
       await expect(
         page.getByRole('button', { name: 'Unirme', exact: true }),

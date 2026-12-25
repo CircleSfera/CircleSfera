@@ -558,8 +558,19 @@ export class LiveService {
         guests,
         !!viewerProfileId && stream.hostId === viewerProfileId,
       ),
-      invitation: invited ? { invitedAt: invited.invitedAt } : null,
+      invitation: invited
+        ? {
+            invitedAt: invited.invitedAt,
+            recorded: this.isRecorded(stream.audience),
+          }
+        : null,
     };
+  }
+
+  // Whether whoever goes on air in a live is recorded: told with the
+  // invitation, before it is answered. A practice never is.
+  private isRecorded(audience: LiveAudience): boolean {
+    return audience !== 'PRACTICE' && this.recording.isEnabled();
   }
 
   /** A live's guests with a place, as the app is told of them. */
@@ -614,7 +625,13 @@ export class LiveService {
     await this.assertLiveEnabled();
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
-      select: { id: true, hostId: true, status: true, title: true },
+      select: {
+        id: true,
+        hostId: true,
+        status: true,
+        title: true,
+        audience: true,
+      },
     });
     if (!stream) throw streamNotFound();
 
@@ -695,6 +712,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
+      recorded: this.isRecorded(stream.audience),
     });
     // Kept for the apps still installed that answer the invite of a
     // co-host.
@@ -702,6 +720,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
+      recorded: this.isRecorded(stream.audience),
     });
     await this.announceGuests(streamId);
 

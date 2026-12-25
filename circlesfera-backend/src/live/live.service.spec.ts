@@ -200,6 +200,7 @@ describe('LiveService', () => {
   };
 
   const mockRecording = {
+    isEnabled: vi.fn(() => true),
     place: vi.fn<AnyFn>(async () => ({ status: 'RECORDING', partId: 'P1' })),
     begin: vi.fn(async () => 'RECORDING'),
     stop: vi.fn(async () => undefined),
@@ -1118,11 +1119,13 @@ describe('LiveService', () => {
           streamId: 'stream-1',
           streamTitle: 'Live!',
           host,
+          recorded: true,
         });
         expect(mockServer.emit).toHaveBeenCalledWith('live:cohost_invite', {
           streamId: 'stream-1',
           streamTitle: 'Live!',
           host,
+          recorded: true,
         });
         const guestList = [
           {
@@ -2428,11 +2431,12 @@ describe('LiveService', () => {
 
       it('to the one invited, their own invite while the live is on; to anyone else, that there is none', async () => {
         const invitedAt = new Date('2026-10-27T12:00:00Z');
+        let audience = 'EVERYONE';
         const live = (status = 'LIVE') => ({
           id: 'stream-1',
           hostId: HOST,
           status,
-          audience: 'EVERYONE',
+          audience,
           host: shownHost,
           guests: [
             { ...row('ana', 'ON_AIR'), invitedAt },
@@ -2451,7 +2455,16 @@ describe('LiveService', () => {
           return service.getStream('stream-1', viewer);
         };
 
-        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        expect((await answered('bea')).invitation).toEqual({
+          invitedAt,
+          recorded: true,
+        });
+        // Not recorded: a practice, and where lives are not recorded.
+        audience = 'PRACTICE';
+        expect((await answered('bea')).invitation?.recorded).toBe(false);
+        audience = 'EVERYONE';
+        mockRecording.isEnabled.mockReturnValueOnce(false);
+        expect((await answered('bea')).invitation?.recorded).toBe(false);
         // On air already, the host, a viewer, and nobody in particular.
         for (const viewer of ['ana', HOST, 'viewer', undefined]) {
           expect((await answered(viewer)).invitation).toBeNull();
@@ -2467,7 +2480,10 @@ describe('LiveService', () => {
           expect((await answered('bea')).invitation).toBeNull();
         }
         blocks = [['bea', 'someone-else']];
-        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        expect((await answered('bea')).invitation).toEqual({
+          invitedAt,
+          recorded: true,
+        });
         // Nobody else learns of it, not even when it was sent.
         const toViewer = JSON.stringify(await answered('viewer'));
         expect(toViewer).not.toContain('bea');

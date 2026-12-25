@@ -77,7 +77,9 @@ jobs:
           (cd circlesfera-shared && npm ci && npm run build)
           cd circlesfera-frontend
           npm ci
-          npx vite build
+          # The app tells whoever goes on air that it is recorded, as the web.
+          VITE_LIVE_RECORDING_ENABLED="$(sed -n 's/^ *- LIVE_RECORDING_ENABLED=//p' ../docker-compose.prod.yml)" \
+            npx vite build
           npx cap sync android
 
       # Debug, and release with the code shrinking a release uses (unsigned).
@@ -125,7 +127,9 @@ jobs:
           (cd circlesfera-shared && npm ci && npm run build)
           cd circlesfera-frontend
           npm ci
-          npx vite build
+          # The app tells whoever goes on air that it is recorded, as the web.
+          VITE_LIVE_RECORDING_ENABLED="$(sed -n 's/^ *- LIVE_RECORDING_ENABLED=//p' ../docker-compose.prod.yml)" \
+            npx vite build
           npx cap sync ios
 
       # For the simulator, so that no signing identity is needed.

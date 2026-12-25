@@ -501,6 +501,10 @@ describe('UsersService', () => {
             messages: [
               { id: 'msg_1', content: 'cipher_hello', conversationId: 'c1' },
             ],
+            liveStreams: [
+              { title: 'Mine', replayUrl: '/uploads/r1', endedByStaff: false },
+              { title: 'Ended', replayUrl: '/uploads/r2', endedByStaff: true },
+            ],
             reports: [],
           },
         ],
@@ -541,6 +545,14 @@ describe('UsersService', () => {
         name: true,
         description: true,
       });
+      // The recording of a live ended by staff is told of, with no address.
+      const [exported] = res.profiles as Array<{
+        liveStreams: Array<{ replayUrl: string | null }>;
+      }>;
+      expect(exported.liveStreams.map((live) => live.replayUrl)).toEqual([
+        '/uploads/r1',
+        null,
+      ]);
       // So are the lives it was the host of, with their recordings, and those
       // it was a guest in.
       expect(profilesArgs.liveStreams.select).toMatchObject({
