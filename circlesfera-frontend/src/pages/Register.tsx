@@ -65,7 +65,8 @@ export default function Register() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const invitation = useInvitation(token);
-  if (open === undefined || invitation.isLoading) return null;
+  const isFirstAnswer = invitation.isLoading && !invitation.errorUpdateCount;
+  if (open === undefined || isFirstAnswer) return null;
   if (token && invitation.data) {
     return (
       <RegisterForm
@@ -79,6 +80,7 @@ export default function Register() {
   if (token) {
     return (
       <InvitationOver
+        isRetrying={invitation.isFetching}
         onRetry={
           invitation.data === null ? undefined : () => invitation.refetch()
         }

@@ -10,7 +10,13 @@ import { BUTTON_FIT, BUTTON_ROW } from '../ui/buttonWidth';
  * creates no account: it was used, or its address is no longer waiting. When
  * that could not be asked, it offers to ask again.
  */
-export default function InvitationOver({ onRetry }: { onRetry?: () => void }) {
+export default function InvitationOver({
+  onRetry,
+  isRetrying = false,
+}: {
+  onRetry?: () => void;
+  isRetrying?: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
@@ -43,6 +49,8 @@ export default function InvitationOver({ onRetry }: { onRetry?: () => void }) {
             <Button
               type="button"
               variant="primary"
+              isLoading={isRetrying}
+              disabled={isRetrying}
               onClick={onRetry ?? (() => navigate('/accounts/login'))}
               className={BUTTON_FIT}
             >

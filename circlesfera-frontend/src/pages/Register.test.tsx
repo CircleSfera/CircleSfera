@@ -209,8 +209,17 @@ describe('Register', () => {
       const retry = await screen.findByRole('button', { name: 'Try again' });
       expect(screen.queryByText(/no longer works/)).not.toBeInTheDocument();
 
-      invited('eva@example.com');
+      let answer = (_: unknown) => {};
+      vi.mocked(waitlistApi.invitation).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+      );
       fireEvent.click(retry);
+      // Still there while it is asked again.
+      await waitFor(() => expect(retry).toBeDisabled());
+      expect(retry).toBeInTheDocument();
+      answer({ data: { email: 'eva@example.com' } });
       expect(await screen.findByLabelText(/Email/)).toHaveValue(
         'eva@example.com',
       );

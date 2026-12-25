@@ -30,7 +30,7 @@ export default function WaitlistOpening() {
   const queryClient = useQueryClient();
   const [isConfirming, setIsConfirming] = useState(false);
   const [chosen, setChosen] = useState<number>();
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, errorUpdateCount, isFetching, refetch } = useQuery({
     queryKey: ['admin', 'waitlist', 'opening'],
     queryFn: () => adminApi.getWaitlistOpening().then((res) => res.data),
   });
@@ -54,7 +54,8 @@ export default function WaitlistOpening() {
     },
   });
 
-  if (!data && isError) {
+  // Still there while it is asked again.
+  if (!data && errorUpdateCount > 0) {
     return (
       <div className={CARD}>
         <p className="max-w-64 text-balance text-sm text-white/80" role="alert">

@@ -69,8 +69,18 @@ describe('WaitlistOpening', () => {
     renderWithProviders(<WaitlistOpening />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/still waiting/);
 
-    state(false, 7);
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    let answer = (_: unknown) => {};
+    api.getWaitlistOpening.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    fireEvent.click(retry);
+    // Still there while it is asked again.
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    expect(retry).toBeInTheDocument();
+    answer({ data: { open: false, waiting: 7 } });
     expect(
       await screen.findByRole('button', { name: 'Invite' }),
     ).toBeInTheDocument();
