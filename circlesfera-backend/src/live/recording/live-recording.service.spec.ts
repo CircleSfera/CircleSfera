@@ -1083,10 +1083,12 @@ describe('LiveRecordingService', () => {
     it('goes on with those that had begun when recording was switched off', async () => {
       settings.LIVE_RECORDING_ENABLED = 'false';
       prisma.liveStream.findFirst.mockResolvedValueOnce({ id: 's1' });
+      prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
+      jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
+      stored = [{ ...doneHost, status: 'RECORDING' }];
       await service.check(NOW);
-      expect(prisma.liveStream.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { recordingStatus: 'RECORDING' } }),
-      );
+      // Of a broadcast still on air: it is recorded no more.
+      expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
 
     it('reads each running recording with its parts', async () => {

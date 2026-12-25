@@ -759,7 +759,7 @@ export class LiveRecordingService {
   /**
    * Every minute, asks the recorder about each part of each running
    * recording: stops the parts of a broadcast that ended, or of every one
-   * when the disk is nearly full (and a co-host's once the host's is over),
+   * when the disk is nearly full or recording is switched off (and a co-host's once the host's is over),
    * takes the file of a
    * part that finished, and gives up a part that failed or was lost. A
    * recording whose parts are all over is made into its replay, when the
@@ -882,7 +882,8 @@ export class LiveRecordingService {
     now: Date,
     diskNearlyFull: boolean,
   ): Promise<boolean> {
-    const over = stream.status === 'ENDED' || diskNearlyFull;
+    const over =
+      stream.status === 'ENDED' || diskNearlyFull || !this.isEnabled();
     // The host's part first: a co-host's is stopped once the host's is over.
     const host = stream.recordingParts.find((part) => part.role === 'HOST');
     let hostStatus = host?.status ?? 'FAILED';

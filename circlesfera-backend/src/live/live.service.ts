@@ -2,7 +2,12 @@ import type { UserSessionTerminateEvent } from '@circlesfera/shared';
 import { DEFAULT_LIVE_AUDIENCE, ErrorCode } from '@circlesfera/shared';
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { LiveAudience, LiveGuestStatus, Prisma } from '@prisma/client';
+import type {
+  LiveAudience,
+  LiveGuestStatus,
+  LiveRecordingStatus,
+  Prisma,
+} from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   getBlockedProfileIds,
@@ -519,6 +524,7 @@ export class LiveService {
           ...GUESTS_WITH_PLACE,
           select: { ...GUESTS_WITH_PLACE.select, invitedAt: true },
         },
+        recordingStatus: true,
       },
     });
 
@@ -530,7 +536,7 @@ export class LiveService {
     )
       throw streamNotFound();
 
-    const { guests, ...rest } = stream;
+    const { guests, recordingStatus, ...rest } = stream;
     // The invite this Profile has still to answer, for whoever was not on
     // the live's screen when it was sent. Only their own: that someone else
     // is invited is between that person and the host. One they could not
@@ -564,16 +570,16 @@ export class LiveService {
       invitation: invited
         ? {
             invitedAt: invited.invitedAt,
-            recorded: this.isRecorded(stream.audience),
+            recorded: this.isRecorded(recordingStatus),
           }
         : null,
     };
   }
 
-  // Whether whoever goes on air in a live is recorded: told with the
-  // invitation, before it is answered. A practice never is.
-  private isRecorded(audience: LiveAudience): boolean {
-    return audience !== 'PRACTICE' && this.recording.isEnabled();
+  // Whether whoever goes on air in a live is recorded, as they are while its
+  // host is: told with the invitation, before it is answered.
+  private isRecorded(status: LiveRecordingStatus): boolean {
+    return status === 'RECORDING' && this.recording.isEnabled();
   }
 
   /** A live's guests with a place, as the app is told of them. */
@@ -633,7 +639,7 @@ export class LiveService {
         hostId: true,
         status: true,
         title: true,
-        audience: true,
+        recordingStatus: true,
       },
     });
     if (!stream) throw streamNotFound();
@@ -715,7 +721,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
-      recorded: this.isRecorded(stream.audience),
+      recorded: this.isRecorded(stream.recordingStatus),
     });
     // Kept for the apps still installed that answer the invite of a
     // co-host.
@@ -723,7 +729,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
-      recorded: this.isRecorded(stream.audience),
+      recorded: this.isRecorded(stream.recordingStatus),
     });
     await this.announceGuests(streamId);
 

@@ -1076,6 +1076,7 @@ describe('LiveService', () => {
       hostId: HOST,
       status: 'LIVE',
       title: 'Live!',
+      recordingStatus: 'RECORDING',
       ...over,
     });
     // The invitee is the Profile named; the host is found too.
@@ -2470,12 +2471,13 @@ describe('LiveService', () => {
 
       it('to the one invited, their own invite while the live is on; to anyone else, that there is none', async () => {
         const invitedAt = new Date('2026-10-27T12:00:00Z');
-        let audience = 'EVERYONE';
+        let recordingStatus = 'RECORDING';
         const live = (status = 'LIVE') => ({
           id: 'stream-1',
           hostId: HOST,
           status,
-          audience,
+          audience: 'EVERYONE',
+          recordingStatus,
           host: shownHost,
           guests: [
             { ...row('ana', 'ON_AIR'), invitedAt },
@@ -2498,10 +2500,11 @@ describe('LiveService', () => {
           invitedAt,
           recorded: true,
         });
-        // Not recorded: a practice, and where lives are not recorded.
-        audience = 'PRACTICE';
-        expect((await answered('bea')).invitation?.recorded).toBe(false);
-        audience = 'EVERYONE';
+        // Not recorded: a live whose host is not, and where none is.
+        for (recordingStatus of ['NONE', 'FAILED']) {
+          expect((await answered('bea')).invitation?.recorded).toBe(false);
+        }
+        recordingStatus = 'RECORDING';
         mockRecording.isEnabled.mockReturnValueOnce(false);
         expect((await answered('bea')).invitation?.recorded).toBe(false);
         // On air already, the host, a viewer, and nobody in particular.
@@ -2527,6 +2530,7 @@ describe('LiveService', () => {
         const toViewer = JSON.stringify(await answered('viewer'));
         expect(toViewer).not.toContain('bea');
         expect(toViewer).not.toContain('invitedAt');
+        expect(toViewer).not.toContain('ecord');
       });
 
       it('in the list of lives, the invited only to the host, and never without a viewer', async () => {
