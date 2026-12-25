@@ -2391,6 +2391,7 @@ describe('LiveService', () => {
           coHostId: 'stale-column',
           status: 'LIVE',
           audience: 'EVERYONE',
+          recordingStatus: 'RECORDING',
           host: shownHost,
           guests: [row('ana', 'ON_AIR'), row('bea', 'INVITED')],
         });
@@ -2399,7 +2400,7 @@ describe('LiveService', () => {
 
         const [args] = mockPrismaService.liveStream.findUnique.mock.calls[0];
         // Nothing of the recording, nor whether staff ended it: they are the
-        // host's.
+        // host's. Whether it is being recorded is read for who is invited.
         expect(Object.keys(args.select).sort()).toEqual([
           'audience',
           'endedAt',
@@ -2407,11 +2408,13 @@ describe('LiveService', () => {
           'host',
           'hostId',
           'id',
+          'recordingStatus',
           'startedAt',
           'status',
           'title',
           'viewerCount',
         ]);
+        expect(stream).not.toHaveProperty('recordingStatus');
         expect(args.select.guests).toEqual({
           where: { status: { in: ['INVITED', 'ON_AIR'] } },
           select: {
