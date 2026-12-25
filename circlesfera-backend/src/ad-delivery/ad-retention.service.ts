@@ -70,7 +70,12 @@ export class AdRetentionService {
       data: [{ userId, withheld, percentage, startedOn }],
       skipDuplicates: true,
     });
-    return withheld;
+    // Asked twice at the same moment, the first to be kept is their group.
+    const first = await this.prisma.adRetention.findUnique({
+      where: { userId },
+      select: { withheld: true },
+    });
+    return first?.withheld ?? withheld;
   }
 
   // Every day: who came back is counted, a test that is over is ended, and

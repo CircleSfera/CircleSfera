@@ -57,10 +57,22 @@ describe('the figures of a campaign', () => {
 
   it('are read all of the same moment, or a deleted ad would be in some and not in others', async () => {
     campaign(200, { a: 200 });
-    await service.of(owner, 'c-1');
-    expect($transaction).toHaveBeenCalledWith(expect.any(Array), {
-      isolationLevel: 'RepeatableRead',
+    kept({
+      adId: [{ adId: 'a', ...group(200) }],
+      placement: [{ placement: 'FEED', ...group(200) }],
+      day: [{ day: new Date('2026-05-02T00:00:00Z'), ...group(200) }],
     });
+    await service.of(owner, 'c-1');
+    expect($transaction).toHaveBeenCalledTimes(1);
+    const [reads, how] = $transaction.mock.calls[0] as unknown[];
+    expect(how).toEqual({ isolationLevel: 'RepeatableRead' });
+    // Every read there is was handed to it, the campaign's too.
+    expect(reads).toEqual(
+      [findFirst, groupBy, findMany].flatMap(({ mock }) =>
+        mock.results.map(({ value }) => value),
+      ),
+    );
+    expect(reads).toHaveLength(5);
   });
 
   it('are of the owner of the campaign only', async () => {
@@ -73,7 +85,16 @@ describe('the figures of a campaign', () => {
       profileId: 'shop',
       profile: { userId: 'ana' },
     });
-    expect(groupBy).not.toHaveBeenCalled();
+    // Nor are the days of somebody else's read.
+    for (const { where } of [...groupBy.mock.calls, ...findMany.mock.calls].map(
+      ([args]) => args,
+    )) {
+      expect(where.ad.adSet.campaign).toEqual({
+        id: 'c-1',
+        profileId: 'shop',
+        profile: { userId: 'ana' },
+      });
+    }
   });
 
   it('are the views, the people, the clicks and what they cost, by ad, place and day', async () => {

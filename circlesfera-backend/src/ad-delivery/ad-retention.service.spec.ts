@@ -84,6 +84,14 @@ describe('whether ads make people leave', () => {
       },
     );
 
+    it('tells the group that was kept when they were asked about twice at once', async () => {
+      experiments.isFeatureEnabled.mockResolvedValue(false);
+      table.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ withheld: true });
+      expect(await service.withholdsFrom('eva', '2026-05-02')).toBe(true);
+    });
+
     it('takes nobody new 90 days after the first one, or they would count twice', async () => {
       table.findFirst.mockResolvedValue({ id: 'first' });
       experiments.isFeatureEnabled.mockResolvedValue(true);
@@ -163,6 +171,22 @@ describe('whether ads make people leave', () => {
       expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
         table.deleteMany.mock.invocationCallOrder[0],
       );
+    });
+
+    it('takes nobody out before the count is done', async () => {
+      let counted: () => void = () => undefined;
+      executeRaw.mockReturnValue(
+        new Promise<void>((done) => {
+          counted = done;
+        }),
+      );
+      const ended = service.endOthersThan({ isEnabled: false, percentage: 10 });
+      await new Promise(setImmediate);
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(table.deleteMany).not.toHaveBeenCalled();
+      counted();
+      await ended;
+      expect(table.deleteMany).toHaveBeenCalledTimes(1);
     });
 
     it('goes on counting while it is on for nobody new', async () => {

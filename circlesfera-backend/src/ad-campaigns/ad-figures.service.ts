@@ -36,53 +36,54 @@ export class AdFiguresService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async of(who: Advertiser, id: string): Promise<AdCampaignFigures> {
-    const campaign = await this.prisma.adCampaign.findFirst({
-      where: { id, ...campaignsOf(who) },
-      select: {
-        peopleReached: true,
-        adSets: {
-          select: { ads: { select: { id: true, peopleReached: true } } },
-        },
-      },
-    });
-    if (!campaign) throw campaignNotFound();
-
+    const own = { id, ...campaignsOf(who) };
     const where = {
-      ad: { adSet: { campaignId: id } },
+      ad: { adSet: { campaign: own } },
     } satisfies Prisma.AdDayStatWhereInput;
     // All of the same moment: an ad deleted between two of them would be in the
     // figures and not in what decides whether they can be told.
-    const [byAd, byPlacement, byDay, rows] = await this.prisma.$transaction(
-      [
-        this.prisma.adDayStat.groupBy({
-          by: ['adId'],
-          where,
-          _sum: OF_A_GROUP._sum,
-          _min: { day: true },
-          _max: { views: true, day: true },
-        }),
-        this.prisma.adDayStat.groupBy({
-          by: ['placement'],
-          where,
-          ...OF_A_GROUP,
-        }),
-        this.prisma.adDayStat.groupBy({
-          by: ['day'],
-          where,
-          ...OF_A_GROUP,
-          orderBy: { day: 'desc' },
-        }),
-        // Each ad in each place each day: the smallest groups there are.
-        this.prisma.adDayStat.findMany({
-          where: {
-            ...where,
-            OR: [{ views: { gt: 0 } }, { clicks: { gt: 0 } }],
-          },
-          select: { adId: true, placement: true, day: true, views: true },
-        }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
-    );
+    const [campaign, byAd, byPlacement, byDay, rows] =
+      await this.prisma.$transaction(
+        [
+          this.prisma.adCampaign.findFirst({
+            where: own,
+            select: {
+              peopleReached: true,
+              adSets: {
+                select: { ads: { select: { id: true, peopleReached: true } } },
+              },
+            },
+          }),
+          this.prisma.adDayStat.groupBy({
+            by: ['adId'],
+            where,
+            _sum: OF_A_GROUP._sum,
+            _min: { day: true },
+            _max: { views: true, day: true },
+          }),
+          this.prisma.adDayStat.groupBy({
+            by: ['placement'],
+            where,
+            ...OF_A_GROUP,
+          }),
+          this.prisma.adDayStat.groupBy({
+            by: ['day'],
+            where,
+            ...OF_A_GROUP,
+            orderBy: { day: 'desc' },
+          }),
+          // Each ad in each place each day: the smallest groups there are.
+          this.prisma.adDayStat.findMany({
+            where: {
+              ...where,
+              OR: [{ views: { gt: 0 } }, { clicks: { gt: 0 } }],
+            },
+            select: { adId: true, placement: true, day: true, views: true },
+          }),
+        ],
+        { isolationLevel: 'RepeatableRead' },
+      );
+    if (!campaign) throw campaignNotFound();
 
     const reached = new Map(
       campaign.adSets.flatMap(({ ads }) =>
