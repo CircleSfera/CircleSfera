@@ -7562,7 +7562,7 @@
       "body": "Borraremos tu email y no te avisaremos cuando puedas crear tu cuenta.",
       "button": "Salir",
       "done_title": "Ya no estás en la Waitlist",
-      "done_body": "Hemos borrado tu email. Si cambias de idea, puedes volver a apuntarte.",
+      "done_body": "No te escribiremos para avisarte. Si cambias de idea, puedes volver a apuntarte.",
       "error": "No se ha podido hacer con este enlace. Escribe a legal@circlesfera.com y borraremos tu email.",
       "home": "Ir a CircleSfera"
     }

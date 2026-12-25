@@ -5,12 +5,13 @@ import { WaitlistService } from './waitlist.service.js';
 
 describe('WaitlistService', () => {
   const findFirst = vi.fn();
-  const createManyAndReturn = vi.fn();
-  const deleteMany = vi.fn();
+  const createMany = vi.fn();
+  const $executeRaw = vi.fn();
   const sendWaitlistJoinedEmail = vi.fn();
   const service = new WaitlistService(
     {
-      waitlist: { findFirst, createManyAndReturn, deleteMany },
+      waitlist: { findFirst, createMany },
+      $executeRaw,
     } as unknown as PrismaService,
     { sendWaitlistJoinedEmail } as unknown as EmailService,
   );
@@ -21,19 +22,17 @@ describe('WaitlistService', () => {
   });
 
   it('keeps the email with its language and confirms it in that language', async () => {
-    createManyAndReturn.mockResolvedValue([{ id: 'w-1' }]);
+    createMany.mockResolvedValue({ count: 1 });
     await service.join('ana@example.com', 'en');
 
-    expect(createManyAndReturn).toHaveBeenCalledWith({
+    expect(createMany).toHaveBeenCalledWith({
       data: [{ email: 'ana@example.com', locale: 'en' }],
       skipDuplicates: true,
-      select: { id: true },
     });
-    expect(sendWaitlistJoinedEmail).toHaveBeenCalledWith({
-      id: 'w-1',
-      email: 'ana@example.com',
-      locale: 'en',
-    });
+    expect(sendWaitlistJoinedEmail).toHaveBeenCalledWith(
+      'ana@example.com',
+      'en',
+    );
   });
 
   it('leaves an email that is already there as it is, in whatever case', async () => {
@@ -44,19 +43,20 @@ describe('WaitlistService', () => {
       where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
       select: { id: true },
     });
-    expect(createManyAndReturn).not.toHaveBeenCalled();
+    expect(createMany).not.toHaveBeenCalled();
     expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
   });
 
-  it('deletes the entry of who leaves, and nothing else', async () => {
-    deleteMany.mockResolvedValue({ count: 0 });
-    // Twice, or once it is gone: there is nothing to fail about.
-    await expect(service.leave('w-1')).resolves.toBe(undefined);
-    expect(deleteMany).toHaveBeenCalledWith({ where: { id: 'w-1' } });
+  it('takes off the address of the link, and fails about nothing once it is gone', async () => {
+    $executeRaw.mockResolvedValue(0);
+    await expect(service.leave('hash-1')).resolves.toBe(undefined);
+    const [sql, ...values] = $executeRaw.mock.calls[0];
+    expect(sql.join('?')).toMatch(/DELETE FROM "waitlist"\s+WHERE .* = \?$/);
+    expect(values).toEqual(['hash-1']);
   });
 
   it('writes once to an email sent twice at the same moment', async () => {
-    createManyAndReturn.mockResolvedValue([]);
+    createMany.mockResolvedValue({ count: 0 });
     await expect(service.join('ana@example.com', 'es')).resolves.toBe(
       undefined,
     );

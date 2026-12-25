@@ -49,10 +49,10 @@ export default function LeaveFromEmail({
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mx-auto mb-2 max-w-72 text-balance text-xl font-bold tracking-tight text-white">
+              <h1 className="mx-auto mb-2 max-w-68 text-balance text-xl font-bold tracking-tight text-white">
                 {doneTitle}
               </h1>
-              <p className="mx-auto max-w-72 text-pretty text-sm text-white/80">
+              <p className="mx-auto max-w-68 text-pretty text-sm text-white/80">
                 {doneBody}
               </p>
             </>
@@ -63,11 +63,11 @@ export default function LeaveFromEmail({
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mx-auto mb-2 max-w-72 text-balance text-xl font-bold tracking-tight text-white">
+              <h1 className="mx-auto mb-2 max-w-68 text-balance text-xl font-bold tracking-tight text-white">
                 {title}
               </h1>
               <p
-                className="mx-auto max-w-72 text-pretty text-sm text-white/80"
+                className="mx-auto max-w-68 text-pretty text-sm text-white/80"
                 role="alert"
               >
                 {error}
@@ -80,10 +80,10 @@ export default function LeaveFromEmail({
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mx-auto mb-2 max-w-72 text-balance text-xl font-bold tracking-tight text-white">
+              <h1 className="mx-auto mb-2 max-w-68 text-balance text-xl font-bold tracking-tight text-white">
                 {title}
               </h1>
-              <p className="mx-auto mb-6 max-w-72 text-pretty text-sm text-white/80">
+              <p className="mx-auto mb-6 max-w-68 text-pretty text-sm text-white/80">
                 {body}
               </p>
               <div className={BUTTON_ROW}>

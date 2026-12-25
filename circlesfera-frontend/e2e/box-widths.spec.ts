@@ -18,6 +18,9 @@ const PAGES = [
   '/accounts/signup',
   '/forgot-password',
   '/reset-password?token=abc',
+  '/newsletter/unsubscribe?token=abc',
+  '/waitlist/leave?token=abc',
+  '/waitlist/leave',
 ];
 
 const PLAN = {

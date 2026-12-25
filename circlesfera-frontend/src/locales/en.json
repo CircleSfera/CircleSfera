@@ -7562,7 +7562,7 @@
       "body": "We will delete your email and will not tell you when you can create your account.",
       "button": "Leave",
       "done_title": "You are no longer on the Waitlist",
-      "done_body": "We have deleted your email. If you change your mind, you can join again.",
+      "done_body": "We will not write to let you know. If you change your mind, you can join again.",
       "error": "It could not be done with this link. Write to legal@circlesfera.com and we will delete your email.",
       "home": "Go to CircleSfera"
     }

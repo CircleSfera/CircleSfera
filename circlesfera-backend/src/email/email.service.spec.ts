@@ -27,6 +27,7 @@ const mockPrisma = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
 
 const mockSendTransacEmail = vi.fn();
 const newsletterTokens = { tokenFor: (id: string) => `tok.${id}` };
+const waitlistTokens = { tokenForEmail: () => 'leave.token' };
 
 const { MockBrevoError } = vi.hoisted(() => {
   class MockBrevoError extends Error {
@@ -80,7 +81,7 @@ describe('EmailService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-        { provide: WaitlistLeave, useValue: newsletterTokens },
+        { provide: WaitlistLeave, useValue: waitlistTokens },
         {
           provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
           useValue: mockEmailQueue,
@@ -116,7 +117,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -127,11 +128,7 @@ describe('EmailService', () => {
       expect(devService).toBeDefined();
 
       // Attempting to send an email without API key should exit early without error
-      await devService.sendWaitlistJoinedEmail({
-        id: 'w-1',
-        email: 'test@example.com',
-        locale: 'en',
-      });
+      await devService.sendWaitlistJoinedEmail('test@example.com', 'en');
       expect(mockEmailQueue.add).not.toHaveBeenCalled();
     });
 
@@ -231,11 +228,7 @@ describe('EmailService', () => {
 
   describe('Email Sending (enqueues, never calls Brevo directly)', () => {
     it('confirms the waitlist in the language it was joined in', async () => {
-      await service.sendWaitlistJoinedEmail({
-        id: 'w-1',
-        email: 'test@example.com',
-        locale: 'es',
-      });
+      await service.sendWaitlistJoinedEmail('test@example.com', 'es');
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
         expect.objectContaining({
@@ -244,14 +237,14 @@ describe('EmailService', () => {
           html: expect.stringContaining('Tu sitio está guardado'),
           headers: {
             'List-Unsubscribe':
-              '<http://localhost:5173/api/v1/waitlist/leave?token=tok.w-1>',
+              '<http://localhost:5173/api/v1/waitlist/leave?token=leave.token>',
             'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
           },
         }),
       );
       const { html } = mockEmailQueue.add.mock.calls[0][1];
       expect(html).toContain(
-        'href="http://localhost:5173/waitlist/leave?token=tok.w-1"',
+        'href="http://localhost:5173/waitlist/leave?token=leave.token"',
       );
       expect(html).toContain('Salir de la Waitlist de CircleSfera');
       expect(
@@ -764,7 +757,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,
@@ -875,7 +868,7 @@ describe('EmailService', () => {
           { provide: ConfigService, useValue: mockConfigService },
           { provide: PrismaService, useValue: mockPrisma },
           { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: newsletterTokens },
+          { provide: WaitlistLeave, useValue: waitlistTokens },
           {
             provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
             useValue: mockEmailQueue,

@@ -4,6 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { EmailService } from '../src/email/email.service.js';
+import { WaitlistLeave } from '../src/email/waitlist-leave.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -45,15 +46,25 @@ describe('Waitlist (e2e)', () => {
     expect(rows).toMatchObject([{ email, locale: 'en', status: 'VALID' }]);
     expect(confirm).toHaveBeenCalledTimes(1);
 
-    // The link of that email deletes it, and pressed again does nothing.
-    const { id } = confirm.mock.calls[0][0];
-    expect(id).toBe(rows[0].id);
-    await waitlist.leave(id);
-    await waitlist.leave(id);
-    expect(await prisma.waitlist.count({ where: { email } })).toBe(0);
-    // Who left can join again.
-    await waitlist.join(email, 'es');
-    expect(await prisma.waitlist.count({ where: { email } })).toBe(1);
+    // Its link takes it off, and only it; who left can join again, and the
+    // same link still takes them off.
+    const other = `other_${email}`;
+    await waitlist.join(other, 'en');
+    const links = app.get(WaitlistLeave);
+    const hash = links.verify(links.tokenForEmail(email)) as string;
+    const there = () => prisma.waitlist.count({ where: { email } });
+    try {
+      await waitlist.leave(hash);
+      await waitlist.leave(hash);
+      expect(await there()).toBe(0);
+      await waitlist.join(email, 'es');
+      expect(await there()).toBe(1);
+      await waitlist.leave(hash);
+      expect(await there()).toBe(0);
+      expect(await prisma.waitlist.count({ where: { email: other } })).toBe(1);
+    } finally {
+      await prisma.waitlist.deleteMany({ where: { email: other } });
+    }
   });
 
   it('gives the newsletters logged as changes of the list their own action', async () => {

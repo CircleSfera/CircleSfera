@@ -52,7 +52,7 @@ export class WaitlistController {
 
   // Leaves the list from the link in one of its emails. A mail client posts
   // to it with no cookies or CSRF token, so it is excluded from CSRF: the
-  // signed token is what authorises it, and it can only take its own entry
+  // signed token is what authorises it, and it can only take its own address
   // off.
   @Post('leave')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -65,8 +65,8 @@ export class WaitlistController {
     @Query('token') queryToken: unknown,
     @Body() body: unknown,
   ): Promise<void> {
-    const id = this.leaveTokens.verify(tokenOfLink(queryToken, body));
-    if (!id) throw new BadRequestException('Invalid link');
-    await this.waitlist.leave(id);
+    const emailHash = this.leaveTokens.verify(tokenOfLink(queryToken, body));
+    if (!emailHash) throw new BadRequestException('Invalid link');
+    await this.waitlist.leave(emailHash);
   }
 }

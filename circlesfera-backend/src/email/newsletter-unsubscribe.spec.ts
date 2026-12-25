@@ -15,6 +15,12 @@ describe('NewsletterUnsubscribe', () => {
     expect(tokens.verify(tokens.tokenFor('user-1'))).toBe('user-1');
   });
 
+  it('still takes the links of the newsletters already sent', () => {
+    expect(
+      tokens.verify('dXNlci0x.kcxhB7_AV2HL4VzduQahkatUjOidPCdm94BhFIovU1Y'),
+    ).toBe('user-1');
+  });
+
   it('refuses a token changed to name another account', () => {
     const [, signature] = tokens.tokenFor('user-1').split('.');
     const forged = `${Buffer.from('user-2').toString('base64url')}.${signature}`;
@@ -33,6 +39,15 @@ describe('NewsletterUnsubscribe', () => {
     expect(tokens.verify(waitlist.tokenFor('one'))).toBeNull();
     expect(waitlist.verify(tokens.tokenFor('one'))).toBeNull();
     expect(waitlist.verify(waitlist.tokenFor('one'))).toBe('one');
+  });
+
+  it('names an address of the Waitlist by its hash, the same however it is written', () => {
+    const waitlist = new WaitlistLeave({
+      get: () => 'a-long-server-secret',
+    } as unknown as ConfigService);
+    const token = waitlist.tokenForEmail('ana@example.com');
+    expect(waitlist.tokenForEmail(' Ana@Example.com ')).toBe(token);
+    expect(waitlist.verify(token)).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('refuses anything that is not a token', () => {

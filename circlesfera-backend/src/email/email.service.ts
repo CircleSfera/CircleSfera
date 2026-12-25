@@ -171,17 +171,13 @@ export class EmailService {
   // Someone joined the waitlist: they are on it, and will be written to when
   // they can create an account. In the language they joined in, since there
   // is no account to read it from. It carries the link that leaves the list.
-  async sendWaitlistJoinedEmail(entry: {
-    id: string;
-    email: string;
-    locale: EmailContext['locale'];
-  }) {
+  async sendWaitlistJoinedEmail(email: string, locale: EmailContext['locale']) {
     const frontendUrl = this.frontendUrl();
-    const token = encodeURIComponent(this.waitlistLeave.tokenFor(entry.id));
+    const token = encodeURIComponent(this.waitlistLeave.tokenForEmail(email));
     await this.send(
-      entry.email,
+      email,
       EmailTemplates.waitlistJoined(
-        { locale: entry.locale, frontendUrl },
+        { locale, frontendUrl },
         `${frontendUrl}/waitlist/leave?token=${token}`,
       ),
       undefined,
