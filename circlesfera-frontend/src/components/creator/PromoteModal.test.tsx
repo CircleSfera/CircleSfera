@@ -302,6 +302,16 @@ describe('PromoteModal', () => {
     ).toBeInTheDocument();
   });
 
+  it('leads to the section of the Terms about promotions, not to the terms of the ads', async () => {
+    await open(post);
+
+    const link = screen.getByRole('link', { name: 'section 8 of the Terms' });
+    expect(link).toHaveAttribute('href', '/terms#promotions');
+    expect(link.closest('p')).toHaveTextContent(
+      'By promoting you accept section 8 of the Terms, about promotions.',
+    );
+  });
+
   it('says so when the checkout has no address, and stays', async () => {
     const user = userEvent.setup();
     vi.mocked(creatorApi.createPromotion).mockResolvedValue({

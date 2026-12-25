@@ -1,10 +1,10 @@
 import {
   AD_ACCESS_WITHDRAWAL_REASONS,
-  AD_REJECTION_RULES,
   type AdAccessWithdrawalReason,
   type AdReviewItem,
   type AdReviewStatus,
   type DecideAdInput,
+  NAMEABLE_AD_REJECTION_RULES,
 } from '@circlesfera/shared';
 import { Ban, CheckCircle, ExternalLink, XCircle } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
@@ -306,7 +306,7 @@ export default function CreativeCase({
         isOpen={rejecting && open}
         title={t('admin.creatives.reject_title')}
         hint={t('admin.creatives.reject_hint')}
-        rules={AD_REJECTION_RULES}
+        rules={NAMEABLE_AD_REJECTION_RULES}
         deciding={deciding}
         onClose={() => setRejecting(false)}
         onReject={(rule, reason) =>

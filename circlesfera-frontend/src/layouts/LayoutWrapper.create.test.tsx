@@ -188,6 +188,7 @@ describe('LayoutWrapper on a legal page, signed in', () => {
     '/terms',
     '/privacy',
     '/guidelines',
+    '/advertising-terms',
     '/report-illegal-content',
     '/legal-notice',
   ])(

@@ -78,11 +78,11 @@ export const AD_DESTINATION_URL_MAX_LENGTH = 2048;
 
 /**
  * The wording of the advertising terms accepted with each payment. It changes
- * with the text: a payment asked for with another version is refused, so the
- * app shows the new text first. A draft until the terms are approved; nothing
- * is sold meanwhile.
+ * with the text (legal.ad_terms in the app): a payment asked for with another
+ * version is refused, so the app shows the new text first. It is the day the
+ * text was approved.
  */
-export const AD_TERMS_VERSION = 'draft-1';
+export const AD_TERMS_VERSION = '2026-12-23';
 
 /** The longest parts of the billing address of a company. */
 export const AD_BILLING_LINE_MAX_LENGTH = 200;
@@ -140,6 +140,7 @@ export const AD_REJECTION_RULES = [
   'WEAPONS',
   'DRUGS',
   'TOBACCO',
+  'MEDICINES',
   'ALCOHOL',
   'GAMBLING',
   'SEXUAL',
@@ -159,11 +160,19 @@ export const AD_REJECTION_RULES = [
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
 /**
+ * The rules staff can name today. A rule new in the database is left out until
+ * the version before this one also knows it: going back to a version that does
+ * not would fail to read what was rejected with it.
+ */
+export const NAMEABLE_AD_REJECTION_RULES: readonly AdRejectionRule[] =
+  AD_REJECTION_RULES.filter((rule) => rule !== 'MEDICINES');
+
+/**
  * The rules staff can name to reject a promotion: those of an ad but for who
  * pays for it, which only a campaign declares.
  */
 export type PromotionRejectionRule = Exclude<AdRejectionRule, 'PAYER'>;
-export const PROMOTION_REJECTION_RULES = AD_REJECTION_RULES.filter(
+export const PROMOTION_REJECTION_RULES = NAMEABLE_AD_REJECTION_RULES.filter(
   (rule): rule is PromotionRejectionRule => rule !== 'PAYER',
 );
 
