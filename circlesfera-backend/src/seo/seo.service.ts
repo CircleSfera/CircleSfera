@@ -184,6 +184,7 @@ const STATIC_PAGES = [
   { path: '/terms', changefreq: 'monthly', priority: '0.4' },
   { path: '/privacy', changefreq: 'monthly', priority: '0.4' },
   { path: '/guidelines', changefreq: 'monthly', priority: '0.4' },
+  { path: '/advertising-terms', changefreq: 'monthly', priority: '0.4' },
   { path: '/accounts/login', changefreq: 'monthly', priority: '0.5' },
   { path: '/accounts/signup', changefreq: 'monthly', priority: '0.5' },
 ];

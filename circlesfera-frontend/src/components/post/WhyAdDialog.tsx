@@ -36,7 +36,9 @@ export default function WhyAdDialog({ ad, isOpen, onClose }: Props) {
       }),
     interests.length > 0 &&
       t('post.ad.why_interests', { list: topics(interests) }),
-    context.length > 0 && t('post.ad.why_context', { list: topics(context) }),
+    // An API that went back a version answers the list of what was watched.
+    (Array.isArray(context) ? context.length > 0 : context) &&
+      t('post.ad.why_context'),
   ].filter((reason): reason is string => !!reason);
 
   return (

@@ -7,10 +7,11 @@ describe('AdminOpsService', () => {
     findUnique: vi.fn(),
     delete: vi.fn(),
   };
+  const userExperiment = { upsert: vi.fn() };
   const audit = { create: vi.fn() };
   const retention = { endOthersThan: vi.fn() };
   const service = new AdminOpsService(
-    { featureFlag, adminAuditLog: audit } as never,
+    { featureFlag, userExperiment, adminAuditLog: audit } as never,
     {} as never,
     {} as never,
     { del: vi.fn() } as never,
@@ -54,5 +55,12 @@ describe('AdminOpsService', () => {
       isEnabled: true,
     });
     expect(retention.endOthersThan).not.toHaveBeenCalled();
+  });
+
+  it('puts nobody by hand in the test of ads, whose people are taken by chance', async () => {
+    await expect(
+      service.assignUserExperiment('admin', 'eva', 'ads_withheld', 'treatment'),
+    ).rejects.toThrow('by hand');
+    expect(userExperiment.upsert).not.toHaveBeenCalled();
   });
 });

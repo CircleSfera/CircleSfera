@@ -189,7 +189,7 @@ describe('the review of ads', () => {
     ]);
   });
 
-  it('refuses a rule the version before this one could not read', async () => {
+  it('takes any rule of the advertising terms, and no other', async () => {
     const refused = async (rule: string) => {
       const dto = plainToInstance(DecideAdDto, {
         decision: 'REJECTED',
@@ -199,9 +199,9 @@ describe('the review of ads', () => {
       });
       return (await validate(dto)).map(({ property }) => property);
     };
-    expect(await refused('TOBACCO')).toEqual([]);
-    expect(await refused('MEDICINES')).toEqual(['rule']);
-    expect(PROMOTION_REJECTION_RULES).not.toContain('MEDICINES');
+    expect(await refused('MEDICINES')).toEqual([]);
+    expect(await refused('UGLY')).toEqual(['rule']);
+    expect(PROMOTION_REJECTION_RULES).toContain('MEDICINES');
   });
 
   describe('the queue', () => {

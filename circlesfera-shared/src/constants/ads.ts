@@ -82,7 +82,7 @@ export const AD_DESTINATION_URL_MAX_LENGTH = 2048;
  * version is refused, so the app shows the new text first. It is the day the
  * text was approved.
  */
-export const AD_TERMS_VERSION = '2026-12-23';
+export const AD_TERMS_VERSION = '2026-12-24';
 
 /** The longest parts of the billing address of a company. */
 export const AD_BILLING_LINE_MAX_LENGTH = 200;
@@ -160,19 +160,11 @@ export const AD_REJECTION_RULES = [
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
 /**
- * The rules staff can name today. A rule new in the database is left out until
- * the version before this one also knows it: going back to a version that does
- * not would fail to read what was rejected with it.
- */
-export const NAMEABLE_AD_REJECTION_RULES: readonly AdRejectionRule[] =
-  AD_REJECTION_RULES.filter((rule) => rule !== 'MEDICINES');
-
-/**
  * The rules staff can name to reject a promotion: those of an ad but for who
  * pays for it, which only a campaign declares.
  */
 export type PromotionRejectionRule = Exclude<AdRejectionRule, 'PAYER'>;
-export const PROMOTION_REJECTION_RULES = NAMEABLE_AD_REJECTION_RULES.filter(
+export const PROMOTION_REJECTION_RULES = AD_REJECTION_RULES.filter(
   (rule): rule is PromotionRejectionRule => rule !== 'PAYER',
 );
 
@@ -288,8 +280,11 @@ export interface AdReasons {
   country: string | null;
   /** The topics it is aimed at that the person chose as an interest. */
   interests: string[];
-  /** Those among what they are watching. */
-  context: string[];
+  /**
+   * Whether it is for what they are watching, when it is for no interest of
+   * theirs. Not which topic it is about: the topic of a post is told to nobody.
+   */
+  context: boolean;
 }
 
 /** What comes with a post that is shown as an ad. */

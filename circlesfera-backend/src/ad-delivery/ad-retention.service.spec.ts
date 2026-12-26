@@ -15,10 +15,17 @@ describe('whether ads make people leave', () => {
   };
   const executeRaw = vi.fn();
   const experiments = { flag: vi.fn(), isFeatureEnabled: vi.fn() };
+  const client = { adRetention: table, $executeRaw: executeRaw };
   const service = new AdRetentionService(
-    { adRetention: table, $executeRaw: executeRaw } as unknown as PrismaService,
+    {
+      ...client,
+      $transaction: (work: (tx: unknown) => unknown) => work(client),
+    } as unknown as PrismaService,
     experiments as unknown as ExperimentsService,
   );
+  // The statements run, by the word they begin with.
+  const statements = () =>
+    executeRaw.mock.calls.map(([text]) => text.join('?').trim().split(' ')[0]);
   const turn = (isEnabled: boolean, percentage = 10) =>
     experiments.flag.mockResolvedValue({ isEnabled, percentage });
   const rows = (...all: [boolean, boolean | null, number][]) =>
@@ -26,7 +33,7 @@ describe('whether ads make people leave', () => {
       all.map(([withheld, cameBack, count]) => ({
         withheld,
         cameBack,
-        _count: { _all: count },
+        _sum: { people: count },
       })),
     );
 
@@ -192,7 +199,7 @@ describe('whether ads make people leave', () => {
     it('goes on counting while it is on for nobody new', async () => {
       turn(true, 0);
       await service.countDue();
-      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(statements()).toEqual(['UPDATE', 'SELECT', 'WITH']);
       expect(table.deleteMany).toHaveBeenCalledTimes(1);
       expect(table.updateMany).toHaveBeenCalledTimes(1);
     });
@@ -200,6 +207,8 @@ describe('whether ads make people leave', () => {
     it('once it is off, keeps the totals and nobody’s name', async () => {
       turn(false);
       await service.countDue();
+      // The end and the totals each wait for their turn.
+      expect(statements()).toEqual(['UPDATE', 'SELECT', 'SELECT', 'WITH']);
       expect(table.deleteMany).toHaveBeenCalledWith({
         where: { endedOn: null, cameBack: null },
       });

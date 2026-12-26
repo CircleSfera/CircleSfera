@@ -30,7 +30,7 @@ const ad = (change: Partial<ShownAd> = {}): ShownAd => ({
   advertiser: 'Acme SL',
   payer: null,
   destinationUrl: null,
-  reasons: { language: null, country: null, interests: [], context: [] },
+  reasons: { language: null, country: null, interests: [], context: false },
   ...change,
 });
 
@@ -111,6 +111,36 @@ describe('the label of an ad', () => {
     return screen.getByRole('dialog');
   };
 
+  it('says no reason of what is watched when an API that went back sends a list', async () => {
+    const dialog = await why({
+      reasons: {
+        language: 'en',
+        country: null,
+        interests: [],
+        context: [] as never,
+      },
+    });
+    expect(dialog).toHaveTextContent(/use the app in English/);
+    expect(dialog).not.toHaveTextContent(
+      /what you are (seeing|looking|watching)/i,
+    );
+    expect(dialog.querySelectorAll('li')).toHaveLength(1);
+  });
+
+  it('says what is watched counted when an API that went back names it', async () => {
+    const dialog = await why({
+      reasons: {
+        language: null,
+        country: null,
+        interests: [],
+        context: ['travel'] as never,
+      },
+    });
+    expect(dialog.querySelectorAll('li')).toHaveLength(1);
+    expect(dialog).toHaveTextContent(/topic of what you are looking at now/);
+    expect(dialog).not.toHaveTextContent(/chosen by nothing else/);
+  });
+
   it('opens every reason it is shown for, and where to change it', async () => {
     const dialog = await why({
       payer: 'Acme Group',
@@ -118,7 +148,7 @@ describe('the label of an ad', () => {
         language: 'en',
         country: 'ES',
         interests: ['travel'],
-        context: ['music'],
+        context: false,
       },
     });
     for (const text of [
@@ -126,7 +156,6 @@ describe('the label of an ad', () => {
       /aimed at people who use the app in English/,
       /aimed at people in Spain/,
       /in your interests: Travel\./,
-      /looking at posts about these topics: Music\./,
     ]) {
       expect(dialog).toHaveTextContent(text);
     }
@@ -135,12 +164,19 @@ describe('the label of an ad', () => {
     ).toHaveAttribute('href', '/accounts/ads');
   });
 
+  it('says that it goes with what they are looking at, and not with which topic', async () => {
+    const dialog = await why({
+      reasons: { language: null, country: null, interests: [], context: true },
+    });
+    expect(dialog).toHaveTextContent(/topic of what you are looking at now\./);
+  });
+
   it('gives no reason that is not true: one for everyone says so', async () => {
     const dialog = await why();
     expect(dialog).toHaveTextContent('Ad from Acme SL. Paid for by Acme SL.');
     expect(dialog).toHaveTextContent('people aged 18 or older');
     expect(dialog).not.toHaveTextContent(
-      /your interests|looking at posts|use the app in/,
+      /your interests|what you are looking at|use the app in/,
     );
   });
 });

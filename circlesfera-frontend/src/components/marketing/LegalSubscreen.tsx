@@ -9,6 +9,7 @@ export const LEGAL_DOCUMENTS = [
   { to: '/privacy', label: 'common.footer.privacy' },
   { to: '/terms', label: 'common.footer.terms' },
   { to: '/guidelines', label: 'common.footer.guidelines' },
+  { to: '/advertising-terms', label: 'common.footer.ad_terms' },
   { to: '/report-illegal-content', label: 'common.footer.report_illegal' },
 ] as const;
 
