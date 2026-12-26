@@ -423,10 +423,21 @@ describe('ArchiveSettings', () => {
       recordings.remove.mockResolvedValue({ success: true });
     });
 
-    it('are not there where lives are not recorded', () => {
+    it('are not there where lives are not recorded and none is left', async () => {
+      recorded.LIVES_RECORDED = false;
+      recordings.listMine.mockResolvedValue([]);
+      show();
+      await waitFor(() => expect(recordings.listMine).toHaveBeenCalled());
+      expect(screen.queryByRole('tab', { name: 'Lives' })).toBeNull();
+    });
+
+    it('stay within reach where lives are no longer recorded', async () => {
       recorded.LIVES_RECORDED = false;
       show();
-      expect(screen.queryByRole('tab', { name: 'Lives' })).toBeNull();
+      fireEvent.click(await screen.findByRole('tab', { name: 'Lives' }));
+      expect(
+        await screen.findByRole('button', { name: 'Play Sunday chat' }),
+      ).toBeInTheDocument();
     });
 
     it('show their length and the days left, and one being prepared does not open', async () => {

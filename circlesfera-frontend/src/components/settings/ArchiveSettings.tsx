@@ -511,15 +511,12 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
   );
 }
 
-// The recordings of the person's lives, for as long as they are kept: each is
-// watched on its own screen, where it is shared, downloaded or deleted.
-function LivesTab() {
-  const { t } = useTranslation();
+// The recordings of the lives of the Profile in use.
+function useMyRecordings(enabled = true) {
   const profile = useAuthStore((state) => state.profile);
-  const [playing, setPlaying] = useState<LiveRecording | null>(null);
-  const { data, isLoading, isError, refetch } = useQuery({
+  return useQuery({
     queryKey: ['liveRecordings', 'mine', profile?.id],
-    enabled: Boolean(profile),
+    enabled: enabled && Boolean(profile),
     queryFn: () => liveRecordingsApi.listMine(),
     // One being prepared is shown ready without the person asking again.
     refetchInterval: (query) =>
@@ -527,6 +524,15 @@ function LivesTab() {
         ? RECORDING_POLL_MS
         : false,
   });
+}
+
+// The recordings of the person's lives, for as long as they are kept: each is
+// watched on its own screen, where it is shared, downloaded or deleted.
+function LivesTab() {
+  const { t } = useTranslation();
+  const profile = useAuthStore((state) => state.profile);
+  const [playing, setPlaying] = useState<LiveRecording | null>(null);
+  const { data, isLoading, isError, refetch } = useMyRecordings();
   const recordings = data ?? [];
 
   if (isLoading) {
@@ -624,15 +630,18 @@ function LivesTab() {
 
 // The person's archive, shown to them only: their stories once their 24
 // hours end, the posts and frames they archived, and, where lives are
-// recorded, the recordings of theirs.
+// recorded, the recordings of theirs. Where they no longer are, the ones they
+// still have stay within reach until the last is gone.
 export default function ArchiveSettings() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('STORY');
+  const { data: left } = useMyRecordings(!LIVES_RECORDED);
+  const showsLives = LIVES_RECORDED || tab === 'LIVE' || !!left?.length;
   const tabs = [
     { value: 'STORY' as const, label: t('settings.archive.tabs.STORY') },
     { value: 'POST' as const, label: t('settings.archive.tabs.POST') },
     { value: 'FRAME' as const, label: t('settings.archive.tabs.FRAME') },
-    ...(LIVES_RECORDED
+    ...(showsLives
       ? [{ value: 'LIVE' as const, label: t('settings.archive.tabs.LIVE') }]
       : []),
   ];
