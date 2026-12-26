@@ -329,4 +329,18 @@ describe('LegalTextsNotice', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
+
+  it.each(['/create', '/live/broadcast', '/pricing', '/direct/inbox/t/c1'])(
+    'waits while something is being done, as on %s',
+    async (path) => {
+      ownProfile({ legalNoticeSeenVersion: null });
+      renderWithProviders(<LegalTextsNotice />, {
+        routerProps: { initialEntries: [path] },
+      });
+
+      await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.queryByText(title)).not.toBeInTheDocument();
+    },
+  );
 });

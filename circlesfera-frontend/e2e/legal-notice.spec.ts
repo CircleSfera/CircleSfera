@@ -39,3 +39,28 @@ for (const lang of ['es', 'en']) {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
   });
 }
+
+test('the notice waits while a plan is being chosen, and comes on the next screen', async ({
+  page,
+}) => {
+  test.setTimeout(70_000);
+  await prepareAuthenticatedSession(page);
+  const me = testProfile() as { user: Record<string, unknown> };
+  me.user.legalNoticeSeen = null;
+  me.user.legalNoticeSeenVersion = null;
+  await page.route('**/api/v1/profiles/me', (route) =>
+    route.fulfill({ status: 200, json: me }),
+  );
+  const notice = page.locator('[aria-labelledby="legal-notice-title"]');
+
+  const profile = page.waitForResponse('**/api/v1/profiles/me');
+  await page.goto('/pricing');
+  await profile;
+  await expect(page.getByRole('heading').first()).toBeVisible({
+    timeout: 50_000,
+  });
+  await expect(notice).toHaveCount(0);
+
+  await page.goto('/');
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+});
