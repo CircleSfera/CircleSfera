@@ -69,13 +69,14 @@ export function hidesBottomNav(shell: ContentShell): boolean {
  * Screens where the person is in the middle of something: making a post,
  * broadcasting or watching a live, writing in a chat, choosing a plan to pay.
  * What the app has to tell or ask waits for another screen, so that it never
- * covers a control being used.
+ * covers a control being used. The router ignores letter case, so this does.
  */
 export function isTaskPath(pathname: string): boolean {
+  const path = pathname.toLowerCase();
   return (
-    isImmersiveShell(getContentShell(pathname)) ||
-    /^\/pricing\/*$/.test(pathname) ||
-    pathname.startsWith('/direct/inbox/t/')
+    isImmersiveShell(getContentShell(path)) ||
+    /^\/pricing\/*$/.test(path) ||
+    path.startsWith('/direct/inbox/t/')
   );
 }
 

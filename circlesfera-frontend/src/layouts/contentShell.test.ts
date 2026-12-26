@@ -25,6 +25,9 @@ describe('isTaskPath', () => {
       '/pricing',
       '/pricing/',
       '/direct/inbox/t/c1',
+      '/Create',
+      '/Pricing',
+      '/Direct/Inbox/t/c1',
     ]) {
       expect(isTaskPath(path), path).toBe(true);
     }
