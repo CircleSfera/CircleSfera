@@ -21,7 +21,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // left on the Waitlist, by people who have no account yet. Sections 2 and
   // 3 say that lives are recorded: everyone is told again, as a revision of
   // the notice.
-  '2026-12-27': '911695af',
+  '2026-12-27': '72b38e1a',
 };
 
 // Each payment of an ad campaign records the version of the advertising
