@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
-import { type Job, UnrecoverableError } from 'bullmq';
+import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 import {
   getWorkerOptions,
   QUEUE_NAMES,
@@ -8,9 +8,15 @@ import {
 import type { SendMailOptions } from '../email.service.js';
 import {
   EmailService,
+  isOutOfCredits,
   isTransientBrevoFailure,
   maskEmail,
 } from '../email.service.js';
+
+// An email refused because no sends are left is tried again every hour, for two
+// days: the allowance of a day comes back within one.
+const CREDITS_WAIT_MS = 60 * 60 * 1000;
+const CREDITS_PATIENCE_MS = 48 * 60 * 60 * 1000;
 
 @Processor(
   QUEUE_NAMES.EMAIL_PROCESSING,
@@ -25,7 +31,10 @@ export class EmailProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<SendMailOptions, void, string>): Promise<void> {
+  async process(
+    job: Job<SendMailOptions, void, string>,
+    token?: string,
+  ): Promise<void> {
     if (job.name !== 'send-transactional-email') {
       throw new UnrecoverableError(
         `Unknown job name in email queue: ${job.name}`,
@@ -35,6 +44,17 @@ export class EmailProcessor extends WorkerHost {
     try {
       await this.emailService.deliverMail(job.data);
     } catch (error) {
+      if (
+        isOutOfCredits(error) &&
+        Date.now() - job.timestamp < CREDITS_PATIENCE_MS
+      ) {
+        this.logger.warn(
+          `No sends left at Brevo: the email to ${maskEmail(job.data.to)} waits`,
+        );
+        // Waiting is no failure: it takes none of the email's tries.
+        await job.moveToDelayed(Date.now() + CREDITS_WAIT_MS, token);
+        throw new DelayedError();
+      }
       // A permanent Brevo failure (4xx other than 429) will never succeed
       // on retry -- don't burn the queue's remaining attempts on it.
       if (!isTransientBrevoFailure(error)) {
