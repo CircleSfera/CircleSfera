@@ -85,11 +85,13 @@ export default function ChatDetailsModal({
             />
           </div>
         </div>
-        <h2 className="relative mt-4 text-xl font-bold text-white tracking-tight">
+        <h2 className="relative mt-4 max-w-full wrap-break-word text-xl font-bold text-white tracking-tight">
           {person.name}
         </h2>
         {person.username && (
-          <p className="relative text-sm text-white/60">@{person.username}</p>
+          <p className="relative max-w-full wrap-break-word text-sm text-white/60">
+            @{person.username}
+          </p>
         )}
         {isEncrypted && (
           <p

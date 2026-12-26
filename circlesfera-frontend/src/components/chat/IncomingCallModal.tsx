@@ -64,7 +64,7 @@ export const IncomingCallModal: React.FC = () => {
           </div>
         </div>
 
-        <h2 className="text-xl font-bold text-white mb-1">
+        <h2 className="max-w-full wrap-break-word text-xl font-bold text-white mb-1">
           {remoteUser?.profile.fullName || remoteUser?.profile.username}
         </h2>
         <p className="text-body-sm text-white/80 mb-10">

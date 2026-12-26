@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { FIXTURES, prepareComposerSession } from './helpers/composer';
-import { prepareAuthenticatedSession } from './helpers/session';
+import { prepareAuthenticatedSession, testProfile } from './helpers/session';
+
+// Captures go to this folder when it is given.
+const SHOTS = process.env.DIALOG_SHOTS;
 
 /**
  * A window that asks something stops short of the edges of the screen, in the
@@ -25,11 +28,16 @@ async function expectShortAndCentred(page: Page, dialog: Locator, max: number) {
           );
         })
         .map((element) => element.outerHTML.slice(0, 80)),
+      // Words wider than their button, which still fit in the window.
+      overflowing: [...root.querySelectorAll('button')]
+        .filter((button) => button.scrollWidth > button.clientWidth + 1)
+        .map((button) => button.textContent),
     };
   });
   expect(measured.width).toBeLessThanOrEqual(max);
   expect(measured.offCentre).toBeLessThanOrEqual(1);
   expect(measured.outside).toEqual([]);
+  expect(measured.overflowing).toEqual([]);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
@@ -74,6 +82,37 @@ for (const [label, viewport, max] of [
         .last()
         .click();
       await expectShortAndCentred(page, page.getByRole('dialog'), max);
+    });
+
+    test('the longest name in the list of followers', async ({ page }) => {
+      const { user } = await prepareAuthenticatedSession(page);
+      const follower = {
+        ...testProfile({}, user),
+        id: 'profile-long',
+        username: 'mariadelosangelesgonzalezmmmmm',
+        fullName: 'María de los Ángeles González de la Fuente y Montemayor',
+      };
+      await page.route(`**/api/v1/profiles/${user.username}`, (route) =>
+        route.fulfill({
+          json: {
+            ...testProfile({}, user),
+            _count: { posts: 0, followers: 1, following: 0 },
+          },
+        }),
+      );
+      await page.route('**/follow/followers**', (route) =>
+        route.fulfill({ json: { data: [follower], nextCursor: null } }),
+      );
+      await page.goto(`/${user.username}`);
+      await page.getByRole('button', { name: 'Seguidores' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByText(follower.username)).toBeVisible();
+      await expectShortAndCentred(page, dialog, max);
+      const row = dialog.getByRole('button', { name: follower.username });
+      const picture = await row.locator('> *').first().boundingBox();
+      expect(picture?.width).toBeCloseTo(40, 0);
+      expect(picture?.height).toBeCloseTo(40, 0);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${label}.png` });
     });
   });
 }
