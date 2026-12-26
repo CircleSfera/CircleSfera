@@ -204,6 +204,7 @@ export class StoredFilesService {
   async assertOwnedBy(
     profileIds: string | string[],
     addresses: Array<string | null | undefined>,
+    db: Pick<Prisma.TransactionClient, 'storedFile'> = this.prisma,
   ): Promise<void> {
     const owners = Array.isArray(profileIds) ? profileIds : [profileIds];
     const stored = [
@@ -230,7 +231,7 @@ export class StoredFilesService {
       ),
     ];
     for (const folder of folders) {
-      const video = await this.prisma.storedFile.count({
+      const video = await db.storedFile.count({
         where: {
           key: {
             in: VIDEO_EXTENSIONS.map((ext) => `/uploads/${folder}.${ext}`),
@@ -246,7 +247,7 @@ export class StoredFilesService {
       }
     }
     if (stored.length === 0) return;
-    const owned = await this.prisma.storedFile.count({
+    const owned = await db.storedFile.count({
       where: { key: { in: stored }, profileId: { in: owners } },
     });
     if (owned < stored.length) {

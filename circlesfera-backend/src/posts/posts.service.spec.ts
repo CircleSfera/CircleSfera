@@ -872,12 +872,12 @@ describe('PostsService', () => {
         postHashtag: { create: vi.fn(), createMany: vi.fn() },
       };
 
-      mockPrismaService.$transaction.mockImplementation(
-        async (
-          callback: (tx: Partial<PrismaService>) => Promise<unknown>,
-        ): Promise<unknown> =>
-          callback(mockTx as unknown as Partial<PrismaService>),
-      );
+      let sentInside = -1;
+      mockPrismaService.$transaction.mockImplementation(async (callback) => {
+        const done = await callback(mockTx);
+        sentInside = mockPostDistributionService.sendRecorded.mock.calls.length;
+        return done;
+      });
 
       // Who lets the author tag them, and who approves tags by hand.
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
@@ -940,11 +940,8 @@ describe('PostsService', () => {
         { moderationUnchecked: false },
       );
       // Sent only once the post is saved.
-      expect(
-        mockPostDistributionService.sendRecorded.mock.invocationCallOrder[0],
-      ).toBeGreaterThan(
-        mockPostDistributionService.recordPublished.mock.invocationCallOrder[0],
-      );
+      expect(sentInside).toBe(0);
+      expect(mockPostDistributionService.sendRecorded).toHaveBeenCalledTimes(1);
     });
 
     it('should create post with multiple media items', async () => {

@@ -2,7 +2,12 @@ import type { NotificationCreateEvent } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { $Enums, type Prisma, Visibility } from '@prisma/client';
+import {
+  $Enums,
+  ModerationStatus,
+  type Prisma,
+  Visibility,
+} from '@prisma/client';
 import { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../../common/constants/queue-policy.constants.js';
 import { allowedTargets } from '../../common/policies/interaction.policy.js';
@@ -36,8 +41,8 @@ export interface DistributionOptions {
   // check in the background keeps trying for longer, until the service is
   // back.
   moderationUnchecked?: boolean;
-  // Only the automatic checks: it reaches no feed and nobody is told.
-  checksOnly?: boolean;
+  // Nobody is told of it: it is not shown at the moment.
+  untold?: boolean;
 }
 
 // The background check of a post published while automatic moderation did
@@ -46,6 +51,12 @@ export const UNCHECKED_MODERATION_RETRY = {
   attempts: 12,
   backoff: { type: 'exponential', delay: 60_000 },
 } as const;
+
+// What a post can be marked as and still be seen by others.
+const SHOWN = new Set<ModerationStatus>([
+  ModerationStatus.VISIBLE,
+  ModerationStatus.FLAGGED,
+]);
 
 /** The job that does what follows from publishing a post. */
 export const POST_PUBLISHED_JOB = 'post-published';
@@ -106,6 +117,8 @@ export class PostDistributionService {
         visibility: true,
         caption: true,
         deletedAt: true,
+        archivedAt: true,
+        moderationStatus: true,
         media: {
           orderBy: { order: 'asc' },
           select: {
@@ -129,8 +142,12 @@ export class PostDistributionService {
       },
       {
         ...options,
-        // One deleted meanwhile may be restored: it is checked all the same.
-        checksOnly: post.deletedAt !== null,
+        // One deleted, archived or hidden meanwhile may come back: it is
+        // checked and put in the feeds, which leave out what is not shown.
+        untold:
+          post.deletedAt !== null ||
+          post.archivedAt !== null ||
+          !SHOWN.has(post.moderationStatus),
         caption: post.caption,
         uniqueMentions: captionMentions(post.caption),
       },
@@ -207,8 +224,6 @@ export class PostDistributionService {
       ),
     ]);
 
-    if (options.checksOnly) return;
-
     // Feed fan-out distribution for visible posts
     if (
       post.visibility === Visibility.PUBLIC ||
@@ -221,6 +236,7 @@ export class PostDistributionService {
       );
     }
 
+    if (options.untold) return;
     const notices: NotificationCreateEvent['payload'][] = [];
 
     // Mention notifications. A username is one name whatever its case

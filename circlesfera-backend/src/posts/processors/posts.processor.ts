@@ -1,4 +1,5 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import {
   getWorkerOptions,
@@ -16,6 +17,8 @@ import {
   getWorkerOptions(QUEUE_NAMES.POSTS_PROCESSING),
 )
 export class PostsProcessor extends WorkerHost {
+  private readonly logger = new Logger(PostsProcessor.name);
+
   constructor(private readonly distribution: PostDistributionService) {
     super();
   }
@@ -25,6 +28,14 @@ export class PostsProcessor extends WorkerHost {
       throw new UnrecoverableError(`Not a job of a post: ${job.name}`);
     }
     const { postId, moderationUnchecked } = job.data;
-    await this.distribution.sendOut(postId, { moderationUnchecked });
+    try {
+      await this.distribution.sendOut(postId, { moderationUnchecked });
+    } catch (error) {
+      const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
+      const message = `Post ${postId} was not sent out${last ? ', and is not tried again' : ''}`;
+      if (last) this.logger.error(message, error);
+      else this.logger.warn(message, error);
+      throw error;
+    }
   }
 }

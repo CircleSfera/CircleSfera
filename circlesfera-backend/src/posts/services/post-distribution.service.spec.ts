@@ -353,13 +353,19 @@ describe('PostDistributionService', () => {
   });
 
   describe('a published post, sent out', () => {
+    const shown = {
+      deletedAt: null,
+      archivedAt: null,
+      moderationStatus: 'VISIBLE',
+    };
+
     it('is read as it was saved', async () => {
       mockPrisma.post.findUnique.mockResolvedValue({
         id: 'post-4',
         profileId: 'author-1',
         visibility: Visibility.FOLLOWERS,
         caption: 'Hola @ana y @ana.b',
-        deletedAt: null,
+        ...shown,
         media: [
           // The processed media wins over the address saved with the post.
           {
@@ -408,13 +414,19 @@ describe('PostDistributionService', () => {
       );
     });
 
-    it('is checked, and reaches nobody, once its author deleted it', async () => {
+    it.each([
+      ['deleted', { deletedAt: new Date() }],
+      ['archived', { archivedAt: new Date() }],
+      ['hidden by a check', { moderationStatus: 'HIDDEN' }],
+      ['removed by staff', { moderationStatus: 'REMOVED' }],
+    ])('is checked, and nobody is told, once %s', async (_what, state) => {
       mockPrisma.post.findUnique.mockResolvedValue({
         id: 'post-4',
         profileId: 'author-1',
         visibility: Visibility.PUBLIC,
         caption: 'Hola @ana',
-        deletedAt: new Date(),
+        ...shown,
+        ...state,
         media: [],
       });
       mockPrisma.profile.findMany.mockResolvedValue([
@@ -428,7 +440,6 @@ describe('PostDistributionService', () => {
         expect.objectContaining({ targetId: 'post-4' }),
         expect.anything(),
       );
-      expect(mockFeedFanoutQueue.add).not.toHaveBeenCalled();
       expect(mockEventEmitter.emit).not.toHaveBeenCalled();
     });
 

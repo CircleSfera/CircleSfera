@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { PostsProcessor } from './posts.processor.js';
@@ -23,6 +24,28 @@ describe('PostsProcessor', () => {
     await expect(
       processor.process(job('post-published', { postId: 'post-1' })),
     ).rejects.toThrow('queue');
+  });
+
+  it.each([
+    ['warns of a failure that is tried again', 0, 0],
+    ['says as an error the one that is not', 1, 1],
+  ])('%s', async (_what, attemptsMade, errors) => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+    sendOut.mockRejectedValueOnce(new Error('queue'));
+
+    await expect(
+      processor.process({
+        ...job('post-published', { postId: 'post-1' }),
+        attemptsMade,
+        opts: { attempts: 2 },
+      } as Job),
+    ).rejects.toThrow('queue');
+
+    expect(error).toHaveBeenCalledTimes(errors);
+    expect(warn).toHaveBeenCalledTimes(1 - errors);
+    error.mockRestore();
+    warn.mockRestore();
   });
 
   it.each([

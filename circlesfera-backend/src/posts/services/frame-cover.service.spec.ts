@@ -82,9 +82,11 @@ describe('FrameCoverService', () => {
 
       await service.chooseImage('frame-1', '/uploads/cover.webp');
 
-      expect(storedFiles.assertOwnedBy).toHaveBeenCalledWith('author-1', [
-        '/uploads/cover.webp',
-      ]);
+      expect(storedFiles.assertOwnedBy).toHaveBeenCalledWith(
+        'author-1',
+        ['/uploads/cover.webp'],
+        prisma,
+      );
       expect(prisma.postMedia.update).toHaveBeenCalledWith({
         where: { id: 'pm-1' },
         data: {
