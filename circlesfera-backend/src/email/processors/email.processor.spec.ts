@@ -1,6 +1,7 @@
+import { BrevoError } from '@getbrevo/brevo';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Job } from 'bullmq';
-import { UnrecoverableError } from 'bullmq';
+import { DelayedError, UnrecoverableError } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailService } from '../email.service.js';
 import { EmailProcessor } from './email.processor.js';
@@ -48,6 +49,51 @@ describe('EmailProcessor', () => {
 
     await processor.process(job);
     expect(mockEmailService.deliverMail).toHaveBeenCalledWith(job.data);
+  });
+
+  describe('refused because no sends are left', () => {
+    const HOUR = 60 * 60 * 1000;
+    const refused = [
+      ['by its status', new BrevoError({ message: 'no', statusCode: 402 })],
+      [
+        'by its code',
+        new BrevoError({
+          message: 'no',
+          statusCode: 400,
+          body: { code: 'not_enough_credits' },
+        }),
+      ],
+    ] as const;
+    const emailQueued = (ago: number) => ({
+      name: 'send-transactional-email',
+      data: { to: 'x@example.com', subject: 's', html: 'h' },
+      timestamp: Date.now() - ago,
+      moveToDelayed: vi.fn(),
+    });
+
+    it.each(refused)('waits an hour, told %s', async (_how, error) => {
+      mockEmailService.deliverMail.mockRejectedValue(error);
+      const job = emailQueued(HOUR);
+      const before = Date.now();
+
+      await expect(
+        processor.process(job as never, 'lock'),
+      ).rejects.toBeInstanceOf(DelayedError);
+
+      const [until, token] = job.moveToDelayed.mock.calls[0];
+      expect(until).toBeGreaterThanOrEqual(before + HOUR);
+      expect(token).toBe('lock');
+    });
+
+    it('is given up after two days', async () => {
+      mockEmailService.deliverMail.mockRejectedValue(refused[0][1]);
+      const job = emailQueued(49 * HOUR);
+
+      await expect(
+        processor.process(job as never, 'lock'),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(job.moveToDelayed).not.toHaveBeenCalled();
+    });
   });
 
   it('rethrows a transient failure so BullMQ retries it', async () => {

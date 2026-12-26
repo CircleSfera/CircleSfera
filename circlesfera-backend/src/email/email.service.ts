@@ -59,6 +59,14 @@ export interface SendMailOptions {
 export const MAX_EMAILS_PER_RECIPIENT_WINDOW = 5;
 export const RECIPIENT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 
+// Brevo refuses an email when the account has no sends left: nothing is wrong
+// with the email, and it leaves once there are some again.
+export function isOutOfCredits(error: unknown): boolean {
+  if (!(error instanceof BrevoError)) return false;
+  const code = (error.body as { code?: unknown } | undefined)?.code;
+  return error.statusCode === 402 || code === 'not_enough_credits';
+}
+
 // A 4xx Brevo error (invalid recipient, malformed payload, bad API key) will
 // never succeed on retry. 429 (rate limit) and 5xx/network errors are worth
 // retrying. Exported so EmailProcessor can decide UnrecoverableError vs a
