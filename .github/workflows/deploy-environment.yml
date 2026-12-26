@@ -529,10 +529,9 @@ jobs:
     concurrency:
       group: staging-browser-checks
       cancel-in-progress: false
-    # Reports only for now: a failure here is seen in the run, and does not
-    # hold the production deploy back. It becomes blocking once it has run
-    # green for a while.
-    continue-on-error: true
+    # A failure here holds the production deploy back (deploy.yml, deploy).
+    # When what failed is an outside service, the failed jobs are run again
+    # once it is back.
     permissions:
       contents: read
     # The Playwright image already has the browser and its system packages.
