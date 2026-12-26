@@ -70,13 +70,19 @@ export default function Register() {
   if (token && invitation.data) {
     return (
       <RegisterForm
+        key={token}
         invitationToken={token}
         invitedEmail={invitation.data}
         onlyInvited={!open}
       />
     );
   }
-  if (open) return <RegisterForm />;
+  if (open) {
+    // A link that could not be looked at goes with the sign-up: sign-ups are
+    // taken as open when that could not be asked either, and the server says.
+    const unread = invitation.data === undefined ? token : null;
+    return <RegisterForm invitationToken={unread ?? undefined} />;
+  }
   if (token) {
     return (
       <InvitationOver

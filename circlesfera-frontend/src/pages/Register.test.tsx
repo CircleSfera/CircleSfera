@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import {
   afterEach,
   beforeEach,
@@ -183,6 +183,52 @@ describe('Register', () => {
       });
       openLink();
       expect(await screen.findByLabelText(/Email/)).toHaveValue('');
+    });
+
+    it('sends a link that could not be looked at, and not one that is over', async () => {
+      vi.mocked(authApi.register).mockRejectedValue(new Error('500'));
+      const sent = async (failure: unknown) => {
+        vi.mocked(waitlistApi.invitation).mockRejectedValue(failure);
+        const { i18n, unmount } = openLink();
+        await screen.findByLabelText(/Email/);
+        fillForm(i18n!, yearsAgo(20));
+        await waitFor(() => expect(authApi.register).toHaveBeenCalled());
+        const [data] = vi.mocked(authApi.register).mock.lastCall!;
+        vi.mocked(authApi.register).mockClear();
+        unmount();
+        return data.invitationToken;
+      };
+      expect(await sent(new Error('offline'))).toBe('tok.sig');
+      expect(await sent({ response: { status: 400 } })).toBe(undefined);
+    });
+
+    it('shows the address of another link opened after the first', async () => {
+      registration.open = false;
+      vi.mocked(waitlistApi.invitation).mockImplementation(
+        async (token) => ({ data: { email: `${token}@example.com` } }) as never,
+      );
+      renderWithProviders(
+        <>
+          <Link to="/accounts/signup?token=eva">eva</Link>
+          <Link to="/accounts/signup?token=ana">ana</Link>
+          <Routes>
+            <Route path="/accounts/signup" element={<Register />} />
+          </Routes>
+        </>,
+        {
+          routerProps: { initialEntries: ['/accounts/signup?token=eva'] },
+        },
+      );
+      const shows = (email: string) =>
+        waitFor(() =>
+          expect(screen.getByLabelText(/Email/)).toHaveValue(email),
+        );
+      await shows('eva@example.com');
+      fireEvent.click(screen.getByRole('link', { name: 'ana' }));
+      await shows('ana@example.com');
+      // Both are known by now: nothing is asked in between.
+      fireEvent.click(screen.getByRole('link', { name: 'eva' }));
+      await shows('eva@example.com');
     });
 
     it('keeps what is written when the connection comes back', async () => {
