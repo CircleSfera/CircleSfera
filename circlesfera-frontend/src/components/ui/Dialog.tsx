@@ -64,10 +64,13 @@ export function Dialog({
     if (e.target === overlayRef.current) onClose();
   };
 
+  // On a phone a dialog stops short of the edges of the screen; from tablet
+  // width it is as wide as what it holds asks for. Only the two widest, for
+  // tables and lists beside each other, take the room a phone has.
   const maxWidthClasses = {
-    sm: 'max-w-sm',
-    md: 'max-w-md',
-    lg: 'max-w-lg',
+    sm: 'max-w-80 sm:max-w-sm',
+    md: 'max-w-80 sm:max-w-md',
+    lg: 'max-w-80 sm:max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
     full: 'max-w-[95%]',

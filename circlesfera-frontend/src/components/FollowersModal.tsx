@@ -58,12 +58,15 @@ export default function FollowersModal({
                 standardUrl={profile.standardUrl || undefined}
                 alt={profile.username}
                 size="md"
+                className="shrink-0"
               />
-              <div>
-                <div className="font-semibold text-white">
+              <div className="min-w-0">
+                <div className="font-semibold text-white truncate">
                   {profile.username}
                 </div>
-                <div className="text-sm text-white/60">{profile.fullName}</div>
+                <div className="text-sm text-white/60 truncate">
+                  {profile.fullName}
+                </div>
               </div>
             </button>
           ))}
