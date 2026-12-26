@@ -2,13 +2,21 @@ import type { NotificationCreateEvent } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { $Enums, Visibility } from '@prisma/client';
+import {
+  $Enums,
+  ModerationStatus,
+  type Prisma,
+  Visibility,
+} from '@prisma/client';
 import { Queue } from 'bullmq';
+import { QUEUE_NAMES } from '../../common/constants/queue-policy.constants.js';
 import { allowedTargets } from '../../common/policies/interaction.policy.js';
 import {
   usernameIn,
   withUsernames,
 } from '../../common/utils/like-filter.util.js';
+import { queueJobId } from '../../common/utils/queue-job-id.util.js';
+import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { captionMentions } from '../caption-mentions.js';
 
@@ -33,6 +41,8 @@ export interface DistributionOptions {
   // check in the background keeps trying for longer, until the service is
   // back.
   moderationUnchecked?: boolean;
+  // Nobody is told of it: it is not shown at the moment.
+  untold?: boolean;
 }
 
 // The background check of a post published while automatic moderation did
@@ -42,6 +52,20 @@ export const UNCHECKED_MODERATION_RETRY = {
   backoff: { type: 'exponential', delay: 60_000 },
 } as const;
 
+// What a post can be marked as and still be seen by others.
+const SHOWN = new Set<ModerationStatus>([
+  ModerationStatus.VISIBLE,
+  ModerationStatus.FLAGGED,
+]);
+
+/** The job that does what follows from publishing a post. */
+export const POST_PUBLISHED_JOB = 'post-published';
+
+export interface PostPublishedJob {
+  postId: string;
+  moderationUnchecked: boolean;
+}
+
 @Injectable()
 export class PostDistributionService {
   constructor(
@@ -49,13 +73,42 @@ export class PostDistributionService {
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue('ai-processing') private readonly aiQueue: Queue,
     @InjectQueue('feed-fanout') private readonly feedFanoutQueue: Queue,
+    private readonly outbox: OutboxService,
   ) {}
 
   /**
-   * Does for a scheduled post, once it goes out, what a post shared at once
-   * does: the same workflows, read from the post as it was saved.
+   * Writes down, in the transaction that publishes a post, that it has to be
+   * sent out: whatever fails afterwards, it is known and done later.
    */
-  async dispatchScheduledPostPublished(postId: string): Promise<void> {
+  async recordPublished(
+    tx: Prisma.TransactionClient,
+    postId: string,
+    { moderationUnchecked = false } = {},
+  ): Promise<void> {
+    await this.outbox.enqueue(tx, {
+      queueName: QUEUE_NAMES.POSTS_PROCESSING,
+      eventName: POST_PUBLISHED_JOB,
+      payload: {
+        postId,
+        moderationUnchecked,
+      } satisfies PostPublishedJob,
+      options: { jobId: queueJobId(POST_PUBLISHED_JOB, postId) },
+    });
+  }
+
+  /** Sends out what was written down, without waiting for the next round. */
+  sendRecorded(): void {
+    this.outbox.triggerImmediatePublish();
+  }
+
+  /**
+   * Sends out a published post, read as it was saved: to the feeds, to those
+   * it mentions and tags, and to the automatic checks.
+   */
+  async sendOut(
+    postId: string,
+    options: Pick<DistributionOptions, 'moderationUnchecked'> = {},
+  ): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
       select: {
@@ -63,6 +116,9 @@ export class PostDistributionService {
         profileId: true,
         visibility: true,
         caption: true,
+        deletedAt: true,
+        archivedAt: true,
+        moderationStatus: true,
         media: {
           orderBy: { order: 'asc' },
           select: {
@@ -76,13 +132,25 @@ export class PostDistributionService {
     if (!post) return;
     await this.dispatchPostPublished(
       {
-        ...post,
+        id: post.id,
+        profileId: post.profileId,
+        visibility: post.visibility,
         media: post.media.map((m) => ({
           url: m.media?.url ?? m.url,
           thumbnailUrl: m.media?.thumbnailUrl ?? m.thumbnailUrl,
         })),
       },
-      { caption: post.caption, uniqueMentions: captionMentions(post.caption) },
+      {
+        ...options,
+        // One deleted, archived or hidden meanwhile may come back: it is
+        // checked and put in the feeds, which leave out what is not shown.
+        untold:
+          post.deletedAt !== null ||
+          post.archivedAt !== null ||
+          !SHOWN.has(post.moderationStatus),
+        caption: post.caption,
+        uniqueMentions: captionMentions(post.caption),
+      },
     );
   }
 
@@ -114,6 +182,10 @@ export class PostDistributionService {
    * 3. Alt-text generation for accessibility
    * 4. Feed fan-out distribution to followers
    * 5. Mention and tag notification events
+   *
+   * It may be asked again after a failure halfway: each job has an id of its
+   * own, so it is not queued twice, and the notices are the last thing, sent
+   * together once everything they need is known.
    */
   async dispatchPostPublished(
     post: DistributablePost,
@@ -131,22 +203,25 @@ export class PostDistributionService {
       targetType: 'POST',
       mediaUrls,
     };
+    const once = (job: string) => ({
+      jobId: queueJobId('published', job, post.id),
+    });
     // Background AI processing tasks
     await Promise.all([
-      this.aiQueue.add('generate-embedding', {
-        postId: post.id,
-        text: caption,
+      this.aiQueue.add(
+        'generate-embedding',
+        { postId: post.id, text: caption },
+        once('generate-embedding'),
+      ),
+      this.aiQueue.add('moderate-content', moderation, {
+        ...once('moderate-content'),
+        ...(options.moderationUnchecked && UNCHECKED_MODERATION_RETRY),
       }),
-      options.moderationUnchecked
-        ? this.aiQueue.add(
-            'moderate-content',
-            moderation,
-            UNCHECKED_MODERATION_RETRY,
-          )
-        : this.aiQueue.add('moderate-content', moderation),
-      this.aiQueue.add('generate-alt-text', {
-        postId: post.id,
-      }),
+      this.aiQueue.add(
+        'generate-alt-text',
+        { postId: post.id },
+        once('generate-alt-text'),
+      ),
     ]);
 
     // Feed fan-out distribution for visible posts
@@ -154,11 +229,15 @@ export class PostDistributionService {
       post.visibility === Visibility.PUBLIC ||
       post.visibility === Visibility.FOLLOWERS
     ) {
-      await this.feedFanoutQueue.add('distribute', {
-        postId: post.id,
-        authorId: post.profileId,
-      });
+      await this.feedFanoutQueue.add(
+        'distribute',
+        { postId: post.id, authorId: post.profileId },
+        once('distribute'),
+      );
     }
+
+    if (options.untold) return;
+    const notices: NotificationCreateEvent['payload'][] = [];
 
     // Mention notifications. A username is one name whatever its case
     // @ana reaches Ana, once however many cases it is written in.
@@ -181,22 +260,18 @@ export class PostDistributionService {
         found.map((p) => p.id),
         'mention',
       );
-      const mentionedProfiles = found.filter((p) => allowed.has(p.id));
-
-      await Promise.all(
-        mentionedProfiles.map((profile) =>
-          this.eventEmitter.emit('notification.create', {
-            recipientId: profile.id,
-            senderId: post.profileId,
-            type: NotificationType.MENTION,
-            postId: post.id,
-            notice: { key: 'mentioned_in_post' },
-            // Tells the app it is a mention in a post, not in a comment.
-            targetType: 'post',
-            targetId: post.id,
-          } satisfies NotificationCreateEvent['payload']),
-        ),
-      );
+      for (const profile of found.filter((p) => allowed.has(p.id))) {
+        notices.push({
+          recipientId: profile.id,
+          senderId: post.profileId,
+          type: NotificationType.MENTION,
+          postId: post.id,
+          notice: { key: 'mentioned_in_post' },
+          // Tells the app it is a mention in a post, not in a comment.
+          targetType: 'post',
+          targetId: post.id,
+        });
+      }
     }
 
     // Tag notices. The tags kept are only those the tagged Profile allows
@@ -209,7 +284,7 @@ export class PostDistributionService {
     });
     for (const tag of tags) {
       const pending = tag.status === 'PENDING';
-      this.eventEmitter.emit('notification.create', {
+      notices.push({
         recipientId: tag.profileId,
         senderId: post.profileId,
         type: NotificationType.MENTION,
@@ -218,7 +293,11 @@ export class PostDistributionService {
         // Tells the app which tag notice it is: the app words it.
         targetType: pending ? 'tag_pending' : 'tag',
         targetId: post.id,
-      } satisfies NotificationCreateEvent['payload']);
+      });
+    }
+
+    for (const notice of notices) {
+      this.eventEmitter.emit('notification.create', notice);
     }
   }
 }

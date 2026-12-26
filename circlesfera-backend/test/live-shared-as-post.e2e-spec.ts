@@ -33,7 +33,10 @@ describe('The recording of a live shared as a post (e2e)', () => {
     storedFiles,
     systemSettings: { isEnabled: async () => true },
     aiService: { moderateContent: async () => ({ flagged: false }) },
-    postDistributionService: { dispatchPostPublished: vi.fn() },
+    postDistributionService: {
+      recordPublished: vi.fn(),
+      sendRecorded: vi.fn(),
+    },
     logger: { warn: vi.fn() },
   }) as PostsService;
   const recordings = new LiveRecordingsService(

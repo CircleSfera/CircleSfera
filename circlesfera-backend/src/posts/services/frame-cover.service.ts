@@ -1,11 +1,10 @@
 import { ErrorCode } from '@circlesfera/shared';
-import { InjectQueue } from '@nestjs/bullmq';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { Queue } from 'bullmq';
 import { FRAME_COVER_IMAGE_EXTENSIONS } from '../../common/constants/post-media.constants.js';
 import { QUEUE_NAMES } from '../../common/constants/queue-policy.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
+import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { StoredFilesService } from '../../uploads/services/stored-files.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
@@ -25,14 +24,16 @@ const IMAGE_ADDRESS = new RegExp(
  * when there is one: what follows from a new cover happens with it or not at
  * all.
  */
-type Db = Pick<Prisma.TransactionClient, 'post' | 'postMedia' | 'media'>;
+type Db = Prisma.TransactionClient;
+
+/** The job of the video queue that makes the image of a chosen moment. */
+export const FRAME_COVER_JOB = 'cover';
 
 @Injectable()
 export class FrameCoverService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @InjectQueue(QUEUE_NAMES.VIDEO_TRANSCODING)
-    private readonly videoQueue: Queue,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(UploadsService) private readonly uploads: UploadsService,
     @Inject(StoredFilesService)
     private readonly storedFiles: StoredFilesService,
@@ -61,33 +62,41 @@ export class FrameCoverService {
   }
 
   /**
-   * Records the chosen moment. Its image is asked for with the answer, once
-   * the change is written: made earlier, it would find the moment before.
+   * Records the chosen moment and, with it, that its image has to be made.
+   * The answer sends that at once, when the change is written: made earlier,
+   * the image would be of the moment before.
    */
   async choose(
     postId: string,
     coverTimeMs: number,
     db: Db = this.prisma,
-  ): Promise<() => Promise<void>> {
+  ): Promise<() => void> {
     const video = await this.videoOf(postId, db);
     await db.postMedia.update({
       where: { id: video.id },
       data: { coverTimeMs, coverImageUrl: null },
     });
-    return async () => {
-      await this.videoQueue.add('cover', { postMediaId: video.id });
-    };
+    await this.outbox.enqueue(db, {
+      queueName: QUEUE_NAMES.VIDEO_TRANSCODING,
+      eventName: FRAME_COVER_JOB,
+      payload: { postMediaId: video.id },
+    });
+    return () => this.outbox.triggerImmediatePublish();
   }
 
   /**
    * Refuses an image that cannot be a frame's cover: a file of another
    * storage, a file that is not a picture, or one the Profile did not upload.
    */
-  async assertImage(profileId: string, url: string): Promise<void> {
+  async assertImage(
+    profileId: string,
+    url: string,
+    db: Db = this.prisma,
+  ): Promise<void> {
     if (!this.uploads.ownsUrl(url) || !IMAGE_ADDRESS.test(url)) {
       throw AppException.BadRequest(ErrorCode.FRAME_COVER_IMAGE_INVALID);
     }
-    await this.storedFiles.assertOwnedBy(profileId, [url]);
+    await this.storedFiles.assertOwnedBy(profileId, [url], db);
   }
 
   /** Records an image the author uploaded as the cover, in place at once. */
@@ -97,7 +106,7 @@ export class FrameCoverService {
     db: Db = this.prisma,
   ): Promise<void> {
     const video = await this.videoOf(postId, db);
-    await this.assertImage(video.profileId, url);
+    await this.assertImage(video.profileId, url, db);
     // A moment chosen before is dropped: its image, if still being made, is
     // not written over this one.
     await db.postMedia.update({

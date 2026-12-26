@@ -11,6 +11,7 @@ import {
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
+  SENT_POST_TASK_RETENTION_DAYS,
   SETTLED_PROMOTION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
@@ -23,7 +24,11 @@ import {
 } from '../common/payments/refund-errors.js';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
-import { PostDistributionService } from '../posts/services/post-distribution.service.js';
+import { FRAME_COVER_JOB } from '../posts/services/frame-cover.service.js';
+import {
+  POST_PUBLISHED_JOB,
+  PostDistributionService,
+} from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
@@ -540,19 +545,27 @@ export class MaintenanceService {
 
       for (const p of scheduledPosts) {
         // Taken as published first, so two servers never send it out twice.
-        const published = await this.prisma.post.updateMany({
-          where: { id: p.id, scheduledStatus: 'SCHEDULED', deletedAt: null },
-          data: {
-            scheduledStatus: 'PUBLISHED',
-            createdAt: now,
-          },
-        });
-        if (published.count === 0) continue;
-        // Feeds, mentions and moderation, as on sharing at once.
-        await this.postDistribution
-          .dispatchScheduledPostPublished(p.id)
-          .catch((e) => this.logger.warn(`Could not send out post ${p.id}`, e));
+        // Feeds, mentions and moderation go with it, as on sharing at once.
+        await this.prisma
+          .$transaction(async (tx) => {
+            const published = await tx.post.updateMany({
+              where: {
+                id: p.id,
+                scheduledStatus: 'SCHEDULED',
+                deletedAt: null,
+              },
+              data: { scheduledStatus: 'PUBLISHED', createdAt: now },
+            });
+            if (published.count === 0) return;
+            // Whether the automatic check answered as it was written is not
+            // known by now: it is asked until it does.
+            await this.postDistribution.recordPublished(tx, p.id, {
+              moderationUnchecked: true,
+            });
+          })
+          .catch((e) => this.logger.warn(`Could not publish post ${p.id}`, e));
       }
+      if (scheduledPosts.length > 0) this.postDistribution.sendRecorded();
 
       for (const s of scheduledStories) {
         // Taken as published first, so two servers never announce it twice.
@@ -752,6 +765,18 @@ export class MaintenanceService {
             where: {
               status: 'FAILED',
               createdAt: { lt: daysAgo(FAILED_EXPORT_RETENTION_DAYS) },
+            },
+          }),
+      ],
+      [
+        // Written down with each post; once sent it is of no more use.
+        'finished tasks of posts',
+        () =>
+          this.prisma.outboxEvent.deleteMany({
+            where: {
+              status: 'PUBLISHED',
+              eventName: { in: [POST_PUBLISHED_JOB, FRAME_COVER_JOB] },
+              publishedAt: { lt: daysAgo(SENT_POST_TASK_RETENTION_DAYS) },
             },
           }),
       ],

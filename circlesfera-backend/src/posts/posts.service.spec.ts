@@ -112,7 +112,8 @@ describe('PostsService', () => {
   };
 
   const mockPostDistributionService = {
-    dispatchPostPublished: vi.fn().mockResolvedValue(undefined),
+    recordPublished: vi.fn().mockResolvedValue(undefined),
+    sendRecorded: vi.fn(),
     moderateEditedCaption: vi.fn().mockResolvedValue(undefined),
     reembedEditedCaption: vi.fn().mockResolvedValue(undefined),
   };
@@ -506,8 +507,12 @@ describe('PostsService', () => {
         'FRAME',
         'https://vid.mp4',
       );
-      // The cover chosen while creating is asked for once the frame exists.
-      expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 2500);
+      // The cover chosen while creating is written with the frame.
+      expect(mockFrameCover.choose).toHaveBeenCalledWith(
+        'frame-1',
+        2500,
+        mockTx,
+      );
       expect(mockFrameCover.chooseImage).not.toHaveBeenCalled();
     });
 
@@ -555,7 +560,11 @@ describe('PostsService', () => {
         data: [expect.objectContaining({ url: '/uploads/v.mp4', ...stream })],
       });
       // The cover the author chose is still asked for, over the made one.
-      expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 2500);
+      expect(mockFrameCover.choose).toHaveBeenCalledWith(
+        'frame-1',
+        2500,
+        mockTx,
+      );
     });
 
     it('takes the recording of a live as long as it is, and leaves the live without it in the same transaction', async () => {
@@ -629,6 +638,7 @@ describe('PostsService', () => {
       expect(mockFrameCover.chooseImage).toHaveBeenCalledWith(
         'frame-1',
         '/uploads/cover.webp',
+        mockTx,
       );
       expect(mockFrameCover.choose).not.toHaveBeenCalled();
     });
@@ -751,11 +761,12 @@ describe('PostsService', () => {
       const result = await service.create('user-1', { caption: 'Hello' });
 
       expect(result).toMatchObject({ id: 'unchecked-post' });
-      expect(
-        mockPostDistributionService.dispatchPostPublished,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'unchecked-post' }),
-        expect.objectContaining({ moderationUnchecked: true }),
+      expect(mockPostDistributionService.recordPublished).toHaveBeenCalledWith(
+        mockTx,
+        'unchecked-post',
+        {
+          moderationUnchecked: true,
+        },
       );
     });
 
@@ -781,11 +792,12 @@ describe('PostsService', () => {
 
       await service.create('user-1', { caption: 'Hello' });
 
-      expect(
-        mockPostDistributionService.dispatchPostPublished,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'checked-post' }),
-        expect.objectContaining({ moderationUnchecked: false }),
+      expect(mockPostDistributionService.recordPublished).toHaveBeenCalledWith(
+        mockTx,
+        'checked-post',
+        {
+          moderationUnchecked: false,
+        },
       );
     });
 
@@ -823,7 +835,7 @@ describe('PostsService', () => {
 
       expect(result).toBeDefined();
       expect(
-        mockPostDistributionService.dispatchPostPublished,
+        mockPostDistributionService.recordPublished,
       ).not.toHaveBeenCalled();
     });
 
@@ -860,12 +872,12 @@ describe('PostsService', () => {
         postHashtag: { create: vi.fn(), createMany: vi.fn() },
       };
 
-      mockPrismaService.$transaction.mockImplementation(
-        async (
-          callback: (tx: Partial<PrismaService>) => Promise<unknown>,
-        ): Promise<unknown> =>
-          callback(mockTx as unknown as Partial<PrismaService>),
-      );
+      let sentInside = -1;
+      mockPrismaService.$transaction.mockImplementation(async (callback) => {
+        const done = await callback(mockTx);
+        sentInside = mockPostDistributionService.sendRecorded.mock.calls.length;
+        return done;
+      });
 
       // Who lets the author tag them, and who approves tags by hand.
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
@@ -922,13 +934,14 @@ describe('PostsService', () => {
         skipDuplicates: true,
       });
 
-      expect(
-        mockPostDistributionService.dispatchPostPublished,
-      ).toHaveBeenCalledWith(expect.objectContaining({ id: 'post-1' }), {
-        caption: 'Hello #world #alpha @user2',
-        uniqueMentions: ['user2'],
-        moderationUnchecked: false,
-      });
+      expect(mockPostDistributionService.recordPublished).toHaveBeenCalledWith(
+        mockTx,
+        'post-1',
+        { moderationUnchecked: false },
+      );
+      // Sent only once the post is saved.
+      expect(sentInside).toBe(0);
+      expect(mockPostDistributionService.sendRecorded).toHaveBeenCalledTimes(1);
     });
 
     it('should create post with multiple media items', async () => {

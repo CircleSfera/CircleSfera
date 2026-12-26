@@ -27,7 +27,8 @@ describe('MaintenanceService', () => {
     announcePublished: vi.fn().mockResolvedValue(undefined),
   };
   const mockPostDistribution = {
-    dispatchScheduledPostPublished: vi.fn().mockResolvedValue(undefined),
+    recordPublished: vi.fn().mockResolvedValue(undefined),
+    sendRecorded: vi.fn(),
   };
 
   const mockCache = { del: vi.fn() };
@@ -87,6 +88,7 @@ describe('MaintenanceService', () => {
     dataExportRequest: { deleteMany: vi.fn() },
     adCampaignPayment: { deleteMany: vi.fn() },
     adConsentProof: { deleteMany: vi.fn() },
+    outboxEvent: { deleteMany: vi.fn() },
     companyVerification: { deleteMany: vi.fn() },
     waitlist: { deleteMany: vi.fn() },
     interactionEvent: {
@@ -1036,6 +1038,17 @@ describe('MaintenanceService', () => {
   });
 
   describe('publishScheduledPosts', () => {
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation(
+        async (fn: (tx: unknown) => unknown) => fn(mockPrismaService),
+      );
+    });
+
+    afterEach(() => {
+      mockPrismaService.$transaction.mockReset();
+      mockPrismaService.$transaction.mockResolvedValue([]);
+    });
+
     it('should return early when no scheduled posts or stories exist', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([]);
       mockPrismaService.story.findMany.mockResolvedValue([]);
@@ -1069,9 +1082,12 @@ describe('MaintenanceService', () => {
       });
       // It reaches feeds, tells its mentions and is moderated, as a post
       // shared at once.
-      expect(
-        mockPostDistribution.dispatchScheduledPostPublished,
-      ).toHaveBeenCalledWith('post-1');
+      expect(mockPostDistribution.recordPublished).toHaveBeenCalledWith(
+        mockPrismaService,
+        'post-1',
+        { moderationUnchecked: true },
+      );
+      expect(mockPostDistribution.sendRecorded).toHaveBeenCalledTimes(1);
       expect(mockPrismaService.story.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'story-1',
@@ -1104,7 +1120,7 @@ describe('MaintenanceService', () => {
       expect(mockStories.announcePublished).toHaveBeenCalledWith('mine');
     });
 
-    it('sends a post out only on the server that published it, and goes on when sending fails', async () => {
+    it('sends a post out only on the server that published it, and goes on when one cannot be published', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([
         { id: 'taken' },
         { id: 'first' },
@@ -1115,15 +1131,15 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce({ count: 0 })
         .mockResolvedValueOnce({ count: 1 })
         .mockResolvedValueOnce({ count: 1 });
-      mockPostDistribution.dispatchScheduledPostPublished.mockRejectedValueOnce(
-        new Error('queue'),
+      mockPostDistribution.recordPublished.mockRejectedValueOnce(
+        new Error('database'),
       );
 
       await expect(service.publishScheduledPosts()).resolves.toBeUndefined();
 
       expect(
-        mockPostDistribution.dispatchScheduledPostPublished.mock.calls,
-      ).toEqual([['first'], ['second']]);
+        mockPostDistribution.recordPublished.mock.calls.map(([, id]) => id),
+      ).toEqual(['first', 'second']);
     });
 
     it('should catch errors gracefully', async () => {
@@ -1152,6 +1168,7 @@ describe('MaintenanceService', () => {
         'adCampaignPayment',
         'promotion',
         'adConsentProof',
+        'outboxEvent',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -1192,6 +1209,14 @@ describe('MaintenanceService', () => {
         where: {
           status: 'FAILED',
           createdAt: { lt: new Date(now.getTime() - 7 * DAY) },
+        },
+      });
+      // What each post left to do, once it is done; nothing of others.
+      expect(mockPrismaService.outboxEvent.deleteMany).toHaveBeenCalledWith({
+        where: {
+          status: 'PUBLISHED',
+          eventName: { in: ['post-published', 'cover'] },
+          publishedAt: { lt: new Date(now.getTime() - 7 * DAY) },
         },
       });
       // Each proof says itself how long it is kept.

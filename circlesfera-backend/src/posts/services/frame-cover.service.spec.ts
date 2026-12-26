@@ -11,7 +11,7 @@ describe('FrameCoverService', () => {
     postMedia: { update: vi.fn() },
     media: { updateMany: vi.fn() },
   };
-  const queue = { add: vi.fn() };
+  const outbox = { enqueue: vi.fn(), triggerImmediatePublish: vi.fn() };
   const uploads = { ownsUrl: vi.fn() };
   const storedFiles = { assertOwnedBy: vi.fn() };
   let service: FrameCoverService;
@@ -28,7 +28,7 @@ describe('FrameCoverService', () => {
     storedFiles.assertOwnedBy.mockResolvedValue(undefined);
     service = new FrameCoverService(
       prisma as never,
-      queue as never,
+      outbox as never,
       uploads as never,
       storedFiles as never,
     );
@@ -39,8 +39,9 @@ describe('FrameCoverService', () => {
 
     const makeImage = await service.choose('frame-1', 4200);
     // Not before the change is written: it would find the moment before.
-    expect(queue.add).not.toHaveBeenCalled();
-    await makeImage();
+    expect(outbox.triggerImmediatePublish).not.toHaveBeenCalled();
+    makeImage();
+    expect(outbox.triggerImmediatePublish).toHaveBeenCalled();
 
     expect(prisma.post.findUnique.mock.calls[0][0]).toMatchObject({
       where: { id: 'frame-1' },
@@ -50,7 +51,11 @@ describe('FrameCoverService', () => {
       where: { id: 'pm-1' },
       data: { coverTimeMs: 4200, coverImageUrl: null },
     });
-    expect(queue.add).toHaveBeenCalledWith('cover', { postMediaId: 'pm-1' });
+    expect(outbox.enqueue).toHaveBeenCalledWith(prisma, {
+      queueName: 'video-transcoding',
+      eventName: 'cover',
+      payload: { postMediaId: 'pm-1' },
+    });
   });
 
   it.each([
@@ -67,7 +72,7 @@ describe('FrameCoverService', () => {
       service.chooseImage('p-1', '/uploads/cover.webp'),
     ).rejects.toThrow('Only a frame has a cover to choose');
     expect(prisma.postMedia.update).not.toHaveBeenCalled();
-    expect(queue.add).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
     expect(storedFiles.assertOwnedBy).not.toHaveBeenCalled();
   });
 
@@ -77,9 +82,11 @@ describe('FrameCoverService', () => {
 
       await service.chooseImage('frame-1', '/uploads/cover.webp');
 
-      expect(storedFiles.assertOwnedBy).toHaveBeenCalledWith('author-1', [
-        '/uploads/cover.webp',
-      ]);
+      expect(storedFiles.assertOwnedBy).toHaveBeenCalledWith(
+        'author-1',
+        ['/uploads/cover.webp'],
+        prisma,
+      );
       expect(prisma.postMedia.update).toHaveBeenCalledWith({
         where: { id: 'pm-1' },
         data: {
@@ -93,7 +100,7 @@ describe('FrameCoverService', () => {
         data: { thumbnailUrl: '/uploads/cover.webp' },
       });
       // Nothing is made in the background for an image.
-      expect(queue.add).not.toHaveBeenCalled();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
     it('writes no shared record for a frame whose media has none', async () => {

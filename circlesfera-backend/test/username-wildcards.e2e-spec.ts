@@ -450,9 +450,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       });
 
       const reached = await mentioned(() =>
-        app
-          .get(PostDistributionService)
-          .dispatchScheduledPostPublished(post.id),
+        app.get(PostDistributionService).sendOut(post.id),
       );
 
       expect(reached).toEqual([profiles[under.username].id]);

@@ -317,6 +317,7 @@ export class AIProcessor extends WorkerHost {
     }
   }
 
+  // Answers whose it is, or nothing when it was left as it is.
   private async hideTargetAndGetAuthorProfileId(
     targetType: 'POST' | 'STORY' | 'COMMENT',
     targetId: string,
@@ -324,35 +325,42 @@ export class AIProcessor extends WorkerHost {
       moderationStatus: ModerationStatus;
       moderationNote: string;
     },
-  ): Promise<string | null> {
+  ): Promise<string | null | undefined> {
+    // Never over a stricter decision: what staff removed stays removed, and
+    // what is hidden is not shown again for being only flagged.
+    const { moderationStatus } = updateData;
+    const where = {
+      id: targetId,
+      moderationStatus: {
+        notIn:
+          moderationStatus === ModerationStatus.FLAGGED
+            ? [ModerationStatus.HIDDEN, ModerationStatus.REMOVED]
+            : [ModerationStatus.REMOVED],
+      },
+    };
     // The six months to appeal hidden or removed content count from now.
     const data =
       updateData.moderationStatus === 'HIDDEN' ||
       updateData.moderationStatus === 'REMOVED'
         ? { ...updateData, moderatedAt: new Date() }
         : updateData;
-    if (targetType === 'POST') {
-      const res = await this.prisma.post.update({
-        where: { id: targetId },
-        data,
-        select: { profileId: true },
-      });
-      return res.profileId;
+    const change = { where, data, select: { profileId: true } } as const;
+    try {
+      const { profileId } =
+        targetType === 'POST'
+          ? await this.prisma.post.update(change)
+          : targetType === 'STORY'
+            ? await this.prisma.story.update(change)
+            : await this.prisma.comment.update(change);
+      return profileId;
+    } catch (error) {
+      // No such row: deleted, or decided already.
+      if ((error as { code?: string })?.code !== 'P2025') throw error;
+      this.logger.log(
+        `${targetType} ${targetId} is gone or already decided: left as it is`,
+      );
+      return undefined;
     }
-    if (targetType === 'STORY') {
-      const res = await this.prisma.story.update({
-        where: { id: targetId },
-        data,
-        select: { profileId: true },
-      });
-      return res.profileId;
-    }
-    const res = await this.prisma.comment.update({
-      where: { id: targetId },
-      data,
-      select: { profileId: true },
-    });
-    return res.profileId;
   }
 
   private async fileAutomatedReportAndNotify(params: {
@@ -525,6 +533,7 @@ export class AIProcessor extends WorkerHost {
             targetId,
             updateData,
           );
+          if (authorProfileId === undefined) return;
           await this.fileAutomatedReportAndNotify({
             targetType,
             targetId,
@@ -586,6 +595,7 @@ export class AIProcessor extends WorkerHost {
           targetId,
           updateData,
         );
+        if (authorProfileId === undefined) return;
         await this.fileAutomatedReportAndNotify({
           targetType,
           targetId,

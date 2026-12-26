@@ -111,6 +111,9 @@ export class OperationalMetricsService {
     @Optional()
     @InjectQueue('live-replays')
     private readonly liveReplaysQueue?: Queue,
+    @Optional()
+    @InjectQueue('posts-processing')
+    private readonly postsQueue?: Queue,
   ) {
     this.alertGate = new DailyAlertGate(redis, 'ops:queue-alert');
   }
@@ -138,6 +141,7 @@ export class OperationalMetricsService {
       this.analyticsQueue,
       this.aiQueue,
       this.liveReplaysQueue,
+      this.postsQueue,
     ].filter((q): q is Queue => Boolean(q));
   }
 

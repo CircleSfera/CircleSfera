@@ -780,6 +780,38 @@ describe('AIProcessor', () => {
       ]);
     });
 
+    it.each([
+      ['a known signature', [{ id: 's', category: 'hate', similarity: 0.95 }]],
+      ['the check of the service', []],
+    ])(
+      'leaves alone what staff removed, or is gone, when %s flags it',
+      async (_what, matches) => {
+        aiService.generateEmbedding.mockResolvedValue([0.9]);
+        prisma.$queryRaw.mockResolvedValue(matches);
+        aiService.moderateContent.mockResolvedValue({
+          flagged: true,
+          categories: { illicit: true },
+        });
+        prisma.post.update.mockRejectedValue(
+          Object.assign(new Error('no row'), { code: 'P2025' }),
+        );
+
+        await processor.process({
+          name: 'moderate-content',
+          data: {
+            targetId: 'p-gone',
+            targetType: 'POST',
+            text: 'text',
+            mediaUrls: ['a.jpg'],
+          },
+        } as Job);
+
+        expect(prisma.post.update).toHaveBeenCalledTimes(1);
+        expect(prisma.report.create).not.toHaveBeenCalled();
+        expect(eventEmitter.emit).not.toHaveBeenCalled();
+      },
+    );
+
     it('triggers Vector Firewall and blocks content early without calling OpenAI', async () => {
       const job = {
         name: 'moderate-content',
@@ -796,7 +828,7 @@ describe('AIProcessor', () => {
       await processor.process(job);
 
       expect(prisma.post.update).toHaveBeenCalledWith({
-        where: { id: 'p-bad' },
+        where: { id: 'p-bad', moderationStatus: { notIn: ['REMOVED'] } },
         data: {
           moderationStatus: ModerationStatus.HIDDEN,
           moderationNote: expect.stringContaining('[AI Vector Firewall]'),
@@ -920,7 +952,10 @@ describe('AIProcessor', () => {
       expect(prisma.$executeRaw).toHaveBeenCalled();
 
       expect(prisma.post.update).toHaveBeenCalledWith({
-        where: { id: 'p-flagged' },
+        where: {
+          id: 'p-flagged',
+          moderationStatus: { notIn: ['HIDDEN', 'REMOVED'] },
+        },
         data: {
           moderationStatus: ModerationStatus.FLAGGED,
           moderationNote: expect.stringContaining('illicit'),
@@ -973,7 +1008,7 @@ describe('AIProcessor', () => {
       await processor.process(job);
 
       expect(prisma.post.update).toHaveBeenCalledWith({
-        where: { id: 'p-flagged-2' },
+        where: { id: 'p-flagged-2', moderationStatus: { notIn: ['REMOVED'] } },
         data: {
           moderationStatus: ModerationStatus.HIDDEN,
           moderationNote: expect.stringContaining('sexual'),
@@ -1017,7 +1052,7 @@ describe('AIProcessor', () => {
         await processor.process(job);
 
         expect(prisma.story.update).toHaveBeenCalledWith({
-          where: { id: `s-${cat}` },
+          where: { id: `s-${cat}`, moderationStatus: { notIn: ['REMOVED'] } },
           data: {
             moderationStatus: ModerationStatus.HIDDEN,
             moderationNote: expect.stringContaining(cat),

@@ -1,9 +1,13 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { QUEUE_NAMES } from '../src/common/constants/queue-policy.constants.js';
+import { OutboxService } from '../src/outbox/outbox.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -111,6 +115,65 @@ describe('Posts (e2e)', () => {
         expect(res.body.media[0].url).toBe(postData.media[0].url);
       });
   });
+
+  // What follows from a post is written down with it, so a queue that does not
+  // answer delays it and never loses it, nor fails the person sharing.
+  it('/api/v1/posts (POST) - is saved while the queue fails, and sent out once it works', async () => {
+    const posts = app.get<Queue>(getQueueToken(QUEUE_NAMES.POSTS_PROCESSING), {
+      strict: false,
+    });
+    const feeds = app.get<Queue>(getQueueToken(QUEUE_NAMES.FEED_FANOUT), {
+      strict: false,
+    });
+    const down = vi
+      .spyOn(posts, 'add')
+      .mockRejectedValue(new Error('the queue does not answer'));
+    let postId = '';
+    const work = () =>
+      prisma.outboxEvent.findFirstOrThrow({
+        where: { payload: { path: ['postId'], equals: postId } },
+      });
+
+    try {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/posts')
+        .set('Cookie', [`access_token=${accessToken}`, csrfCookie])
+        .set('x-csrf-token', csrfToken)
+        .send({
+          caption: 'Shared while the queue was down',
+          media: [
+            {
+              url: 'https://res.cloudinary.com/dummy/image/upload/v1/test.jpg',
+              type: 'image',
+            },
+          ],
+        })
+        .expect(201);
+      postId = res.body.id;
+      await vi.waitFor(
+        async () => {
+          await app.get(OutboxService).publishPendingEvents();
+          expect((await work()).retryCount).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 200 },
+      );
+      expect(await feeds.getJob(`published-distribute-${postId}`)).toBeFalsy();
+    } finally {
+      down.mockRestore();
+    }
+
+    await vi.waitFor(
+      async () => {
+        await app.get(OutboxService).publishPendingEvents();
+        expect((await work()).status).toBe('PUBLISHED');
+        expect(
+          await feeds.getJob(`published-distribute-${postId}`),
+        ).toBeTruthy();
+      },
+      { timeout: 15_000, interval: 200 },
+    );
+    await prisma.outboxEvent.delete({ where: { id: (await work()).id } });
+  }, 40_000);
 
   it('/api/v1/posts (GET) - Find the created post in feed', () => {
     return request(app.getHttpServer())
