@@ -25,7 +25,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // Ads: what is kept to choose them and how to object, and who may buy them.
   // Its fingerprint takes in the Community Guidelines, the words announced and
   // those that replace them on the day.
-  '2027-01-20': '797008bc',
+  '2027-01-20': '0ee2da86',
 };
 
 // Each payment of an ad campaign records the version of the advertising

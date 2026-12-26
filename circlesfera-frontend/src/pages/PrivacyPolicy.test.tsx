@@ -101,23 +101,26 @@ describe('PrivacyPolicy', () => {
   });
 
   // The approved wording: what is kept of the Waitlist, and the ways out.
-  it('says what the Waitlist keeps, and how to leave it', () => {
-    const esText = es.legal.privacy.sections;
-    const enText = en.legal.privacy.sections;
+  it.each(['sections', 'next'] as const)(
+    'says what the Waitlist keeps, and how to leave it (%s)',
+    (version) => {
+      const esText = es.legal.privacy[version];
+      const enText = en.legal.privacy[version];
 
-    expect(esText.s2_content).toContain(
-      '\n• Waitlist: si te apuntas, tu correo, el idioma de la app, la fecha y cuándo te avisamos.',
-    );
-    expect(esText.s3_content).toContain(
-      'Puedes retirarlo cuando quieras con el enlace para salir que lleva cada correo o escribiendo a legal@circlesfera.com.',
-    );
-    expect(enText.s2_content).toContain(
-      '\n• Waitlist: if you join it, your email address, the language of the app, the date and when we told you.',
-    );
-    expect(enText.s3_content).toContain(
-      'You can withdraw it at any time with the link to leave in each email or by writing to legal@circlesfera.com.',
-    );
-  });
+      expect(esText.s2_content).toContain(
+        '\n• Waitlist: si te apuntas, tu correo, el idioma de la app, la fecha y cuándo te avisamos.',
+      );
+      expect(esText.s3_content).toContain(
+        'Puedes retirarlo cuando quieras con el enlace para salir que lleva cada correo o escribiendo a legal@circlesfera.com.',
+      );
+      expect(enText.s2_content).toContain(
+        '\n• Waitlist: if you join it, your email address, the language of the app, the date and when we told you.',
+      );
+      expect(enText.s3_content).toContain(
+        'You can withdraw it at any time with the link to leave in each email or by writing to legal@circlesfera.com.',
+      );
+    },
+  );
 
   // The approved texts: what the code keeps, for how long
   // (stored-files, removed-content erasure, live recordings, maintenance).
