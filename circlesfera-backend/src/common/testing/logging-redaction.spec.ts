@@ -230,6 +230,8 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(paths).toContain('req.headers["x-helpdesk-signature"]');
       // The file address the proxy asks about, which may carry a grant.
       expect(paths).toContain('req.headers["x-original-uri"]');
+      // The page a call comes from, whose address may have a token.
+      expect(paths).toContain('req.headers.referer');
       expect(paths).toContain('res.headers["set-cookie"]');
       expect(paths).toContain('req.body.password');
       expect(paths).toContain('req.body.refreshToken');
@@ -242,6 +244,20 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
   });
 
   describe('Sentry Scrubbing (scrubSentryBreadcrumb & scrubSentryEvent)', () => {
+    it('keeps the token of a link in an email out of an event', () => {
+      const event = scrubSentryEvent({
+        request: {
+          headers: {
+            referer: 'https://example.com/accounts/signup?token=secret.link',
+          },
+          data: { invitationToken: 'secret.link' },
+        },
+      });
+      expect(JSON.stringify(event)).not.toContain('secret.link');
+      // And out of a trace, which only this list filters.
+      expect(SENTRY_DENIED_FIELDS).toContain('referer');
+    });
+
     it('scrubs breadcrumb messages and data', () => {
       const breadcrumb = {
         category: 'auth',

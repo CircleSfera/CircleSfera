@@ -74,6 +74,14 @@ export class RegisterDto implements IRegisterDto {
   @IsString()
   visitorId?: string;
 
+  // The token of the personal link sent to someone of the Waitlist: it creates
+  // their account while sign-ups are closed to everyone else.
+  @ApiProperty({ required: false, type: () => String, maxLength: 256 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  invitationToken?: string;
+
   // App language at sign-up, for the emails sent to the new account.
   @ApiProperty({ required: false, enum: SUPPORTED_LOCALES })
   @IsOptional()

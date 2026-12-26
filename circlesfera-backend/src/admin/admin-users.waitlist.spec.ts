@@ -7,11 +7,12 @@ describe('AdminUsersService: the Waitlist', () => {
   const prisma = {
     waitlist: {
       findFirst: vi.fn(),
-      findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
     adminAuditLog: { create: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn((act: (tx: unknown) => unknown) => act(prisma)),
   };
   const none = {} as never;
   const service = new AdminUsersService(
@@ -28,7 +29,7 @@ describe('AdminUsersService: the Waitlist', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.waitlist.findFirst.mockResolvedValue(null);
-    prisma.waitlist.findUnique.mockResolvedValue({ email: 'ana@example.com' });
+    prisma.$queryRaw.mockResolvedValue([{ email: 'ana@example.com' }]);
     prisma.waitlist.create.mockResolvedValue({ id: 'w-1' });
     prisma.waitlist.update.mockResolvedValue({ id: 'w-1' });
   });
@@ -82,6 +83,10 @@ describe('AdminUsersService: the Waitlist', () => {
       // The new address is still to be told of the opening.
       data: { email: 'eva@example.com', name: 'Eva', toldOpenAt: null },
     });
+    // The address it is compared with is held until the new one is written.
+    expect(prisma.$queryRaw.mock.lastCall?.[0].join('')).toContain(
+      'FOR UPDATE',
+    );
     expect(logged().details).toBe('Changed: email, name');
 
     // The panel sends the email also when only the name changes.

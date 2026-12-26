@@ -26,6 +26,9 @@ export interface EmailCopy {
     subject: string;
     title: string;
     body: string;
+    // While sign-ups are closed to everyone else.
+    firstTitle: string;
+    firstBody: string;
     button: string;
     footer: string;
   };
@@ -185,6 +188,9 @@ const en: EmailCopy = {
     subject: 'You can create your CircleSfera account',
     title: 'The door is open',
     body: 'You are on the CircleSfera Waitlist to know when you could create your account. You can now. You must be 16 or older.',
+    firstTitle: 'It is your turn',
+    firstBody:
+      'The Waitlist comes in first: you can create your account and choose your username before we open to everyone. This link is yours alone and creates one account, with this email address. You must be 16 or older.',
     button: 'Create my account',
     footer:
       'If you would rather not, use the link below and we will delete this address.',
@@ -379,6 +385,9 @@ const es: EmailCopy = {
     subject: 'Ya puedes crear tu cuenta en CircleSfera',
     title: 'La puerta está abierta',
     body: 'Estás en la Waitlist de CircleSfera para saber cuándo podías crear tu cuenta. Ya puedes. Debes tener 16 años o más.',
+    firstTitle: 'Te toca entrar',
+    firstBody:
+      'La Waitlist entra primero: ya puedes crear tu cuenta y elegir tu nombre de usuario antes de que abramos a todo el mundo. Este enlace es solo tuyo y crea una cuenta, con esta dirección de correo. Debes tener 16 años o más.',
     button: 'Crear mi cuenta',
     footer:
       'Si prefieres no hacerlo, usa el enlace de abajo y borramos esta dirección.',

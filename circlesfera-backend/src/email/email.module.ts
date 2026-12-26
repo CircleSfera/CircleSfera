@@ -7,7 +7,7 @@ import {
 import { EmailService } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
 import { EmailProcessor } from './processors/email.processor.js';
-import { WaitlistLeave } from './waitlist-leave.js';
+import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 @Module({
   imports: [
@@ -20,7 +20,13 @@ import { WaitlistLeave } from './waitlist-leave.js';
     EmailProcessor,
     NewsletterUnsubscribe,
     WaitlistLeave,
+    WaitlistInvitation,
   ],
-  exports: [EmailService, NewsletterUnsubscribe, WaitlistLeave],
+  exports: [
+    EmailService,
+    NewsletterUnsubscribe,
+    WaitlistLeave,
+    WaitlistInvitation,
+  ],
 })
 export class EmailModule {}

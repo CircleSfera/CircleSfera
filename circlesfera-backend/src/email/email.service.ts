@@ -22,7 +22,7 @@ import {
   type RenderedEmail,
 } from './email-templates.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
-import { WaitlistLeave } from './waitlist-leave.js';
+import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 // An address as the logs may show it: the first letter and the domain.
 export function maskEmail(address: string): string {
@@ -39,8 +39,9 @@ export interface SendMailOptions {
   replyTo?: string;
   // Extra message headers (the unsubscribe headers of a newsletter).
   headers?: Record<string, string>;
-  // An answer staff wrote by hand to someone reached only by email, or the
-  // notice that a password was changed: never held back by the
+  // An answer staff wrote by hand to someone reached only by email, the
+  // notice that a password was changed, or that of the opening to someone of
+  // the Waitlist: never held back by the
   // per-recipient ceiling, which receipts, reminders and reset requests
   // anyone can trigger may have filled. Not sent on to the provider.
   outsideRecipientQuota?: boolean;
@@ -117,6 +118,8 @@ export class EmailService {
     @Inject(NewsletterUnsubscribe)
     private readonly newsletterUnsubscribe: NewsletterUnsubscribe,
     @Inject(WaitlistLeave) private readonly waitlistLeave: WaitlistLeave,
+    @Inject(WaitlistInvitation)
+    private readonly waitlistInvitation: WaitlistInvitation,
   ) {
     const apiKey = this.configService.get<string>('BREVO_API_KEY');
     if (apiKey) {
@@ -181,15 +184,37 @@ export class EmailService {
     await this.sendToWaitlist(email, locale, EmailTemplates.waitlistJoined);
   }
 
-  // Accounts can be created now: what the Waitlist was joined for.
-  async sendWaitlistOpenEmail(email: string, locale: EmailContext['locale']) {
-    await this.sendToWaitlist(email, locale, EmailTemplates.waitlistOpen);
+  // They can create their account now: what the Waitlist was joined for. The
+  // link is theirs alone, and works before sign-ups open to everyone, which
+  // the email says when it is so. Never held back by the ceiling of emails to
+  // one address: whoever is told is not told again.
+  async sendWaitlistOpenEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    beforeEveryone: boolean,
+  ) {
+    const token = encodeURIComponent(
+      this.waitlistInvitation.tokenForEmail(email),
+    );
+    const signUpUrl = `${this.frontendUrl()}/accounts/signup?token=${token}`;
+    await this.sendToWaitlist(
+      email,
+      locale,
+      (ctx, leaveUrl) =>
+        EmailTemplates.waitlistOpen(ctx, {
+          signUpUrl,
+          leaveUrl,
+          beforeEveryone,
+        }),
+      true,
+    );
   }
 
   private async sendToWaitlist(
     email: string,
     locale: EmailContext['locale'],
     write: (ctx: EmailContext, leaveUrl: string) => RenderedEmail,
+    outsideRecipientQuota = false,
   ) {
     const frontendUrl = this.frontendUrl();
     const token = encodeURIComponent(this.waitlistLeave.tokenForEmail(email));
@@ -201,6 +226,7 @@ export class EmailService {
       ),
       undefined,
       this.oneClick(`${frontendUrl}/api/v1/waitlist/leave?token=${token}`),
+      outsideRecipientQuota,
     );
   }
 

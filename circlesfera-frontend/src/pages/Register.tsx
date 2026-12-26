@@ -3,11 +3,12 @@ import {
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from '@circlesfera/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import InvitationOver from '../components/auth/InvitationOver';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
 import { BrandName } from '../components/ui/BrandName';
@@ -19,8 +20,9 @@ import {
 import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
+import { waitlistApi } from '../services/waitlist.service';
 import { useAuthStore } from '../stores/authStore';
-import { apiErrorCode } from '../utils/apiErrorMessage';
+import { apiErrorCode, apiErrorStatus } from '../utils/apiErrorMessage';
 import { toAppLocale } from '../utils/appLocale';
 import { logger } from '../utils/logger';
 import {
@@ -31,14 +33,66 @@ import {
 import { getVisitorId } from '../utils/visitorId';
 
 /**
- * Creates an account. While none can be created it goes to the front page,
- * where the Waitlist is joined.
+ * The address a personal link of the Waitlist invites, or null when the link
+ * creates no account any more. Asked again only when the person says so, even
+ * if it failed: the page never changes under someone who is filling it in.
+ */
+function useInvitation(token: string | null) {
+  return useQuery({
+    queryKey: ['waitlist-invitation', token],
+    queryFn: async () => {
+      try {
+        return (await waitlistApi.invitation(token ?? '')).data.email;
+      } catch (error) {
+        if (apiErrorStatus(error) === 400) return null;
+        throw error;
+      }
+    },
+    enabled: !!token,
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnReconnect: false,
+    networkMode: 'always',
+  });
+}
+
+/**
+ * Creates an account. While sign-ups are closed only the people of the
+ * Waitlist do, with the link sent to them; everyone else goes to the front
+ * page, where the Waitlist is joined.
  */
 export default function Register() {
   const open = useRegistrationOpen();
   const [searchParams] = useSearchParams();
-  if (open === undefined) return null;
-  if (open) return <RegisterForm />;
+  const token = searchParams.get('token');
+  const invitation = useInvitation(token);
+  const isFirstAnswer = invitation.isLoading && !invitation.errorUpdateCount;
+  if (open === undefined || isFirstAnswer) return null;
+  if (token && invitation.data) {
+    return (
+      <RegisterForm
+        key={token}
+        invitationToken={token}
+        invitedEmail={invitation.data}
+        onlyInvited={!open}
+      />
+    );
+  }
+  if (open) {
+    // A link that could not be looked at goes with the sign-up: sign-ups are
+    // taken as open when that could not be asked either, and the server says.
+    const unread = invitation.data === undefined ? token : null;
+    return <RegisterForm invitationToken={unread ?? undefined} />;
+  }
+  if (token) {
+    return (
+      <InvitationOver
+        isRetrying={invitation.isFetching}
+        onRetry={
+          invitation.data === null ? undefined : () => invitation.refetch()
+        }
+      />
+    );
+  }
   return (
     <Navigate
       to={withReturnPath('/', searchParams.get(RETURN_PARAM))}
@@ -47,7 +101,19 @@ export default function Register() {
   );
 }
 
-function RegisterForm() {
+interface RegisterFormProps {
+  /** The token of a personal link of the Waitlist, and the address it is for. */
+  invitationToken?: string;
+  invitedEmail?: string;
+  /** While sign-ups are closed, the invited address is the only one accepted. */
+  onlyInvited?: boolean;
+}
+
+function RegisterForm({
+  invitationToken,
+  invitedEmail = '',
+  onlyInvited = false,
+}: RegisterFormProps) {
   const navigate = useNavigate();
   // What the visitor opened before being asked for an account.
   const [searchParams] = useSearchParams();
@@ -55,7 +121,7 @@ function RegisterForm() {
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const setProfile = useAuthStore((state) => state.setProfile);
   const { t, i18n } = useTranslation();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invitedEmail);
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
@@ -79,6 +145,7 @@ function RegisterForm() {
         dateOfBirth,
         captchaToken: captchaToken || undefined,
         visitorId,
+        invitationToken,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
         newsletter: !noNewsletter,
       });
@@ -160,11 +227,21 @@ function RegisterForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
+                readOnly={onlyInvited}
+                aria-describedby={onlyInvited ? 'email-hint' : undefined}
+                className="input-glass w-full px-4 text-white read-only:opacity-60 placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('auth.register.email_placeholder')}
                 autoComplete="email"
               />
+              {onlyInvited && (
+                <p
+                  id="email-hint"
+                  className="mt-1 px-1 text-xs text-white/60 font-medium"
+                >
+                  {t('auth.invitation.email_hint')}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

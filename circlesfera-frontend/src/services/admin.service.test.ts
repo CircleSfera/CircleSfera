@@ -878,9 +878,9 @@ const cases: Case[] = [
   ],
   [
     'tellWaitlistOpen',
-    () => adminApi.tellWaitlistOpen(),
+    () => adminApi.tellWaitlistOpen(50),
     'post',
-    ['admin/waitlist/opening'],
+    ['admin/waitlist/opening', { count: 50 }],
   ],
   [
     'sendBroadcast',

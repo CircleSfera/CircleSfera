@@ -25,6 +25,10 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'resettoken',
   'verification_token',
   'verificationtoken',
+  'invitation_token',
+  'invitationtoken',
+  // The page a call comes from: opened from an email, its address has a token.
+  'referer',
   'csrf_token',
   'csrftoken',
   'csrf',
@@ -101,6 +105,8 @@ export const SENTRY_DENIED_FIELDS = [
   // The address of a stored file the proxy asks about, which may carry a
   // grant to read the file.
   'original-uri',
+  // The page a call comes from: opened from an email, its address has a token.
+  'referer',
   // What tells a renewal sent again from a stolen session.
   'renewal-id',
 ];
@@ -297,6 +303,9 @@ export function createPinoRedactPaths(): string[] {
     // The address of a stored file the proxy asks about: it may carry a
     // grant to read the file in its path.
     'req.headers["x-original-uri"]',
+    // The page a call comes from: opened from an email, its address has a
+    // token.
+    'req.headers.referer',
 
     // HTTP Response Headers
     'res.headers["set-cookie"]',
@@ -308,6 +317,7 @@ export function createPinoRedactPaths(): string[] {
     'req.body.confirmPassword',
     'req.body.oldPassword',
     'req.body.token',
+    'req.body.invitationToken',
     'req.body.refreshToken',
     'req.body.accessToken',
     'req.body.secret',

@@ -1225,7 +1225,15 @@
       "cancel": "Cancel and back to login"
     },
     "captcha_required": "Please complete the security check.",
-    "captcha_unavailable": "The security check is not ready yet. Reload the page in a minute."
+    "captcha_unavailable": "The security check is not ready yet. Reload the page in a minute.",
+    "invitation": {
+      "email_hint": "The address you left on the Waitlist.",
+      "over_title": "This link no longer works",
+      "over_body": "If you already created your account with it, sign in. If not, join the Waitlist again and we will write to you.",
+      "failed_title": "We could not open your invitation",
+      "failed_body": "Your place is still saved. Check your connection and try again.",
+      "retry": "Try again"
+    }
   },
   "legal": {
     "nav": {
@@ -4773,7 +4781,6 @@
       "toast_delete_error": "Could not delete the entry",
       "told_on": "Told on {{date}}",
       "opening": {
-        "closed": "Sign-ups are closed. Once you open them in Settings, you can tell the Waitlist here.",
         "waiting_one": "{{count}} person does not know yet that they can create their account.",
         "waiting_other": "{{count}} people do not know yet that they can create their account.",
         "button": "Tell them",
@@ -4786,7 +4793,14 @@
         "told_one": "{{count}} person told",
         "told_other": "{{count}} people told",
         "stopped": "Not everyone could be told. Try again.",
-        "error": "They could not be told. Try again."
+        "error": "They could not be told. Try again.",
+        "group": "How many people",
+        "invite_waiting_one": "{{count}} person is waiting for an invitation. They come in before you open sign-ups.",
+        "invite_waiting_other": "{{count}} people are waiting for an invitation. They come in before you open sign-ups.",
+        "invite_button": "Invite",
+        "invite_title": "Invite the Waitlist?",
+        "invite_note": "Each link creates one account, with the email that person left.",
+        "load_failed": "How many people are still waiting could not be loaded."
       }
     },
     "verification": {

@@ -18,7 +18,11 @@ import { WaitlistService } from './waitlist.service.js';
 
 describe('WaitlistController', () => {
   let app: INestApplication;
-  const waitlist = { join: vi.fn(), leave: vi.fn() };
+  const waitlist = {
+    join: vi.fn(),
+    leave: vi.fn(),
+    invitedEmail: vi.fn(),
+  };
   const turnstile = { assertValid: vi.fn() };
   const tokens = new WaitlistLeave({
     get: () => 'a-long-server-secret',
@@ -79,6 +83,23 @@ describe('WaitlistController', () => {
       .expect(400);
     await request(app.getHttpServer()).post(leave).expect(400);
     expect(waitlist.leave).not.toHaveBeenCalled();
+  });
+
+  it('tells the address of a link to whoever holds it, and nothing of one that is over', async () => {
+    const ask = (body: object) =>
+      request(app.getHttpServer())
+        .post('/api/v1/waitlist/invitation')
+        .send(body);
+    waitlist.invitedEmail.mockResolvedValueOnce('ana@example.com');
+    const res = await ask({ token: 'genuine' }).expect(200);
+    expect(res.body).toEqual({ email: 'ana@example.com' });
+    expect(waitlist.invitedEmail).toHaveBeenCalledWith('genuine');
+
+    waitlist.invitedEmail.mockResolvedValueOnce(null);
+    await ask({ token: 'over' }).expect(400);
+    await ask({}).expect(400);
+    await ask({ token: 'x'.repeat(257) }).expect(400);
+    expect(waitlist.invitedEmail).toHaveBeenCalledTimes(2);
   });
 
   it('puts nobody on the list without the bot check', async () => {

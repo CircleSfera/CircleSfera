@@ -3,13 +3,17 @@ import type { Locale } from '@prisma/client';
 import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
 import { emailEquals } from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
+import { WaitlistInvitation } from '../email/waitlist-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { STILL_WAITS } from './still-waits.js';
 
 @Injectable()
 export class WaitlistService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(WaitlistInvitation)
+    private readonly invitations: WaitlistInvitation,
   ) {}
 
   /**
@@ -22,14 +26,16 @@ export class WaitlistService {
     // One left before emails had one form may be there with its capitals.
     const there = await this.prisma.waitlist.findFirst({
       where: emailEquals(email),
-      select: { id: true, toldOpenAt: true },
+      select: { id: true, email: true, toldOpenAt: true },
     });
     if (there) {
       if (there.toldOpenAt) {
-        await this.prisma.waitlist.updateMany({
-          where: { id: there.id },
+        const { count: waits } = await this.prisma.waitlist.updateMany({
+          where: there,
           data: { toldOpenAt: null },
         });
+        // The entry changed since it was read, perhaps to another address.
+        if (waits === 0) await this.join(email, locale);
       }
       return;
     }
@@ -41,6 +47,22 @@ export class WaitlistService {
     if (count > 0) {
       await this.emailService.sendWaitlistJoinedEmail(email, locale);
     }
+  }
+
+  /**
+   * The address a personal link invites to create its account, or nothing when
+   * the link is not genuine or that address is no longer waiting: it has its
+   * account, left the list or was corrected.
+   */
+  async invitedEmail(token: unknown): Promise<string | null> {
+    const emailHash = this.invitations.verify(token);
+    if (!emailHash) return null;
+    const [entry] = await this.prisma.$queryRaw<{ email: string }[]>`
+      SELECT w."email" FROM "waitlist" w
+      WHERE ${STILL_WAITS}
+        AND encode(sha256(convert_to(lower(w."email"), 'UTF8')), 'hex') = ${emailHash}
+      LIMIT 1`;
+    return entry?.email ?? null;
   }
 
   /**
