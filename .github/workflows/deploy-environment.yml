@@ -530,8 +530,10 @@ jobs:
       group: staging-browser-checks
       cancel-in-progress: false
     # A failure here holds the production deploy back (deploy.yml, deploy).
-    # When what failed is an outside service, the failed jobs are run again
-    # once it is back.
+    # When what failed is an outside service, the deploy is started again from
+    # main once it is back. Not by running the failed jobs again: if a newer
+    # change was deployed meanwhile, staging would check that one and
+    # production would go back to this one.
     permissions:
       contents: read
     # The Playwright image already has the browser and its system packages.
