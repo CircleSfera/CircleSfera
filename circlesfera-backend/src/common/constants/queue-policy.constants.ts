@@ -369,12 +369,13 @@ export const QUEUE_POLICIES: Record<QueueName, QueuePolicyConfig> = {
   [QUEUE_NAMES.POSTS_PROCESSING]: {
     queueName: QUEUE_NAMES.POSTS_PROCESSING,
     workloadClass: QUEUE_WORKLOAD_CLASSES.BACKGROUND_SYNC,
-    description: 'Post media reconciliation and background post maintenance.',
+    description: 'What follows from publishing a post.',
     defaultJobOptions: {
-      attempts: 3,
+      // From five seconds, doubling: about an hour and a half in all.
+      attempts: 11,
       backoff: {
         type: 'exponential',
-        delay: 2000,
+        delay: 5000,
       },
       removeOnComplete: {
         age: 86400,

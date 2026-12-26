@@ -11,6 +11,8 @@ import {
   OUTBOX_BATCH_SIZE,
   OUTBOX_LEASE_DURATION_MS,
   OUTBOX_MAX_RETRIES,
+  OUTBOX_QUICK_RETRIES,
+  OUTBOX_RETRY_DELAY_MS,
   OutboxDelegate,
 } from './outbox.constants.js';
 
@@ -107,11 +109,18 @@ export class OutboxService {
       const now = new Date();
       const leaseCutoff = new Date(now.getTime() - OUTBOX_LEASE_DURATION_MS);
 
-      // Find candidates: PENDING or stuck PROCESSING events whose lease has expired
+      // Find candidates: PENDING (one that keeps failing, once its wait is
+      // over) or stuck PROCESSING events whose lease has expired
       const candidates = await delegate.findMany({
         where: {
           OR: [
-            { status: 'PENDING' },
+            { status: 'PENDING', retryCount: { lt: OUTBOX_QUICK_RETRIES } },
+            {
+              status: 'PENDING',
+              updatedAt: {
+                lte: new Date(now.getTime() - OUTBOX_RETRY_DELAY_MS),
+              },
+            },
             {
               status: 'PROCESSING',
               updatedAt: { lte: leaseCutoff },
@@ -180,9 +189,10 @@ export class OutboxService {
               ? publishErr.message
               : String(publishErr);
 
-          this.logger.error(
-            `Failed to publish outbox event ${event.id} (attempt ${nextRetry}/${OUTBOX_MAX_RETRIES}): ${errorMessage}`,
-          );
+          const message = `Failed to publish outbox event ${event.id} (attempt ${nextRetry}/${OUTBOX_MAX_RETRIES}): ${errorMessage}`;
+          // The first and the last are errors: those between say the same.
+          if (nextRetry === 1 || isFinalFailure) this.logger.error(message);
+          else this.logger.warn(message);
 
           await this.outboxDelegate.update({
             where: { id: event.id },

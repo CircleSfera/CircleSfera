@@ -325,11 +325,7 @@ describe('One username whatever its case, kept and served by an index on lower(u
       });
 
       const lookups = usernameLookups(
-        await sent(() =>
-          app
-            .get(PostDistributionService)
-            .dispatchScheduledPostPublished(post.id),
-        ),
+        await sent(() => app.get(PostDistributionService).sendOut(post.id)),
       );
 
       expect(lookups).toHaveLength(1);

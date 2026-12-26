@@ -67,7 +67,6 @@ import {
   DELETION_TRANSACTION,
   StoredFilesService,
 } from '../uploads/services/stored-files.service.js';
-import { captionMentions } from './caption-mentions.js';
 import { CreatePostDto } from './dto/create-post.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
 import { withFollowStatus } from './follow-status.js';
@@ -151,15 +150,12 @@ export class PostsService {
       ? (await this.studioTemplates.usable(profileId, dto.templateId)).id
       : null;
 
-    // Extract hashtags and mentions
-    // Extract hashtags and mentions with ReDoS-safe, robust patterns
+    // Extract hashtags with ReDoS-safe, robust patterns
     // Using word boundaries and excluding URLs/emails to avoid false positives
     const hashtags = dto.caption ? dto.caption.match(/(?:^|\s)(#[\w-]+)/g) : [];
     const uniqueTags = hashtags
       ? [...new Set(hashtags.map((tag) => tag.trim().slice(1).toLowerCase()))]
       : [];
-
-    const uniqueMentions = captionMentions(dto.caption);
 
     // Profiles in a block relation with the author cannot be tagged.
     const blockedForAuthor = dto.tags?.length
@@ -362,20 +358,22 @@ export class PostsService {
         }
 
         await recording?.handOver(tx, post.id);
+        if (dto.coverTimeMs !== undefined) {
+          await this.frameCover.choose(post.id, dto.coverTimeMs, tx);
+        }
+        if (dto.coverImageUrl !== undefined) {
+          await this.frameCover.chooseImage(post.id, dto.coverImageUrl, tx);
+        }
+        // Feeds, notices and checks. A scheduled one waits for its time.
+        if (!scheduledAt) {
+          await this.postDistributionService.recordPublished(tx, post.id, {
+            moderationUnchecked: moderation === null,
+          });
+        }
         return post;
       },
     );
-
-    if (dto.coverTimeMs !== undefined) {
-      const makeCover = await this.frameCover.choose(
-        createdPost.id,
-        dto.coverTimeMs,
-      );
-      await makeCover();
-    }
-    if (dto.coverImageUrl !== undefined) {
-      await this.frameCover.chooseImage(createdPost.id, dto.coverImageUrl);
-    }
+    this.postDistributionService.sendRecorded();
 
     // Fetch complete post with relations before returning
     const createdPostWithRelations = await this.prisma.post.findUniqueOrThrow({
@@ -395,23 +393,10 @@ export class PostsService {
         },
       },
     });
-    const post = {
+    return {
       ...createdPostWithRelations,
       media: createdPostWithRelations.media.map(resolveMediaFields),
     };
-
-    // Defer fan-out/notifications until the maintenance worker publishes
-    if (scheduledAt) {
-      return post;
-    }
-
-    await this.postDistributionService.dispatchPostPublished(post, {
-      caption: dto.caption,
-      uniqueMentions,
-      moderationUnchecked: moderation === null,
-    });
-
-    return post;
   }
 
   // Retrieve posts filtered by hashtag with pagination.
@@ -1008,7 +993,7 @@ export class PostsService {
     // An ad that shows it is reviewed again with its new content, or the
     // post does not change. The cover is chosen first: a post with no cover
     // to choose is refused before its caption changes.
-    let makeCover: (() => Promise<void>) | undefined;
+    let makeCover: (() => void) | undefined;
     const { coverTimeMs, coverImageUrl } = dto;
     const post = recheck
       ? await this.prisma.$transaction(async (tx) => {

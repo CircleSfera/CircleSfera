@@ -17,12 +17,16 @@ import { PostTagsService } from './post-tags.service.js';
 import { PostWhyService } from './post-why.service.js';
 import { PostsController } from './posts.controller.js';
 import { PostsService } from './posts.service.js';
+import { PostsProcessor } from './processors/posts.processor.js';
 import { FrameCoverService } from './services/frame-cover.service.js';
 import { PostDistributionService } from './services/post-distribution.service.js';
 
 @Module({
   imports: [
     BullModule.registerQueue(getRegisterQueueOptions(QUEUE_NAMES.FEED_FANOUT)),
+    BullModule.registerQueue(
+      getRegisterQueueOptions(QUEUE_NAMES.POSTS_PROCESSING),
+    ),
     // Asking for the cover of a frame is a job of the video queue.
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.VIDEO_TRANSCODING),
@@ -41,6 +45,7 @@ import { PostDistributionService } from './services/post-distribution.service.js
     PostCollaboratorsService,
     PostTagsService,
     PostDistributionService,
+    PostsProcessor,
     FrameCoverService,
   ],
   exports: [PostsService, PostDistributionService],

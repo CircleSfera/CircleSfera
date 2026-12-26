@@ -7,6 +7,8 @@ import {
   OUTBOX_BATCH_SIZE,
   OUTBOX_LEASE_DURATION_MS,
   OUTBOX_MAX_RETRIES,
+  OUTBOX_QUICK_RETRIES,
+  OUTBOX_RETRY_DELAY_MS,
 } from './outbox.constants.js';
 import { OutboxService } from './outbox.service.js';
 
@@ -198,7 +200,9 @@ describe('OutboxService', () => {
       expect(mockPrismaService.outboxEvent.findMany).toHaveBeenCalledWith({
         where: {
           OR: [
-            { status: 'PENDING' },
+            { status: 'PENDING', retryCount: { lt: OUTBOX_QUICK_RETRIES } },
+            // One that keeps failing waits its turn.
+            { status: 'PENDING', updatedAt: { lte: expect.any(Date) } },
             {
               status: 'PROCESSING',
               updatedAt: {
@@ -363,6 +367,22 @@ describe('OutboxService', () => {
         },
       });
       expect(stats).toEqual({ published: 0, failed: 1, skipped: 0 });
+    });
+
+    it('keeps trying for a day, a while apart', async () => {
+      mockPrismaService.outboxEvent.findMany.mockResolvedValue([]);
+      const before = Date.now();
+
+      await service.publishPendingEvents();
+
+      const [, waited] =
+        mockPrismaService.outboxEvent.findMany.mock.calls[0][0].where.OR;
+      expect(before - waited.updatedAt.lte.getTime()).toBeGreaterThan(
+        OUTBOX_RETRY_DELAY_MS - 1000,
+      );
+      expect(OUTBOX_MAX_RETRIES * OUTBOX_RETRY_DELAY_MS).toBeGreaterThanOrEqual(
+        24 * 60 * 60 * 1000,
+      );
     });
 
     it('should transition to FAILED when max retries reached', async () => {

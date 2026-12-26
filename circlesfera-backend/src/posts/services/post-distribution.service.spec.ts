@@ -4,6 +4,7 @@ import { Visibility } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeProfileFindMany } from '../../common/testing/fake-profile-lookup.js';
+import type { OutboxService } from '../../outbox/outbox.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { captionMentions } from '../caption-mentions.js';
 import {
@@ -22,6 +23,7 @@ describe('PostDistributionService', () => {
   let mockEventEmitter: { emit: ReturnType<typeof vi.fn> };
   let mockAiQueue: { add: ReturnType<typeof vi.fn> };
   let mockFeedFanoutQueue: { add: ReturnType<typeof vi.fn> };
+  const mockOutbox = { enqueue: vi.fn(), triggerImmediatePublish: vi.fn() };
 
   beforeEach(() => {
     mockPrisma = {
@@ -40,6 +42,7 @@ describe('PostDistributionService', () => {
       mockEventEmitter as unknown as EventEmitter2,
       mockAiQueue as unknown as Queue,
       mockFeedFanoutQueue as unknown as Queue,
+      mockOutbox as unknown as OutboxService,
     );
   });
 
@@ -57,23 +60,32 @@ describe('PostDistributionService', () => {
       caption: 'Look at this photo',
     });
 
-    expect(mockAiQueue.add).toHaveBeenCalledWith('generate-embedding', {
-      postId: 'post-1',
-      text: 'Look at this photo',
-    });
-    expect(mockAiQueue.add).toHaveBeenCalledWith('moderate-content', {
-      targetId: 'post-1',
-      text: 'Look at this photo',
-      targetType: 'POST',
-      mediaUrls: ['https://cdn/thumb.jpg'],
-    });
-    expect(mockAiQueue.add).toHaveBeenCalledWith('generate-alt-text', {
-      postId: 'post-1',
-    });
-    expect(mockFeedFanoutQueue.add).toHaveBeenCalledWith('distribute', {
-      postId: 'post-1',
-      authorId: 'author-1',
-    });
+    // Each with an id of its own: asked twice, it is queued once.
+    expect(mockAiQueue.add).toHaveBeenCalledWith(
+      'generate-embedding',
+      { postId: 'post-1', text: 'Look at this photo' },
+      { jobId: 'published-generate-embedding-post-1' },
+    );
+    expect(mockAiQueue.add).toHaveBeenCalledWith(
+      'moderate-content',
+      {
+        targetId: 'post-1',
+        text: 'Look at this photo',
+        targetType: 'POST',
+        mediaUrls: ['https://cdn/thumb.jpg'],
+      },
+      { jobId: 'published-moderate-content-post-1' },
+    );
+    expect(mockAiQueue.add).toHaveBeenCalledWith(
+      'generate-alt-text',
+      { postId: 'post-1' },
+      { jobId: 'published-generate-alt-text-post-1' },
+    );
+    expect(mockFeedFanoutQueue.add).toHaveBeenCalledWith(
+      'distribute',
+      { postId: 'post-1', authorId: 'author-1' },
+      { jobId: 'published-distribute-post-1' },
+    );
   });
 
   it('keeps checking a post published while automatic moderation did not answer, until it does', async () => {
@@ -97,7 +109,10 @@ describe('PostDistributionService', () => {
         targetType: 'POST',
         mediaUrls: [],
       },
-      UNCHECKED_MODERATION_RETRY,
+      {
+        jobId: 'published-moderate-content-post-2',
+        ...UNCHECKED_MODERATION_RETRY,
+      },
     );
     expect(UNCHECKED_MODERATION_RETRY.attempts).toBeGreaterThan(4);
   });
@@ -303,13 +318,48 @@ describe('PostDistributionService', () => {
     });
   });
 
-  describe('a scheduled post, once it goes out', () => {
-    it('does what a post shared at once does, read from the saved post', async () => {
+  it('writes down with the post that it has to be sent out, and sends it after', async () => {
+    const tx = {} as never;
+
+    await service.recordPublished(tx, 'post-1', { moderationUnchecked: true });
+
+    expect(mockOutbox.enqueue).toHaveBeenCalledWith(tx, {
+      queueName: 'posts-processing',
+      eventName: 'post-published',
+      payload: { postId: 'post-1', moderationUnchecked: true },
+      options: { jobId: 'post-published-post-1' },
+    });
+    expect(mockOutbox.triggerImmediatePublish).not.toHaveBeenCalled();
+    service.sendRecorded();
+    expect(mockOutbox.triggerImmediatePublish).toHaveBeenCalled();
+  });
+
+  it('tells nobody until all it needs is known, so trying again tells once', async () => {
+    mockPrisma.profile.findMany.mockResolvedValue([
+      { id: 'user-2', username: 'user2' },
+    ]);
+    mockPrisma.postTag.findMany.mockRejectedValueOnce(new Error('database'));
+    const send = () =>
+      service.dispatchPostPublished(
+        { id: 'post-8', profileId: 'user-1', visibility: Visibility.PUBLIC },
+        { caption: '@user2', uniqueMentions: ['user2'] },
+      );
+
+    await expect(send()).rejects.toThrow('database');
+    expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+
+    await send();
+    expect(mockEventEmitter.emit).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a published post, sent out', () => {
+    it('is read as it was saved', async () => {
       mockPrisma.post.findUnique.mockResolvedValue({
         id: 'post-4',
         profileId: 'author-1',
         visibility: Visibility.FOLLOWERS,
         caption: 'Hola @ana y @ana.b',
+        deletedAt: null,
         media: [
           // The processed media wins over the address saved with the post.
           {
@@ -327,18 +377,23 @@ describe('PostDistributionService', () => {
         { id: 'ana-id', username: 'ana' },
       ]);
 
-      await service.dispatchScheduledPostPublished('post-4');
+      await service.sendOut('post-4', { moderationUnchecked: true });
 
-      expect(mockAiQueue.add).toHaveBeenCalledWith('moderate-content', {
-        targetId: 'post-4',
-        text: 'Hola @ana y @ana.b',
-        targetType: 'POST',
-        mediaUrls: ['https://cdn/v.jpg', 'https://cdn/2.jpg'],
-      });
-      expect(mockFeedFanoutQueue.add).toHaveBeenCalledWith('distribute', {
-        postId: 'post-4',
-        authorId: 'author-1',
-      });
+      expect(mockAiQueue.add).toHaveBeenCalledWith(
+        'moderate-content',
+        {
+          targetId: 'post-4',
+          text: 'Hola @ana y @ana.b',
+          targetType: 'POST',
+          mediaUrls: ['https://cdn/v.jpg', 'https://cdn/2.jpg'],
+        },
+        expect.objectContaining(UNCHECKED_MODERATION_RETRY),
+      );
+      expect(mockFeedFanoutQueue.add).toHaveBeenCalledWith(
+        'distribute',
+        { postId: 'post-4', authorId: 'author-1' },
+        expect.anything(),
+      );
       expect(mockPrisma.profile.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
@@ -353,10 +408,34 @@ describe('PostDistributionService', () => {
       );
     });
 
+    it('is checked, and reaches nobody, once its author deleted it', async () => {
+      mockPrisma.post.findUnique.mockResolvedValue({
+        id: 'post-4',
+        profileId: 'author-1',
+        visibility: Visibility.PUBLIC,
+        caption: 'Hola @ana',
+        deletedAt: new Date(),
+        media: [],
+      });
+      mockPrisma.profile.findMany.mockResolvedValue([
+        { id: 'ana-id', username: 'ana' },
+      ]);
+
+      await service.sendOut('post-4');
+
+      expect(mockAiQueue.add).toHaveBeenCalledWith(
+        'moderate-content',
+        expect.objectContaining({ targetId: 'post-4' }),
+        expect.anything(),
+      );
+      expect(mockFeedFanoutQueue.add).not.toHaveBeenCalled();
+      expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+    });
+
     it('does nothing for a post deleted before it went out', async () => {
       mockPrisma.post.findUnique.mockResolvedValue(null);
 
-      await service.dispatchScheduledPostPublished('gone');
+      await service.sendOut('gone');
 
       expect(mockAiQueue.add).not.toHaveBeenCalled();
       expect(mockFeedFanoutQueue.add).not.toHaveBeenCalled();

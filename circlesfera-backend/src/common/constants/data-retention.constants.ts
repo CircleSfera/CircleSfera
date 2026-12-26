@@ -11,6 +11,8 @@ export const CASE_RECORD_RETENTION_DAYS = 730;
 export const FAILED_EXPORT_RETENTION_DAYS = 7;
 // Payments of advertising campaigns that were never paid.
 export const UNPAID_AD_PAYMENT_RETENTION_DAYS = 30;
+// What a post left to do, once it is done.
+export const SENT_POST_TASK_RETENTION_DAYS = 7;
 // Paid promotions whose owner erased the account, once settled: a refund can
 // still fail during this time, and then it is owed again.
 export const SETTLED_PROMOTION_RETENTION_DAYS = 90;
