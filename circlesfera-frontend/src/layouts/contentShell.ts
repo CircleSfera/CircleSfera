@@ -65,6 +65,20 @@ export function hidesBottomNav(shell: ContentShell): boolean {
   );
 }
 
+/**
+ * Screens where the person is in the middle of something: making a post,
+ * broadcasting or watching a live, writing in a chat, choosing a plan to pay.
+ * What the app has to tell or ask waits for another screen, so that it never
+ * covers a control being used.
+ */
+export function isTaskPath(pathname: string): boolean {
+  return (
+    isImmersiveShell(getContentShell(pathname)) ||
+    /^\/pricing\/*$/.test(pathname) ||
+    pathname.startsWith('/direct/inbox/t/')
+  );
+}
+
 // The editor of the edits studio keeps the sidebar as a narrow rail of
 // icons at every width; its list of projects is an ordinary page.
 export function isEditsPath(pathname: string): boolean {

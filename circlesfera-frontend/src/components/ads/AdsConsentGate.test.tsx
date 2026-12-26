@@ -117,6 +117,21 @@ describe('AdsConsentGate', () => {
     },
   );
 
+  it.each(['/create', '/live/broadcast', '/pricing', '/direct/inbox/t/c1'])(
+    'waits while something is being done, as on %s',
+    async (path) => {
+      renderWithProviders(<AdsConsentGate />, {
+        routerProps: { initialEntries: [path] },
+      });
+
+      await waitFor(() => expect(adsConsentApi.status).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(
+        screen.queryByTestId('ads-consent-screen'),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it('the Spanish texts are the decided ones, word for word', () => {
     const { i18n } = renderWithProviders(<div />, { lng: 'es' });
     expect(i18n!.t('adsConsent.text')).toBe(

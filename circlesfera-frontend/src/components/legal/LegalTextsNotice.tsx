@@ -11,7 +11,7 @@ import { FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
-import { isLegalPath } from '../../layouts/contentShell';
+import { isLegalPath, isTaskPath } from '../../layouts/contentShell';
 import { profileApi } from '../../services';
 import { legalNoticeApi } from '../../services/legalNotice.service';
 import { useAuthStore } from '../../stores/authStore';
@@ -35,7 +35,7 @@ import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
  * It blocks nothing: a card above the bottom bar, gone at "Got it" or
  * at any link, all of which record the version as seen. It waits for the
  * cookie banner, which sits in the same place, and is not drawn over the
- * legal pages. A session acting as a team member's Profile carries no
+ * legal pages nor over a screen where something is being done. A session acting as a team member's Profile carries no
  * account, so it shows nothing: the person sees it in their own.
  */
 export default function LegalTextsNotice() {
@@ -79,7 +79,8 @@ export default function LegalTextsNotice() {
     toldOfCurrentNotice(recorded) ||
     dismissed ||
     !cookieChoiceMade ||
-    isLegalPath(pathname)
+    isLegalPath(pathname) ||
+    isTaskPath(pathname)
   ) {
     return null;
   }

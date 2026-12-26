@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { isLegalPath } from '../../layouts/contentShell';
+import { isLegalPath, isTaskPath } from '../../layouts/contentShell';
 import {
   ADS_CONSENT_QUERY_KEY,
   adsConsentApi,
@@ -30,7 +30,8 @@ const CLOSES_THE_SCREEN = new Set([
  * never again for 6 months after a "no", never to an app built with other
  * texts, and never while the ads_consent flag is off, which this also checks
  * before asking the server anything. The legal pages stay readable: the
- * screen is not drawn over them.
+ * screen is not drawn over them. Nor does it come up while something is being
+ * done, as a live or a payment: it waits for the next screen.
  */
 export default function AdsConsentGate() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -47,7 +48,13 @@ export default function AdsConsentGate() {
     staleTime: 5 * 60_000,
   });
 
-  if (!enabled || !data?.askNow || closed || isLegalPath(pathname)) {
+  if (
+    !enabled ||
+    !data?.askNow ||
+    closed ||
+    isLegalPath(pathname) ||
+    isTaskPath(pathname)
+  ) {
     return null;
   }
   return <AdsConsentScreen onRefused={() => setClosed(true)} />;
