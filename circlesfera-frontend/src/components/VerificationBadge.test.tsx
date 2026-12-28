@@ -8,11 +8,16 @@ const titleOf = (level: 'VERIFIED' | 'BUSINESS' | 'ELITE', lng: 'es' | 'en') =>
     ?.getAttribute('title');
 
 describe('VerificationBadge', () => {
-  // The Verified and Premium plans both give the VERIFIED level, so its badge
-  // is named after itself; calling it "Premium" was wrong for Verified.
-  it('names the blue badge after the badge, not the Premium plan', () => {
+  // More than one plan gives the VERIFIED level, and staff can give it
+  // without a plan, so its badge is named after itself.
+  it('names the blue badge after the badge, not after a plan', () => {
     expect(titleOf('VERIFIED', 'es')).toBe('Verificado');
     expect(titleOf('VERIFIED', 'en')).toBe('Verified');
+  });
+
+  it('names the red badge after the Creator plan', () => {
+    expect(titleOf('ELITE', 'es')).toBe('Creador');
+    expect(titleOf('ELITE', 'en')).toBe('Creator');
   });
 
   it('names the Business badge after the account type', () => {

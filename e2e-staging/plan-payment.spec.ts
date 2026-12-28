@@ -33,6 +33,25 @@ type BillingStatus = {
   } | null;
 };
 
+type PlanOnSale = {
+  name: string;
+  priceCents: number;
+  addOn: boolean;
+  forAccountType: string | null;
+};
+
+// The cheapest plan on sale that any profile can have: which one it is may
+// change, and this check buys what is sold.
+async function cheapestPlan(session: Session): Promise<PlanOnSale> {
+  const res = await session.get('/payments/plans');
+  expect(res.ok(), await res.text()).toBe(true);
+  const [plan] = ((await res.json()) as PlanOnSale[])
+    .filter((p) => !p.addOn && !p.forAccountType && p.priceCents > 0)
+    .sort((a, b) => a.priceCents - b.priceCents);
+  if (!plan) throw new Error('No plan on sale for any profile');
+  return plan;
+}
+
 type CheckoutSession = {
   id: string;
   status: string;
@@ -221,7 +240,7 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
       .toBe(false);
 
     // Someone 18 or older pays, by the date of birth the Test Account was made with;
-    // Verified carries the badge, so it also needs the identity verified.
+    // a plan carries the badge, so it also needs the identity verified.
     const page = viewer.page;
     const verified = async () => {
       const now = (await (await viewer.get('/profiles/me')).json()) as {
@@ -253,10 +272,11 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
         .toBe('identity verified');
     }
 
-    // Verified, by the month: the cheapest plan.
+    // By the month.
+    const plan = await cheapestPlan(viewer);
     await page.goto('/pricing');
     await page
-      .getByRole('button', { name: 'Choose Verified' })
+      .getByRole('button', { name: `Choose ${plan.name}` })
       .click({ timeout: 30_000 });
     const dialog = page.getByRole('dialog', { name: 'Before you pay' });
     await dialog.getByRole('checkbox').check();
@@ -275,9 +295,9 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
       .toBe('ACTIVE');
     const bought = await billing(viewer);
     expect(bought.subscription).toMatchObject({
-      planName: 'Verified',
+      planName: plan.name,
       billingInterval: 'month',
-      priceCents: 499,
+      priceCents: plan.priceCents,
     });
     expect(bought.subscription?.withdrawableUntil).toBeTruthy();
 

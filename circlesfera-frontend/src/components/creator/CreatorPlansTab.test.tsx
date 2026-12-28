@@ -12,10 +12,13 @@ vi.mock('../payments/WithdrawalConsent', async () =>
   (await import('../../test/withdrawalConsentGiven')).withdrawalConsentGiven(),
 );
 
-const auth = vi.hoisted(() => ({ verificationLevel: undefined as unknown }));
+const auth = vi.hoisted(() => ({
+  verificationLevel: undefined as unknown,
+  accountType: 'CREATOR',
+}));
 vi.mock('../../stores/authStore', () => ({
   useAuthStore: (selector: (s: unknown) => unknown) =>
-    selector({ profile: { verificationLevel: auth.verificationLevel } }),
+    selector({ profile: { ...auth } }),
 }));
 
 vi.mock('../../services/payments.service', () => ({
@@ -47,9 +50,8 @@ const KIND: Record<
   string,
   { badge: string; forAccountType: string | null; addOn: boolean }
 > = {
-  Verified: { badge: 'VERIFIED', forAccountType: null, addOn: false },
-  Premium: { badge: 'VERIFIED', forAccountType: null, addOn: false },
-  'Elite Creator': { badge: 'ELITE', forAccountType: 'CREATOR', addOn: false },
+  Plus: { badge: 'VERIFIED', forAccountType: null, addOn: false },
+  Creator: { badge: 'ELITE', forAccountType: 'CREATOR', addOn: false },
   Business: { badge: 'BUSINESS', forAccountType: 'BUSINESS', addOn: false },
   'Edits Studio Pro': { badge: 'BASIC', forAccountType: null, addOn: true },
 };
@@ -76,13 +78,14 @@ describe('CreatorPlansTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.verificationLevel = undefined;
+    auth.accountType = 'CREATOR';
     location.href = '/';
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: location,
     });
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      plan('Verified', 'plan-1', 999),
+      plan('Plus', 'plan-1', 399),
     ] as never);
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: false,
@@ -96,6 +99,49 @@ describe('CreatorPlansTab', () => {
     });
   });
 
+  it('says that a plan is for another type of Profile instead of offering it', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      plan('Creator', 'plan-2', 1499),
+      plan('Business', 'plan-3', 4999),
+    ] as never);
+    const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
+
+    expect(
+      await screen.findByText(i18n!.t('pricingPage.for_profile.BUSINESS')),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(i18n!.t('pricingPage.for_profile.CREATOR')),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole('button', {
+        name: i18n!.t('creator.plans.upgrade_now'),
+      }),
+    ).toHaveLength(1);
+  });
+
+  it('with a plan held, offers no other, and says when it can be chosen', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      plan('Plus', 'plan-1', 399),
+      plan('Creator', 'plan-2', 1499),
+      plan('Business', 'plan-3', 4999),
+    ] as never);
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
+    });
+    const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
+
+    // Once: Business is for another type of profile, which is said instead.
+    expect(
+      await screen.findByText(/This profile already has Plus\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('creator.plans.upgrade_now'),
+      }),
+    ).toBeNull();
+  });
+
   it('renders the plan chrome from the catalog, not Spanish fallbacks', async () => {
     const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
 
@@ -106,7 +152,7 @@ describe('CreatorPlansTab', () => {
         }),
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('€9.99')).toBeInTheDocument();
+    expect(screen.getByText('€3.99')).toBeInTheDocument();
     expect(screen.getByText('feature one')).toBeInTheDocument();
     expect(i18n!.t('creator.plans.upgrade_now')).toBe('Choose this plan');
     expect(screen.queryByText('Mejorar Ahora')).not.toBeInTheDocument();
@@ -116,7 +162,7 @@ describe('CreatorPlansTab', () => {
     sells.value = false;
     const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
 
-    expect(await screen.findByText('€9.99')).toBeInTheDocument();
+    expect(await screen.findByText('€3.99')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {
         name: i18n!.t('creator.plans.upgrade_now'),
@@ -134,7 +180,7 @@ describe('CreatorPlansTab', () => {
     ] as never);
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
-      subscription: { planName: 'Elite Creator', status: 'ACTIVE' },
+      subscription: { planName: 'Creator', status: 'ACTIVE' },
       studioPro: { includedInPlan: true, subscription: null },
     });
     const { i18n, unmount } = renderWithProviders(
@@ -153,7 +199,7 @@ describe('CreatorPlansTab', () => {
 
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
-      subscription: { planName: 'Premium', status: 'ACTIVE' },
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
       studioPro: { includedInPlan: false, subscription: { status: 'ACTIVE' } },
     });
     renderWithProviders(<CreatorPlansTab onToast={onToast} />);
@@ -164,9 +210,9 @@ describe('CreatorPlansTab', () => {
 
   it('with the add-on held, says before paying that a plan including it ends it and refunds its unused part', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      { ...plan('Premium', 'plan-premium', 999), features: ['verified_badge'] },
+      { ...plan('Plus', 'plan-plus', 399), features: ['verified_badge'] },
       {
-        ...plan('Elite Creator', 'plan-elite', 1999),
+        ...plan('Creator', 'plan-creator', 1499),
         features: ['verified_badge', 'studio_pro'],
       },
       {
@@ -182,12 +228,12 @@ describe('CreatorPlansTab', () => {
     renderWithProviders(<CreatorPlansTab onToast={onToast} />, { lng: 'es' });
 
     expect(
-      await screen.findByTestId('plan-plan-elite-add-on-ends'),
+      await screen.findByTestId('plan-plan-creator-add-on-ends'),
     ).toHaveTextContent(
       'Incluye Edits Studio Pro: al elegirlo, tu complemento Edits Studio Pro termina y te devolvemos la parte que no hayas usado.',
     );
     expect(
-      screen.queryByTestId('plan-plan-premium-add-on-ends'),
+      screen.queryByTestId('plan-plan-plus-add-on-ends'),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('plan-plan-studio-add-on-ends'),
@@ -199,13 +245,13 @@ describe('CreatorPlansTab', () => {
       lng: 'es',
     });
 
-    expect(await screen.findByText(/^9,99\s€$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^3,99\s€$/)).toBeInTheDocument();
   });
 
   it('names the plan features in the app language', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
       {
-        ...plan('Premium', 'plan-1', 999),
+        ...plan('Plus', 'plan-1', 399),
         features: ['verified_badge', 'priority_support'],
       },
     ] as never);
@@ -334,7 +380,7 @@ describe('CreatorPlansTab', () => {
     it('marks the subscribed plan as active and manages it in Settings → Subscription', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
-        subscription: { planName: 'Verified' },
+        subscription: { planName: 'Plus' },
       });
       const { i18n } = renderPlans();
 
@@ -345,7 +391,7 @@ describe('CreatorPlansTab', () => {
       expect(
         screen.getAllByText(
           i18n!.t('creator.plans.current_plan', {
-            plan: 'Verified',
+            plan: 'Plus',
           }),
         ),
       ).toHaveLength(2);
@@ -382,34 +428,40 @@ describe('CreatorPlansTab', () => {
       expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     });
 
-    // The Verified and Premium plans both give the VERIFIED level, the badge:
-    // without a subscription saying which, it stands for Verified.
+    // The verified badge given by staff is not Plus: it can still be bought.
     it.each([
-      ['VERIFIED', 'Verified'],
-      ['ELITE', 'Elite Creator'],
+      ['VERIFIED', null],
+      ['ELITE', 'Creator'],
       ['BUSINESS', 'Business'],
     ])(
-      'marks the plan of a %s account as active, and only that one',
+      'of the plans, marks as active for a %s account given by staff: %s',
       async (level, planName) => {
         auth.verificationLevel = level;
+        auth.accountType = level === 'BUSINESS' ? 'BUSINESS' : 'CREATOR';
         vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-          plan('Verified', 'p0', 499),
-          plan('Premium', 'p1', 999),
-          plan('Elite Creator', 'p2', 1999),
+          plan('Plus', 'p1', 399),
+          plan('Creator', 'p2', 1499),
           plan('Business', 'p3', 4999),
           { ...plan('Studio', 'p4', 2999), interval: 'year' },
         ] as never);
         const { i18n } = renderPlans();
 
-        await screen.findAllByText(planName);
+        await screen.findByRole('heading', { name: 'Plus' });
+        const active = screen.queryAllByText(i18n!.t('creator.plans.active'));
         expect(
-          screen.getAllByText(i18n!.t('creator.plans.active')),
-        ).toHaveLength(1);
+          active.map(
+            (mark) =>
+              mark.closest('.rounded-xl')?.querySelector('h4')?.textContent,
+          ),
+        ).toEqual(planName ? [planName] : []);
         expect(
           screen.getAllByRole('button', {
             name: i18n!.t('creator.plans.upgrade_now'),
           }),
-        ).toHaveLength(4);
+        ).toHaveLength(
+          // The plan for the other type of Profile is not offered.
+          planName ? 2 : 3,
+        );
         expect(
           screen.getByText(
             i18n!.t('creator.plans.current_plan', { plan: level }),

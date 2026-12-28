@@ -2,7 +2,7 @@ import { ApiErrorCode } from '@circlesfera/shared';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { useMutation } from '@tanstack/react-query';
 import { AlertOctagon, Fingerprint } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,6 +16,7 @@ import {
   FORM_COLUMN,
 } from '../components/ui/buttonWidth';
 import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
+import { useSecurityCheck } from '../hooks/useSecurityCheck';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, passkeyApi, profileApi } from '../services';
 import { apiClient } from '../services/api';
@@ -44,6 +45,31 @@ const SIGN_OUT_NOTICE_TEXT: Record<SignOutNotice, string> = {
   deletion_scheduled: 'settings.account.delete_scheduled',
 };
 
+// These sign-in outcomes arrive as the error code (or as the message, from
+// older responses) and change the form instead of showing a message.
+// A refusal with no code of its own carries the generic one, and then the
+// outcome is in the message.
+function signInErrorCode(error: any): string | undefined {
+  const ownCode = apiErrorCode(error);
+  return (
+    (ownCode !== 'HTTP_EXCEPTION' && ownCode) ||
+    apiErrorBody(error)?.message ||
+    error.message
+  );
+}
+
+// What the form itself tells, even after a right code.
+const OUTCOMES_OF_THE_FORM: readonly (string | undefined)[] = [
+  ApiErrorCode.ACCOUNT_BANNED,
+  ApiErrorCode.ACCOUNT_SUSPENDED,
+  ApiErrorCode.PASSWORD_RESET_REQUIRED,
+];
+
+const REFUSED_CHECKS: readonly string[] = [
+  ApiErrorCode.CAPTCHA_FAILED,
+  ApiErrorCode.CAPTCHA_REQUIRED,
+];
+
 export default function Login() {
   const navigate = useNavigate();
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
@@ -54,7 +80,10 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const securityCheck = useSecurityCheck();
+  // The step that asks for the code of the authenticator app, and the code.
+  const [codeStep, setCodeStep] = useState(false);
+  const [code, setCode] = useState('');
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
   // What signing out had to say (useAuthStore logout): shown once here, after
@@ -78,10 +107,6 @@ export default function Login() {
   // Appeal state
   const [appealToken, setAppealToken] = useState<string | null>(null);
   const [appealReason, setAppealReason] = useState('');
-
-  const onCaptchaToken = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-  }, []);
 
   const appealMutation = useMutation({
     mutationFn: async () => {
@@ -110,14 +135,48 @@ export default function Login() {
       const visitorId = (await getVisitorId()) ?? undefined;
       return authApi.login({
         ...data,
-        captchaToken: captchaToken || undefined,
+        captchaToken: securityCheck.token || undefined,
         visitorId,
       });
     },
     onSuccess: async () => {
       handleLoginSuccess();
     },
+    onError: (error, sent) => {
+      const said = signInErrorCode(error);
+      // A wrong code, or a try that did not arrive, asks for another code
+      // here; an account that cannot come in is told in the form.
+      setCodeStep(
+        said === ApiErrorCode.TWO_FA_REQUIRED ||
+          (!!sent.twoFactorCode && !OUTCOMES_OF_THE_FORM.includes(said)),
+      );
+    },
+    // The security check and the code are good for one try each.
+    onSettled: () => {
+      securityCheck.renew();
+      setCode('');
+    },
   });
+
+  // The code is sent as soon as it is whole and the security check, drawn
+  // again for this try, has its answer: whichever comes last.
+  const { mutate: signIn, isPending: isSigningIn } = loginMutation;
+  const codeWhole = codeStep && code.length === 6 && !isSigningIn;
+  const waitsForCheck = codeWhole && !!siteKey && !securityCheck.token;
+  const codeReady = codeWhole && !waitsForCheck;
+  useEffect(() => {
+    if (!codeReady) return;
+    signIn({ identifier, password, twoFactorCode: code });
+  }, [codeReady, signIn, identifier, password, code]);
+
+  const leaveCodeStep = () => {
+    setCodeStep(false);
+    setCode('');
+    loginMutation.reset();
+    // An answer given for the code is not kept for the password: its time
+    // may have passed by then.
+    securityCheck.renew();
+  };
 
   // Back to what the visitor opened before signing in, or home.
   const returnPath = safeReturnPath(searchParams.get(RETURN_PARAM));
@@ -176,8 +235,10 @@ export default function Login() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // The code is sent by itself.
+    if (codeStep) return;
     setError(null);
-    if (siteKey && !captchaToken) {
+    if (siteKey && !securityCheck.token) {
       setError(t('auth.captcha_required'));
       return;
     }
@@ -189,24 +250,18 @@ export default function Login() {
   };
 
   const err = loginMutation.error as any;
-  // These sign-in outcomes arrive as the error code (or as the message, from
-  // older responses) and change the form instead of showing a message.
-  // A refusal with no code of its own carries the generic one, and then the
-  // outcome is in the message.
-  const ownCode = err ? apiErrorCode(err) : undefined;
-  const errorCode = err
-    ? (ownCode !== 'HTTP_EXCEPTION' && ownCode) ||
-      apiErrorBody(err)?.message ||
-      err.message
-    : undefined;
-  const is2FARequired = errorCode === ApiErrorCode.TWO_FA_REQUIRED;
+  const errorCode = err ? signInErrorCode(err) : undefined;
+  const isCodeAskedFor = errorCode === ApiErrorCode.TWO_FA_REQUIRED;
   const isBanned = errorCode === ApiErrorCode.ACCOUNT_BANNED;
   const isSuspended = errorCode === ApiErrorCode.ACCOUNT_SUSPENDED;
   const isPasswordResetRequired =
     errorCode === ApiErrorCode.PASSWORD_RESET_REQUIRED;
-  const errorMessage = err
-    ? apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true })
-    : undefined;
+  // A refused security check is told as such, not as wrong credentials.
+  const errorMessage = !err
+    ? undefined
+    : errorCode && REFUSED_CHECKS.includes(errorCode)
+      ? t(`errors.codes.${errorCode}`)
+      : apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true });
   // Ban and suspension details arrive under `details`.
   const errorDetails = apiErrorDetails(err) as
     | {
@@ -289,7 +344,8 @@ export default function Login() {
             </div>
 
             {loginMutation.isError &&
-              !is2FARequired &&
+              !codeStep &&
+              !isCodeAskedFor &&
               !isSuspended &&
               !isPasswordResetRequired &&
               !appealToken && (
@@ -404,7 +460,7 @@ export default function Login() {
                   </Button>
                 </div>
               </div>
-            ) : is2FARequired ? (
+            ) : codeStep ? (
               <div className="space-y-4 animate-in fade-in">
                 <div>
                   <label
@@ -416,17 +472,13 @@ export default function Login() {
                   <input
                     id="twoFactorCode"
                     type="text"
-                    maxLength={6}
-                    onChange={(e) => {
-                      const code = e.target.value.replace(/\D/g, '');
-                      if (code.length === 6) {
-                        loginMutation.mutate({
-                          identifier,
-                          password,
-                          twoFactorCode: code,
-                        });
-                      }
-                    }}
+                    inputMode="numeric"
+                    value={code}
+                    onChange={(e) =>
+                      setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    readOnly={isSigningIn}
+                    aria-busy={isSigningIn}
                     className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-[0.5em] font-mono text-center"
                     placeholder="000000"
                     autoComplete="one-time-code"
@@ -435,10 +487,28 @@ export default function Login() {
                     {t('auth.login.2fa_hint')}
                   </p>
                 </div>
+                {loginMutation.isError && !isCodeAskedFor && (
+                  <p role="alert" className="text-center text-sm text-red-400">
+                    {errorMessage}
+                  </p>
+                )}
+                <TurnstileWidget
+                  key={securityCheck.round}
+                  onToken={securityCheck.onToken}
+                />
+                {waitsForCheck && (
+                  <p
+                    role="status"
+                    className="text-center text-sm text-white/60"
+                  >
+                    {t('auth.captcha_required')}
+                  </p>
+                )}
                 <Button
                   variant="ghost"
                   type="button"
-                  onClick={() => loginMutation.reset()}
+                  onClick={leaveCodeStep}
+                  disabled={isSigningIn}
                   className="button-alone"
                 >
                   {t('auth.login.back_to_login')}
@@ -446,7 +516,10 @@ export default function Login() {
               </div>
             ) : (
               <div className="space-y-3 pt-2">
-                <TurnstileWidget onToken={onCaptchaToken} />
+                <TurnstileWidget
+                  key={securityCheck.round}
+                  onToken={securityCheck.onToken}
+                />
                 <div className={BUTTON_ROW}>
                   <Button
                     type="submit"

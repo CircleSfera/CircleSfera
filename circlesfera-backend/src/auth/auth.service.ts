@@ -694,7 +694,10 @@ export class AuthService {
         );
 
         if (!isTwoFactorCodeValid) {
-          throw new UnauthorizedException('Invalid 2FA code');
+          throw AppException.Unauthorized(
+            ErrorCode.TWO_FACTOR_CODE_INVALID,
+            'Invalid 2FA code',
+          );
         }
 
         // Opportunistic rolling migration for legacy plaintext secrets
@@ -707,7 +710,7 @@ export class AuthService {
             .catch(() => undefined);
         }
       } catch (err) {
-        if (err instanceof UnauthorizedException) throw err;
+        if (err instanceof AppException) throw err;
         throw new UnauthorizedException('Invalid 2FA code or configuration');
       }
     }

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Loader2,
   Shield,
-  Star,
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,8 +19,15 @@ import {
 import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
-import { isAddOnPlan, studioProState } from '../../utils/plans';
+import {
+  heldPlan,
+  isAddOnPlan,
+  planFitsProfile,
+  planOfLevel,
+  studioProState,
+} from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
+import { OtherPlanHeld } from '../payments/OtherPlanHeld';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
@@ -37,6 +43,7 @@ interface BillingStatus {
   subscription?: {
     planName?: string;
     status?: string;
+    cancelAtPeriodEnd?: boolean;
   };
   studioPro?: {
     includedInPlan?: boolean;
@@ -91,34 +98,23 @@ export default function CreatorPlansTab({ onToast }: Props) {
 
   const getTierIcon = (name: string) => {
     const lower = name.toLowerCase();
-    if (lower === 'verified')
+    if (lower === 'plus')
       return <BadgeCheck className="text-brand-blue" size={20} />;
-    if (lower.includes('premium'))
-      return <Star className="text-brand-blue" size={20} />;
-    if (lower.includes('elite'))
+    if (lower === 'creator')
       return <Award className="text-brand-primary-text" size={20} />;
-    if (lower.includes('business'))
+    if (lower === 'business')
       return <Shield className="text-brand-accent" size={20} />;
     return <Zap className="text-brand-primary-text" size={20} />;
   };
 
+  const held = heldPlan(billingStatus);
   // The plan of the subscription when there is one; otherwise the plan the
-  // level stands for: the cheapest plan giving that badge (the plans come
-  // cheapest first), as Verified and Premium both give the VERIFIED level.
+  // level stands for.
   const isTierActive = (plan: PlatformPlanDto) => {
     // The add-on is held beside the plan, never as it.
     if (isAddOnPlan(plan)) return studioProState(billingStatus) === 'held';
-    if (billingStatus?.hasActiveSubscription) {
-      return (
-        billingStatus.subscription?.planName?.toLowerCase() ===
-        plan.name.toLowerCase()
-      );
-    }
-    if (!currentLevel || currentLevel === 'BASIC') return false;
-    return (
-      plans?.find((p) => !isAddOnPlan(p) && p.badge === currentLevel)?.id ===
-      plan.id
-    );
+    if (held) return held.planName.toLowerCase() === plan.name.toLowerCase();
+    return planOfLevel(currentLevel, plans)?.id === plan.id;
   };
 
   const currentPlanLabel =
@@ -162,10 +158,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
             <Button
               variant="primary"
               onClick={() => {
-                if (
-                  !billingStatus?.hasActiveSubscription &&
-                  currentLevel === 'BASIC'
-                ) {
+                if (!held && currentLevel === 'BASIC') {
                   onToast(t('creator.plans.select_plan_start'), 'success');
                 } else {
                   navigate('/accounts/billing');
@@ -179,17 +172,24 @@ export default function CreatorPlansTab({ onToast }: Props) {
         </Card>
 
         {/* Pricing Tiers Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="flex flex-wrap justify-center gap-4">
           {plans?.map((plan) => {
             const displayName = plan.name;
             const active = isTierActive(plan);
             // Edits Studio Pro already comes with this Profile's plan.
             const included =
               isAddOnPlan(plan) && studioProState(billingStatus) === 'included';
+            // For another type of Profile: said instead of a button that the
+            // server would refuse.
+            const notForThisProfile =
+              !active && !planFitsProfile(plan, profile?.accountType);
+            // One plan at a time: with one held, no other can be bought.
+            const anotherHeld =
+              !!held && !active && !notForThisProfile && !isAddOnPlan(plan);
             return (
               <div
                 key={plan.id}
-                className={`p-5 rounded-xl border transition-colors flex flex-col justify-between space-y-5 ${
+                className={`w-72 max-w-full p-5 rounded-xl border transition-colors flex flex-col justify-between space-y-5 ${
                   active
                     ? 'border-brand-primary/40 bg-brand-primary/10'
                     : 'border-white/5 glass-panel hover:bg-white/5'
@@ -252,6 +252,8 @@ export default function CreatorPlansTab({ onToast }: Props) {
                 {/* A plan that includes Edits Studio Pro ends the add-on
                     held, with its unused part refunded: said before paying. */}
                 {!active &&
+                  !notForThisProfile &&
+                  !anotherHeld &&
                   !isAddOnPlan(plan) &&
                   studioProState(billingStatus) === 'held' &&
                   plan.features.includes('studio_pro') && (
@@ -262,26 +264,39 @@ export default function CreatorPlansTab({ onToast }: Props) {
                       {t('pricingPage.add_on.ends_with_plan')}
                     </p>
                   )}
-                {!active && !included && !sellsInApp() && (
-                  <p className="text-sm text-white/60">
-                    {t('pricingPage.not_in_app')}
+                {notForThisProfile && (
+                  <p className="text-sm leading-relaxed text-white/60">
+                    {t(`pricingPage.for_profile.${plan.forAccountType}`)}
                   </p>
                 )}
-                {!active && !included && sellsInApp() && (
-                  <Button
-                    variant="secondary"
-                    disabled={checkoutMutation.isPending}
-                    isLoading={checkoutMutation.isPending}
-                    onClick={() =>
-                      consent.ask((given) =>
-                        checkoutMutation.mutate({ planId: plan.id, given }),
-                      )
-                    }
-                    className="button-alone"
-                  >
-                    {t('creator.plans.upgrade_now')}
-                  </Button>
-                )}
+                {!active &&
+                  !included &&
+                  !notForThisProfile &&
+                  !sellsInApp() && (
+                    <p className="text-sm text-white/60">
+                      {t('pricingPage.not_in_app')}
+                    </p>
+                  )}
+                {anotherHeld && sellsInApp() && <OtherPlanHeld held={held} />}
+                {!active &&
+                  !included &&
+                  !notForThisProfile &&
+                  !anotherHeld &&
+                  sellsInApp() && (
+                    <Button
+                      variant="secondary"
+                      disabled={checkoutMutation.isPending}
+                      isLoading={checkoutMutation.isPending}
+                      onClick={() =>
+                        consent.ask((given) =>
+                          checkoutMutation.mutate({ planId: plan.id, given }),
+                        )
+                      }
+                      className="button-alone"
+                    >
+                      {t('creator.plans.upgrade_now')}
+                    </Button>
+                  )}
               </div>
             );
           })}

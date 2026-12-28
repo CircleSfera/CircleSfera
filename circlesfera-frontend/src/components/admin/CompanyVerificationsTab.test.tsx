@@ -12,6 +12,9 @@ vi.mock('../../services/companyVerification.service', () => ({
     decide: vi.fn(),
     identityName: vi.fn(),
     number: vi.fn(),
+    searchKept: vi.fn(),
+    keptNumber: vi.fn(),
+    keptDocument: vi.fn(),
   },
 }));
 vi.mock('./adminToast', () => ({ adminToast: vi.fn() }));

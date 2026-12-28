@@ -259,8 +259,7 @@ export default function ProfileSettings() {
     }
   };
 
-  // The server says whether this Profile's plan includes the colour
-  // (Premium, Elite Creator and Business).
+  // The server says whether this Profile's plan includes the colour.
   const canChooseColour = profile?.canChooseColour === true;
 
   const isBusiness = accountType === 'BUSINESS';

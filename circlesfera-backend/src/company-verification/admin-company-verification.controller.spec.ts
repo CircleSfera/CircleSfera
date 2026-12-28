@@ -22,17 +22,18 @@ import {
 } from '../common/testing/http-controller.js';
 import { AdminCompanyVerificationController } from './admin-company-verification.controller.js';
 import { CompanyVerificationReviewService } from './company-verification-review.service.js';
+import { KeptCompanyService } from './kept-company.service.js';
 
 describe('AdminCompanyVerificationController', () => {
   let app: INestApplication;
   const review = {
     queue: vi.fn(),
-    detail: vi.fn(),
     document: vi.fn(),
     decide: vi.fn(),
     identityName: vi.fn(),
     number: vi.fn(),
   };
+  const kept = { search: vi.fn(), number: vi.fn(), document: vi.fn() };
   const DOC = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
   beforeAll(async () => {
@@ -40,6 +41,7 @@ describe('AdminCompanyVerificationController', () => {
       controllers: [AdminCompanyVerificationController],
       providers: [
         { provide: CompanyVerificationReviewService, useValue: review },
+        { provide: KeptCompanyService, useValue: kept },
       ],
       guards: [
         { guard: AdminJwtAuthGuard, mode: 'admin' },
@@ -53,7 +55,6 @@ describe('AdminCompanyVerificationController', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     review.queue.mockResolvedValue({ items: [], total: 0 });
-    review.detail.mockResolvedValue({ id: TEST_UUID });
     review.decide.mockResolvedValue({ id: TEST_UUID });
     review.document.mockResolvedValue({
       fileName: 'CIF Acme.pdf',
@@ -78,21 +79,17 @@ describe('AdminCompanyVerificationController', () => {
     expect(review.queue).not.toHaveBeenCalled();
   });
 
-  it('lists the queue and shows one application by a valid id', async () => {
+  it('lists the queue, and has no way to read one application apart from it', async () => {
     const server = app.getHttpServer();
     await request(server)
       .get('/api/v1/admin/company-verifications')
       .set(ADMIN_BEARER)
       .expect(200, { items: [], total: 0 });
-    await request(server)
-      .get('/api/v1/admin/company-verifications/nope')
-      .set(ADMIN_BEARER)
-      .expect(400);
+    // It would give the number of a decided one with no reason.
     await request(server)
       .get(`/api/v1/admin/company-verifications/${TEST_UUID}`)
       .set(ADMIN_BEARER)
-      .expect(200);
-    expect(review.detail).toHaveBeenCalledWith(TEST_UUID);
+      .expect(404);
   });
 
   it('serves a document never cached, never sniffed and never run, for the member of staff who opens it', async () => {
@@ -151,6 +148,86 @@ describe('AdminCompanyVerificationController', () => {
       .set(ADMIN_BEARER)
       .expect(400);
     expect(review.number).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks for a kept verification with at least three characters, sent in the body', async () => {
+    const url = '/api/v1/admin/company-verifications/kept/search';
+    kept.search.mockResolvedValue({ items: [], more: false });
+    const server = app.getHttpServer();
+    const res = await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: ' acme ' })
+      .expect(200, { items: [], more: false });
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(kept.search).toHaveBeenCalledWith('acme', undefined);
+    // Those that follow the last one seen.
+    await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: 'acme', after: TEST_UUID })
+      .expect(200);
+    expect(kept.search).toHaveBeenLastCalledWith('acme', TEST_UUID);
+    await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: 'acme', after: 'app-1' })
+      .expect(400);
+    await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: ' ac ' })
+      .expect(400);
+    await request(server).post(url).send({ text: 'acme' }).expect(401);
+    expect(kept.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the number or a document of a kept one only with a known reason', async () => {
+    const base = `/api/v1/admin/company-verifications/kept/${TEST_UUID}`;
+    kept.number.mockResolvedValue({
+      taxId: 'B12345674',
+      registrationNumber: null,
+    });
+    kept.document.mockResolvedValue({
+      fileName: 'CIF Acme.pdf',
+      contentType: 'application/pdf',
+      content: Buffer.from('%PDF-1.7'),
+    });
+    const server = app.getHttpServer();
+    for (const path of ['number', `documents/${DOC}`]) {
+      for (const body of [{}, { reason: 'CURIOSITY' }]) {
+        await request(server)
+          .post(`${base}/${path}`)
+          .set(ADMIN_BEARER)
+          .send(body)
+          .expect(400);
+      }
+      await request(server)
+        .post(`${base}/${path}`)
+        .send({ reason: 'CLAIM' })
+        .expect(401);
+    }
+    expect(kept.number).not.toHaveBeenCalled();
+    expect(kept.document).not.toHaveBeenCalled();
+
+    const number = await request(server)
+      .post(`${base}/number`)
+      .set(ADMIN_BEARER)
+      .send({ reason: 'AUTHORITY' })
+      .expect(200, { taxId: 'B12345674', registrationNumber: null });
+    expect(number.headers['cache-control']).toBe('no-store');
+    const file = await request(server)
+      .post(`${base}/documents/${DOC}`)
+      .set(ADMIN_BEARER)
+      .send({ reason: 'CLAIM' })
+      .expect(200);
+    expect(file.headers['content-type']).toContain('application/pdf');
+    expect(file.headers['cache-control']).toBe('no-store');
+    expect(file.headers['x-content-type-options']).toBe('nosniff');
+    expect(file.headers['content-security-policy']).toContain('sandbox');
+    const who = [TEST_ADMIN.adminId, TEST_UUID];
+    expect(kept.number).toHaveBeenCalledWith(...who, 'AUTHORITY');
+    expect(kept.document).toHaveBeenCalledWith(...who, DOC, 'CLAIM');
   });
 
   it('takes a decision, and refuses a rejection without a known reason', async () => {

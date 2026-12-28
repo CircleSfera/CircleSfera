@@ -180,57 +180,45 @@ async function main() {
       });
     };
 
-    // 1. Crear Planes Base de Plataforma (Stripe IDs mantenidos intactos)
+    // 1. Crear los planes a la venta. Plus y Creator llevan identificadores
+    // de relleno: scripts/sync-plan-catalog.ts pone los del proveedor de pagos.
     console.log('📦 Creando Planes de Suscripción...');
     await prisma.platformPlan.upsert({
-      where: { stripeProductId: 'prod_VX4tFskGtJkvzh' },
+      where: { stripeProductId: 'prod_seed_plus' },
       update: {},
       create: {
-        name: 'Verified',
-        description: 'Verified badge.',
-        priceCents: 499,
-        currency: 'EUR',
-        interval: 'month',
-        stripeProductId: 'prod_VX4tFskGtJkvzh',
-        stripePriceId: 'price_1UW0jeIEniBX3suAKCHQ5lrM',
-        features: ['verified_badge'],
-        badge: 'VERIFIED',
-      },
-    });
-
-    await prisma.platformPlan.upsert({
-      where: { stripeProductId: 'prod_UtQGHGBnYo5yGX' },
-      update: {},
-      create: {
-        name: 'Premium',
-        description: 'Verified badge and priority support.',
-        priceCents: 999,
-        currency: 'EUR',
-        interval: 'month',
-        stripeProductId: 'prod_UtQGHGBnYo5yGX',
-        stripePriceId: 'price_1TtdPZIEniBX3suALJ68LF3d',
-        features: ['verified_badge', 'priority_support'],
-        badge: 'VERIFIED',
-      },
-    });
-
-    await prisma.platformPlan.upsert({
-      where: { stripeProductId: 'prod_UtQG21Jd98Vidi' },
-      update: {},
-      create: {
-        name: 'Elite Creator',
+        name: 'Plus',
         description:
-          'Elite badge, priority support, a feed without promoted posts and advanced analytics.',
-        priceCents: 1999,
+          'Verified badge, no ads or promoted posts, and a Profile colour.',
+        priceCents: 399,
         currency: 'EUR',
         interval: 'month',
-        stripeProductId: 'prod_UtQG21Jd98Vidi',
-        stripePriceId: 'price_1TtdPZIEniBX3suAnR6uNNsN',
+        stripeProductId: 'prod_seed_plus',
+        stripePriceId: 'price_seed_plus',
+        features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+        badge: 'VERIFIED',
+      },
+    });
+
+    await prisma.platformPlan.upsert({
+      where: { stripeProductId: 'prod_seed_creator' },
+      update: {},
+      create: {
+        name: 'Creator',
+        description:
+          'Creator badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics and Edits Studio Pro.',
+        priceCents: 1499,
+        currency: 'EUR',
+        interval: 'month',
+        stripeProductId: 'prod_seed_creator',
+        stripePriceId: 'price_seed_creator',
         features: [
           'verified_badge',
-          'priority_support',
           'no_promoted_content',
+          'profile_colour',
+          'priority_support',
           'advanced_analytics',
+          'studio_pro',
         ],
         badge: 'ELITE',
         forAccountType: 'CREATOR',
@@ -243,7 +231,7 @@ async function main() {
       create: {
         name: 'Business',
         description:
-          'Business badge, priority support, a feed without promoted posts and advanced analytics.',
+          'Business badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
         priceCents: 4999,
         currency: 'EUR',
         interval: 'month',
@@ -251,9 +239,11 @@ async function main() {
         stripePriceId: 'price_1TtdPaIEniBX3suAm9IfVW1o',
         features: [
           'verified_badge',
-          'priority_support',
           'no_promoted_content',
+          'profile_colour',
+          'priority_support',
           'advanced_analytics',
+          'studio_pro',
           'team_access',
         ],
         badge: 'BUSINESS',

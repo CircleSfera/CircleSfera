@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle } from 'lucide-react';
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useSecurityCheck } from '../../hooks/useSecurityCheck';
 import { waitlistApi } from '../../services/waitlist.service';
 import { toAppLocale } from '../../utils/appLocale';
 import TurnstileWidget from '../auth/TurnstileWidget';
@@ -16,8 +17,8 @@ const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
 /**
- * Leaves an email to be told when an account can be created. `overPhoto`, its
- * box and its words stand out from what is behind.
+ * Leaves an email to be sent the link that creates an account. `overPhoto`,
+ * its box and its words stand out from what is behind.
  */
 export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -25,23 +26,17 @@ export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
   // The bot check loads when the person starts to write, not for everyone
   // who only passes by the page.
   const [started, setStarted] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  // Each token is good for one try: after a failed one the check is redone.
-  const [attempt, setAttempt] = useState(0);
-  const onToken = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-  }, []);
+  const securityCheck = useSecurityCheck();
 
   const join = useMutation({
     mutationFn: (sent: string) =>
       waitlistApi.join({
         email: sent,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
-        captchaToken: captchaToken || undefined,
+        captchaToken: securityCheck.token || undefined,
       }),
     onError: () => {
-      setCaptchaToken(null);
-      setAttempt((n) => n + 1);
+      securityCheck.renew();
       toast.error(t('waitlist.error'));
     },
   });
@@ -52,7 +47,7 @@ export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
       toast.error(t('waitlist.email_invalid'));
       return;
     }
-    if (SITE_KEY && !captchaToken) {
+    if (SITE_KEY && !securityCheck.token) {
       toast.error(t('auth.captcha_required'));
       return;
     }
@@ -70,7 +65,7 @@ export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
         <p className="text-xl font-bold text-white">
           {t('waitlist.done_title')}
         </p>
-        <p className="mt-2 break-words text-sm leading-relaxed text-white/80">
+        <p className="mx-auto mt-2 max-w-80 break-words text-balance text-sm leading-relaxed text-white/80">
           {t('waitlist.done_body', { email: join.variables })}
         </p>
       </div>
@@ -108,7 +103,12 @@ export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
           {t('waitlist.button')}
         </Button>
       </div>
-      {started && <TurnstileWidget key={attempt} onToken={onToken} />}
+      {started && (
+        <TurnstileWidget
+          key={securityCheck.round}
+          onToken={securityCheck.onToken}
+        />
+      )}
       <p
         className={`text-center text-xs leading-relaxed ${overPhoto ? 'text-white/80' : 'text-white/60'}`}
       >
