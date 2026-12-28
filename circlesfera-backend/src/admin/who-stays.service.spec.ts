@@ -78,6 +78,15 @@ describe('WhoStaysService', () => {
       },
     );
 
+    it('looks at who was here only in the first hours of the next day', async () => {
+      vi.setSystemTime(new Date('2026-03-11T06:10:00Z'));
+      prisma.user.count.mockResolvedValue(12);
+      prisma.joinedDay.findFirst.mockResolvedValue({ day: day('2026-03-09') });
+      await service.countDue();
+      expect(prisma.joinedDay.createMany).toHaveBeenCalledTimes(1);
+      expect(prisma.joinedDay.updateMany).not.toHaveBeenCalled();
+    });
+
     it('logs what fails, with no error of its own', async () => {
       const logged = vi
         .spyOn(Logger.prototype, 'error')
@@ -111,6 +120,7 @@ describe('WhoStaysService', () => {
       prisma.user.findMany.mockResolvedValue([
         { createdAt: new Date('2026-03-08T23:59:59Z') },
         { createdAt: new Date('2026-02-02T00:00:00Z') },
+        // Of a day not counted: not among the people of the week.
         { createdAt: new Date('2026-02-03T10:00:00Z') },
       ]);
 
@@ -140,7 +150,7 @@ describe('WhoStaysService', () => {
             after1: { counted: 40, active: 20 },
             after7: { counted: 40, active: 16 },
             after30: { counted: 40, active: 9 },
-            subscribed: 2,
+            subscribed: 1,
           },
         ],
         all: {
@@ -157,7 +167,12 @@ describe('WhoStaysService', () => {
         where: {
           createdAt: { gte: day('2025-12-15') },
           isTestAccount: false,
-          platformSubscriptions: { some: { status: 'ACTIVE' } },
+          platformSubscriptions: {
+            some: {
+              status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+              addOn: false,
+            },
+          },
         },
         select: { createdAt: true },
       });
@@ -189,7 +204,11 @@ describe('WhoStaysService', () => {
         after1: null,
         after7: { counted: 12, active: 2 },
       });
-      expect(all.after7).toEqual({ counted: 24, active: 5 });
+      expect(all).toEqual({
+        after1: { counted: 12, active: 6 },
+        after7: { counted: 24, active: 5 },
+        after30: null,
+      });
     });
 
     it('has nothing to say before anyone is counted', async () => {

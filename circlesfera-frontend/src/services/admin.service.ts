@@ -363,7 +363,6 @@ export interface TopUser {
   engagement: number;
 }
 
-// The recurring monthly income of one kept day (a date, in UTC).
 /** How many of the people counted were still here. */
 export interface StayedShare {
   counted: number;
@@ -385,6 +384,7 @@ export interface WhoStaysResults {
   all: Stayed;
 }
 
+// The recurring monthly income of one kept day (a date, in UTC).
 export interface RecurringIncomeDay {
   day: string;
   mrrCents: number;
@@ -1495,9 +1495,9 @@ export const adminApi = {
 
   deleteWaitlist: (id: string) => apiClient.delete(`admin/waitlist/${id}`),
 
-  // The recurring monthly income as kept day by day, newest first.
   getWhoStays: () => apiClient.get<WhoStaysResults>('admin/stats/who-stays'),
 
+  // The recurring monthly income as kept day by day, newest first.
   getRecurringIncomeHistory: (days = 30) =>
     apiClient.get<{ days: RecurringIncomeDay[] }>(
       'admin/analytics/monetization/history',

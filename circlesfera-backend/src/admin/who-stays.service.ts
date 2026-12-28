@@ -1,11 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const DAY_MS = 86_400_000;
 const WEEKS_SHOWN = 13;
 // Fewer people than these are told apart too easily: they are not shown.
 export const SMALLEST_GROUP = 10;
+
+// Until what hour (UTC) the day before is looked at. Later, too many of those
+// who came back only today would count as here yesterday.
+const LAST_HOUR = 6;
 
 // How many days after joining it is looked at, and where it is kept.
 const LOOKS = [
@@ -35,7 +40,7 @@ export interface WhoStays {
       subscribed: number | null;
     }
   >;
-  /** All the weeks shown together, and nobody of those that are not. */
+  /** The figures shown of all the weeks together, and none that is not. */
   all: Stayed;
 }
 
@@ -58,8 +63,8 @@ export class WhoStaysService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   // Every hour, so that a server that was down at midnight does not lose the
-  // day; what is already counted stays as it is. A day nobody looked at while
-  // it lasted is left out, for later it would count who came back afterwards.
+  // day; what is already counted stays as it is. Who was here is only looked
+  // at in the first hours, and a day missed is left out.
   @Cron('10 * * * *', { timeZone: 'UTC' })
   async countDue(): Promise<void> {
     try {
@@ -73,6 +78,7 @@ export class WhoStaysService {
           skipDuplicates: true,
         });
       }
+      if (new Date().getUTCHours() >= LAST_HOUR) return;
       for (const { days, kept } of LOOKS) {
         await this.countActive(days, kept);
       }
@@ -93,7 +99,9 @@ export class WhoStaysService {
         where: {
           createdAt: { gte: since },
           isTestAccount: false,
-          platformSubscriptions: { some: { status: 'ACTIVE' } },
+          platformSubscriptions: {
+            some: { status: { in: [...ENTITLED_STATUSES] }, addOn: false },
+          },
         },
         select: { createdAt: true },
       }),
@@ -104,7 +112,6 @@ export class WhoStaysService {
       const week = mondayOf(day.day);
       byWeek.set(week, [...(byWeek.get(week) ?? []), day]);
     }
-    const shown: typeof days = [];
     const weeks = [...byWeek].map(([week, ofWeek]) => {
       const people = ofWeek.reduce((sum, day) => sum + day.people, 0);
       if (people < SMALLEST_GROUP) {
@@ -117,20 +124,41 @@ export class WhoStaysService {
           subscribed: null,
         };
       }
-      shown.push(...ofWeek);
+      // Of those counted in `people`, and of no day left out of it.
+      const joined = new Set(ofWeek.map(({ day }) => day.getTime()));
       return {
         week,
         people,
         ...stayed(ofWeek),
-        subscribed: payers.filter(
-          ({ createdAt }) =>
-            mondayOf(
-              new Date(Math.floor(createdAt.getTime() / DAY_MS) * DAY_MS),
-            ) === week,
+        subscribed: payers.filter(({ createdAt }) =>
+          joined.has(Math.floor(createdAt.getTime() / DAY_MS) * DAY_MS),
         ).length,
       };
     });
-    return { smallest: SMALLEST_GROUP, weeks, all: stayed(shown) };
+    // Only what is shown is added up: otherwise the total less the weeks
+    // would tell the group that is not.
+    const total = (kept: Kept) =>
+      weeks
+        .map((week) => week[kept])
+        .reduce(
+          (sum, share) =>
+            share
+              ? {
+                  counted: (sum?.counted ?? 0) + share.counted,
+                  active: (sum?.active ?? 0) + share.active,
+                }
+              : sum,
+          null,
+        );
+    return {
+      smallest: SMALLEST_GROUP,
+      weeks,
+      all: {
+        after1: total('after1'),
+        after7: total('after7'),
+        after30: total('after30'),
+      },
+    };
   }
 
   private async countActive(days: number, kept: Kept): Promise<void> {

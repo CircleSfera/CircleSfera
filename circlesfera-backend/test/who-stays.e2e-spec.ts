@@ -1,6 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { WhoStaysService } from '../src/admin/who-stays.service.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -39,7 +47,10 @@ describe('Who stays (e2e)', () => {
 
   it('counts who was here on the day, once', async () => {
     const joined = daysAgo(8);
-    const person = async (lastSeenAt: Date, over: object = {}) => {
+    const person = async (
+      lastSeenAt: Date,
+      over: { isActive?: boolean; isTestAccount?: boolean } = {},
+    ) => {
       const { user } = await createUserWithProfile(prisma);
       userIds.push(user.id);
       await prisma.user.update({
@@ -55,6 +66,12 @@ describe('Who stays (e2e)', () => {
     await prisma.joinedDay.deleteMany({ where: { day: joined } });
     await prisma.joinedDay.create({ data: { day: joined, people: 4 } });
 
+    // Who was here is only looked at in the first hours of the day.
+    vi.useFakeTimers({
+      now: daysAgo(0).getTime() + 10 * 60_000,
+      toFake: ['Date'],
+    });
+    onTestFinished(() => void vi.useRealTimers());
     const service = app.get(WhoStaysService);
     await service.countDue();
     const kept = () =>

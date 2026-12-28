@@ -32,6 +32,17 @@ export class SocketPresenceService {
   }
 
   /**
+   * Writes that these people are here now, for whoever stays connected all
+   * day: otherwise only coming and leaving is written.
+   */
+  async setStillHere(userIds: string[]): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: { in: userIds } },
+      data: { lastSeenAt: new Date() },
+    });
+  }
+
+  /**
    * Sets a user's presence state to offline and updates their lastSeenAt timestamp.
    */
   async setUserOffline(userId: string): Promise<{ lastSeenAt: Date }> {

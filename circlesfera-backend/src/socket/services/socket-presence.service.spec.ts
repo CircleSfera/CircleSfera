@@ -6,13 +6,16 @@ describe('SocketPresenceService', () => {
   let service: SocketPresenceService;
   let prisma: {
     follow: { findMany: ReturnType<typeof vi.fn> };
-    user: { update: ReturnType<typeof vi.fn> };
+    user: {
+      update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+    };
   };
 
   beforeEach(() => {
     prisma = {
       follow: { findMany: vi.fn() },
-      user: { update: vi.fn() },
+      user: { update: vi.fn(), updateMany: vi.fn() },
     };
     service = new SocketPresenceService(prisma as unknown as PrismaService);
   });
@@ -41,6 +44,15 @@ describe('SocketPresenceService', () => {
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { isOnline: true, lastSeenAt: expect.any(Date) },
+    });
+  });
+
+  it('setStillHere writes when they were last here, and nothing else', async () => {
+    await service.setStillHere(['u-1', 'u-2']);
+
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['u-1', 'u-2'] } },
+      data: { lastSeenAt: expect.any(Date) },
     });
   });
 
