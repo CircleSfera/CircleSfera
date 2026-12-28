@@ -22,7 +22,7 @@ import {
 } from '../common/policies/removed-content.policy.js';
 import {
   notSetAsideWhere,
-  stillSuggested,
+  setAsideMark,
 } from '../common/policies/set-aside.policy.js';
 import {
   isTestViewerProfile,
@@ -190,11 +190,13 @@ export class FeedService {
     // it, so unrelated users hitting page 1 around the same time still
     // share a cache entry. The key's version (v5) keeps out any feed cached
     // under an older version, which followed other rules.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    // What the viewer set aside is in the key too: every page is made again
+    // once they add something or take it back, so none repeats or lacks a post.
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, profileId)}`;
     const cacheKey = pagination.asOf
       ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
-    const cachedFeed = await this.keptPage(cacheKey, profileId);
+    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
     // Build the hybrid feed
@@ -480,7 +482,10 @@ export class FeedService {
       prefs.mutedKeywords.length > 0
         ? list.filter((p) => {
             const caption = (p.caption || '').toLowerCase();
-            return !prefs.mutedKeywords.some((kw) => caption.includes(kw));
+            return (
+              p.profileId === profileId ||
+              !prefs.mutedKeywords.some((kw) => caption.includes(kw))
+            );
           })
         : list;
 
@@ -805,9 +810,9 @@ export class FeedService {
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
     // The key's version (v4) keeps out any feed cached under an older
     // version, which brings its own promoted posts.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, currentProfileId)}`;
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
-    const cachedFeed = await this.keptPage(cacheKey, currentProfileId);
+    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) {
       return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
     }
@@ -881,16 +886,6 @@ export class FeedService {
     await this.cacheManager.set(cacheKey, result, ttl);
 
     return this.withPaidPosts(result, currentProfileId, hasPaid);
-  }
-
-  // The page kept for the viewer, unless they set aside one of its posts
-  // since: then it is made again, without that post and full.
-  private async keptPage(cacheKey: string, profileId: string) {
-    const page = await this.cacheManager.get<{ data: any[] }>(cacheKey);
-    if (!page) return null;
-    const ids = page.data.map((post) => post.id as string);
-    const suggested = await stillSuggested(this.prisma, profileId, ids);
-    return ids.every((id) => suggested.has(id)) ? page : null;
   }
 
   // A page of posts with what is paid for in its places. It is chosen each

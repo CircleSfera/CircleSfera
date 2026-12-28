@@ -16,6 +16,7 @@ describe('PlacesService', () => {
     block: {
       findMany: vi.fn(),
     },
+    feedMutedKeyword: { findMany: vi.fn() },
   };
 
   let service: PlacesService;
@@ -24,6 +25,7 @@ describe('PlacesService', () => {
     vi.clearAllMocks();
     service = new PlacesService(prisma as never);
     prisma.block.findMany.mockResolvedValue([]);
+    prisma.feedMutedKeyword.findMany.mockResolvedValue([]);
   });
 
   it('getMapPins returns empty when no places in bbox', async () => {
@@ -242,19 +244,23 @@ describe('PlacesService', () => {
     );
 
     const whereArg = prisma.place.findMany.mock.calls[0][0].where;
-    expect(whereArg.posts.some.OR).toBeDefined();
-    const eligibility = whereArg.posts.some.OR[0];
+    const [listed, setAside] = whereArg.posts.some.AND;
+    const eligibility = listed.OR[0];
     expect(eligibility.profileId.notIn).toEqual(
       expect.arrayContaining(['blocked-user', 'blocked-me']),
     );
     // Neither someone else's nor the viewer's own post shows once deleted
     // or removed.
     expect(eligibility.deletedAt).toBeNull();
-    expect(whereArg.posts.some.OR[1]).toEqual({
+    expect(listed.OR[1]).toEqual({
       profileId: 'viewer',
       moderationStatus: { not: 'REMOVED' },
       deletedAt: null,
       archivedAt: null,
+    });
+    // Nor what the viewer is not interested in.
+    expect(setAside.OR[1]).toMatchObject({
+      hiddenByUsers: { none: { profileId: 'viewer' } },
     });
   });
 

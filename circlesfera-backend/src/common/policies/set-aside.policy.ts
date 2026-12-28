@@ -53,8 +53,25 @@ export async function notSetAsideWhere(
   };
 }
 
+// Names all the viewer has set aside now: it changes when they add something
+// or take it back, and when a mute ends. A list kept under it is never older
+// than what they set aside.
+export async function setAsideMark(
+  db: Pick<PrismaService, '$queryRaw'>,
+  viewerProfileId: string,
+): Promise<string> {
+  const [row] = await db.$queryRaw<{ mark: string }[]>`
+    SELECT md5(concat_ws('|',
+      (SELECT string_agg(id, ',' ORDER BY id) FROM "feed_hidden_posts" WHERE "profileId" = ${viewerProfileId}),
+      (SELECT string_agg(id, ',' ORDER BY id) FROM "feed_hidden_authors" WHERE "profileId" = ${viewerProfileId}),
+      (SELECT string_agg(id, ',' ORDER BY id) FROM "feed_muted_keywords" WHERE "profileId" = ${viewerProfileId}),
+      (SELECT string_agg(id, ',' ORDER BY id) FROM "mutes" WHERE "muterId" = ${viewerProfileId} AND ("expiresAt" IS NULL OR "expiresAt" > NOW()))
+    )) AS mark`;
+  return row.mark;
+}
+
 // Of these posts, the ones that may still be suggested to the viewer: for a
-// list that was kept, and may be older than what they set aside.
+// list kept for everyone, which knows nothing of what each set aside.
 export async function stillSuggested(
   db: SetAsideReader & Pick<PrismaService, 'post'>,
   viewerProfileId: string,

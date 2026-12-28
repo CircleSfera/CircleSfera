@@ -236,8 +236,15 @@ describe('Who sees a post (e2e)', () => {
       where: { followerId: newcomer, followingId: closedAuthor.id },
     });
     expect(await following()).not.toContain('closed');
+    // Followed again, and once more without a look in between.
     await createFollow(prisma, newcomer, closedAuthor.id);
     expect(await following()).toContain('closed');
+    await prisma.follow.deleteMany({
+      where: { followerId: newcomer, followingId: closedAuthor.id },
+    });
+    await post('closed meanwhile', closedAuthor.id);
+    await createFollow(prisma, newcomer, closedAuthor.id);
+    expect(await following()).toContain('closed meanwhile');
   });
 
   it("follows the author's audience on the Profile of whoever co-authors the post", async () => {

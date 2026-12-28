@@ -133,9 +133,14 @@ describe('What a person set aside (e2e)', () => {
     expect(ours(await popular(viewer.id))).toEqual([...shown, ...shown].sort());
 
     const reader = (await person()).id;
-    const [first] = await popular(reader);
-    await app.get(FeedPreferencesService).hidePost(reader, first.id);
-    expect((await popular(reader)).map(({ id }) => id)).not.toContain(first.id);
+    const preferences = app.get(FeedPreferencesService);
+    const ids = async () => (await popular(reader)).map(({ id }) => id);
+    const [first] = await ids();
+    await preferences.hidePost(reader, first);
+    expect(await ids()).not.toContain(first);
+    // And back at once when they change their mind.
+    await preferences.unhidePost(reader, first);
+    expect(await ids()).toContain(first);
   });
 
   it('still shows in what the person looks for', async () => {

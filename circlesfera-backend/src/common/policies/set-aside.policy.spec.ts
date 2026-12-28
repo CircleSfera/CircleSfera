@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   notSetAsideProfileWhere,
   notSetAsideWhere,
+  setAsideMark,
   stillSuggested,
 } from './set-aside.policy.js';
 
@@ -70,6 +71,12 @@ describe('what a viewer set aside', () => {
       },
       select: { id: true },
     });
+  });
+
+  it('names what they set aside, by themselves alone', async () => {
+    const $queryRaw = vi.fn().mockResolvedValue([{ mark: 'abc' }]);
+    expect(await setAsideMark({ $queryRaw } as never, 'me')).toBe('abc');
+    expect($queryRaw.mock.calls[0].slice(1)).toEqual(['me', 'me', 'me', 'me']);
   });
 
   it('asks nothing of an empty list', async () => {

@@ -102,10 +102,12 @@ export class FeedInboxService {
     }
   }
 
-  // Names the set of Profiles this one follows: it changes with any of them.
+  // Names the follows of this Profile: it changes with any of them, also when
+  // it follows again someone it had stopped following, whose posts of the time
+  // between never reached the inbox.
   private async followedMark(profileId: string): Promise<string> {
     const [row] = await this.prisma.$queryRaw<{ mark: string | null }[]>`
-      SELECT md5(string_agg("followingId", ',' ORDER BY "followingId")) AS mark
+      SELECT md5(string_agg(id, ',' ORDER BY id)) AS mark
       FROM "follows"
       WHERE "followerId" = ${profileId} AND "status" = 'ACCEPTED'`;
     return row?.mark ?? 'none';
