@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Component } from 'react';
 import i18n from '../i18n';
+import { isFailedDownload } from '../utils/staleBuild';
 import { Button } from './ui';
 import { BUTTON_GROUP } from './ui/buttonWidth';
 
@@ -42,6 +43,11 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = () => {
+    // Without a connection the page might not come back.
+    if (isFailedDownload(this.state.error) && navigator.onLine) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
   };
 
