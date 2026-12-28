@@ -204,18 +204,19 @@ function KeptCard({ company }: { company: KeptCompany }) {
             {t('admin.company_verifications.kept.show_number')}
           </Button>
         )}
-        {company.documents.map((doc) => (
+        {company.documents.map((doc, index) => (
           <Button
             key={doc.id}
             type="button"
             variant="secondary"
             className="w-full"
             disabled={!reason}
-            title={doc.fileName}
             onClick={() => reason && void open(doc.id, reason)}
           >
-            <FileText size={14} className="shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">{doc.fileName}</span>
+            <FileText size={14} aria-hidden />
+            {t('admin.company_verifications.kept.document', {
+              number: index + 1,
+            })}
           </Button>
         ))}
       </div>

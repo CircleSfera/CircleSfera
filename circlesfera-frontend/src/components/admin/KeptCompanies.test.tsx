@@ -28,7 +28,7 @@ const kept = (over = {}) => ({
   endedAt: null as string | null,
   deletedFrom: null as string | null,
   username: 'acme' as string | null,
-  documents: [{ id: 'd1', fileName: 'cif.pdf' }],
+  documents: [{ id: 'd1' }],
   ...over,
 });
 
@@ -75,7 +75,9 @@ describe('KeptCompanies', () => {
     const number = card.getByRole('button', {
       name: t(`${P}.kept.show_number`),
     });
-    const file = card.getByRole('button', { name: 'cif.pdf' });
+    const file = card.getByRole('button', {
+      name: t(`${P}.kept.document`, { number: 1 }),
+    });
     expect(number).toBeDisabled();
     expect(file).toBeDisabled();
 
@@ -153,7 +155,11 @@ describe('KeptCompanies', () => {
       ),
     );
     vi.spyOn(window, 'open').mockReturnValue(null);
-    fireEvent.click(card.getByRole('button', { name: 'cif.pdf' }));
+    fireEvent.click(
+      card.getByRole('button', {
+        name: t(`${P}.kept.document`, { number: 1 }),
+      }),
+    );
     await waitFor(() =>
       expect(adminToast).toHaveBeenCalledWith(
         t(`${P}.document_blocked`),

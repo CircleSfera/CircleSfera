@@ -59,7 +59,7 @@ describe('KeptCompanyService', () => {
     });
     expect(query.select).not.toHaveProperty('taxId');
     expect(query.select).not.toHaveProperty('registrationNumber');
-    expect(query.select.documents.select).toEqual({ id: true, fileName: true });
+    expect(query.select.documents.select).toEqual({ id: true });
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 

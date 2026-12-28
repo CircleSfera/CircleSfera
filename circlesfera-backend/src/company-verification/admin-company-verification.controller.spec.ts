@@ -28,7 +28,6 @@ describe('AdminCompanyVerificationController', () => {
   let app: INestApplication;
   const review = {
     queue: vi.fn(),
-    detail: vi.fn(),
     document: vi.fn(),
     decide: vi.fn(),
     identityName: vi.fn(),
@@ -56,7 +55,6 @@ describe('AdminCompanyVerificationController', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     review.queue.mockResolvedValue({ items: [], total: 0 });
-    review.detail.mockResolvedValue({ id: TEST_UUID });
     review.decide.mockResolvedValue({ id: TEST_UUID });
     review.document.mockResolvedValue({
       fileName: 'CIF Acme.pdf',
@@ -81,21 +79,17 @@ describe('AdminCompanyVerificationController', () => {
     expect(review.queue).not.toHaveBeenCalled();
   });
 
-  it('lists the queue and shows one application by a valid id', async () => {
+  it('lists the queue, and has no way to read one application apart from it', async () => {
     const server = app.getHttpServer();
     await request(server)
       .get('/api/v1/admin/company-verifications')
       .set(ADMIN_BEARER)
       .expect(200, { items: [], total: 0 });
-    await request(server)
-      .get('/api/v1/admin/company-verifications/nope')
-      .set(ADMIN_BEARER)
-      .expect(400);
+    // It would give the number of a decided one with no reason.
     await request(server)
       .get(`/api/v1/admin/company-verifications/${TEST_UUID}`)
       .set(ADMIN_BEARER)
-      .expect(200);
-    expect(review.detail).toHaveBeenCalledWith(TEST_UUID);
+      .expect(404);
   });
 
   it('serves a document never cached, never sniffed and never run, for the member of staff who opens it', async () => {

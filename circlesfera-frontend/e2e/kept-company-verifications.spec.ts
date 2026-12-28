@@ -16,10 +16,7 @@ const KEPT = [
     endedAt: null,
     deletedFrom: null,
     username: 'laespiga',
-    documents: [
-      { id: 'd1', fileName: 'tarjeta-identificacion-fiscal-definitiva.pdf' },
-      { id: 'd2', fileName: 'cif.pdf' },
-    ],
+    documents: [{ id: 'd1' }, { id: 'd2' }],
   },
   {
     id: 'app-2',
@@ -110,7 +107,7 @@ for (const [label, viewport, limit] of [
       const { width } = (await box.boundingBox())!;
       expect(width).toBeLessThanOrEqual(limit);
     }
-    // A long file name stays inside its card.
+    // Every button stays inside its card.
     const edge = (await card.boundingBox())!;
     for (const button of await card.getByRole('button').all()) {
       const { x, width } = (await button.boundingBox())!;

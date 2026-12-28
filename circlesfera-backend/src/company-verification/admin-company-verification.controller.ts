@@ -63,12 +63,6 @@ export class AdminCompanyVerificationController {
     return this.review.queue();
   }
 
-  @Get(':id')
-  @ApiResponse({ status: 200 })
-  detail(@Param('id', ParseUUIDPipe) id: string) {
-    return this.review.detail(id);
-  }
-
   // The verified identity's name of a sole trader, to match the documents.
   @Get(':id/identity-name')
   @Header('Cache-Control', 'no-store')

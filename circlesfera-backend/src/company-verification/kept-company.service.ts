@@ -11,8 +11,9 @@ import { keptAsProof } from './company-retention.js';
 
 const RESULTS = 20;
 
-// Enough to tell which verification it is: neither its numbers nor the
-// content of its documents, which are opened apart and with a reason.
+// Enough to tell which verification it is: neither its numbers nor anything
+// of its documents, which are opened apart and with a reason. Not even their
+// names, which are the uploader's and may hold a number.
 const KEPT_SELECT = {
   id: true,
   status: true,
@@ -24,7 +25,7 @@ const KEPT_SELECT = {
   endedAt: true,
   profile: { select: { username: true } },
   documents: {
-    select: { id: true, fileName: true },
+    select: { id: true },
     orderBy: { createdAt: 'asc' },
   },
 } satisfies Prisma.CompanyVerificationSelect;

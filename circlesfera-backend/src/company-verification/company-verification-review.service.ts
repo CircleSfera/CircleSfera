@@ -156,7 +156,8 @@ export class CompanyVerificationReviewService {
     };
   }
 
-  async detail(id: string) {
+  // What the decision answers with; no route reads one on its own.
+  private async detail(id: string) {
     const application = await this.prisma.companyVerification.findUnique({
       where: { id },
       select: STAFF_SELECT,

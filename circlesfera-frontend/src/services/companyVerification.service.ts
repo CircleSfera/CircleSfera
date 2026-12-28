@@ -160,7 +160,7 @@ export interface KeptCompany {
   deletedFrom: string | null;
   // Null once the account is gone.
   username: string | null;
-  documents: { id: string; fileName: string }[];
+  documents: { id: string }[];
 }
 
 export interface CompanyDecision {
