@@ -5610,6 +5610,33 @@
     },
     "company_verifications": {
       "title": "Verificación de empresas",
+      "view_waiting": "En espera",
+      "view_kept": "Guardadas",
+      "kept": {
+        "search": "Nombre legal, dominio o usuario",
+        "search_action": "Buscar",
+        "search_failed": "No se pudo buscar",
+        "none_title": "Ninguna verificación guardada",
+        "none_description": "Se guardan las aprobadas, hasta 12 meses después de terminar. Si la cuenta ya no existe, busca por nombre legal o dominio.",
+        "document": "Documento {{number}}",
+        "more": "Ver más",
+        "account_gone": "La cuenta ya no existe",
+        "approved_on": "Aprobada el",
+        "ended_on": "Terminó el",
+        "deleted_from": "Se borra a partir del",
+        "reason": "Motivo para abrirla",
+        "reason_choose": "Elige un motivo",
+        "reasons": {
+          "CLAIM": "Reclamación o litigio",
+          "AUTHORITY": "Lo pide una autoridad o un juez",
+          "IMPERSONATION": "Otra empresa denuncia suplantación",
+          "OWN_REQUEST": "Lo pide la propia empresa"
+        },
+        "show_number": "Ver número",
+        "number_failed": "No se pudo leer el número",
+        "recorded": "Cada apertura queda registrada con su motivo.",
+        "no_documents": "No tiene documentos guardados. Cada lectura queda registrada con su motivo."
+      },
       "subtitle_one": "{{count}} solicitud en espera, la más antigua primero",
       "subtitle_other": "{{count}} solicitudes en espera, las más antiguas primero",
       "load_failed": "No se pudieron cargar las solicitudes",

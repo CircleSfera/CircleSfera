@@ -69,7 +69,7 @@ const STAFF_SELECT = {
 
 // Staff decide on company verifications in the Backoffice. A rejection deletes
 // the documents; an approval keeps them, as the proof of the verification,
-// and nobody opens them from here once it is decided.
+// and once it is decided they open only with a reason (KeptCompanyService).
 @Injectable()
 export class CompanyVerificationReviewService {
   private readonly logger = new Logger(CompanyVerificationReviewService.name);
@@ -156,7 +156,8 @@ export class CompanyVerificationReviewService {
     };
   }
 
-  async detail(id: string) {
+  // What the decision answers with; no route reads one on its own.
+  private async detail(id: string) {
     const application = await this.prisma.companyVerification.findUnique({
       where: { id },
       select: STAFF_SELECT,

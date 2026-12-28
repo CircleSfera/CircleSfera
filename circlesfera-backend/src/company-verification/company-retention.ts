@@ -10,6 +10,10 @@ const { APPROVED, REPLACED } = CompanyVerificationStatus;
 // account are gone. Any other application goes with its Profile.
 const PROOF: CompanyVerificationStatus[] = [APPROVED, REPLACED];
 
+export const keptAsProof = {
+  status: { in: PROOF },
+} satisfies Prisma.CompanyVerificationWhereInput;
+
 type Applications = Pick<Prisma.TransactionClient, 'companyVerification'>;
 
 // A verification stands only on a Business Profile: not once its Profile is

@@ -116,3 +116,18 @@ export const COMPANY_REGISTRATION_NUMBER_MAX = 40;
  * months old, counted from the day it was issued.
  */
 export const COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS = 12;
+
+/**
+ * Why staff open what is kept of a company verification already decided: a
+ * claim or a dispute, a request of an authority or a court, another company
+ * that says it is being impersonated, or the company itself asking for it.
+ */
+export const COMPANY_PROOF_REASONS = [
+  'CLAIM',
+  'AUTHORITY',
+  'IMPERSONATION',
+  'OWN_REQUEST',
+] as const;
+export type CompanyProofReason = (typeof COMPANY_PROOF_REASONS)[number];
+/** The shortest text staff may look for a kept verification with. */
+export const COMPANY_PROOF_SEARCH_MIN = 3;

@@ -90,7 +90,7 @@ describe('CompanyVerificationReviewService', () => {
 
   it('shows staff where the company is registered, its number there and the day of its registry document', async () => {
     await service.queue();
-    await service.detail('app-1');
+    await service.decide('admin-1', 'app-1', { approve: true });
     for (const query of [
       prisma.companyVerification.findMany.mock.calls[0][0],
       prisma.companyVerification.findUnique.mock.calls[0][0],
@@ -198,11 +198,15 @@ describe('CompanyVerificationReviewService', () => {
           registrationNumber: 'enc(ABCPE1234F)',
         }),
       );
-    await expect(service.detail('hr')).resolves.toMatchObject({
+    await expect(
+      service.decide('admin-1', 'hr', { approve: true }),
+    ).resolves.toMatchObject({
       taxId: '••••8901',
       taxIdMasked: true,
     });
-    await expect(service.detail('in')).resolves.toMatchObject({
+    await expect(
+      service.decide('admin-1', 'in', { approve: true }),
+    ).resolves.toMatchObject({
       registrationNumber: '••••234F',
       registrationNumberMasked: true,
     });
@@ -274,14 +278,18 @@ describe('CompanyVerificationReviewService', () => {
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 
-  it('shows one application, or says there is none', async () => {
-    await expect(service.detail('app-1')).resolves.toEqual({
+  it('answers a decision with the application, or says there is none', async () => {
+    await expect(
+      service.decide('admin-1', 'app-1', { approve: true }),
+    ).resolves.toEqual({
       id: 'app-1',
       taxIdMasked: false,
       registrationNumberMasked: false,
     });
     prisma.companyVerification.findUnique.mockResolvedValueOnce(null);
-    await expect(service.detail('app-x')).rejects.toMatchObject({
+    await expect(
+      service.decide('admin-1', 'app-x', { approve: true }),
+    ).rejects.toMatchObject({
       errorCode: 'COMPANY_VERIFICATION_NOT_FOUND',
     });
   });
