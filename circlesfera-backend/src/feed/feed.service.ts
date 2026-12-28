@@ -312,7 +312,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -370,7 +370,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -578,12 +578,13 @@ export class FeedService {
       }));
     // It holds what may no longer be shown, or was not made for those followed
     // now: it is made again and read once more, so the page comes full and the
-    // next ones follow it. Whom it follows is looked at on the first page
-    // only: a scroll already started keeps its order.
+    // next ones follow it. Not on a later page, which would start further on
+    // in what is left and skip posts: that one comes shorter.
     const isOld =
+      page === 1 &&
       inboxPostIds !== null &&
       (rawPosts.length < inboxPostIds.length ||
-        (page === 1 && !(await this.feedInbox.isOfThoseFollowed(profileId))));
+        !(await this.feedInbox.isOfThoseFollowed(profileId)));
     if (isOld) {
       await rebuildInbox();
       ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
@@ -598,6 +599,27 @@ export class FeedService {
       // filters apply here, after the read, so a post kept out only by a
       // mute comes back when the mute ends: it stays in the inbox.
       const hiddenPostIds = new Set(prefs.hiddenPostIds);
+      // One there only for a co-author the viewer muted is kept out too.
+      const byMutedCoAuthor = rawPosts.filter(
+        ({ collaborator }) =>
+          collaborator?.status === 'ACCEPTED' &&
+          mutedIds.has(collaborator.profile.id),
+      );
+      const followedAuthors = new Set([profileId]);
+      if (byMutedCoAuthor.length > 0) {
+        const follows = await this.prisma.follow.findMany({
+          where: {
+            followerId: profileId,
+            status: 'ACCEPTED',
+            followingId: { in: byMutedCoAuthor.map((p) => p.profileId) },
+          },
+          select: { followingId: true },
+        });
+        for (const { followingId } of follows) followedAuthors.add(followingId);
+      }
+      for (const post of byMutedCoAuthor) {
+        if (!followedAuthors.has(post.profileId)) hiddenPostIds.add(post.id);
+      }
       posts = withoutMutedWords(
         inboxPostIds
           .map((id) => rawPosts.find((p) => p.id === id))

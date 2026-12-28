@@ -766,9 +766,6 @@ export class PostsService {
     const pinnedWhere: Prisma.PostWhereInput = {
       AND: [pinnedHere, visibility, typeFilter],
     };
-    const restWhere: Prisma.PostWhereInput = {
-      AND: [whereClause, { NOT: pinnedHere }],
-    };
     // When this profile pinned a post: its own pin of its own post, its pin
     // as collaborator of a post it co-authors.
     const pinnedHereAt = (post: {
@@ -807,6 +804,12 @@ export class PostsService {
       .sort((a, b) => b.at - a.at)
       .slice(0, PROFILE_PINS_MAX)
       .map(({ post }) => post);
+
+    // A pin beyond those shown first is still one of its posts: it goes with
+    // the rest.
+    const restWhere: Prisma.PostWhereInput = {
+      AND: [whereClause, { id: { notIn: pinned.map((post) => post.id) } }],
+    };
 
     // One list: the pins, then the rest newest first. A page, or the cursor
     // of the last one shown, says where in it to start.
