@@ -493,6 +493,15 @@ describe('InteractiveService', () => {
       mockPrismaService.storySticker.findFirst.mockResolvedValue(null);
     });
 
+    it('does not take a failure for a story that is not there', async () => {
+      mockPrismaService.storySticker.findFirst.mockResolvedValue(storyPoll);
+      mockPrismaService.story.findUnique.mockRejectedValue(new Error('down'));
+
+      await expect(service.getPoll('st-poll', 'viewer')).rejects.toThrow(
+        'down',
+      );
+    });
+
     it.each([
       ['a private Profile', { profile: { privacyLevel: 'PRIVATE' } }],
       ['close friends only', { isCloseFriendsOnly: true }],
