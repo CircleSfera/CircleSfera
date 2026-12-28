@@ -45,6 +45,18 @@ import { PaidPostsService } from './paid-posts.service.js';
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
 
+// The database refuses a number too small to hold, and with it the whole
+// ranking: past this exponent a value counts as good as nothing.
+const LARGEST_EXPONENT = 600;
+
+// How recent a post is, from 1 down to almost 0, falling day by day.
+const freshness = (asOf: Date) => Prisma.sql`
+  EXP(-LEAST(EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0, ${LARGEST_EXPONENT}::int))`;
+
+// How popular a post is, from 0 to almost 1.
+const POPULARITY = Prisma.sql`
+  (1.0 - EXP(-LEAST(COALESCE(p."performanceScore", 0) / 100.0, ${LARGEST_EXPONENT}::int)))`;
+
 // The posts (as `p`) of others the viewer may be recommended, as SQL: no post
 // accessiblePostsWhere leaves out for its audience. Whom the viewer has as close friend says nothing of
 // whom they follow: it only moves a post up.
@@ -261,7 +273,7 @@ export class FeedService {
             -- ranking basis doesn't drift between pages of one scroll
             -- session -- a post created after asOf can't be inserted into
             -- an already-fetched page.
-            EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS time_decay,
+            ${freshness(asOf)} AS time_decay,
 
             -- Relationship Weight
             COALESCE(rel.weight, 1.0) AS social_weight,
@@ -270,8 +282,8 @@ export class FeedService {
             (
               ((1 - (pe.vector <=> ${targetVectorStr}::vector)) * 0.4) +
               (COALESCE(rel.weight, 1.0) * 0.3) +
-              ((1.0 - EXP(-COALESCE(p."performanceScore", 0) / 100.0)) * 0.3)
-            ) * EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS final_score
+              (${POPULARITY} * 0.3)
+            ) * ${freshness(asOf)} AS final_score
             
           FROM "posts" p
           JOIN "post_embeddings" pe ON p.id = pe."postId"
@@ -322,7 +334,7 @@ export class FeedService {
           SELECT 
             p.id,
             -- Time Decay: frozen asOf snapshot, see comment above
-            EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS time_decay,
+            ${freshness(asOf)} AS time_decay,
 
             -- Relationship Weight
             COALESCE(rel.weight, 1.0) AS social_weight,
@@ -330,8 +342,8 @@ export class FeedService {
             -- Final Hybrid Score Calculation (Without AI)
             (
               (COALESCE(rel.weight, 1.0) * 0.5) +
-              ((1.0 - EXP(-COALESCE(p."performanceScore", 0) / 100.0)) * 0.5)
-            ) * EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS final_score
+              (${POPULARITY} * 0.5)
+            ) * ${freshness(asOf)} AS final_score
             
           FROM "posts" p
           LEFT JOIN relationships rel ON p."profileId" = rel."followingId"
