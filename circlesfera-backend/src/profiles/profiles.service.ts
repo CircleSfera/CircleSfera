@@ -479,7 +479,7 @@ export class ProfilesService {
     ) {
       throw AppException.Forbidden(
         ErrorCode.FORBIDDEN_ACCESS,
-        'Choosing a Profile colour needs the Premium, Elite Creator or Business plan',
+        'Choosing a Profile colour needs the Plus, Creator or Business plan',
       );
     }
 

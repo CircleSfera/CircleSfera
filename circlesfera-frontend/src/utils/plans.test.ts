@@ -3,8 +3,33 @@ import {
   hasElitePlan,
   isAddOnPlan,
   planFitsProfile,
+  planOfLevel,
   studioProState,
 } from './plans';
+
+describe('planOfLevel', () => {
+  const plans = [
+    { id: 'plus', badge: 'VERIFIED' },
+    { id: 'an-add-on', badge: 'ELITE', addOn: true },
+    { id: 'creator', badge: 'ELITE' },
+    { id: 'business', badge: 'BUSINESS' },
+  ];
+
+  it.each([
+    ['ELITE', 'creator'],
+    ['BUSINESS', 'business'],
+    // The badge alone: staff give it without a plan.
+    ['VERIFIED', undefined],
+    ['BASIC', undefined],
+    [undefined, undefined],
+  ])('for %s, is %s', (level, id) => {
+    expect(planOfLevel(level, plans)?.id).toBe(id);
+  });
+
+  it('is none while the plans are not known', () => {
+    expect(planOfLevel('ELITE', undefined)).toBeUndefined();
+  });
+});
 
 describe('Edits Studio Pro', () => {
   it('is the add-on as the plan says, whatever its name', () => {

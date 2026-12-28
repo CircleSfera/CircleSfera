@@ -1,4 +1,4 @@
-// The reactions that come with the Elite Creator and Business plans in a
+// The reactions that come with the Creator and Business plans in a
 // live broadcast. Anyone sees them float; only a Profile on one of those
 // plans can send them.
 export const ELITE_LIVE_REACTIONS: readonly string[] = [

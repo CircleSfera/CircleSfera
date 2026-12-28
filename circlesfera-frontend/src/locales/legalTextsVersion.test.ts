@@ -24,8 +24,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   '2026-12-27': '72b38e1a',
   // Ads: what is kept to choose them and how to object, and who may buy them.
   // Its fingerprint takes in the Community Guidelines, the words announced and
-  // those that replace them on the day.
-  '2027-01-20': '0ee2da86',
+  // those that replace them on the day. The Terms also name the plans on sale
+  // (sections 6 and 8): who holds an earlier one keeps it as it was, so it
+  // changes nothing for account holders and joins this version.
+  '2027-01-20': 'bc7702d1',
 };
 
 // Each payment of an ad campaign records the version of the advertising
@@ -37,6 +39,8 @@ const AD_TERMS_OF_VERSION: Record<string, string> = {
   // The languages an ad is aimed at are chosen too, a view is counted once per
   // person, ad and day, and the totals of a campaign are always given.
   '2026-12-24': 'd30782f6',
+  // The plans whose Profiles see no ads, by their names on sale.
+  '2026-12-28': '67c96ece',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

@@ -203,9 +203,24 @@ for (const [label, viewport, limit] of [
                 {
                   ...PLAN,
                   id: 'a',
-                  name: 'Verified',
+                  name: 'Plus',
                   features: ['verified_badge'],
                 },
+                {
+                  ...PLAN,
+                  id: 'c',
+                  name: 'Creator',
+                  features: ['verified_badge', 'studio_pro'],
+                  forAccountType: 'CREATOR',
+                },
+                {
+                  ...PLAN,
+                  id: 'd',
+                  name: 'Business',
+                  features: ['verified_badge', 'studio_pro', 'team_access'],
+                  forAccountType: 'BUSINESS',
+                },
+                // Shown for as long as an add-on is on sale.
                 {
                   ...PLAN,
                   id: 'b',
@@ -219,7 +234,7 @@ for (const [label, viewport, limit] of [
           await page.goto(url);
           await expect(page.locator('h1').first()).toBeVisible();
           if (url === '/pricing') {
-            await expect(page.getByText('Verified').first()).toBeVisible();
+            await expect(page.getByText('Plus', { exact: true })).toBeVisible();
           }
           expect(await wideBoxes(page, limit)).toEqual([]);
         });

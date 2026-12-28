@@ -92,7 +92,7 @@ export class UpdateProfileDto {
   accountType?: 'PERSONAL' | 'CREATOR' | 'BUSINESS';
 
   // Colour of the Profile page, from the closed list; null goes back to the
-  // colour of the app. Choosing one needs the Elite Creator or Business plan.
+  // colour of the app. Choosing one needs a plan that includes it.
   @ApiProperty({ required: false, nullable: true, enum: PROFILE_ACCENT_COLORS })
   @IsOptional()
   @ValidateIf((o: UpdateProfileDto) => o.accentColor !== null)

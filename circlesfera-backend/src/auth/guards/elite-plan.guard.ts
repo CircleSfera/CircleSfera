@@ -8,7 +8,7 @@ import {
 import { AppException } from '../../common/errors/app.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
-// What the Elite Creator and Business plans add to the creator tools, for
+// What the Creator and Business plans add to the creator tools, for
 // example the advanced analytics. The plan is read from the Profile that
 // makes the request. The core creator tools never use this guard: they
 // follow the kind of account alone.
@@ -34,7 +34,7 @@ export class ElitePlanGuard implements CanActivate {
       // The code lets the app offer the plan instead of a bare refusal.
       throw AppException.Forbidden(
         ErrorCode.PLAN_REQUIRED,
-        'This is part of the Elite Creator and Business plans.',
+        'This is part of the Creator and Business plans.',
       );
     }
     return true;

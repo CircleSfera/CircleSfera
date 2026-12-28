@@ -1881,7 +1881,7 @@ model Notification {
 
 model PlatformPlan {
   id                  String            @id @default(uuid())
-  name                String // e.g. "Verified", "Premium"
+  name                String // e.g. "Plus", "Creator"
   description         String?
   priceCents          Int               @default(0) // Source of truth (e.g. 999 = €9.99)
   yearlyPriceCents    Int? // Yearly price in cents
