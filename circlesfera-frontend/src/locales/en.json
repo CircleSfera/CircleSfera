@@ -4406,6 +4406,7 @@
         "title": "Who stays",
         "explained": "Of those who created their account each week, how many were here 1, 7 and 30 days later, and how many have a plan now. The aim is that at least 20% are still here after 30 days.",
         "failed": "It could not be loaded.",
+        "retry": "Read again",
         "nobody": "There is nobody to count yet. People are counted the day after they create their account.",
         "week": "Week of",
         "people": "People",

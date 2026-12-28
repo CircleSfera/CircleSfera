@@ -4406,6 +4406,7 @@
         "title": "Quién se queda",
         "explained": "De quienes crearon su cuenta cada semana, cuántas personas entraron 1, 7 y 30 días después, y cuántas tienen un plan ahora. El objetivo es que a los 30 días siga al menos el 20 %.",
         "failed": "No se ha podido cargar.",
+        "retry": "Leer otra vez",
         "nobody": "Aún no hay a quién contar. Se cuenta el día después de crear la cuenta.",
         "week": "Semana del",
         "people": "Personas",

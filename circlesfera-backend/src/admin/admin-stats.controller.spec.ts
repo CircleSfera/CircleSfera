@@ -92,6 +92,11 @@ describe('AdminStatsController', () => {
       .get('/api/v1/admin/stats/top-users')
       .set(ADMIN_BEARER)
       .expect(200);
+    whoStays.results.mockResolvedValue({ weeks: [] });
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/stats/who-stays')
+      .set(ADMIN_BEARER)
+      .expect(200, { weeks: [] });
     await request(app.getHttpServer())
       .get('/api/v1/admin/analytics/monetization')
       .set(ADMIN_BEARER)

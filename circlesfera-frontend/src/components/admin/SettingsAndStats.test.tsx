@@ -13,6 +13,7 @@ vi.mock('../../services/admin.service', () => ({
     getEnhancedStats: vi.fn(),
     getActivityChart: vi.fn(),
     getTopUsers: vi.fn(),
+    getWhoStays: vi.fn(),
   },
 }));
 vi.mock('../common/SafeResponsiveContainer', () => ({
@@ -258,7 +259,7 @@ describe('StatsTab', () => {
     api.getWhoStays.mockRejectedValueOnce(new Error('down'));
     renderWithProviders(<StatsTab />);
     await screen.findByText('It could not be loaded.');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
     expect(await screen.findByRole('row', { name: /^Total/ })).toBeVisible();
   });
 
