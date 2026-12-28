@@ -6031,6 +6031,8 @@
       "support_title": "Soporte para todos",
       "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Creator o Business, te respondemos antes."
     },
+    "other_plan": "Este perfil ya tiene {{plan}}. Podrás elegir este plan cuando lo canceles en <settings>Ajustes</settings> y termine.",
+    "other_plan_ending": "Este perfil tiene {{plan}} hasta que termine el periodo pagado. Después podrás elegir este plan.",
     "for_profile": {
       "CREATOR": "Para perfiles de creador. Cambia el tipo de este perfil en Ajustes para elegirlo.",
       "BUSINESS": "Para perfiles Business. Cambia el tipo de este perfil en Ajustes para elegirlo."

@@ -663,6 +663,74 @@ describe('Pricing', () => {
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
+  it('with a plan held, offers no other, and says when it can be chosen', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
+    });
+    renderWithProviders(<Pricing />);
+
+    // Business is for another type of profile, which is said instead.
+    const said = await screen.findByText(/This profile already has Plus\./);
+    expect(said.closest('article')).toHaveTextContent('Creator');
+    expect(
+      within(said).getByRole('link', { name: 'Settings' }),
+    ).toHaveAttribute('href', '/accounts/billing');
+    expect(screen.queryByRole('button', { name: 'Choose Creator' })).toBeNull();
+  });
+
+  it('with a plan cancelled and still running, says the others wait for its end', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Plus',
+        status: 'ACTIVE',
+        cancelAtPeriodEnd: true,
+      },
+    });
+    renderWithProviders(<Pricing />);
+    expect(
+      await screen.findByText(
+        'This profile has Plus until the period paid ends. After that you can choose this plan.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a plan left unpaid is managed, and no other is offered', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+      subscription: { planName: 'Plus', status: 'UNPAID' },
+    });
+    renderWithProviders(<Pricing />);
+    expect(await screen.findByText('Your plan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose Creator' })).toBeNull();
+  });
+
+  it('another plan found held while the consent dialog is open is not charged beside it', async () => {
+    let answerStatus: (status: unknown) => void = () => {};
+    vi.mocked(paymentsApi.getBillingStatus).mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }) as ReturnType<typeof paymentsApi.getBillingStatus>,
+    );
+    consentDialog.open = true;
+    onTestFinished(() => {
+      consentDialog.open = false;
+      consentDialog.pending = null;
+    });
+    renderWithProviders(<Pricing />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose Plus' }));
+    answerStatus({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Creator', status: 'ACTIVE' },
+    });
+    await screen.findByText('Your plan');
+    act(() => consentDialog.pending?.({ withdrawalConsent: true }));
+
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
   describe('a verified badge that is not of Plus', () => {
     const verified = () =>
       useAuthStore.setState({
@@ -702,12 +770,11 @@ describe('Pricing', () => {
       });
       renderWithProviders(<Pricing />);
 
+      // One plan at a time: none on sale is offered beside it.
       expect(
-        await screen.findByRole('button', { name: 'Choose Plus' }),
+        await screen.findByText(/This profile already has Verified\./),
       ).toBeInTheDocument();
-      await waitFor(() =>
-        expect(paymentsApi.getBillingStatus).toHaveBeenCalled(),
-      );
+      expect(screen.queryByRole('button', { name: 'Choose Plus' })).toBeNull();
       expect(screen.queryByText('Your plan')).not.toBeInTheDocument();
     });
   });

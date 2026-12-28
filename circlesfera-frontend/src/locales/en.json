@@ -6031,6 +6031,8 @@
       "support_title": "Support for everyone",
       "support_desc": "Any account can write to Support. With Creator or Business, we answer you first."
     },
+    "other_plan": "This profile already has {{plan}}. You can choose this plan once you cancel it in <settings>Settings</settings> and it ends.",
+    "other_plan_ending": "This profile has {{plan}} until the period paid ends. After that you can choose this plan.",
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
       "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
