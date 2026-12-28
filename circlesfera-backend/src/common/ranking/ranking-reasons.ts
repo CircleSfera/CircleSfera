@@ -36,18 +36,13 @@ export function rankingReasons(of: {
 }
 
 // What the viewer likes, as a vector to compare posts with: the average of
-// the latest posts they liked. Null while nothing they liked has one. For You
-// never ranks a post already liked; asked about one, it is left out here.
+// the latest posts they liked. Null while nothing they liked has one.
 export async function tasteOf(
   db: Pick<PrismaService, 'like' | '$queryRaw'>,
   viewerProfileId: string,
-  exceptPostId?: string,
 ): Promise<string | null> {
   const likes = await db.like.findMany({
-    where: {
-      profileId: viewerProfileId,
-      ...(exceptPostId ? { postId: { not: exceptPostId } } : {}),
-    },
+    where: { profileId: viewerProfileId },
     orderBy: { createdAt: 'desc' },
     take: RECENT_LIKES,
     select: { postId: true },

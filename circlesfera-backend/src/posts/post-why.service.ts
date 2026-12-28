@@ -173,7 +173,7 @@ export class PostWhyService {
 
   // How close the post is to what the viewer likes, as For You measures it.
   private async similarity(viewer: string, postId: string) {
-    const taste = await tasteOf(this.prisma, viewer, postId);
+    const taste = await tasteOf(this.prisma, viewer);
     if (!taste) return null;
     const [row] = await this.prisma.$queryRaw<{ similarity: number }[]>`
       SELECT 1 - (pe.vector <=> ${taste}::vector) AS similarity

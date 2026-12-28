@@ -131,11 +131,8 @@ describe('PostWhyService', () => {
 
     measured([{ similarity: 0.8 }]);
     expect(await codes('viewer')).toEqual(['similar_content']);
-    // Their likes but the one of this post, which For You no longer ranks.
     expect(prisma.like.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { profileId: 'viewer', postId: { not: 'post-1' } },
-      }),
+      expect.objectContaining({ where: { profileId: 'viewer' } }),
     );
 
     measured([{ similarity: 0.5 }]);

@@ -99,6 +99,7 @@ describe('Why a post is shown is what ranked it (e2e)', () => {
       'of someone followed': 'following',
       'like the average of what they like': 'interest',
       'like one of them only': 'new',
+      liked: 'interest',
       popular: 'popular',
       'of nobody they know': 'new',
     });
