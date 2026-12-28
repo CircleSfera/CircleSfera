@@ -7410,6 +7410,7 @@
       "REPORT_ALREADY_CLAIMED": "Another moderator already took this report.",
       "PASSWORD_RESET_REQUIRED": "For your security, reset your password from the email we sent you.",
       "TWO_FA_REQUIRED": "Enter your two-factor authentication code.",
+      "TWO_FACTOR_CODE_INVALID": "That code isn't right or was already used. Wait for the next one and enter it.",
       "TEST_ACCOUNT_NO_REAL_MONEY": "Test accounts can't make real payments.",
       "STORY_DURATION_TOO_LONG": "This video is too long for a story.",
       "POST_DURATION_TOO_LONG": "This video is too long for a post.",
