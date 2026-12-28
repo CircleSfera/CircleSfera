@@ -5,7 +5,14 @@ import {
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 const SEARCH_MAX = 100;
 
@@ -21,6 +28,12 @@ export class SearchKeptCompaniesDto {
   @MinLength(COMPANY_PROOF_SEARCH_MIN)
   @MaxLength(SEARCH_MAX)
   text!: string;
+
+  // The last one already seen, to read those that follow it.
+  @ApiProperty({ required: false, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  after?: string;
 }
 
 // Why staff open what is kept.

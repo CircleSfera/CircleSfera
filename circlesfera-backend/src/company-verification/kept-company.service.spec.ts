@@ -65,7 +65,7 @@ describe('KeptCompanyService', () => {
 
   it.each([
     ['2026-12-28T10:00:00.000Z', '2027-12-28T10:00:00.000Z'],
-    ['2028-02-29T10:00:00.000Z', '2029-02-28T10:00:00.000Z'],
+    ['2028-02-29T10:00:00.000Z', '2029-03-01T10:00:00.000Z'],
   ])(
     'one that ended on %s, of an erased account, is deleted from %s',
     async (ended, deleted) => {
@@ -87,6 +87,19 @@ describe('KeptCompanyService', () => {
     const { items, more } = await service.search('acme');
     expect(items).toHaveLength(20);
     expect(more).toBe(true);
+    const first = prisma.companyVerification.findMany.mock.calls[0][0];
+    expect(first).not.toHaveProperty('cursor');
+
+    prisma.companyVerification.findMany.mockResolvedValue([
+      row({ id: 'app-20' }),
+    ]);
+    const next = await service.search('acme', 'app-19');
+    expect(next).toMatchObject({ items: [{ id: 'app-20' }], more: false });
+    expect(prisma.companyVerification.findMany.mock.calls[1][0]).toEqual({
+      ...first,
+      cursor: { id: 'app-19' },
+      skip: 1,
+    });
   });
 
   it('opens a document of a kept verification, and records who and why', async () => {

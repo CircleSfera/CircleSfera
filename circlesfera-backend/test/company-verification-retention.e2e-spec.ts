@@ -147,6 +147,10 @@ describe('Retention of company verifications (e2e)', () => {
       [first, second].sort(),
     );
     expect(found.items[0]).toMatchObject({ username: null });
+    const following = await app
+      .get(KeptCompanyService)
+      .search(`company ${id}`, found.items[0].id);
+    expect(following.items.map((item) => item.id)).toEqual([found.items[1].id]);
 
     expect(await kept(all)).toEqual([
       { ...replaced, profileId: null },
