@@ -14,6 +14,7 @@ describe('the posts a viewer may find in a public list', () => {
     moderationStatus: 'VISIBLE',
     deletedAt: null,
     archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
     profile: { privacyLevel: 'PUBLIC' },
   };
 

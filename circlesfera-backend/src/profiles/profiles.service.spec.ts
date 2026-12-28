@@ -444,7 +444,11 @@ describe('ProfilesService', () => {
       expect(result.strikeCount).toBe(1);
       // The same posts and follows as the first read counts.
       expect(mockPrismaService.post.count).toHaveBeenCalledWith({
-        where: { profileId: 'p-target', ...LISTED_POST },
+        where: {
+          profileId: 'p-target',
+          ...LISTED_POST,
+          scheduledStatus: 'PUBLISHED',
+        },
       });
       expect(mockPrismaService.follow.count).toHaveBeenCalledWith({
         where: { followingId: 'p-target', status: 'ACCEPTED' },

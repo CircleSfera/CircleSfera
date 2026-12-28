@@ -37,7 +37,10 @@ import {
 } from '../common/policies/block.policy.js';
 import { allowedTargets } from '../common/policies/interaction.policy.js';
 import { setModerationStatus } from '../common/policies/moderation-decision.js';
-import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
+import {
+  accessiblePostsWhere,
+  assertCanAccessPost,
+} from '../common/policies/post-access.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
@@ -711,7 +714,7 @@ export class PostsService {
     }
 
     const content = await loadViewerContent(this.prisma, currentProfileId);
-    const visibility = this.getUserProfileVisibilityFilter(
+    const visibility = await this.getUserProfileVisibilityFilter(
       profile.id,
       currentProfileId,
       content,
@@ -760,9 +763,6 @@ export class PostsService {
     const pinnedWhere: Prisma.PostWhereInput = {
       AND: [pinnedHere, visibility, typeFilter],
     };
-    const restWhere: Prisma.PostWhereInput = {
-      AND: [whereClause, { NOT: pinnedHere }],
-    };
     // When this profile pinned a post: its own pin of its own post, its pin
     // as collaborator of a post it co-authors.
     const pinnedHereAt = (post: {
@@ -801,6 +801,12 @@ export class PostsService {
       .sort((a, b) => b.at - a.at)
       .slice(0, PROFILE_PINS_MAX)
       .map(({ post }) => post);
+
+    // A pin beyond those shown first is still one of its posts: it goes with
+    // the rest.
+    const restWhere: Prisma.PostWhereInput = {
+      AND: [whereClause, { id: { notIn: pinned.map((post) => post.id) } }],
+    };
 
     // One list: the pins, then the rest newest first. A page, or the cursor
     // of the last one shown, says where in it to start.
@@ -1162,6 +1168,7 @@ export class PostsService {
       moderationStatus: 'VISIBLE',
       deletedAt: null,
       archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
       ...matureWhere(content),
       profile: {
         AND: [
@@ -1178,38 +1185,25 @@ export class PostsService {
 
   // Returns a Prisma filter for a specific user's profile.
   // Adjusts visibility based on whether the viewer is the author or a follower.
-  private getUserProfileVisibilityFilter(
+  private async getUserProfileVisibilityFilter(
     authorId: string,
     currentProfileId: string,
     content: ViewerContent,
-  ): Prisma.PostWhereInput {
+  ): Promise<Prisma.PostWhereInput> {
+    // A post it only co-authors follows its author's audience, on its own
+    // Profile too.
+    const open = await accessiblePostsWhere(this.prisma, currentProfileId);
     // The author sees all of theirs but what moderation removed and what
     // they deleted or archived.
-    if (authorId === currentProfileId) return { ...LISTED_POST };
-
-    const publicFilter: Prisma.PostWhereInput = {
-      visibility: Visibility.PUBLIC,
-    };
+    if (authorId === currentProfileId) return { ...LISTED_POST, ...open };
 
     return {
       moderationStatus: { in: ['VISIBLE', 'FLAGGED'] }, // Still show flagged but not hidden
       deletedAt: null,
       archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
       ...matureWhere(content),
-      OR: [
-        publicFilter,
-        {
-          visibility: Visibility.FOLLOWERS,
-          profile: {
-            followers: {
-              some: {
-                followerId: currentProfileId,
-                status: 'ACCEPTED',
-              },
-            },
-          },
-        },
-      ],
+      ...open,
     };
   }
 

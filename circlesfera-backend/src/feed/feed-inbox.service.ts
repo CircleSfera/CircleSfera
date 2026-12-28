@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import type { Prisma } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -130,52 +131,20 @@ export class FeedInboxService {
     }
   }
 
-  // Evicts specific post IDs from a user's inbox (e.g. upon post deletion or stale eviction).
-  async removePostsFromInbox(
-    profileId: string,
-    postIds: string[],
-  ): Promise<void> {
-    if (postIds.length === 0) return;
-
-    try {
-      const key = `user:${profileId}:inbox`;
-      await this.redisClient.zrem(key, ...postIds);
-      this.logger.debug(
-        `Pruned ${postIds.length} posts from inbox for profile ${profileId}.`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Error pruning posts from inbox for profile ${profileId}: ${error}`,
-      );
-    }
-  }
-
   // Reconstructs the user's feed inbox from canonical database state.
-  // Fetches recent published posts from accepted followed profiles
-  // and repopulates the Redis Sorted Set.
-  async rebuildInbox(profileId: string): Promise<number> {
+  // Fetches the most recent posts `where` names, the ones the feed may show
+  // the Profile, and repopulates the Redis Sorted Set.
+  async rebuildInbox(
+    profileId: string,
+    where: Prisma.PostWhereInput,
+  ): Promise<number> {
     try {
       // 1. Purge existing derived state
       await this.invalidateUserFeedCache(profileId);
 
-      // 2. Query canonical follow relationships
-      const follows = await this.prisma.follow.findMany({
-        where: { followerId: profileId, status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-
-      const followingIds = follows.map((f) => f.followingId);
-      if (followingIds.length === 0) return 0;
-
-      // 3. Query canonical posts from followed profiles
+      // 2. Query the posts the feed shows this Profile, newest first
       const recentPosts = await this.prisma.post.findMany({
-        where: {
-          profileId: { in: followingIds },
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-        },
+        where,
         select: { id: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: this.INBOX_LIMIT,
@@ -183,7 +152,7 @@ export class FeedInboxService {
 
       if (recentPosts.length === 0) return 0;
 
-      // 4. Repopulate Redis ZSET in pipeline
+      // 3. Repopulate Redis ZSET in pipeline
       const key = `user:${profileId}:inbox`;
       const pipeline = this.redisClient.pipeline();
       for (const post of recentPosts) {

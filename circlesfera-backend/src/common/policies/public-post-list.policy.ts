@@ -4,8 +4,8 @@ import { LISTED_POST } from './removed-content.policy.js';
 
 // The posts a viewer may find in a public list (a place, a song): public
 // posts of public Profiles that moderation left up and their authors did not
-// delete or archive, none across a block either way; plus the viewer's own,
-// but what moderation removed or they deleted or archived.
+// delete, archive or schedule for later, none across a block either way; plus
+// the viewer's own, but what moderation removed or they deleted or archived.
 export async function publicPostListWhere(
   prisma: Pick<PrismaService, 'block'>,
   viewerId?: string | null,
@@ -15,6 +15,7 @@ export async function publicPostListWhere(
     moderationStatus: 'VISIBLE',
     deletedAt: null,
     archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
     profile: { privacyLevel: Visibility.PUBLIC },
   };
   if (!viewerId) return base;

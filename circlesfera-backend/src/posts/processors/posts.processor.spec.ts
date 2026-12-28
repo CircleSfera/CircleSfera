@@ -18,6 +18,21 @@ describe('PostsProcessor', () => {
     });
   });
 
+  it('says whom its author invited while it waited for its hour', async () => {
+    await processor.process(
+      job('post-published', {
+        postId: 'post-1',
+        moderationUnchecked: true,
+        invitedId: 'ana',
+      }),
+    );
+
+    expect(sendOut).toHaveBeenLastCalledWith('post-1', {
+      moderationUnchecked: true,
+      invitedId: 'ana',
+    });
+  });
+
   it('fails when sending fails, so the queue tries again', async () => {
     sendOut.mockRejectedValueOnce(new Error('queue'));
 

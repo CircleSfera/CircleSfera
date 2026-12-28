@@ -12,6 +12,7 @@ import {
   getBlockedProfileIds,
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
+import { publicPostListWhere } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
@@ -104,7 +105,7 @@ export class SearchService {
     if (typeof query !== 'string' || query.length < SEMANTIC_MIN_QUERY_LENGTH)
       return [];
 
-    const cacheKey = `search:semantic:v2:${query.toLowerCase().replace(/\s/g, '_')}:${limit}:${profileId || 'guest'}`;
+    const cacheKey = `search:semantic:v3:${query.toLowerCase().replace(/\s/g, '_')}:${limit}:${profileId || 'guest'}`;
     const cached = await this.cacheManager.get<any[]>(cacheKey);
     if (cached) return this.forViewer(cached, profileId);
 
@@ -130,6 +131,7 @@ export class SearchService {
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
+            AND p."scheduledStatus" = 'PUBLISHED'
             AND pr."privacyLevel" = 'PUBLIC'
             AND u."deactivatedAt" IS NULL
             AND u."isActive" = true
@@ -153,6 +155,7 @@ export class SearchService {
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
+            AND p."scheduledStatus" = 'PUBLISHED'
             AND pr."privacyLevel" = 'PUBLIC'
             AND u."deactivatedAt" IS NULL
             AND u."isActive" = true
@@ -292,7 +295,7 @@ export class SearchService {
     }
 
     const sanitizedQuery = query.toLowerCase();
-    const cacheKey = `search:combined:v4:${sanitizedQuery.replace(/\s/g, '_')}:${profileId || 'guest'}:${verifiedOnly ? 'verified' : 'all'}`;
+    const cacheKey = `search:combined:v5:${sanitizedQuery.replace(/\s/g, '_')}:${profileId || 'guest'}:${verifiedOnly ? 'verified' : 'all'}`;
     const cached = await this.cacheManager.get<SearchResponse>(cacheKey);
     if (cached) return cached;
 
@@ -456,8 +459,10 @@ export class SearchService {
         posts: {
           some: {
             post: {
-              ...LISTED_POST,
-              profile: await visibleToViewerWhere(this.prisma, profileId),
+              AND: [
+                await publicPostListWhere(this.prisma, profileId),
+                { profile: await visibleToViewerWhere(this.prisma, profileId) },
+              ],
             },
           },
         },
@@ -592,7 +597,7 @@ export class SearchService {
         viewerId,
       );
 
-    const cacheKey = `trending_v4:${limit}`;
+    const cacheKey = `trending_v5:${limit}`;
     const cached = await this.cacheManager.get<Post[]>(cacheKey);
     if (cached) return withoutBlocked(cached);
 
@@ -614,6 +619,7 @@ export class SearchService {
         AND p."moderationStatus" = 'VISIBLE'
         AND p."deletedAt" IS NULL
         AND p."archivedAt" IS NULL
+        AND p."scheduledStatus" = 'PUBLISHED'
         AND pr."privacyLevel" = 'PUBLIC'
         AND u."deactivatedAt" IS NULL
       ORDER BY velocity_score DESC
@@ -658,6 +664,7 @@ export class SearchService {
         moderationStatus: 'VISIBLE',
         deletedAt: null,
         archivedAt: null,
+        scheduledStatus: 'PUBLISHED',
         profile: {
           privacyLevel: 'PUBLIC',
           user: { deactivatedAt: null },

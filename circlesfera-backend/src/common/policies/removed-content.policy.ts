@@ -17,6 +17,13 @@ export const NOT_REMOVED = {
 // archive once its 24 hours end.
 export const LISTED_POST = { ...NOT_REMOVED, archivedAt: null };
 
+// The posts in a Profile's count, the same for whoever reads it: those
+// listed, once published. One scheduled for later is known to its author only.
+export const COUNTED_POST = {
+  ...LISTED_POST,
+  scheduledStatus: 'PUBLISHED' as const,
+};
+
 // What may be promoted: a post or story automatic moderation checked and
 // found nothing in, shown to everyone it is for. Not one waiting for that
 // check, nor one flagged or hidden while it is reviewed, nor one removed or

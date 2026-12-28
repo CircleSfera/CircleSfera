@@ -532,7 +532,10 @@ describe('Failure Injection & Recovery Invariants', () => {
         limit: 10,
       });
 
-      expect(mockFeedInbox.rebuildInbox).toHaveBeenCalledWith('profile-reader');
+      expect(mockFeedInbox.rebuildInbox).toHaveBeenCalledWith(
+        'profile-reader',
+        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+      );
     });
 
     it('safely defaults total to returned posts length when getInboxCount returns null due to Redis failure', async () => {

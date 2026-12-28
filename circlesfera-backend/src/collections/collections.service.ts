@@ -1,16 +1,27 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
+import { accessiblePostsWhere } from '../common/policies/post-access.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-const SHOWN_BOOKMARKS = { post: LISTED_POST };
 
 // Service for bookmark collections (CRUD). Each collection groups bookmarked posts
 // And auto-derives a cover image from the first bookmark.
 @Injectable()
 export class CollectionsService {
   constructor(@Inject(PrismaService) private prisma: PrismaService) {}
+
+  // The saved posts the Profile may still open, as in the list of all saved.
+  private async shownBookmarks(
+    profileId: string,
+  ): Promise<Prisma.BookmarkWhereInput> {
+    return {
+      post: {
+        AND: [LISTED_POST, await accessiblePostsWhere(this.prisma, profileId)],
+      },
+    };
+  }
 
   // Create a new bookmark collection.
   // Param profileId: The owner's profile ID
@@ -32,6 +43,7 @@ export class CollectionsService {
   // List all collections for a profile with bookmark counts and auto-derived cover URLs.
   // Param profileId: The owner's profile ID
   async findAll(profileId: string) {
+    const shown = await this.shownBookmarks(profileId);
     // The cover is the latest saved post; with none there is no cover.
     const collections = await this.prisma.collection.findMany({
       where: { profileId },
@@ -39,7 +51,7 @@ export class CollectionsService {
         // Saved posts that moderation removed are kept for their appeal,
         // shown nowhere: not the cover, not counted.
         bookmarks: {
-          where: SHOWN_BOOKMARKS,
+          where: shown,
           take: 1,
           orderBy: { createdAt: 'desc' },
           include: {
@@ -51,7 +63,7 @@ export class CollectionsService {
           },
         },
         _count: {
-          select: { bookmarks: { where: SHOWN_BOOKMARKS } },
+          select: { bookmarks: { where: shown } },
         },
       },
     });
@@ -79,11 +91,12 @@ export class CollectionsService {
   // Param profileId: The requesting profile ID (for ownership check)
   // Param id: The collection ID
   async findOne(profileId: string, id: string): Promise<any> {
+    const shown = await this.shownBookmarks(profileId);
     const collection = await this.prisma.collection.findUnique({
       where: { id },
       include: {
         bookmarks: {
-          where: SHOWN_BOOKMARKS,
+          where: shown,
           include: {
             post: true,
           },

@@ -12,6 +12,8 @@ describe('GetMessagesQuery', () => {
     profile: { findUnique: ReturnType<typeof vi.fn> };
     message: { findMany: ReturnType<typeof vi.fn> };
     block: { findMany: ReturnType<typeof vi.fn> };
+    user: { findMany: ReturnType<typeof vi.fn> };
+    post: { findMany: ReturnType<typeof vi.fn> };
   };
   let mockCryptoService: { decrypt: ReturnType<typeof vi.fn> };
 
@@ -21,6 +23,13 @@ describe('GetMessagesQuery', () => {
       profile: { findUnique: vi.fn() },
       message: { findMany: vi.fn() },
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      // Every shared post may be opened, unless a test says otherwise.
+      post: {
+        findMany: vi.fn(async ({ where }) =>
+          where.id.in.map((id: string) => ({ id })),
+        ),
+      },
     };
     mockCryptoService = {
       decrypt: vi.fn((c: string) => `decrypted_${c}`),
@@ -394,7 +403,7 @@ describe('GetMessagesQuery', () => {
     expect(mockPrisma.block.findMany).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the author of a shared post in a block with the viewer as unavailable', async () => {
+  it('shows a shared post its reader may not open as unavailable', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue({});
     mockPrisma.profile.findUnique.mockResolvedValue({ userId: 'user-1' });
     mockPrisma.message.findMany.mockResolvedValue([
@@ -404,6 +413,7 @@ describe('GetMessagesQuery', () => {
         senderId: 'dan',
         sender: { id: 'dan', username: 'dan', avatar: null },
         post: {
+          id: 'post-bob',
           profileId: 'bob',
           moderationStatus: 'VISIBLE',
           deletedAt: null,
@@ -411,16 +421,30 @@ describe('GetMessagesQuery', () => {
         },
       },
     ]);
-    mockPrisma.block.findMany.mockResolvedValue([
-      { blockerId: 'me', blockedId: 'bob' },
+    const read = async () =>
+      ((await query.execute('conv-1', 50, 'me')) as any[])[0];
+    expect((await read()).post.id).toBe('post-bob');
+
+    mockPrisma.message.findMany.mockResolvedValue([
+      {
+        id: 'm1',
+        content: 'enc_a',
+        senderId: 'dan',
+        sender: { id: 'dan', username: 'dan', avatar: null },
+        post: { id: 'post-bob', profileId: 'bob', profile: { id: 'bob' } },
+      },
     ]);
+    mockPrisma.post.findMany.mockResolvedValue([]);
+    const m = await read();
 
-    const [m] = (await query.execute('conv-1', 50, 'me')) as any[];
-
-    expect(m.post.profile).toEqual({
-      id: 'bob',
-      username: null,
-      unavailable: true,
+    expect(m.post).toBeNull();
+    // Asked by the rule that opens a post: no block, and followers alone for
+    // a private Profile.
+    const [[{ where }]] = mockPrisma.post.findMany.mock.calls.slice(-1);
+    const [, { OR }] = where.AND;
+    expect(OR[0]).toEqual({ profileId: 'me' });
+    expect(OR[1].profile.AND[0]).toMatchObject({
+      blockedBy: { none: { blockerId: 'me' } },
     });
     expect(m.sender.username).toBe('dan');
   });

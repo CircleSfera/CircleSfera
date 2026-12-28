@@ -9,6 +9,7 @@ describe('CollectionsService', () => {
   let service: CollectionsService;
 
   const mockPrismaService = {
+    user: { findMany: vi.fn().mockResolvedValue([]) },
     collection: {
       create: vi.fn(),
       findMany: vi.fn(),
@@ -199,6 +200,21 @@ describe('CollectionsService', () => {
     });
   });
 
+  // Another's saved post counts only while its reader may open it.
+  const SHOWN = {
+    post: {
+      AND: [
+        LISTED_POST,
+        {
+          OR: [
+            { profileId: 'owner-1' },
+            expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+          ],
+        },
+      ],
+    },
+  };
+
   describe('the cover of a collection', () => {
     const coverWhere = async (owner: string) => {
       mockPrismaService.collection.findMany.mockResolvedValueOnce([]);
@@ -208,7 +224,7 @@ describe('CollectionsService', () => {
     };
 
     it('is picked among the shown saved posts', async () => {
-      expect(await coverWhere('owner-1')).toEqual({ post: LISTED_POST });
+      expect(await coverWhere('owner-1')).toEqual(SHOWN);
     });
 
     it('still counts every shown saved post', async () => {
@@ -217,7 +233,7 @@ describe('CollectionsService', () => {
       const include =
         mockPrismaService.collection.findMany.mock.calls.at(-1)?.[0].include;
       expect(include._count).toEqual({
-        select: { bookmarks: { where: { post: LISTED_POST } } },
+        select: { bookmarks: { where: SHOWN } },
       });
     });
   });
@@ -251,6 +267,19 @@ describe('CollectionsService', () => {
 
       const result = await service.findOne('profile-1', 'col-1');
       expect(result).toHaveProperty('id', 'col-1');
+    });
+
+    it('lists only the saved posts its owner may still open', async () => {
+      mockPrismaService.collection.findUnique.mockResolvedValue({
+        id: 'col-1',
+        profileId: 'owner-1',
+        bookmarks: [],
+      });
+      await service.findOne('owner-1', 'col-1');
+      expect(
+        mockPrismaService.collection.findUnique.mock.calls.at(-1)?.[0].include
+          .bookmarks.where,
+      ).toEqual(SHOWN);
     });
   });
 

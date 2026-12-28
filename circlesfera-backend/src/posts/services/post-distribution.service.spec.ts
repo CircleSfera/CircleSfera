@@ -19,6 +19,7 @@ describe('PostDistributionService', () => {
     follow: { findMany: ReturnType<typeof vi.fn> };
     post: { findUnique: ReturnType<typeof vi.fn> };
     postTag: { findMany: ReturnType<typeof vi.fn> };
+    postCollaborator: { findUnique: ReturnType<typeof vi.fn> };
   };
   let mockEventEmitter: { emit: ReturnType<typeof vi.fn> };
   let mockAiQueue: { add: ReturnType<typeof vi.fn> };
@@ -32,6 +33,7 @@ describe('PostDistributionService', () => {
       post: { findUnique: vi.fn() },
       // No tags unless a test says so.
       postTag: { findMany: vi.fn().mockResolvedValue([]) },
+      postCollaborator: { findUnique: vi.fn().mockResolvedValue(null) },
     };
     mockEventEmitter = { emit: vi.fn() };
     mockAiQueue = { add: vi.fn().mockResolvedValue({}) };
@@ -332,6 +334,63 @@ describe('PostDistributionService', () => {
     expect(mockOutbox.triggerImmediatePublish).not.toHaveBeenCalled();
     service.sendRecorded();
     expect(mockOutbox.triggerImmediatePublish).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'who was invited to it by then',
+      { profileId: 'ana' },
+      { invitedId: 'ana' },
+    ],
+    ['nobody when nobody was', null, {}],
+  ])(
+    'writes down, with the publication of a scheduled post, %s',
+    async (_what, invited, kept) => {
+      const findUnique = vi.fn().mockResolvedValue(invited);
+      await service.recordPublished(
+        { postCollaborator: { findUnique } } as never,
+        'post-1',
+        { wasScheduled: true },
+      );
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { postId: 'post-1', status: 'PENDING' },
+        select: { profileId: true },
+      });
+      expect(mockOutbox.enqueue.mock.lastCall?.[1].payload).toEqual({
+        postId: 'post-1',
+        moderationUnchecked: false,
+        ...kept,
+      });
+    },
+  );
+
+  it('tells the invited co-author once a scheduled post is published', async () => {
+    mockPrisma.postCollaborator.findUnique.mockResolvedValue({
+      profileId: 'ana',
+    });
+    const post = {
+      id: 'post-9',
+      profileId: 'author-1',
+      visibility: Visibility.PUBLIC,
+    };
+
+    // Shared at once, the invitation itself told them.
+    await service.dispatchPostPublished(post);
+    expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+
+    await service.dispatchPostPublished(post, { invitedId: 'ana' });
+    expect(mockPrisma.postCollaborator.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { postId: 'post-9', profileId: 'ana', status: 'PENDING' },
+      }),
+    );
+    expect(mockEventEmitter.emit).toHaveBeenCalledWith('notification.create', {
+      recipientId: 'ana',
+      senderId: 'author-1',
+      type: 'COLLAB_INVITE',
+      notice: { key: 'collab_invited' },
+      postId: 'post-9',
+    });
   });
 
   it('tells nobody until all it needs is known, so trying again tells once', async () => {
