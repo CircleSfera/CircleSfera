@@ -127,6 +127,30 @@ describe('Who sees a post (e2e)', () => {
   const forYou = async (profileId: string) =>
     ours((await feed.getHybridFeed(profileId, { page: 1, limit: 50 })).data);
 
+  it('ranks posts of years ago, and those with the most interactions', async () => {
+    // The posts of this file have a score past any real one.
+    const longAgo = await post('open from long ago', openAuthor.id);
+    await prisma.post.update({
+      where: { id: longAgo },
+      data: { createdAt: new Date(Date.now() - 900 * 24 * 60 * 60 * 1000) },
+    });
+    try {
+      const { data } = await feed.getHybridFeed(viewer, { page: 1, limit: 50 });
+      const ranked = data as Array<{
+        id: string;
+        recommendationSignals: string[];
+      }>;
+      expect(ranked).not.toHaveLength(0);
+      // By the ranking, not by the list that stands in when it fails.
+      for (const { recommendationSignals } of ranked) {
+        expect(recommendationSignals).toContain('ranked_for_you');
+      }
+    } finally {
+      await prisma.post.delete({ where: { id: longAgo } });
+      names.delete(longAgo);
+    }
+  });
+
   it('ranks for each only the posts they may open, liked something or not', async () => {
     const forStranger = ['open', 'open Frame'];
     const forFollower = ['closed', 'open', 'open Frame', 'open for followers'];
