@@ -5,7 +5,7 @@ import {
   Visibility,
 } from '@prisma/client';
 import { isBlockedEitherWay, visibleToViewerWhere } from './block.policy.js';
-import { isGone } from './removed-content.policy.js';
+import { isGone, LISTED_POST } from './removed-content.policy.js';
 
 type PostAccessReader = Pick<
   Prisma.TransactionClient,
@@ -108,6 +108,25 @@ function loadPost(
       profile: { select: { privacyLevel: true } },
     },
   });
+}
+
+// Which of these posts the viewer may open now, for a list that already read
+// them (posts shared in a conversation).
+export async function openPostIds(
+  db: Parameters<typeof visibleToViewerWhere>[0] &
+    Pick<PostAccessReader, 'post'>,
+  viewerProfileId: string,
+  postIds: string[],
+): Promise<Set<string>> {
+  if (postIds.length === 0) return new Set();
+  const open = await db.post.findMany({
+    where: {
+      id: { in: [...new Set(postIds)] },
+      AND: [LISTED_POST, await accessiblePostsWhere(db, viewerProfileId)],
+    },
+    select: { id: true },
+  });
+  return new Set(open.map(({ id }) => id));
 }
 
 // The same rule as assertCanAccessPost, as a filter on many posts at once, for

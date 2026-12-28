@@ -12,6 +12,7 @@ import {
   getBlockedProfileIds,
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
+import { publicPostListWhere } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
@@ -104,7 +105,7 @@ export class SearchService {
     if (typeof query !== 'string' || query.length < SEMANTIC_MIN_QUERY_LENGTH)
       return [];
 
-    const cacheKey = `search:semantic:v2:${query.toLowerCase().replace(/\s/g, '_')}:${limit}:${profileId || 'guest'}`;
+    const cacheKey = `search:semantic:v3:${query.toLowerCase().replace(/\s/g, '_')}:${limit}:${profileId || 'guest'}`;
     const cached = await this.cacheManager.get<any[]>(cacheKey);
     if (cached) return this.forViewer(cached, profileId);
 
@@ -458,8 +459,10 @@ export class SearchService {
         posts: {
           some: {
             post: {
-              ...LISTED_POST,
-              profile: await visibleToViewerWhere(this.prisma, profileId),
+              AND: [
+                await publicPostListWhere(this.prisma, profileId),
+                { profile: await visibleToViewerWhere(this.prisma, profileId) },
+              ],
             },
           },
         },
@@ -594,7 +597,7 @@ export class SearchService {
         viewerId,
       );
 
-    const cacheKey = `trending_v4:${limit}`;
+    const cacheKey = `trending_v5:${limit}`;
     const cached = await this.cacheManager.get<Post[]>(cacheKey);
     if (cached) return withoutBlocked(cached);
 

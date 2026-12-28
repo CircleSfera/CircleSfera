@@ -14,6 +14,7 @@ import {
   PaginationDto,
 } from '../common/dto/pagination.dto.js';
 import { getBlockedProfileIds } from '../common/policies/block.policy.js';
+import { accessiblePostsWhere } from '../common/policies/post-access.policy.js';
 import { withLikeCountAsSeenBy } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
@@ -40,8 +41,8 @@ import { PaidPostsService } from './paid-posts.service.js';
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
 
-// The posts (as `p`) the viewer may open: the rule of assertCanAccessPost for
-// posts of others, as SQL. Whom the viewer has as close friend says nothing of
+// The posts (as `p`) of others the viewer may be recommended, as SQL: no post
+// accessiblePostsWhere leaves out for its audience. Whom the viewer has as close friend says nothing of
 // whom they follow: it only moves a post up.
 const mayBeSeenBy = (viewerId: string) => Prisma.sql`
   p."scheduledStatus" = 'PUBLISHED'
@@ -484,6 +485,41 @@ export class FeedService {
           })
         : list;
 
+    const follows = await this.prisma.follow.findMany({
+      where: { followerId: profileId, status: 'ACCEPTED' },
+      select: { followingId: true },
+    });
+    // Its own posts, those of the Profiles it follows, and those they accepted
+    // to author too.
+    const authoredBy = (
+      ids: string[],
+      others: Prisma.PostWhereInput = {},
+    ): Prisma.PostWhereInput => ({
+      OR: [
+        { profileId: { in: ids } },
+        {
+          collaborator: { status: 'ACCEPTED', profileId: { in: ids } },
+          ...others,
+        },
+      ],
+    });
+    const followed = [...follows.map((f) => f.followingId), profileId];
+    // What the feed may show, read from the inbox or not: the inbox keeps a
+    // post after the viewer stops following its author, or its author closes
+    // it.
+    const shown: Prisma.PostWhereInput = {
+      profile: await viewerAudienceWhere(this.prisma, profileId),
+      moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+      deletedAt: null,
+      archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
+    };
+    const mayShow: Prisma.PostWhereInput[] = [
+      // Mature posts only for who allows them; their own always.
+      { OR: [matureWhere(viewerSettings), { profileId }] },
+      await accessiblePostsWhere(this.prisma, profileId),
+    ];
+
     // 1. Try to read from Redis Inbox (Fast Path)
     const inboxPostIds = await this.feedInbox.getInbox(profileId, skip, limit);
 
@@ -494,14 +530,9 @@ export class FeedService {
 
       const rawPosts = await this.prisma.post.findMany({
         where: {
+          ...shown,
           id: { in: inboxPostIds },
-          profile: await viewerAudienceWhere(this.prisma, profileId),
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-          // Mature posts only for who allows them; their own always.
-          AND: [{ OR: [matureWhere(viewerSettings), { profileId }] }],
+          AND: [...mayShow, authoredBy(followed)],
         },
         include: this.postHydrationInclude(profileId),
       });
@@ -560,70 +591,29 @@ export class FeedService {
         }
       }
 
-      const following = await this.prisma.follow.findMany({
-        where: { followerId: profileId, status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-      const followingIds = following
-        .map((f) => f.followingId)
-        .filter((id) => !mutedIds.has(id));
-
-      followingIds.push(profileId); // Include own posts
-
-      // Posts of those it follows, and those they accepted to author too,
-      // unless the viewer muted or hid that post's author.
-      const followedAuthors = {
-        OR: [
-          { profileId: { in: followingIds } },
-          {
-            collaborator: {
-              status: 'ACCEPTED' as const,
-              profileId: { in: followingIds },
-            },
-            ...authorFilter,
-          },
+      // Without those the viewer muted or hid, as author or co-author.
+      const where: Prisma.PostWhereInput = {
+        ...shown,
+        type: 'POST',
+        ...preferenceFilter,
+        AND: [
+          ...mayShow,
+          authoredBy(
+            followed.filter((id) => !mutedIds.has(id)),
+            authorFilter,
+          ),
         ],
       };
 
       const [fallbackPosts, fallbackTotal] = await Promise.all([
         this.prisma.post.findMany({
-          where: {
-            profile: await viewerAudienceWhere(this.prisma, profileId),
-            type: 'POST',
-            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-            deletedAt: null,
-            archivedAt: null,
-            scheduledStatus: 'PUBLISHED',
-            ...preferenceFilter,
-            AND: [
-              { OR: [matureWhere(viewerSettings), { profileId }] },
-              followedAuthors,
-            ],
-            OR: [
-              { visibility: Visibility.PUBLIC },
-              { visibility: Visibility.FOLLOWERS },
-              { profileId },
-            ],
-          },
+          where,
           skip,
           take: limit,
           orderBy: { createdAt: 'desc' },
           include: this.postHydrationInclude(profileId),
         }),
-        this.prisma.post.count({
-          where: {
-            type: 'POST',
-            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-            deletedAt: null,
-            archivedAt: null,
-            scheduledStatus: 'PUBLISHED',
-            ...preferenceFilter,
-            AND: [
-              { OR: [matureWhere(viewerSettings), { profileId }] },
-              followedAuthors,
-            ],
-          },
-        }),
+        this.prisma.post.count({ where }),
       ]);
 
       posts = withoutMutedWords(fallbackPosts);
@@ -711,7 +701,10 @@ export class FeedService {
       ...(prefs.hiddenPostIds.length > 0
         ? { id: { notIn: prefs.hiddenPostIds } }
         : {}),
-      AND: [matureWhere(viewerSettings)],
+      AND: [
+        matureWhere(viewerSettings),
+        await accessiblePostsWhere(this.prisma, profileId),
+      ],
       visibility: { in: [Visibility.PUBLIC, Visibility.FOLLOWERS] },
     };
 

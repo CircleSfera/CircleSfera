@@ -811,6 +811,14 @@ describe('SearchService', () => {
       const [args] = mockPrismaService.hashtag.findMany.mock.calls.at(-1) ?? [];
       expect(args.where.tag).toEqual({ contains: 'ma', mode: 'insensitive' });
       expect(args.where.isHidden).toBe(false);
+      // Used on a published post anyone could find, or on the viewer's own.
+      const [{ OR }] = args.where.posts.some.post.AND;
+      expect(OR[0]).toMatchObject({
+        visibility: 'PUBLIC',
+        scheduledStatus: 'PUBLISHED',
+        profile: { privacyLevel: 'PUBLIC' },
+      });
+      expect(OR[1]).toMatchObject({ profileId: 'viewer-1' });
       expect(args.orderBy).toEqual({ postCount: 'desc' });
     });
   });

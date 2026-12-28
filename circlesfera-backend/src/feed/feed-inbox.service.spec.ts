@@ -280,6 +280,7 @@ describe('FeedInboxService', () => {
           deletedAt: null,
           archivedAt: null,
           scheduledStatus: 'PUBLISHED',
+          visibility: { in: ['PUBLIC', 'FOLLOWERS'] },
         },
         select: { id: true, createdAt: true },
         orderBy: { createdAt: 'desc' },

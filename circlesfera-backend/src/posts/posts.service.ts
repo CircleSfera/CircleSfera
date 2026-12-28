@@ -37,7 +37,10 @@ import {
 } from '../common/policies/block.policy.js';
 import { allowedTargets } from '../common/policies/interaction.policy.js';
 import { setModerationStatus } from '../common/policies/moderation-decision.js';
-import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
+import {
+  accessiblePostsWhere,
+  assertCanAccessPost,
+} from '../common/policies/post-access.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
@@ -711,7 +714,7 @@ export class PostsService {
     }
 
     const content = await loadViewerContent(this.prisma, currentProfileId);
-    const visibility = this.getUserProfileVisibilityFilter(
+    const visibility = await this.getUserProfileVisibilityFilter(
       profile.id,
       currentProfileId,
       content,
@@ -1179,18 +1182,17 @@ export class PostsService {
 
   // Returns a Prisma filter for a specific user's profile.
   // Adjusts visibility based on whether the viewer is the author or a follower.
-  private getUserProfileVisibilityFilter(
+  private async getUserProfileVisibilityFilter(
     authorId: string,
     currentProfileId: string,
     content: ViewerContent,
-  ): Prisma.PostWhereInput {
+  ): Promise<Prisma.PostWhereInput> {
+    // A post it only co-authors follows its author's audience, on its own
+    // Profile too.
+    const open = await accessiblePostsWhere(this.prisma, currentProfileId);
     // The author sees all of theirs but what moderation removed and what
     // they deleted or archived.
-    if (authorId === currentProfileId) return { ...LISTED_POST };
-
-    const publicFilter: Prisma.PostWhereInput = {
-      visibility: Visibility.PUBLIC,
-    };
+    if (authorId === currentProfileId) return { ...LISTED_POST, ...open };
 
     return {
       moderationStatus: { in: ['VISIBLE', 'FLAGGED'] }, // Still show flagged but not hidden
@@ -1198,20 +1200,7 @@ export class PostsService {
       archivedAt: null,
       scheduledStatus: 'PUBLISHED',
       ...matureWhere(content),
-      OR: [
-        publicFilter,
-        {
-          visibility: Visibility.FOLLOWERS,
-          profile: {
-            followers: {
-              some: {
-                followerId: currentProfileId,
-                status: 'ACCEPTED',
-              },
-            },
-          },
-        },
-      ],
+      ...open,
     };
   }
 

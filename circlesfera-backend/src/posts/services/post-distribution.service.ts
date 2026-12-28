@@ -41,6 +41,9 @@ export interface DistributionOptions {
   // check in the background keeps trying for longer, until the service is
   // back.
   moderationUnchecked?: boolean;
+  // It waited for its hour: whom its author invited to it as co-author is
+  // told now.
+  wasScheduled?: boolean;
   // Nobody is told of it: it is not shown at the moment.
   untold?: boolean;
 }
@@ -64,6 +67,7 @@ export const POST_PUBLISHED_JOB = 'post-published';
 export interface PostPublishedJob {
   postId: string;
   moderationUnchecked: boolean;
+  wasScheduled?: boolean;
 }
 
 @Injectable()
@@ -83,7 +87,10 @@ export class PostDistributionService {
   async recordPublished(
     tx: Prisma.TransactionClient,
     postId: string,
-    { moderationUnchecked = false } = {},
+    {
+      moderationUnchecked = false,
+      wasScheduled = false,
+    }: Pick<DistributionOptions, 'moderationUnchecked' | 'wasScheduled'> = {},
   ): Promise<void> {
     await this.outbox.enqueue(tx, {
       queueName: QUEUE_NAMES.POSTS_PROCESSING,
@@ -91,6 +98,7 @@ export class PostDistributionService {
       payload: {
         postId,
         moderationUnchecked,
+        ...(wasScheduled && { wasScheduled }),
       } satisfies PostPublishedJob,
       options: { jobId: queueJobId(POST_PUBLISHED_JOB, postId) },
     });
@@ -107,7 +115,10 @@ export class PostDistributionService {
    */
   async sendOut(
     postId: string,
-    options: Pick<DistributionOptions, 'moderationUnchecked'> = {},
+    options: Pick<
+      DistributionOptions,
+      'moderationUnchecked' | 'wasScheduled'
+    > = {},
   ): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
@@ -294,6 +305,22 @@ export class PostDistributionService {
         targetType: pending ? 'tag_pending' : 'tag',
         targetId: post.id,
       });
+    }
+
+    if (options.wasScheduled) {
+      const invited = await this.prisma.postCollaborator.findUnique({
+        where: { postId: post.id, status: 'PENDING' },
+        select: { profileId: true },
+      });
+      if (invited) {
+        notices.push({
+          recipientId: invited.profileId,
+          senderId: post.profileId,
+          type: NotificationType.COLLAB_INVITE,
+          postId: post.id,
+          notice: { key: 'collab_invited' },
+        });
+      }
     }
 
     for (const notice of notices) {

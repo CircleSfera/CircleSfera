@@ -18,6 +18,21 @@ describe('PostsProcessor', () => {
     });
   });
 
+  it('says of a post that waited for its hour that it did', async () => {
+    await processor.process(
+      job('post-published', {
+        postId: 'post-1',
+        moderationUnchecked: true,
+        wasScheduled: true,
+      }),
+    );
+
+    expect(sendOut).toHaveBeenLastCalledWith('post-1', {
+      moderationUnchecked: true,
+      wasScheduled: true,
+    });
+  });
+
   it('fails when sending fails, so the queue tries again', async () => {
     sendOut.mockRejectedValueOnce(new Error('queue'));
 

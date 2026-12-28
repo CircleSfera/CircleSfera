@@ -65,7 +65,7 @@ describe('FeedService', () => {
       count: vi.fn(),
     },
     follow: {
-      findMany: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     favoriteProfile: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -495,6 +495,35 @@ describe('FeedService', () => {
       });
     });
 
+    it('reads from the inbox only what the viewer may open, by those it still follows', async () => {
+      mockFeedInboxService.getInbox.mockResolvedValue(['closed-since']);
+      mockPrismaService.follow.findMany.mockResolvedValue([
+        { followingId: 'friend' },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValue([]);
+
+      const result = await service.getFollowingFeed('user-1', {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(result.data).toEqual([]);
+      const { where } = mockPrismaService.post.findMany.mock.calls[0][0];
+      const [, open, by] = where.AND;
+      expect(open.OR[0]).toEqual({ profileId: 'user-1' });
+      expect(open.OR[1]).toMatchObject({
+        scheduledStatus: 'PUBLISHED',
+        profile: {
+          AND: [{ blockedBy: { none: { blockerId: 'user-1' } } }, {}],
+        },
+      });
+      expect(by.OR[0]).toEqual({ profileId: { in: ['friend', 'user-1'] } });
+      expect(mockFeedInboxService.removePostsFromInbox).toHaveBeenCalledWith(
+        'user-1',
+        ['closed-since'],
+      );
+    });
+
     it("applies the viewer's mutes, hidden authors and posts, and muted words to the inbox, keeping them in it", async () => {
       mockFeedInboxService.getInbox.mockResolvedValue([
         'shown',
@@ -553,7 +582,7 @@ describe('FeedService', () => {
       await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
 
       const where = mockPrismaService.post.findMany.mock.calls[0][0].where;
-      expect(where.AND[1].OR[1]).toEqual({
+      expect(where.AND[2].OR[1]).toEqual({
         collaborator: {
           status: 'ACCEPTED',
           profileId: { in: ['friend', 'user-1'] },

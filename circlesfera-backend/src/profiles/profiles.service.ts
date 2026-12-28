@@ -22,7 +22,7 @@ import {
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
-import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { COUNTED_POST } from '../common/policies/removed-content.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import {
   containsIgnoringCase,
@@ -221,7 +221,7 @@ export class ProfilesService {
   // a deletion shows in the counts at the next read, whichever way it came.
   private async currentCounts(profileId: string) {
     const [posts, followers, following] = await Promise.all([
-      this.prisma.post.count({ where: { profileId, ...LISTED_POST } }),
+      this.prisma.post.count({ where: { profileId, ...COUNTED_POST } }),
       this.prisma.follow.count({
         where: { followingId: profileId, status: 'ACCEPTED' },
       }),
@@ -280,7 +280,7 @@ export class ProfilesService {
         businessPlace: { select: BUSINESS_PLACE_SELECT },
         _count: {
           select: {
-            posts: { where: LISTED_POST },
+            posts: { where: COUNTED_POST },
             followers: { where: { status: 'ACCEPTED' } },
             following: { where: { status: 'ACCEPTED' } },
             strikes: { where: activeStrikeWhere() },
@@ -889,7 +889,7 @@ export class ProfilesService {
         createdAt: true,
         _count: {
           select: {
-            posts: { where: LISTED_POST },
+            posts: { where: COUNTED_POST },
             followers: { where: { status: 'ACCEPTED' } },
             following: { where: { status: 'ACCEPTED' } },
           },

@@ -79,6 +79,15 @@ describe('PostCollaboratorsService', () => {
       },
     );
 
+    it('tells nobody yet of an invitation to a post scheduled for later', async () => {
+      prisma.post.findFirst.mockResolvedValue(
+        post({ scheduledStatus: 'SCHEDULED' }),
+      );
+      await service.invite('post-1', 'ana');
+      expect(prisma.postCollaborator.create).toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
     it('refuses the author itself', async () => {
       prisma.profile.findFirst.mockResolvedValue({
         id: 'author',

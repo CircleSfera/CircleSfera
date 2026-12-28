@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { publicPostListWhere } from '../src/common/policies/public-post-list.policy.js';
 import { FeedService } from '../src/feed/feed.service.js';
+import { FeedInboxService } from '../src/feed/feed-inbox.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SearchService } from '../src/search/search.service.js';
@@ -27,6 +28,7 @@ describe('Who sees a post (e2e)', () => {
   let viewer: string;
   let follower: string;
   let openAuthor: { id: string; username: string };
+  let closedAuthor: { id: string; username: string };
 
   const person = async () => {
     const { user, profile } = await createUserWithProfile(prisma);
@@ -80,6 +82,7 @@ describe('Who sees a post (e2e)', () => {
     follower = (await person()).id;
     openAuthor = await person();
     const closed = await person();
+    closedAuthor = closed;
     await prisma.profile.update({
       where: { id: closed.id },
       data: { privacyLevel: 'PRIVATE' },
@@ -105,6 +108,11 @@ describe('Who sees a post (e2e)', () => {
     });
     await post('closed', closed.id);
     await post('closed scheduled', closed.id, { scheduled: true });
+    // Liked just now, so they come first among the trending ones.
+    const fan = await person();
+    await prisma.like.createMany({
+      data: [...names.keys()].map((postId) => ({ profileId: fan.id, postId })),
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -143,6 +151,8 @@ describe('Who sees a post (e2e)', () => {
 
   it('lists a post scheduled for later nowhere but to its author', async () => {
     const posts = app.get(PostsService);
+    // Another size on each run is another entry of the cache.
+    const trendingSize = 60 + Math.floor(Math.random() * 400);
     const page = { page: 1, limit: 50 };
     const lists = async (who: string) => ({
       tag: ours((await posts.getByTag(word, page, who)).data),
@@ -151,7 +161,9 @@ describe('Who sees a post (e2e)', () => {
           .data,
       ),
       search: ours(await app.get(SearchService).searchPosts(word, who)),
-      trending: ours(await app.get(SearchService).getTrending(50, who)),
+      trending: ours(
+        await app.get(SearchService).getTrending(trendingSize, who),
+      ),
       publicList: ours(
         await prisma.post.findMany({
           where: {
@@ -173,5 +185,50 @@ describe('Who sees a post (e2e)', () => {
       ).toEqual([]);
     }
     expect((await lists(openAuthor.id)).profile).toContain('open scheduled');
+  });
+
+  it('shows in Following a post of a private Profile only while its reader follows it', async () => {
+    const reader = (await person()).id;
+    const inbox = app.get(FeedInboxService);
+    const [closedPost] = [...names].find(([, name]) => name === 'closed') ?? [
+      '',
+    ];
+    const following = async () => {
+      await inbox.fanoutToFollowers([reader], closedPost);
+      return ours(
+        (await feed.getFollowingFeed(reader, { page: 1, limit: 50 })).data,
+      );
+    };
+    await createFollow(prisma, reader, closedAuthor.id);
+    expect(await following()).toContain('closed');
+    await prisma.follow.deleteMany({ where: { followerId: reader } });
+    expect(await following()).toEqual([]);
+  });
+
+  it("follows the author's audience on the Profile of whoever co-authors the post", async () => {
+    const coAuthored = await post('closed, co-authored', closedAuthor.id);
+    await prisma.postCollaborator.create({
+      data: {
+        postId: coAuthored,
+        profileId: openAuthor.id,
+        status: 'ACCEPTED',
+      },
+    });
+    const onProfile = async (who: string) =>
+      ours(
+        (
+          await app
+            .get(PostsService)
+            .findByUser(
+              openAuthor.username,
+              { page: 1, limit: 50 },
+              undefined,
+              who,
+            )
+        ).data,
+      );
+    expect(await onProfile(follower)).toContain('closed, co-authored');
+    expect(await onProfile(viewer)).not.toContain('closed, co-authored');
+    expect(await onProfile(viewer)).toContain('open');
   });
 });

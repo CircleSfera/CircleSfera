@@ -91,6 +91,7 @@ export class PostCollaboratorsService {
           id: true,
           profileId: true,
           visibility: true,
+          scheduledStatus: true,
           collaborator: { select: { profileId: true } },
         },
       }),
@@ -142,6 +143,9 @@ export class PostCollaboratorsService {
       }
       throw error;
     }
+    // An invitation to a post scheduled for later reaches the invitee once it
+    // is published.
+    if (post.scheduledStatus === 'SCHEDULED') return this.get(postId);
     this.eventEmitter.emit('notification.create', {
       recipientId: invitee.id,
       senderId: post.profileId,
@@ -165,7 +169,7 @@ export class PostCollaboratorsService {
       where: {
         profileId,
         status: 'PENDING',
-        post: { ...LISTED_POST },
+        post: { ...LISTED_POST, scheduledStatus: 'PUBLISHED' },
       },
       orderBy: [{ invitedAt: 'desc' }, { postId: 'asc' }],
       take: 50,
@@ -219,6 +223,7 @@ export class PostCollaboratorsService {
             visibility: true,
             deletedAt: true,
             archivedAt: true,
+            scheduledStatus: true,
             moderationStatus: true,
           },
         },
@@ -229,6 +234,7 @@ export class PostCollaboratorsService {
       row.profileId !== profileId ||
       row.post.deletedAt ||
       row.post.archivedAt ||
+      row.post.scheduledStatus === 'SCHEDULED' ||
       row.post.moderationStatus === 'REMOVED'
     ) {
       throw notFound();

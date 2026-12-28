@@ -1152,16 +1152,24 @@ describe('PostsService', () => {
               author: string,
               viewer: string,
               content: object,
-            ): object;
+            ): Promise<object>;
           }
         ).getUserProfileVisibilityFilter('author-1', viewer, {
           allowMature: false,
           blurSensitiveContent: true,
         });
-      expect(onProfile('viewer-1')).toMatchObject({
-        scheduledStatus: 'PUBLISHED',
-      });
-      expect(onProfile('author-1')).not.toHaveProperty('scheduledStatus');
+      const visited = (await onProfile('viewer-1')) as any;
+      expect(visited).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+      // A post it co-authors follows its author's audience, not its own.
+      const own = (await onProfile('author-1')) as any;
+      expect(own).not.toHaveProperty('scheduledStatus');
+      for (const [where, viewer] of [
+        [visited, 'viewer-1'],
+        [own, 'author-1'],
+      ]) {
+        expect(where.OR[0]).toEqual({ profileId: viewer });
+        expect(where.OR[1]).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+      }
     });
 
     it('sorts by latest when no sort is given', async () => {

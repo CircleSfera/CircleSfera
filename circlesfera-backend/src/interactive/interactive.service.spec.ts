@@ -54,6 +54,47 @@ describe('InteractiveService', () => {
     vi.clearAllMocks();
   });
 
+  const openPost = {
+    id: 'post-1',
+    profileId: 'owner-profile',
+    visibility: 'PUBLIC',
+    moderationStatus: 'VISIBLE',
+    deletedAt: null,
+    archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
+    profile: { privacyLevel: 'PUBLIC' },
+  };
+
+  it('takes no vote or answer, and tells no question, of a post the Profile may not open', async () => {
+    mockPrismaService.post.findUnique.mockResolvedValue({
+      ...openPost,
+      visibility: 'PRIVATE',
+    });
+    mockPrismaService.poll.findUnique.mockResolvedValueOnce({
+      id: 'poll-1',
+      postId: 'post-1',
+      options: ['a', 'b'],
+    });
+    await expect(service.votePoll('viewer', 'poll-1', 0)).rejects.toThrow(
+      'This post is private',
+    );
+    expect(mockPrismaService.pollVote.upsert).not.toHaveBeenCalled();
+
+    mockPrismaService.qnaBox.findUnique.mockResolvedValue({
+      id: 'qna-1',
+      prompt: 'Ask me anything',
+      postId: 'post-1',
+      post: { profileId: 'owner-profile' },
+    });
+    await expect(service.answerQna('viewer', 'qna-1', 'Hi')).rejects.toThrow(
+      'This post is private',
+    );
+    expect(mockPrismaService.qnaAnswer.create).not.toHaveBeenCalled();
+    await expect(service.getQnaBox('qna-1', 'viewer')).rejects.toThrow(
+      'This post is private',
+    );
+  });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
@@ -660,7 +701,11 @@ describe('InteractiveService', () => {
     });
 
     it('should submit an answer to a Q&A box', async () => {
-      mockPrismaService.qnaBox.findUnique.mockResolvedValue({ id: 'qna-1' });
+      mockPrismaService.qnaBox.findUnique.mockResolvedValue({
+        id: 'qna-1',
+        postId: 'post-1',
+      });
+      mockPrismaService.post.findUnique.mockResolvedValue(openPost);
       mockPrismaService.qnaAnswer.create.mockResolvedValue({
         id: 'ans-1',
         qnaBoxId: 'qna-1',
@@ -700,10 +745,12 @@ describe('InteractiveService', () => {
     const boxOnPost = {
       id: 'qna-1',
       prompt: 'Ask me anything',
+      postId: 'post-1',
       post: { profileId: 'owner-profile' },
     };
 
     beforeEach(() => {
+      mockPrismaService.post.findUnique.mockResolvedValue(openPost);
       mockPrismaService.qnaAnswer.findMany.mockReset();
       mockPrismaService.qnaAnswer.findMany.mockResolvedValue(answers);
     });
@@ -729,15 +776,16 @@ describe('InteractiveService', () => {
       expect(mockPrismaService.qnaAnswer.findMany).not.toHaveBeenCalled();
     });
 
-    it('gives no answer when the box has no owner to compare with', async () => {
+    it('is not found when the box has no post', async () => {
       mockPrismaService.qnaBox.findUnique.mockResolvedValue({
         ...boxOnPost,
+        postId: null,
         post: null,
       });
 
-      const res = await service.getQnaBox('qna-1', 'owner-profile');
-
-      expect(res.answers).toEqual([]);
+      await expect(service.getQnaBox('qna-1', 'owner-profile')).rejects.toThrow(
+        'Q&A box not found',
+      );
       expect(mockPrismaService.qnaAnswer.findMany).not.toHaveBeenCalled();
     });
 

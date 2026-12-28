@@ -345,6 +345,7 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(poll.postId, profileId, 'Poll not found');
     // Upsert vote (allow changing vote)
     await this.prisma.pollVote.upsert({
       where: {
@@ -407,14 +408,13 @@ export class InteractiveService {
       include: { votes: true },
     });
 
-    // A poll is only as visible as the post it belongs to.
-    if (!poll?.postId) {
+    if (!poll) {
       throw AppException.NotFound(
         ErrorCode.INTERACTIVE_NOT_FOUND,
         'Poll not found',
       );
     }
-    await assertCanAccessPost(this.prisma, poll.postId, profileId);
+    await this.assertPostOpen(poll.postId, profileId, 'Poll not found');
 
     return pollShape({ ...poll, storyId: null }, poll.votes, profileId);
   }
@@ -456,6 +456,7 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(qnaBox.postId, profileId, 'Q&A box not found');
     const answer = await this.prisma.qnaAnswer.create({
       data: {
         qnaBoxId,
@@ -505,6 +506,7 @@ export class InteractiveService {
       select: {
         id: true,
         prompt: true,
+        postId: true,
         post: { select: { profileId: true } },
       },
     });
@@ -516,6 +518,11 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(
+      qnaBox.postId,
+      viewerProfileId,
+      'Q&A box not found',
+    );
     const ownerProfileId = qnaBox.post?.profileId;
     const isOwner = viewerProfileId === ownerProfileId;
     if (!isOwner) {
@@ -541,6 +548,18 @@ export class InteractiveService {
         answerShape(a.id, a.answerText, a.createdAt, a.profile),
       ),
     };
+  }
+
+  /** A poll or question is only as visible as the post it belongs to. */
+  private async assertPostOpen(
+    postId: string | null,
+    profileId: string,
+    missing: string,
+  ): Promise<void> {
+    if (!postId) {
+      throw AppException.NotFound(ErrorCode.INTERACTIVE_NOT_FOUND, missing);
+    }
+    await assertCanAccessPost(this.prisma, postId, profileId);
   }
 
   /** A story's sticker of a kind by its id, the way the old routes reach it. */
