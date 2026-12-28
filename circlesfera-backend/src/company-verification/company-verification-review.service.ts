@@ -16,7 +16,7 @@ import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { numbersForStaff, openNumbers } from './company-numbers.js';
-import { COMPANY_DOCUMENTS_KEPT_FROM } from './company-retention.js';
+import { replaceEarlierVerification } from './company-retention.js';
 import type { DecideCompanyDto } from './dto/decide-company.dto.js';
 
 const QUEUE_PAGE = 50;
@@ -136,7 +136,11 @@ export class CompanyVerificationReviewService {
 
   // The applications waiting, oldest first.
   async queue() {
-    const where = { status: CompanyVerificationStatus.PENDING };
+    const where = {
+      status: CompanyVerificationStatus.PENDING,
+      // Not one whose Profile is gone, which waits only to be deleted.
+      profileId: { not: null },
+    };
     const [items, total] = await Promise.all([
       this.prisma.companyVerification.findMany({
         where,
@@ -254,9 +258,9 @@ export class CompanyVerificationReviewService {
       await tx.companyVerificationDocument.deleteMany({
         where: {
           verificationId: id,
-          ...(dto.approve && {
-            createdAt: { lt: COMPANY_DOCUMENTS_KEPT_FROM },
-          }),
+          // Of an approved one, only those whose uploader was not told that
+          // they are kept.
+          ...(dto.approve && { keptIfApproved: false }),
         },
       });
       const { profileId, ...outcome } =
@@ -271,14 +275,7 @@ export class CompanyVerificationReviewService {
       // The account was erased meanwhile: there is nobody to decide on.
       if (!profileId) throw this.notFound();
       if (dto.approve) {
-        await tx.companyVerification.updateMany({
-          where: {
-            profileId,
-            status: CompanyVerificationStatus.APPROVED,
-            id: { not: id },
-          },
-          data: { status: CompanyVerificationStatus.REPLACED, endedAt: now },
-        });
+        await replaceEarlierVerification(tx, profileId, id, now);
       }
       await tx.adminAuditLog.create({
         data: {

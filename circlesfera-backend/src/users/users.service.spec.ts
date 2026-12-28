@@ -1112,7 +1112,17 @@ describe('UsersService', () => {
               status: { notIn: ['APPROVED', 'REPLACED'] },
             },
           });
-          expect(companyVerification.updateMany).toHaveBeenCalledWith({
+          // An end written before its Profile was a Business Profile again
+          // does not count.
+          expect(companyVerification.updateMany).toHaveBeenNthCalledWith(1, {
+            where: {
+              status: 'APPROVED',
+              endedAt: { not: null },
+              profile: { is: { userId: 'u_sched', accountType: 'BUSINESS' } },
+            },
+            data: { endedAt: null },
+          });
+          expect(companyVerification.updateMany).toHaveBeenNthCalledWith(2, {
             where: {
               profile: { is: { userId: 'u_sched' } },
               status: { in: ['APPROVED', 'REPLACED'] },
@@ -1122,7 +1132,7 @@ describe('UsersService', () => {
           });
           // Before its Profiles go, or they could not be found.
           expect(
-            companyVerification.updateMany.mock.invocationCallOrder[0],
+            companyVerification.updateMany.mock.invocationCallOrder[1],
           ).toBeLessThan(
             mockPrismaService.user.deleteMany.mock.invocationCallOrder[0],
           );

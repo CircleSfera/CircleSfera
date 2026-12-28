@@ -404,6 +404,22 @@ describe('CompanyVerificationsTab', () => {
     );
   });
 
+  it('says the documents were deleted when the approval kept none', async () => {
+    api.decide.mockResolvedValue(application({ documents: [] }) as never);
+    const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('admin.company_verifications.approve'),
+      }),
+    );
+    await waitFor(() =>
+      expect(adminToast).toHaveBeenCalledWith(
+        i18n!.t('admin.company_verifications.approved_without_documents'),
+        'success',
+      ),
+    );
+  });
+
   it('rejects with a reason and a note, or goes back', async () => {
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     fireEvent.click(

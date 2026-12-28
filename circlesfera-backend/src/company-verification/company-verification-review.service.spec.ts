@@ -79,7 +79,10 @@ describe('CompanyVerificationReviewService', () => {
       total: 1,
     });
     const query = prisma.companyVerification.findMany.mock.calls[0][0];
-    expect(query.where).toEqual({ status: 'PENDING' });
+    expect(query.where).toEqual({
+      status: 'PENDING',
+      profileId: { not: null },
+    });
     expect(query.orderBy).toEqual({ submittedAt: 'asc' });
     expect(query.select.emailCodeHash).toBeUndefined();
     expect(query.select.documents.select.content).toBeUndefined();
@@ -320,14 +323,32 @@ describe('CompanyVerificationReviewService', () => {
       rejectionReason: null,
       rejectionNote: null,
     });
-    expect(prisma.companyVerification.updateMany.mock.calls[1][0]).toEqual({
-      where: {
-        profileId: 'prof-1',
-        status: 'APPROVED',
-        id: { not: 'app-1' },
+    // The earlier one ends now, or stays ended since it did; a stale end is
+    // taken back first.
+    const earlier = {
+      profileId: 'prof-1',
+      status: 'APPROVED',
+      id: { not: 'app-1' },
+    };
+    expect(
+      prisma.companyVerification.updateMany.mock.calls
+        .slice(1)
+        .map(([call]: [unknown]) => call),
+    ).toEqual([
+      {
+        where: {
+          status: 'APPROVED',
+          endedAt: { not: null },
+          profile: { is: { id: 'prof-1', accountType: 'BUSINESS' } },
+        },
+        data: { endedAt: null },
       },
-      data: { status: 'REPLACED', endedAt: decision.data.decidedAt },
-    });
+      {
+        where: { ...earlier, endedAt: null },
+        data: { endedAt: decision.data.decidedAt },
+      },
+      { where: earlier, data: { status: 'REPLACED' } },
+    ]);
     expect(prisma.adminAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'COMPANY_VERIFICATION_APPROVED',
@@ -354,7 +375,7 @@ describe('CompanyVerificationReviewService', () => {
         {
           where: {
             verificationId: 'app-1',
-            createdAt: { lt: new Date('2026-12-30T00:00:00.000Z') },
+            keptIfApproved: false,
           },
         },
       ],

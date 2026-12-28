@@ -4,7 +4,6 @@ import type { AccountType, CompanyVerificationStatus } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import {
-  COMPANY_DOCUMENTS_KEPT_FROM,
   endedVerificationsBefore,
   markEndedVerifications,
 } from '../src/company-verification/company-retention.js';
@@ -37,7 +36,7 @@ describe('Retention of company verifications (e2e)', () => {
   const application = async (
     profileId: string,
     status: CompanyVerificationStatus,
-    documentDays: Date[] = [],
+    documentsKept: boolean[] = [],
   ) =>
     (
       await prisma.companyVerification.create({
@@ -49,12 +48,12 @@ describe('Retention of company verifications (e2e)', () => {
           country: 'ES',
           domainToken: `token-${id}`,
           documents: {
-            create: documentDays.map((createdAt, i) => ({
+            create: documentsKept.map((keptIfApproved, i) => ({
               fileName: `document-${i}.pdf`,
               contentType: 'application/pdf',
               sizeBytes: 4,
               content: 'sealed',
-              createdAt,
+              keptIfApproved,
             })),
           },
         },
@@ -104,22 +103,14 @@ describe('Retention of company verifications (e2e)', () => {
 
   it('an approved one outlives its account with its documents, and what was not approved goes with it', async () => {
     const { userId, profileId } = await business();
-    const told = new Date(COMPANY_DOCUMENTS_KEPT_FROM.getTime() - DAY);
-    const first = await application(profileId, 'APPROVED', [
-      COMPANY_DOCUMENTS_KEPT_FROM,
-    ]);
+    const first = await application(profileId, 'APPROVED', [true]);
     const rejected = await application(profileId, 'REJECTED');
-    const second = await application(profileId, 'PENDING', [
-      told,
-      COMPANY_DOCUMENTS_KEPT_FROM,
-    ]);
+    const second = await application(profileId, 'PENDING', [false, true]);
 
     await app
       .get(CompanyVerificationReviewService)
       .decide(adminId, second, { approve: true });
-    const draft = await application(profileId, 'DRAFT', [
-      COMPANY_DOCUMENTS_KEPT_FROM,
-    ]);
+    const draft = await application(profileId, 'DRAFT', [true]);
     const all = [first, rejected, second, draft];
 
     const [replaced, , approved] = await kept(all);
@@ -165,6 +156,26 @@ describe('Retention of company verifications (e2e)', () => {
         where: { verificationId: { in: all } },
       }),
     ).toBe(0);
+  });
+
+  it('an end from before its Profile was a Business Profile again does not shorten what is kept', async () => {
+    const { userId, profileId } = await business();
+    const approved = await application(profileId, 'APPROVED');
+    await prisma.companyVerification.update({
+      where: { id: approved },
+      data: { endedAt: new Date(Date.now() - 300 * DAY) },
+    });
+    const deletedAt = new Date();
+    await prisma.user.update({
+      where: { id: userId },
+      data: { isActive: false, deletedAt, scheduledDeletionAt: deletedAt },
+    });
+
+    await app.get(UsersService).deleteScheduledUser(userId);
+
+    expect(await kept([approved])).toMatchObject([
+      { profileId: null, endedAt: deletedAt },
+    ]);
   });
 
   it('ends when its Profile stops being a Business Profile, and stands again when it returns', async () => {

@@ -728,6 +728,9 @@ function DraftSteps({
         <p className="text-xs text-white/60">
           <DocumentsAsked rules={rules} kind={application.kind} />
         </p>
+        <p className="text-xs text-white/60">
+          {t('settings.company.documents_kept')}
+        </p>
         {documents.length > 0 ? (
           <ul className="space-y-2">
             {documents.map((doc) => (

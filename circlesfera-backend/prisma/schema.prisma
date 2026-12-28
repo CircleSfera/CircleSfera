@@ -4314,6 +4314,9 @@ model CompanyVerificationDocument {
   sizeBytes      Int
   // The file, base64, encrypted with the server's encryption key.
   content        String
+  // Whether who uploaded it was told that it is kept if the application is
+  // approved. One uploaded before that was said is deleted at the decision.
+  keptIfApproved Boolean  @default(false)
   createdAt      DateTime @default(now())
 
   verification CompanyVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)

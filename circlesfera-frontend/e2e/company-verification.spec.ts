@@ -77,6 +77,10 @@ for (const [label, viewport] of [
       const draft = page.getByTestId('company-draft');
       await expect(draft).toContainText('México · ABC010203XY1');
       await expect(draft).toContainText('emitido en los últimos 12 meses');
+      // What happens with the documents is said where they are uploaded.
+      await expect(page.getByTestId('company-documents')).toContainText(
+        'guardamos los documentos mientras la verificación siga vigente y 12 meses más. Si no, se borran al decidir.',
+      );
       expect(saved).toEqual([
         {
           kind: 'COMPANY',

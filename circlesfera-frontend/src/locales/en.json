@@ -1075,7 +1075,8 @@
           "SOLE_TRADER": "Upload an official document of your activity, such as your tax or trade registration, issued in the last {{months}} months; the name must match your verified identity."
         }
       },
-      "documents_format": "PDF, JPG or PNG, up to 5 MB, up to 3 files. If we approve the application, we keep them while the verification stands and for 12 more months. If not, they are deleted when we decide.",
+      "documents_format": "PDF, JPG or PNG, up to 5 MB, up to 3 files.",
+      "documents_kept": "If we approve the application, we keep the documents while the verification stands and for 12 more months. If not, they are deleted when we decide.",
       "add_document": "Add document",
       "remove_document": "Remove {{name}}",
       "submit": "Send for review",
@@ -5654,6 +5655,7 @@
       "confirm_reject": "Reject and tell them",
       "cancel": "Cancel",
       "approved": "Approved. The documents are kept with the verification.",
+      "approved_without_documents": "Approved. The documents were deleted.",
       "rejected": "Rejected. The documents were deleted.",
       "decide_failed": "The decision could not be saved",
       "document_failed": "The document could not be opened",

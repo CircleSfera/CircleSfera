@@ -675,6 +675,7 @@ describe('CompanyVerificationService', () => {
           contentType: 'application/pdf',
           sizeBytes: 1000,
           content: `enc(${Buffer.from('%PDF-1.7').toString('base64')})`,
+          keptIfApproved: true,
         },
       });
     });

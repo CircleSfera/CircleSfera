@@ -156,11 +156,14 @@ function ApplicationCard({
           ? { approve: true }
           : { approve: false, reason, note: note.trim() || undefined },
       ),
-    onSuccess: (_res, approve) => {
+    onSuccess: (res, approve) => {
       adminToast(
         t(
           approve
-            ? 'admin.company_verifications.approved'
+            ? // Those uploaded before keeping them was said are deleted.
+              res.documents.length > 0
+              ? 'admin.company_verifications.approved'
+              : 'admin.company_verifications.approved_without_documents'
             : 'admin.company_verifications.rejected',
         ),
         'success',

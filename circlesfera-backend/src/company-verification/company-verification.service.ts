@@ -442,6 +442,8 @@ export class CompanyVerificationService {
           contentType: detected.mime,
           sizeBytes: file.size,
           content,
+          // As the form says where it is uploaded.
+          keptIfApproved: true,
         },
       });
     });

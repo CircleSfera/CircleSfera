@@ -9,17 +9,29 @@ const PROOF: CompanyVerificationStatus[] = [APPROVED, REPLACED];
 
 type Applications = Pick<Prisma.TransactionClient, 'companyVerification'>;
 
-// The documents of an approved application are kept when they were uploaded
-// from this moment on. The form told those who uploaded one before it that it
-// would be deleted when staff decided, and so it is.
-export const COMPANY_DOCUMENTS_KEPT_FROM = new Date('2026-12-30T00:00:00.000Z');
-
 // A verification stands only on a Business Profile: not once its Profile is
 // gone or is of another kind.
 const NOT_ON_A_BUSINESS_PROFILE = [
   { profileId: null },
   { profile: { is: { accountType: { not: 'BUSINESS' } } } },
 ] satisfies Prisma.CompanyVerificationWhereInput[];
+
+// Takes back the end of the approved verifications whose Profile is a Business
+// Profile again: they stand again. Asked before anything is counted from an
+// end already written, which may be out of date.
+async function resumeVerifications(
+  prisma: Applications,
+  profile: Prisma.ProfileWhereInput,
+): Promise<void> {
+  await prisma.companyVerification.updateMany({
+    where: {
+      status: APPROVED,
+      endedAt: { not: null },
+      profile: { is: { ...profile, accountType: 'BUSINESS' } },
+    },
+    data: { endedAt: null },
+  });
+}
 
 // Writes down which approved verifications have ended: those no longer on a
 // Business Profile. One whose Profile is a Business Profile again stands
@@ -33,13 +45,26 @@ export async function markEndedVerifications(
     where: { status: APPROVED, endedAt: null, OR: NOT_ON_A_BUSINESS_PROFILE },
     data: { endedAt: now },
   });
-  await prisma.companyVerification.updateMany({
-    where: {
-      status: APPROVED,
-      endedAt: { not: null },
-      profile: { is: { accountType: 'BUSINESS' } },
-    },
-    data: { endedAt: null },
+  await resumeVerifications(prisma, {});
+}
+
+// A newer approval takes the place of the earlier one of its Profile, which
+// ends there unless it had ended before.
+export async function replaceEarlierVerification(
+  tx: Applications,
+  profileId: string,
+  approvedId: string,
+  now: Date,
+): Promise<void> {
+  await resumeVerifications(tx, { id: profileId });
+  const earlier = { profileId, status: APPROVED, id: { not: approvedId } };
+  await tx.companyVerification.updateMany({
+    where: { ...earlier, endedAt: null },
+    data: { endedAt: now },
+  });
+  await tx.companyVerification.updateMany({
+    where: earlier,
+    data: { status: REPLACED },
   });
 }
 
@@ -83,6 +108,7 @@ export async function endCompanyVerificationsOf(
   await tx.companyVerification.deleteMany({
     where: { profile: { is: { userId } }, status: { notIn: PROOF } },
   });
+  await resumeVerifications(tx, { userId });
   const account = await tx.user.findUnique({
     where: { id: userId },
     select: { deletedAt: true },
