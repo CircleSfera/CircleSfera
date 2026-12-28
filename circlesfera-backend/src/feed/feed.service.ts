@@ -571,8 +571,10 @@ export class FeedService {
         AND: [...mayShow, await authoredBy(new Set([profileId]))],
       });
     // It holds what may no longer be shown: it is made again and read once
-    // more, so the page comes full and the next ones follow it.
-    if (inboxPostIds && rawPosts.length < inboxPostIds.length) {
+    // more, so the page comes full and the next ones follow it. Not on a
+    // later page, which would start further on in what is left and skip posts:
+    // that one comes shorter.
+    if (page === 1 && inboxPostIds && rawPosts.length < inboxPostIds.length) {
       await rebuildInbox();
       ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
     }
@@ -586,6 +588,27 @@ export class FeedService {
       // filters apply here, after the read, so a post kept out only by a
       // mute comes back when the mute ends: it stays in the inbox.
       const hiddenPostIds = new Set(prefs.hiddenPostIds);
+      // One there only for a co-author the viewer muted is kept out too.
+      const byMutedCoAuthor = rawPosts.filter(
+        ({ collaborator }) =>
+          collaborator?.status === 'ACCEPTED' &&
+          mutedIds.has(collaborator.profile.id),
+      );
+      const followedAuthors = new Set([profileId]);
+      if (byMutedCoAuthor.length > 0) {
+        const follows = await this.prisma.follow.findMany({
+          where: {
+            followerId: profileId,
+            status: 'ACCEPTED',
+            followingId: { in: byMutedCoAuthor.map((p) => p.profileId) },
+          },
+          select: { followingId: true },
+        });
+        for (const { followingId } of follows) followedAuthors.add(followingId);
+      }
+      for (const post of byMutedCoAuthor) {
+        if (!followedAuthors.has(post.profileId)) hiddenPostIds.add(post.id);
+      }
       posts = withoutMutedWords(
         inboxPostIds
           .map((id) => rawPosts.find((p) => p.id === id))

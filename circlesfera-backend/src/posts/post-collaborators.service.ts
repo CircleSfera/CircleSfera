@@ -91,7 +91,6 @@ export class PostCollaboratorsService {
           id: true,
           profileId: true,
           visibility: true,
-          scheduledStatus: true,
           collaborator: { select: { profileId: true } },
         },
       }),
@@ -129,9 +128,18 @@ export class PostCollaboratorsService {
       );
     }
 
+    let waiting: boolean;
     try {
-      await this.prisma.postCollaborator.create({
-        data: { postId, profileId: invitee.id },
+      // The post is held while it is read, so its publication comes before,
+      // and the invitee is told here, or after, and is told by it.
+      waiting = await this.prisma.$transaction(async (tx) => {
+        const [held] = await tx.$queryRaw<{ waiting: boolean }[]>`
+          SELECT "scheduledStatus" = 'SCHEDULED' AS waiting
+          FROM "posts" WHERE id = ${postId} FOR SHARE`;
+        await tx.postCollaborator.create({
+          data: { postId, profileId: invitee.id },
+        });
+        return held?.waiting === true;
       });
     } catch (error) {
       // Two invitations at once: the post's key lets only one in.
@@ -145,7 +153,7 @@ export class PostCollaboratorsService {
     }
     // An invitation to a post scheduled for later reaches the invitee once it
     // is published.
-    if (post.scheduledStatus === 'SCHEDULED') return this.get(postId);
+    if (waiting) return this.get(postId);
     this.eventEmitter.emit('notification.create', {
       recipientId: invitee.id,
       senderId: post.profileId,

@@ -295,7 +295,7 @@ export class SearchService {
     }
 
     const sanitizedQuery = query.toLowerCase();
-    const cacheKey = `search:combined:v4:${sanitizedQuery.replace(/\s/g, '_')}:${profileId || 'guest'}:${verifiedOnly ? 'verified' : 'all'}`;
+    const cacheKey = `search:combined:v5:${sanitizedQuery.replace(/\s/g, '_')}:${profileId || 'guest'}:${verifiedOnly ? 'verified' : 'all'}`;
     const cached = await this.cacheManager.get<SearchResponse>(cacheKey);
     if (cached) return cached;
 

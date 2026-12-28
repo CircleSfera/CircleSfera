@@ -1843,7 +1843,9 @@ describe('PostsService', () => {
         { pinnedToProfileAt: 'desc' },
         { id: 'desc' },
       ]);
-      expect(restQuery.where.AND[1]).toEqual({ NOT: pinsQuery.where.AND[0] });
+      expect(restQuery.where.AND[1]).toEqual({
+        id: { notIn: ['pin-b', 'pin-a'] },
+      });
       expect(restQuery.orderBy).toEqual([
         { createdAt: 'desc' },
         { id: 'desc' },
@@ -1925,6 +1927,35 @@ describe('PostsService', () => {
         // Pinned by its author on the author's profile, not here.
         ['co-not-pinned', null],
       ]);
+    });
+
+    it('leaves a pin beyond those shown first among the rest', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        id: 'user-1',
+        username: 'user',
+        privacyLevel: Visibility.PUBLIC,
+      });
+      const pins = Array.from({ length: PROFILE_PINS_MAX + 1 }, (_, i) => ({
+        id: `pin-${i}`,
+        profileId: 'user-1',
+        pinnedToProfileAt: new Date(Date.UTC(2026, 10, 20 - i)),
+      }));
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce(pins)
+        .mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(pins.length);
+
+      await service.findByUser(
+        'user',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
+
+      const restQuery = mockPrismaService.post.findMany.mock.lastCall?.[0];
+      expect(restQuery.where.AND[1]).toEqual({
+        id: { notIn: pins.slice(0, PROFILE_PINS_MAX).map(({ id }) => id) },
+      });
     });
 
     it('starts a later page after the pins', async () => {

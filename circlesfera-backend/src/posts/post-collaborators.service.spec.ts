@@ -13,6 +13,8 @@ vi.mock('../common/policies/block.policy.js', () => ({
 
 describe('PostCollaboratorsService', () => {
   const prisma = {
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     post: { findFirst: vi.fn() },
     profile: { findFirst: vi.fn() },
     postCollaborator: {
@@ -43,6 +45,8 @@ describe('PostCollaboratorsService', () => {
       fanout as never,
     );
     isBlockedEitherWay.mockResolvedValue(false);
+    prisma.$transaction.mockImplementation((work) => work(prisma));
+    prisma.$queryRaw.mockResolvedValue([{ waiting: false }]);
     prisma.post.findFirst.mockResolvedValue(post());
     prisma.profile.findFirst.mockResolvedValue({ id: 'ana', username: 'ana' });
     prisma.postCollaborator.findUnique.mockResolvedValue({
@@ -83,10 +87,15 @@ describe('PostCollaboratorsService', () => {
     );
 
     it('tells nobody yet of an invitation to a post scheduled for later', async () => {
-      prisma.post.findFirst.mockResolvedValue(
-        post({ scheduledStatus: 'SCHEDULED' }),
-      );
+      prisma.$queryRaw.mockResolvedValue([{ waiting: true }]);
       await service.invite('post-1', 'ana');
+      // Read and invited with the post held: publishing waits.
+      expect(prisma.$queryRaw.mock.calls[0][0].join('?')).toContain(
+        'FOR SHARE',
+      );
+      expect(prisma.$queryRaw).toHaveBeenCalledBefore(
+        prisma.postCollaborator.create,
+      );
       expect(prisma.postCollaborator.create).toHaveBeenCalled();
       expect(events.emit).not.toHaveBeenCalled();
     });

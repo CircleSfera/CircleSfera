@@ -41,9 +41,9 @@ export interface DistributionOptions {
   // check in the background keeps trying for longer, until the service is
   // back.
   moderationUnchecked?: boolean;
-  // It waited for its hour: whom its author invited to it as co-author is
-  // told now.
-  wasScheduled?: boolean;
+  // Whom its author invited to it as co-author while it waited for its hour:
+  // they are told now.
+  invitedId?: string;
   // Nobody is told of it: it is not shown at the moment.
   untold?: boolean;
 }
@@ -67,7 +67,7 @@ export const POST_PUBLISHED_JOB = 'post-published';
 export interface PostPublishedJob {
   postId: string;
   moderationUnchecked: boolean;
-  wasScheduled?: boolean;
+  invitedId?: string;
 }
 
 @Injectable()
@@ -90,15 +90,23 @@ export class PostDistributionService {
     {
       moderationUnchecked = false,
       wasScheduled = false,
-    }: Pick<DistributionOptions, 'moderationUnchecked' | 'wasScheduled'> = {},
+    }: { moderationUnchecked?: boolean; wasScheduled?: boolean } = {},
   ): Promise<void> {
+    // Read with its publication: whoever is invited from then on is told by
+    // the invitation itself.
+    const invited = wasScheduled
+      ? await tx.postCollaborator.findUnique({
+          where: { postId, status: 'PENDING' },
+          select: { profileId: true },
+        })
+      : null;
     await this.outbox.enqueue(tx, {
       queueName: QUEUE_NAMES.POSTS_PROCESSING,
       eventName: POST_PUBLISHED_JOB,
       payload: {
         postId,
         moderationUnchecked,
-        ...(wasScheduled && { wasScheduled }),
+        ...(invited && { invitedId: invited.profileId }),
       } satisfies PostPublishedJob,
       options: { jobId: queueJobId(POST_PUBLISHED_JOB, postId) },
     });
@@ -117,7 +125,7 @@ export class PostDistributionService {
     postId: string,
     options: Pick<
       DistributionOptions,
-      'moderationUnchecked' | 'wasScheduled'
+      'moderationUnchecked' | 'invitedId'
     > = {},
   ): Promise<void> {
     const post = await this.prisma.post.findUnique({
@@ -307,9 +315,13 @@ export class PostDistributionService {
       });
     }
 
-    if (options.wasScheduled) {
+    if (options.invitedId) {
       const invited = await this.prisma.postCollaborator.findUnique({
-        where: { postId: post.id, status: 'PENDING' },
+        where: {
+          postId: post.id,
+          profileId: options.invitedId,
+          status: 'PENDING',
+        },
         select: { profileId: true },
       });
       if (invited) {

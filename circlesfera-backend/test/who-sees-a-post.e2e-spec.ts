@@ -1,11 +1,22 @@
 import type { INestApplication } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { publicPostListWhere } from '../src/common/policies/public-post-list.policy.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedInboxService } from '../src/feed/feed-inbox.service.js';
+import { PostCollaboratorsService } from '../src/posts/post-collaborators.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
+import { PostDistributionService } from '../src/posts/services/post-distribution.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SearchService } from '../src/search/search.service.js';
 import {
@@ -273,5 +284,44 @@ describe('Who sees a post (e2e)', () => {
     expect(await onProfile(follower)).toContain('closed, co-authored');
     expect(await onProfile(viewer)).not.toContain('closed, co-authored');
     expect(await onProfile(viewer)).toContain('open');
+  });
+
+  it('tells who is invited to a scheduled post once it is out, and to a published one at once', async () => {
+    const events = vi.spyOn(app.get(EventEmitter2), 'emit');
+    onTestFinished(() => events.mockRestore());
+    const told = () =>
+      events.mock.calls.filter(
+        ([name, notice]) =>
+          name === 'notification.create' && notice.type === 'COLLAB_INVITE',
+      ).length;
+    const invited = await prisma.profile.findUniqueOrThrow({
+      where: { id: viewer },
+      select: { username: true },
+    });
+    const collaborators = app.get(PostCollaboratorsService);
+
+    const later = await post('invited, later', openAuthor.id, {
+      scheduled: true,
+    });
+    await collaborators.invite(later, invited.username);
+    expect(told()).toBe(0);
+    // What its publication writes down is whom to tell.
+    const undo = new Error('undone');
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await app
+          .get(PostDistributionService)
+          .recordPublished(tx, later, { wasScheduled: true });
+        const [recorded] = await tx.outboxEvent.findMany({
+          where: { payload: { path: ['postId'], equals: later } },
+        });
+        expect(recorded?.payload).toMatchObject({ invitedId: viewer });
+        throw undo;
+      }),
+    ).rejects.toBe(undo);
+
+    const now = await post('invited, now', openAuthor.id);
+    await collaborators.invite(now, invited.username);
+    expect(told()).toBe(1);
   });
 });
