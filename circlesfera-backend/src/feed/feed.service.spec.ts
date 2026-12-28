@@ -802,6 +802,60 @@ describe('FeedService', () => {
       expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledTimes(1);
     });
 
+    it('does not make the inbox again on a later page, which would skip posts', async () => {
+      mockFeedInboxService.getInbox.mockResolvedValue(['kept', 'deleted']);
+      mockFeedInboxService.getInboxCount.mockResolvedValue(6);
+      mockPrismaService.post.findMany.mockResolvedValue([
+        { id: 'kept', likes: [] },
+      ]);
+
+      const result = await service.getFollowingFeed('user-1', {
+        page: 2,
+        limit: 2,
+      });
+
+      expect(result.data.map((p: { id: string }) => p.id)).toEqual(['kept']);
+      expect(mockFeedInboxService.rebuildInbox).not.toHaveBeenCalled();
+    });
+
+    it('keeps out of the inbox page what is there only for a muted co-author', async () => {
+      mockFeedInboxService.getInbox.mockResolvedValue([
+        'by-stranger',
+        'by-friend',
+        'own',
+        'invited-only',
+      ]);
+      mockFeedInboxService.getInboxCount.mockResolvedValue(4);
+      mockPrismaService.mute.findMany.mockResolvedValue([{ mutedId: 'muted' }]);
+      mockPrismaService.follow.findMany.mockResolvedValue([
+        { followingId: 'friend' },
+      ]);
+      const collaborator = { status: 'ACCEPTED', profile: { id: 'muted' } };
+      mockPrismaService.post.findMany.mockResolvedValue([
+        { id: 'by-stranger', profileId: 'stranger', likes: [], collaborator },
+        { id: 'by-friend', profileId: 'friend', likes: [], collaborator },
+        { id: 'own', profileId: 'user-1', likes: [], collaborator },
+        {
+          id: 'invited-only',
+          profileId: 'other-friend',
+          likes: [],
+          collaborator: { ...collaborator, status: 'PENDING' },
+        },
+      ]);
+
+      const result = await service.getFollowingFeed('user-1', {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(result.data.map((p: { id: string }) => p.id)).toEqual([
+        'by-friend',
+        'own',
+        'invited-only',
+      ]);
+      expect(mockFeedInboxService.rebuildInbox).not.toHaveBeenCalled();
+    });
+
     it('triggers background rebuild of inbox when empty on page 1', async () => {
       mockFeedInboxService.getInbox.mockResolvedValueOnce([]);
       mockPrismaService.follow.findMany.mockResolvedValue([

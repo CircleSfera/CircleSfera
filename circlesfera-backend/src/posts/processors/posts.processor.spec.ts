@@ -18,18 +18,18 @@ describe('PostsProcessor', () => {
     });
   });
 
-  it('says of a post that waited for its hour that it did', async () => {
+  it('says when its author invited someone while it waited for its hour', async () => {
     await processor.process(
       job('post-published', {
         postId: 'post-1',
         moderationUnchecked: true,
-        wasScheduled: true,
+        invitedAt: '2026-05-01T10:00:00.000Z',
       }),
     );
 
     expect(sendOut).toHaveBeenLastCalledWith('post-1', {
       moderationUnchecked: true,
-      wasScheduled: true,
+      invitedAt: '2026-05-01T10:00:00.000Z',
     });
   });
 

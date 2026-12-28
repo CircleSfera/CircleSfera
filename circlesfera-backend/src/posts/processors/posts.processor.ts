@@ -27,11 +27,11 @@ export class PostsProcessor extends WorkerHost {
     if (job.name !== POST_PUBLISHED_JOB || !job.data?.postId) {
       throw new UnrecoverableError(`Not a job of a post: ${job.name}`);
     }
-    const { postId, moderationUnchecked, wasScheduled } = job.data;
+    const { postId, moderationUnchecked, invitedAt } = job.data;
     try {
       await this.distribution.sendOut(postId, {
         moderationUnchecked,
-        ...(wasScheduled && { wasScheduled }),
+        ...(invitedAt && { invitedAt }),
       });
     } catch (error) {
       const last = job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);

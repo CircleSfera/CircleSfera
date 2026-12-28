@@ -336,6 +336,34 @@ describe('PostDistributionService', () => {
     expect(mockOutbox.triggerImmediatePublish).toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'who was invited to it by then',
+      { invitedAt: new Date('2026-05-01T10:00:00.000Z') },
+      { invitedAt: '2026-05-01T10:00:00.000Z' },
+    ],
+    ['nobody when nobody was', null, {}],
+  ])(
+    'writes down, with the publication of a scheduled post, %s',
+    async (_what, invited, kept) => {
+      const findUnique = vi.fn().mockResolvedValue(invited);
+      await service.recordPublished(
+        { postCollaborator: { findUnique } } as never,
+        'post-1',
+        { wasScheduled: true },
+      );
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { postId: 'post-1', status: 'PENDING' },
+        select: { invitedAt: true },
+      });
+      expect(mockOutbox.enqueue.mock.lastCall?.[1].payload).toEqual({
+        postId: 'post-1',
+        moderationUnchecked: false,
+        ...kept,
+      });
+    },
+  );
+
   it('tells the invited co-author once a scheduled post is published', async () => {
     mockPrisma.postCollaborator.findUnique.mockResolvedValue({
       profileId: 'ana',
@@ -350,10 +378,16 @@ describe('PostDistributionService', () => {
     await service.dispatchPostPublished(post);
     expect(mockEventEmitter.emit).not.toHaveBeenCalled();
 
-    await service.dispatchPostPublished(post, { wasScheduled: true });
+    await service.dispatchPostPublished(post, {
+      invitedAt: '2026-05-01T10:00:00.000Z',
+    });
     expect(mockPrisma.postCollaborator.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { postId: 'post-9', status: 'PENDING' },
+        where: {
+          postId: 'post-9',
+          invitedAt: new Date('2026-05-01T10:00:00.000Z'),
+          status: 'PENDING',
+        },
       }),
     );
     expect(mockEventEmitter.emit).toHaveBeenCalledWith('notification.create', {
