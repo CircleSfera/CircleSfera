@@ -6,6 +6,7 @@ import {
   placementsApi,
 } from '../services/placements.service';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
+import { refreshSuggestedPosts } from '../utils/suggestedPosts';
 
 /**
  * Hides everything an advertiser pays to show, its ads and its promoted posts,
@@ -19,14 +20,10 @@ export function useHideAdvertiser() {
       placementsApi.hide(profileId),
     onSuccess: (_answer, { username }) => {
       toast.success(t('hiddenAdvertisers.hidden', { username }));
-      for (const queryKey of [
-        ['feed'],
-        ['forYou'],
-        ['frames'],
-        HIDDEN_ADVERTISERS_QUERY_KEY,
-      ]) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+      refreshSuggestedPosts(queryClient);
+      void queryClient.invalidateQueries({
+        queryKey: HIDDEN_ADVERTISERS_QUERY_KEY,
+      });
     },
     onError: (error) => {
       toast.error(apiErrorMessage(error, t, 'hiddenAdvertisers.hide_error'));

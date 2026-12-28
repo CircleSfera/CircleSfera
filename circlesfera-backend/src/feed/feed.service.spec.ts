@@ -14,6 +14,7 @@ import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
 import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { stillSuggested } from '../common/policies/set-aside.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FeedService } from './feed.service.js';
@@ -37,6 +38,16 @@ const OF_AGE = (() => {
   return born.getUTCMonth() === m ? born : new Date(Date.UTC(y, m + 1, 0));
 })();
 const MINOR = new Date(OF_AGE.getTime() + 24 * 60 * 60 * 1000);
+
+// What was kept is all still suggested, unless a test says otherwise.
+vi.mock('../common/policies/set-aside.policy.js', async (original) => ({
+  ...(await original<
+    typeof import('../common/policies/set-aside.policy.js')
+  >()),
+  stillSuggested: vi.fn(
+    async (_db: unknown, _viewer: string, ids: string[]) => new Set(ids),
+  ),
+}));
 
 describe('FeedService', () => {
   let service: FeedService;
@@ -70,6 +81,7 @@ describe('FeedService', () => {
     favoriteProfile: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
     mute: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -1057,6 +1069,64 @@ describe('FeedService', () => {
         expect.stringMatching(/^feed:trending:v4:user_viewer-prof:/),
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves out of the popular posts what the viewer set aside', async () => {
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.feedMutedKeyword.findMany.mockResolvedValueOnce([
+        { keyword: 'spoiler' },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(0);
+
+      await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
+
+      const setAside = {
+        AND: [
+          {
+            OR: [
+              { profileId: 'viewer-prof' },
+              expect.objectContaining({
+                hiddenByUsers: { none: { profileId: 'viewer-prof' } },
+                AND: [expect.any(Object)],
+              }),
+            ],
+          },
+        ],
+      };
+      const [listed] = mockPrismaService.post.findMany.mock.calls.at(-1) ?? [];
+      const [counted] = mockPrismaService.post.count.mock.calls.at(-1) ?? [];
+      expect(listed.where).toMatchObject(setAside);
+      expect(counted.where).toMatchObject(setAside);
+    });
+
+    it('makes a kept page again when the viewer has set aside one of its posts', async () => {
+      const kept = { data: [{ id: 'hidden-since' }, { id: 'other' }] };
+      // Kept both as the feed of the viewer and as the popular posts.
+      mockCache.get.mockResolvedValueOnce(kept).mockResolvedValueOnce(kept);
+      vi.mocked(stillSuggested)
+        .mockResolvedValueOnce(new Set(['other']))
+        .mockResolvedValueOnce(new Set(['other']));
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce([
+        { id: 'other', likes: [] },
+        { id: 'next', likes: [] },
+      ]);
+      mockPrismaService.post.count.mockResolvedValueOnce(2);
+
+      const { data } = await service.getHybridFeed('viewer-prof', {
+        page: 1,
+        limit: 2,
+      });
+
+      expect(data.map((p: { id: string }) => p.id)).toEqual(['other', 'next']);
+      expect(stillSuggested).toHaveBeenLastCalledWith(
+        mockPrismaService,
+        'viewer-prof',
+        ['hidden-since', 'other'],
+      );
     });
 
     it('chooses what is paid for each time a page is read, and never caches it', async () => {

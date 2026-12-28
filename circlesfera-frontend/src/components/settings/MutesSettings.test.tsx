@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { followsApi } from '../../services';
 import { renderWithProviders } from '../../test/test-utils';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import MutesSettings from './MutesSettings';
 
 vi.mock('../../services', () => ({
@@ -19,6 +20,9 @@ vi.mock('react-hot-toast', () => {
   const fn = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { toast: fn, default: fn };
 });
+vi.mock('../../utils/suggestedPosts', () => ({
+  refreshSuggestedPosts: vi.fn(),
+}));
 vi.mock('../modals/MuteDurationModal', () => ({
   default: ({
     username,
@@ -165,6 +169,19 @@ describe('MutesSettings', () => {
     expect(other).not.toHaveAttribute('aria-busy', 'true');
     finish({});
     await waitFor(() => expect(other).toBeEnabled());
+  });
+
+  it('reads again the lists that suggest posts once an account is unmuted', async () => {
+    api.getMuted.mockResolvedValue({ data: [muted('leo', null)] } as never);
+    show();
+
+    fireEvent.click(
+      within(await waitFor(() => rowOf('leo'))).getByRole('button', {
+        name: 'Unmute',
+      }),
+    );
+    await waitFor(() => expect(refreshSuggestedPosts).toHaveBeenCalledTimes(1));
+    expect(api.unmute).toHaveBeenCalledWith('leo');
   });
 
   it('says so when an account could not be unblocked or unmuted', async () => {

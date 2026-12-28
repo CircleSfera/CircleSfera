@@ -3,12 +3,17 @@ import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { followsApi } from '../../services';
 import { renderWithProviders } from '../../test/test-utils';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import MuteDurationModal from './MuteDurationModal';
 
 vi.mock('../../services', () => ({
   followsApi: {
     mute: vi.fn(),
   },
+}));
+
+vi.mock('../../utils/suggestedPosts', () => ({
+  refreshSuggestedPosts: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -119,6 +124,7 @@ describe('MuteDurationModal', () => {
       expect(followsApi.mute).toHaveBeenCalledWith('alice', 'forever');
     });
     expect(toast.success).toHaveBeenCalledWith(i18n!.t('mute.success'));
+    expect(refreshSuggestedPosts).toHaveBeenCalledTimes(1);
     expect(onMuted).toHaveBeenCalledWith('forever');
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -15,6 +15,7 @@ import { useProfilePin } from '../../hooks/useProfilePin';
 import { api, archiveApi } from '../../services';
 import type { Post } from '../../types';
 import { canOfferStoryShare, postStoryCard } from '../../utils/storyShare';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import AddToCollectionModal from '../modals/AddToCollectionModal';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import ReportModal from '../modals/ReportModal';
@@ -121,8 +122,7 @@ export default function PostOverlays({
     try {
       await api.post(`/feed/preferences/hide-post/${post.id}`);
       toast.success(t('feedPrefs.post_hidden'));
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['forYou'] });
+      refreshSuggestedPosts(queryClient);
     } catch {
       toast.error(t('feedPrefs.post_hide_error'));
     }
@@ -135,8 +135,7 @@ export default function PostOverlays({
     try {
       await api.post(`/feed/preferences/hide-author/${authorId}`);
       toast.success(t('feedPrefs.author_hidden'));
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['forYou'] });
+      refreshSuggestedPosts(queryClient);
     } catch {
       toast.error(t('feedPrefs.author_hide_error'));
     }

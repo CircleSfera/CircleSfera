@@ -21,6 +21,10 @@ import {
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
 import {
+  notSetAsideWhere,
+  stillSuggested,
+} from '../common/policies/set-aside.policy.js';
+import {
   isTestViewerProfile,
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
@@ -190,7 +194,7 @@ export class FeedService {
     const cacheKey = pagination.asOf
       ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
-    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
+    const cachedFeed = await this.keptPage(cacheKey, profileId);
     if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
     // Build the hybrid feed
@@ -800,26 +804,17 @@ export class FeedService {
     // version, which brings its own promoted posts.
     const viewerKey = viewerCacheKey(viewerSettings);
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
-    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
+    const cachedFeed = await this.keptPage(cacheKey, currentProfileId);
     if (cachedFeed) {
       return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
     }
 
-    const mutes = await this.prisma.mute.findMany({
-      where: {
-        muterId: currentProfileId,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-      select: { mutedId: true },
-    });
-    const mutedIds = mutes.map((m) => m.mutedId);
-
-    // Same exclusions as the ranked feed: muted and blocked authors, and
-    // posts from private accounts.
-    const excludedIds = [
-      ...mutedIds,
-      ...(await getBlockedProfileIds(this.prisma, currentProfileId)),
-    ];
+    // Same exclusions as the ranked feed: what the viewer set aside, blocked
+    // authors, and posts from private accounts.
+    const blockedIds = await getBlockedProfileIds(
+      this.prisma,
+      currentProfileId,
+    );
 
     const where = {
       visibility: Visibility.PUBLIC,
@@ -836,7 +831,8 @@ export class FeedService {
           ),
         },
       },
-      ...(excludedIds.length > 0 ? { profileId: { notIn: excludedIds } } : {}),
+      ...(blockedIds.length > 0 ? { profileId: { notIn: blockedIds } } : {}),
+      AND: [await notSetAsideWhere(this.prisma, currentProfileId)],
       ...(viewerSettings.allowMature
         ? {}
         : { contentRating: 'GENERAL' as const }),
@@ -882,6 +878,16 @@ export class FeedService {
     await this.cacheManager.set(cacheKey, result, ttl);
 
     return this.withPaidPosts(result, currentProfileId, hasPaid);
+  }
+
+  // The page kept for the viewer, unless they set aside one of its posts
+  // since: then it is made again, without that post and full.
+  private async keptPage(cacheKey: string, profileId: string) {
+    const page = await this.cacheManager.get<{ data: any[] }>(cacheKey);
+    if (!page) return null;
+    const ids = page.data.map((post) => post.id as string);
+    const suggested = await stillSuggested(this.prisma, profileId, ids);
+    return ids.every((id) => suggested.has(id)) ? page : null;
   }
 
   // A page of posts with what is paid for in its places. It is chosen each

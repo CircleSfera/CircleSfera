@@ -3,9 +3,20 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { stillSuggested } from '../common/policies/set-aside.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UserHardDeletedEvent } from '../users/events/user-hard-deleted.event.js';
 import { SearchService } from './search.service.js';
+
+// What was kept is all still suggested, unless a test says otherwise.
+vi.mock('../common/policies/set-aside.policy.js', async (original) => ({
+  ...(await original<
+    typeof import('../common/policies/set-aside.policy.js')
+  >()),
+  stillSuggested: vi.fn(
+    async (_db: unknown, _viewer: string, ids: string[]) => new Set(ids),
+  ),
+}));
 
 describe('SearchService', () => {
   let service: SearchService;
@@ -641,6 +652,17 @@ describe('SearchService', () => {
       expect(res.map((p) => [p.id, p.shouldBlurSensitive])).toEqual([
         ['mine', false],
       ]);
+    });
+
+    it('leaves out what the viewer set aside', async () => {
+      mockCacheManager.get.mockResolvedValueOnce([
+        { id: 'hidden', contentRating: 'GENERAL', profileId: 'a' },
+        { id: 'other', contentRating: 'GENERAL', profileId: 'a' },
+      ]);
+      vi.mocked(stillSuggested).mockResolvedValueOnce(new Set(['other']));
+
+      const res = await service.getTrending(5, 'viewer');
+      expect(res.map((p) => p.id)).toEqual(['other']);
     });
 
     it('returns empty array if no trending posts in window', async () => {

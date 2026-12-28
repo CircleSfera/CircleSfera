@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { followsApi, type MutedUserEntry } from '../../services';
 import type { ProfileWithUser } from '../../types';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import { EmptyState } from '../ErrorEmptyStates';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import UserAvatar from '../UserAvatar';
@@ -69,7 +70,10 @@ export default function MutesSettings() {
 
   const unmuteMutation = useMutation({
     mutationFn: (targetUsername: string) => followsApi.unmute(targetUsername),
-    onSuccess: () => refetchMuted(),
+    onSuccess: () => {
+      refreshSuggestedPosts(queryClient);
+      return refetchMuted();
+    },
     onError: () => toast.error(t('settings.mutes.unmute_error')),
   });
 

@@ -11,6 +11,7 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import { api } from '../../services';
 import { usersApi } from '../../services/users.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import MediaThumb from '../common/MediaThumb';
 import { ErrorState } from '../ErrorEmptyStates';
 import { Button, Switch } from '../ui';
@@ -104,8 +105,10 @@ export default function FeedPreferencesSettings() {
   const authors = usePreferenceList<HiddenAuthor>('hidden-authors');
   const posts = usePreferenceList<HiddenPost>('hidden-posts');
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ['feed-preferences'] });
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['feed-preferences'] });
+    refreshSuggestedPosts(queryClient);
+  };
 
   const muteKeyword = useMutation({
     mutationFn: (kw: string) =>

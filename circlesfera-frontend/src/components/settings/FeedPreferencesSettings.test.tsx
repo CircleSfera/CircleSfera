@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services';
 import { usersApi } from '../../services/users.service';
 import { renderWithProviders } from '../../test/test-utils';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import FeedPreferencesSettings from './FeedPreferencesSettings';
 
 vi.mock('../../services', () => ({
@@ -18,6 +19,10 @@ vi.mock('../../services/users.service', () => ({
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
   },
+}));
+
+vi.mock('../../utils/suggestedPosts', () => ({
+  refreshSuggestedPosts: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -121,6 +126,22 @@ describe('FeedPreferencesSettings', () => {
       expect(usersApi.updateSettings).toHaveBeenCalledWith({
         contentPreference: 'MATURE',
       });
+    });
+  });
+
+  it('reads again the lists that suggest posts after a word is muted', async () => {
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    const { i18n } = renderWithProviders(<FeedPreferencesSettings />);
+
+    const box = await screen.findByPlaceholderText(
+      i18n!.t('feedPrefs.keyword_placeholder'),
+    );
+    fireEvent.change(box, { target: { value: 'spoiler' } });
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(refreshSuggestedPosts).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/feed/preferences/mute-keyword', {
+      keyword: 'spoiler',
     });
   });
 

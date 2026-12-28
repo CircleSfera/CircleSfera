@@ -17,6 +17,7 @@ import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
+import { stillSuggested } from '../common/policies/set-aside.policy.js';
 import {
   filterToViewerAudience,
   isTestViewerProfile,
@@ -583,19 +584,30 @@ export class SearchService {
   // Formula: (Likes_1h * 2 + Comments_1h * 5) / (Hours_Since_Post + 2)^1.8
   // Param limit: Number of posts to return
   async getTrending(limit = 10, viewerId?: string): Promise<Post[]> {
-    // The cached list is viewer-independent; blocks and audiences
-    // are applied per viewer afterwards so neither leaks through the cache.
+    // The cached list is viewer-independent; blocks, audiences and what the
+    // viewer set aside are applied per viewer afterwards so none leaks
+    // through the cache.
     const blocked = new Set(await getBlockedProfileIds(this.prisma, viewerId));
-    const withoutBlocked = async (posts: Post[]) =>
-      this.forViewer(
+    const withoutBlocked = async (posts: Post[]) => {
+      const suggested = viewerId
+        ? await stillSuggested(
+            this.prisma,
+            viewerId,
+            posts.map((p) => p.id),
+          )
+        : null;
+      return this.forViewer(
         await filterToViewerAudience(
           this.prisma,
           viewerId,
-          posts.filter((p) => !blocked.has(p.profileId)),
+          posts.filter(
+            (p) => !blocked.has(p.profileId) && (suggested?.has(p.id) ?? true),
+          ),
           (p) => p.profileId,
         ),
         viewerId,
       );
+    };
 
     const cacheKey = `trending_v5:${limit}`;
     const cached = await this.cacheManager.get<Post[]>(cacheKey);
