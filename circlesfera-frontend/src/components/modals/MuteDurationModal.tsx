@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { followsApi, type MuteDuration } from '../../services';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
@@ -22,6 +24,7 @@ export default function MuteDurationModal({
   onMuted,
 }: MuteDurationModalProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<MuteDuration>('forever');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -44,6 +47,7 @@ export default function MuteDurationModal({
     try {
       await followsApi.mute(username, selected);
       toast.success(t('mute.success'));
+      refreshSuggestedPosts(queryClient);
       onMuted?.(selected);
       onClose();
     } catch {

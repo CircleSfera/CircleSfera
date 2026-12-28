@@ -45,6 +45,7 @@ import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
+import { notSetAsideWhere } from '../common/policies/set-aside.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
 import {
@@ -487,6 +488,7 @@ export class PostsService {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
+    const listed = await this.getGlobalVisibilityFilter(currentProfileId, true);
 
     const orderBy: Prisma.PostOrderByWithRelationInput =
       sort === 'trending'
@@ -497,7 +499,7 @@ export class PostsService {
       this.prisma.post.findMany({
         where: {
           type: 'POST',
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+          ...listed,
         },
         skip,
         take: limit,
@@ -520,7 +522,7 @@ export class PostsService {
       this.prisma.post.count({
         where: {
           type: 'POST',
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+          ...listed,
         },
       }),
     ]);
@@ -554,6 +556,7 @@ export class PostsService {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
+    const listed = await this.getGlobalVisibilityFilter(currentProfileId, true);
 
     const include = {
       profile: { select: PUBLIC_PROFILE_SELECT },
@@ -579,7 +582,7 @@ export class PostsService {
         where: {
           type: 'FRAME',
           fromLive: { is: null },
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+          ...listed,
         },
         skip,
         take: limit,
@@ -591,7 +594,7 @@ export class PostsService {
         where: {
           type: 'FRAME',
           fromLive: { is: null },
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+          ...listed,
         },
       }),
     ]);
@@ -1158,8 +1161,12 @@ export class PostsService {
 
   // Returns a Prisma filter for global/discovery feeds.
   // Shows only PUBLIC posts from non-private profiles, plus user's own posts.
+  // Param suggested: Whether the list is offered to the viewer (Explore,
+  // Frames), and so leaves out what they set aside; one they look for
+  // themselves (a hashtag) does not
   private async getGlobalVisibilityFilter(
     currentProfileId: string,
+    suggested = false,
   ): Promise<Prisma.PostWhereInput> {
     // Mature posts only for who allows them; the viewer's own always.
     const content = await loadViewerContent(this.prisma, currentProfileId);
@@ -1176,6 +1183,9 @@ export class PostsService {
           await visibleToViewerWhere(this.prisma, currentProfileId),
         ],
       },
+      ...(suggested && {
+        AND: [await notSetAsideWhere(this.prisma, currentProfileId)],
+      }),
     };
 
     return {

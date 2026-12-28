@@ -9,6 +9,7 @@ import {
   withLikeCountAsSeenBy,
 } from '../common/policies/public-post-list.policy.js';
 import { SHOWN_COMMENTS_COUNT } from '../common/policies/removed-content.policy.js';
+import { notSetAsideWhere } from '../common/policies/set-aside.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { MapBboxDto } from './dto/map-bbox.dto.js';
 
@@ -53,7 +54,13 @@ export class PlacesService {
     const maxLng = Math.max(bbox.minLng, bbox.maxLng);
     const limit = Math.min(bbox.limit ?? MAP_LIMIT_DEFAULT, MAP_LIMIT_DEFAULT);
 
-    const postFilter = await publicPostListWhere(this.prisma, currentProfileId);
+    // The map suggests posts: what the viewer set aside is not on it.
+    const listed = await publicPostListWhere(this.prisma, currentProfileId);
+    const postFilter: Prisma.PostWhereInput = currentProfileId
+      ? {
+          AND: [listed, await notSetAsideWhere(this.prisma, currentProfileId)],
+        }
+      : listed;
 
     const places = await this.prisma.place.findMany({
       where: {

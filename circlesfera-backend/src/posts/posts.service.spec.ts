@@ -51,6 +51,8 @@ describe('PostsService', () => {
     },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
+    // No word muted unless a test says so.
+    feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
     // No ad shows the post unless a test says so.
     ad: { findMany: vi.fn().mockResolvedValue([]) },
     // No comment unless a test says so.
@@ -1135,6 +1137,44 @@ describe('PostsService', () => {
           skip: 1,
         }),
       );
+    });
+
+    it('leaves what the viewer set aside out of Explore and Frames, and in a hashtag', async () => {
+      const read = async (list: () => Promise<unknown>) => {
+        mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+        mockPrismaService.post.count.mockResolvedValueOnce(0);
+        await list();
+        return [mockPrismaService.post.findMany, mockPrismaService.post.count]
+          .map((query) => query.mock.calls.at(-1)?.[0].where)
+          .map((where) => where.OR[0]);
+      };
+      const page = { page: 1, limit: 10 };
+      const setAside = {
+        AND: [
+          {
+            OR: [
+              { profileId: 'viewer-1' },
+              expect.objectContaining({
+                hiddenByUsers: { none: { profileId: 'viewer-1' } },
+              }),
+            ],
+          },
+        ],
+      };
+
+      for (const list of [
+        () => service.findAll(page, 'trending', 'viewer-1'),
+        () => service.findAll(page, 'latest', 'viewer-1'),
+        () => service.getFramesFeed(page, 'viewer-1'),
+      ]) {
+        const [listed, counted] = await read(list);
+        expect(listed).toMatchObject(setAside);
+        expect(counted).toMatchObject(setAside);
+      }
+      const [byTag] = await read(() =>
+        service.getByTag('sea', page, 'viewer-1'),
+      );
+      expect(byTag).not.toHaveProperty('AND');
     });
 
     it('lists of others only what is published, here and on a Profile', async () => {

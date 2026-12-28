@@ -37,6 +37,7 @@ import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { endPromotionsOf } from '../common/payments/ended-promotions.js';
 import { NOTHING_WAS_OWED } from '../common/payments/refund-errors.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
+import { notSetAsideProfileWhere } from '../common/policies/set-aside.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { openNumbers } from '../company-verification/company-numbers.js';
@@ -146,6 +147,8 @@ export class UsersService {
         // Never suggest a Profile in a block relation, either way.
         blocking: { none: { blockedId: { in: profileIds } } },
         blockedBy: { none: { blockerId: { in: profileIds } } },
+        // Nor one any of them muted or asked not to see.
+        ...notSetAsideProfileWhere(profileIds),
       },
       take: limit,
       orderBy: {

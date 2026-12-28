@@ -21,6 +21,10 @@ import {
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
 import {
+  notSetAsideWhere,
+  setAsideMark,
+} from '../common/policies/set-aside.policy.js';
+import {
   isTestViewerProfile,
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
@@ -198,7 +202,9 @@ export class FeedService {
     // it, so unrelated users hitting page 1 around the same time still
     // share a cache entry. The key's version (v5) keeps out any feed cached
     // under an older version, which followed other rules.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    // What the viewer set aside is in the key too: every page is made again
+    // once they add something or take it back, so none repeats or lacks a post.
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, profileId)}`;
     const cacheKey = pagination.asOf
       ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
@@ -306,7 +312,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -364,7 +370,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -488,7 +494,10 @@ export class FeedService {
       prefs.mutedKeywords.length > 0
         ? list.filter((p) => {
             const caption = (p.caption || '').toLowerCase();
-            return !prefs.mutedKeywords.some((kw) => caption.includes(kw));
+            return (
+              p.profileId === profileId ||
+              !prefs.mutedKeywords.some((kw) => caption.includes(kw))
+            );
           })
         : list;
 
@@ -562,19 +571,21 @@ export class FeedService {
         ],
       };
     };
-    // The inbox holds what others publish. With its own posts in it, that of
-    // someone who follows nobody yet would no longer count as empty, and hide
-    // the posts of those they follow next.
-    const rebuildInbox = async () =>
-      this.feedInbox.rebuildInbox(profileId, {
+    const rebuildInbox = () =>
+      this.feedInbox.rebuildInbox(profileId, async () => ({
         ...shown,
-        AND: [...mayShow, await authoredBy(new Set([profileId]))],
-      });
-    // It holds what may no longer be shown: it is made again and read once
-    // more, so the page comes full and the next ones follow it. Not on a
-    // later page, which would start further on in what is left and skip posts:
-    // that one comes shorter.
-    if (page === 1 && inboxPostIds && rawPosts.length < inboxPostIds.length) {
+        AND: [...mayShow, await authoredBy(new Set())],
+      }));
+    // It holds what may no longer be shown, or was not made for those followed
+    // now: it is made again and read once more, so the page comes full and the
+    // next ones follow it. Not on a later page, which would start further on
+    // in what is left and skip posts: that one comes shorter.
+    const isOld =
+      page === 1 &&
+      inboxPostIds !== null &&
+      (rawPosts.length < inboxPostIds.length ||
+        !(await this.feedInbox.isOfThoseFollowed(profileId)));
+    if (isOld) {
       await rebuildInbox();
       ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
     }
@@ -635,7 +646,7 @@ export class FeedService {
         );
 
         // Trigger background rebuild of Redis inbox if empty on initial page
-        if (page === 1) {
+        if (page === 1 && !isOld) {
           rebuildInbox().catch((err) => {
             this.logger.warn(
               `Background inbox rebuild failed for ${profileId}: ${err}`,
@@ -833,28 +844,19 @@ export class FeedService {
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
     // The key's version (v4) keeps out any feed cached under an older
     // version, which brings its own promoted posts.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, currentProfileId)}`;
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) {
       return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
     }
 
-    const mutes = await this.prisma.mute.findMany({
-      where: {
-        muterId: currentProfileId,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-      select: { mutedId: true },
-    });
-    const mutedIds = mutes.map((m) => m.mutedId);
-
-    // Same exclusions as the ranked feed: muted and blocked authors, and
-    // posts from private accounts.
-    const excludedIds = [
-      ...mutedIds,
-      ...(await getBlockedProfileIds(this.prisma, currentProfileId)),
-    ];
+    // Same exclusions as the ranked feed: what the viewer set aside, blocked
+    // authors, and posts from private accounts.
+    const blockedIds = await getBlockedProfileIds(
+      this.prisma,
+      currentProfileId,
+    );
 
     const where = {
       visibility: Visibility.PUBLIC,
@@ -871,7 +873,8 @@ export class FeedService {
           ),
         },
       },
-      ...(excludedIds.length > 0 ? { profileId: { notIn: excludedIds } } : {}),
+      ...(blockedIds.length > 0 ? { profileId: { notIn: blockedIds } } : {}),
+      AND: [await notSetAsideWhere(this.prisma, currentProfileId)],
       ...(viewerSettings.allowMature
         ? {}
         : { contentRating: 'GENERAL' as const }),

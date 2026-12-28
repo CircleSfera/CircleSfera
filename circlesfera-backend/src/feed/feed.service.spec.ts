@@ -14,6 +14,7 @@ import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
 import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { setAsideMark } from '../common/policies/set-aside.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FeedService } from './feed.service.js';
@@ -37,6 +38,14 @@ const OF_AGE = (() => {
   return born.getUTCMonth() === m ? born : new Date(Date.UTC(y, m + 1, 0));
 })();
 const MINOR = new Date(OF_AGE.getTime() + 24 * 60 * 60 * 1000);
+
+// Nothing set aside, unless a test says otherwise.
+vi.mock('../common/policies/set-aside.policy.js', async (original) => ({
+  ...(await original<
+    typeof import('../common/policies/set-aside.policy.js')
+  >()),
+  setAsideMark: vi.fn().mockResolvedValue('nothing'),
+}));
 
 describe('FeedService', () => {
   let service: FeedService;
@@ -70,6 +79,7 @@ describe('FeedService', () => {
     favoriteProfile: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
     mute: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -102,6 +112,7 @@ describe('FeedService', () => {
     getInbox: vi.fn().mockResolvedValue([]),
     getInboxCount: vi.fn().mockResolvedValue(0),
     rebuildInbox: vi.fn().mockResolvedValue(0),
+    isOfThoseFollowed: vi.fn().mockResolvedValue(true),
   };
 
   const mockFeedPreferences = {
@@ -541,9 +552,17 @@ describe('FeedService', () => {
           },
         },
       ]);
-      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
+      const rebuilt =
+        await mockFeedInboxService.rebuildInbox.mock.calls[0][1]();
+      expect(rebuilt).toMatchObject({
+        scheduledStatus: 'PUBLISHED',
+        deletedAt: null,
+        archivedAt: null,
+        moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+      });
+      expect(rebuilt.AND).toHaveLength(3);
       expect(rebuilt.AND.at(-1).OR[0]).toEqual({
-        profileId: { in: ['friend'] },
+        profileId: { in: ['friend', 'user-1'] },
       });
     });
 
@@ -592,6 +611,26 @@ describe('FeedService', () => {
       ]);
       // Kept out, not removed: they come back when the filter ends.
       expect(mockFeedInboxService.rebuildInbox).not.toHaveBeenCalled();
+    });
+
+    it('keeps the own posts of the viewer that say a word they muted', async () => {
+      mockFeedInboxService.getInbox.mockResolvedValueOnce(['own', 'theirs']);
+      mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+        hiddenPostIds: [],
+        hiddenAuthorIds: [],
+        mutedKeywords: ['spoiler'],
+      });
+      mockPrismaService.post.findMany.mockResolvedValueOnce([
+        { id: 'own', profileId: 'user-1', caption: 'A spoiler', likes: [] },
+        { id: 'theirs', profileId: 'a', caption: 'A spoiler', likes: [] },
+      ]);
+
+      const { data } = await service.getFollowingFeed('user-1', {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(data.map((p: { id: string }) => p.id)).toEqual(['own']);
     });
 
     it('leaves out a post a followed Profile co-authors when the viewer muted its author', async () => {
@@ -829,37 +868,43 @@ describe('FeedService', () => {
 
       expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
         'user-1',
-        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+        expect.any(Function),
       );
     });
 
-    it('makes no inbox of its own posts for someone who follows nobody yet', async () => {
-      mockFeedInboxService.getInbox.mockResolvedValue([]);
-      mockPrismaService.follow.findMany.mockResolvedValue([]);
-      mockPrismaService.post.findMany.mockResolvedValue([
-        { id: 'own', profileId: 'user-1', likes: [] },
-      ]);
-      mockPrismaService.post.count.mockResolvedValue(1);
+    it.each([
+      [1, 1],
+      [2, 0],
+    ])(
+      'makes the inbox again when it is not of those followed now, never in the middle of a scroll (page %i)',
+      async (page, times) => {
+        mockFeedInboxService.isOfThoseFollowed.mockResolvedValueOnce(false);
+        mockFeedInboxService.getInbox
+          .mockResolvedValueOnce(['since-followed'])
+          .mockResolvedValueOnce(['since-followed', 'earlier']);
+        mockPrismaService.post.findMany
+          .mockResolvedValueOnce([{ id: 'since-followed', likes: [] }])
+          .mockResolvedValueOnce([
+            { id: 'earlier', likes: [] },
+            { id: 'since-followed', likes: [] },
+          ]);
 
-      const { data } = await service.getFollowingFeed('user-1', {
-        page: 1,
-        limit: 10,
-      });
+        const { data } = await service.getFollowingFeed('user-1', {
+          page,
+          limit: 10,
+        });
 
-      // Shown to them, read from the database.
-      expect(data.map((p: { id: string }) => p.id)).toEqual(['own']);
-      await vi.waitFor(() =>
-        expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalled(),
-      );
-      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
-      expect(rebuilt.AND.at(-1).OR).toEqual([
-        { profileId: { in: [] } },
-        {
-          collaborator: { status: 'ACCEPTED', profileId: { in: [] } },
-          profileId: { notIn: ['user-1'] },
-        },
-      ]);
-    });
+        expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledTimes(times);
+        expect(data.map((p: { id: string }) => p.id)).toEqual(
+          times ? ['since-followed', 'earlier'] : ['since-followed'],
+        );
+        mockFeedInboxService.isOfThoseFollowed
+          .mockReset()
+          .mockResolvedValue(true);
+        mockFeedInboxService.getInbox.mockReset().mockResolvedValue([]);
+        mockPrismaService.post.findMany.mockReset();
+      },
+    );
 
     it('handles Redis failure (null) safely by falling back to SQL without triggering rebuild (REDIS-002)', async () => {
       // Redis unavailable returns null
@@ -918,7 +963,7 @@ describe('FeedService', () => {
       await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
       expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
         'user-1',
-        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+        expect.any(Function),
       );
     });
 
@@ -1119,6 +1164,63 @@ describe('FeedService', () => {
         expect.stringMatching(/^feed:trending:v4:user_viewer-prof:/),
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves out of the popular posts what the viewer set aside', async () => {
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.feedMutedKeyword.findMany.mockResolvedValueOnce([
+        { keyword: 'spoiler' },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(0);
+
+      await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
+
+      const setAside = {
+        AND: [
+          {
+            OR: [
+              { profileId: 'viewer-prof' },
+              expect.objectContaining({
+                hiddenByUsers: { none: { profileId: 'viewer-prof' } },
+                AND: [expect.any(Object)],
+              }),
+            ],
+          },
+        ],
+      };
+      const [listed] = mockPrismaService.post.findMany.mock.calls.at(-1) ?? [];
+      const [counted] = mockPrismaService.post.count.mock.calls.at(-1) ?? [];
+      expect(listed.where).toMatchObject(setAside);
+      expect(counted.where).toMatchObject(setAside);
+    });
+
+    it('keeps each page under what the viewer has set aside, so a change makes all again', async () => {
+      const keysWith = async (mark: string) => {
+        vi.mocked(setAsideMark).mockResolvedValue(mark);
+        mockCache.get.mockClear();
+        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+        mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+        mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+        mockPrismaService.post.count.mockResolvedValueOnce(0);
+        await service.getHybridFeed('viewer-prof', { page: 1, limit: 2 });
+        return mockCache.get.mock.calls.map(([key]) =>
+          key.replace(/asOf_.*/, ''),
+        );
+      };
+
+      const before = await keysWith('before');
+      const after = await keysWith('after');
+      vi.mocked(setAsideMark).mockResolvedValue('nothing');
+
+      // The ranked feed and the popular posts.
+      expect(before).toHaveLength(2);
+      for (const key of before) expect(after).not.toContain(key);
+      expect(setAsideMark).toHaveBeenCalledWith(
+        mockPrismaService,
+        'viewer-prof',
+      );
     });
 
     it('chooses what is paid for each time a page is read, and never caches it', async () => {

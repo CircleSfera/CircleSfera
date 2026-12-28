@@ -221,6 +221,11 @@ describe('UsersService', () => {
         in: ['my-profile'],
       });
       expect(suggestionCall.take).toBe(limit);
+      // Nor anyone they muted or asked not to see.
+      expect(suggestionCall.where).toMatchObject({
+        feedHiddenByAuthors: { none: { profileId: { in: ['my-profile'] } } },
+        mutedBy: { none: { muterId: { in: ['my-profile'] } } },
+      });
     });
 
     it.each([

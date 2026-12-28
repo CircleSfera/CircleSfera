@@ -254,9 +254,32 @@ describe('Who sees a post (e2e)', () => {
       );
     expect(await following()).toEqual(['own']);
     await createFollow(prisma, newcomer, openAuthor.id);
+    // Read twice: the second time what was made the first is there.
+    for (const _again of [1, 2]) {
+      const read = await following();
+      expect(read).toEqual(
+        expect.arrayContaining(['open', 'open for followers', 'own']),
+      );
+      expect(read).not.toContain('closed');
+    }
+    // The earlier posts of someone followed later come too.
+    await createFollow(prisma, newcomer, closedAuthor.id);
     expect(await following()).toEqual(
-      expect.arrayContaining(['open', 'open for followers', 'own']),
+      expect.arrayContaining(['closed', 'open', 'own']),
     );
+    await prisma.follow.deleteMany({
+      where: { followerId: newcomer, followingId: closedAuthor.id },
+    });
+    expect(await following()).not.toContain('closed');
+    // Followed again, and once more without a look in between.
+    await createFollow(prisma, newcomer, closedAuthor.id);
+    expect(await following()).toContain('closed');
+    await prisma.follow.deleteMany({
+      where: { followerId: newcomer, followingId: closedAuthor.id },
+    });
+    await post('closed meanwhile', closedAuthor.id);
+    await createFollow(prisma, newcomer, closedAuthor.id);
+    expect(await following()).toContain('closed meanwhile');
   });
 
   it("follows the author's audience on the Profile of whoever co-authors the post", async () => {
@@ -315,7 +338,9 @@ describe('Who sees a post (e2e)', () => {
         const [recorded] = await tx.outboxEvent.findMany({
           where: { payload: { path: ['postId'], equals: later } },
         });
-        expect(recorded?.payload).toMatchObject({ invitedId: viewer });
+        expect(recorded?.payload).toMatchObject({
+          invitedAt: expect.any(String),
+        });
         throw undo;
       }),
     ).rejects.toBe(undo);
@@ -323,5 +348,27 @@ describe('Who sees a post (e2e)', () => {
     const now = await post('invited, now', openAuthor.id);
     await collaborators.invite(now, invited.username);
     expect(told()).toBe(1);
+
+    // Invited while it is being published: the invitation waits, and tells.
+    const meanwhile = await post('invited, meanwhile', openAuthor.id, {
+      scheduled: true,
+    });
+    let done = false;
+    let invitation: Promise<unknown> = Promise.resolve();
+    await prisma.$transaction(async (tx) => {
+      await tx.post.update({
+        where: { id: meanwhile },
+        data: { scheduledStatus: 'PUBLISHED' },
+      });
+      invitation = collaborators
+        .invite(meanwhile, invited.username)
+        .finally(() => {
+          done = true;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(done).toBe(false);
+    });
+    await invitation;
+    expect(told()).toBe(2);
   });
 });
