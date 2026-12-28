@@ -1233,9 +1233,9 @@
     "invitation": {
       "email_hint": "The address you left on the Waitlist.",
       "over_title": "This link no longer works",
-      "over_body": "If you already created your account with it, sign in. If not, join the Waitlist again and we will write to you.",
+      "over_body": "If you already created your account with it, sign in. If not, join the Waitlist again and we will send you another.",
       "failed_title": "We could not open your invitation",
-      "failed_body": "Your place is still saved. Check your connection and try again.",
+      "failed_body": "Check your connection and try again.",
       "retry": "Try again"
     }
   },
@@ -5081,22 +5081,22 @@
   "waitlist": {
     "email_label": "Your email",
     "email_placeholder": "you@email.com",
-    "button": "Save my spot",
-    "note": "We only use your email to tell you when you can create your account. You must be 16 or older.",
+    "button": "Get my invitation",
+    "note": "We only use your email to send you your invitation. You must be 16 or older.",
     "privacy": "Privacy Policy",
-    "done_title": "Your spot is saved",
-    "done_body": "We will write to {{email}} when you can create your account.",
+    "done_title": "Check your email",
+    "done_body": "If {{email}} has no account yet, we send it a link to create one, once a day at most. Look in your spam folder too.",
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
     "email_invalid": "Enter a valid email, such as ana@example.com.",
-    "closing": "Sign-ups are not open yet. Leave your email and we will let you know.",
-    "closing_title": "Save your spot.",
+    "closing": "For now, you come in by invitation. Leave your email and we will send you yours.",
+    "closing_title": "Get your invitation.",
     "leave": {
       "title": "Leave the Waitlist",
-      "body": "We will delete your email and will not tell you when you can create your account.",
+      "body": "We will delete your email and your invitation will stop working, unless you join again.",
       "button": "Leave",
       "done_title": "You are no longer on the Waitlist",
-      "done_body": "We will not write to let you know. If you change your mind, you can join again.",
+      "done_body": "We have deleted your email. If you change your mind, you can join again.",
       "error": "It could not be done with this link. Write to legal@circlesfera.com and we will delete your email.",
       "home": "Go to CircleSfera"
     }

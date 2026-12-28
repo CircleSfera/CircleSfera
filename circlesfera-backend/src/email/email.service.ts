@@ -185,17 +185,10 @@ export class EmailService {
     return name?.trim() || EMAIL_COPY[ctx.locale].fallbackName;
   }
 
-  // Someone joined the waitlist: they are on it, and will be written to when
-  // they can create an account. In the language they joined in, since there
-  // is no account to read it from. It carries the link that leaves the list.
-  async sendWaitlistJoinedEmail(email: string, locale: EmailContext['locale']) {
-    await this.sendToWaitlist(email, locale, EmailTemplates.waitlistJoined);
-  }
-
   // They can create their account now: what the Waitlist was joined for. The
   // link is theirs alone, and works before sign-ups open to everyone, which
   // the email says when it is so. Never held back by the ceiling of emails to
-  // one address: whoever is told is not told again.
+  // one address: nobody is told twice in a day.
   async sendWaitlistOpenEmail(
     email: string,
     locale: EmailContext['locale'],

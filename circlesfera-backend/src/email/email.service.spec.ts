@@ -132,7 +132,7 @@ describe('EmailService', () => {
       expect(service.sends).toBe(true);
 
       // Attempting to send an email without API key should exit early without error
-      await devService.sendWaitlistJoinedEmail('test@example.com', 'en');
+      await devService.sendWaitlistOpenEmail('test@example.com', 'en', true);
       expect(mockEmailQueue.add).not.toHaveBeenCalled();
     });
 
@@ -231,40 +231,19 @@ describe('EmailService', () => {
   });
 
   describe('Email Sending (enqueues, never calls Brevo directly)', () => {
-    it('confirms the waitlist in the language it was joined in', async () => {
-      await service.sendWaitlistJoinedEmail('test@example.com', 'es');
-      expect(mockEmailQueue.add).toHaveBeenCalledWith(
-        'send-transactional-email',
-        expect.objectContaining({
-          to: 'test@example.com',
-          subject: 'Ya estás en la Waitlist de CircleSfera',
-          html: expect.stringContaining('Tu sitio está guardado'),
-          headers: {
-            'List-Unsubscribe':
-              '<http://localhost:5173/api/v1/waitlist/leave?token=leave.token>',
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-          },
-        }),
-      );
-      const { html } = mockEmailQueue.add.mock.calls[0][1];
-      expect(html).toContain(
-        'href="http://localhost:5173/waitlist/leave?token=leave.token"',
-      );
-      expect(html).toContain('Salir de la Waitlist de CircleSfera');
-      expect(
-        mBrevoInstance.transactionalEmails.sendTransacEmail,
-      ).not.toHaveBeenCalled();
-    });
-
     it('tells the Waitlist that accounts can be created, with the way in and the way out', async () => {
       await service.sendWaitlistOpenEmail('test@example.com', 'en', false);
       const mail = mockEmailQueue.add.mock.calls[0][1];
       expect(mail).toMatchObject({
         to: 'test@example.com',
         subject: 'You can create your CircleSfera account',
-        // Told once: it is never held back.
+        // It is never held back.
         outsideRecipientQuota: true,
-        headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        headers: {
+          'List-Unsubscribe':
+            '<http://localhost:5173/api/v1/waitlist/leave?token=leave.token>',
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
       });
       expect(mail.html).toContain(
         'href="http://localhost:5173/accounts/signup?token=invitation.token"',
@@ -280,6 +259,7 @@ describe('EmailService', () => {
       const { html } = mockEmailQueue.add.mock.calls[0][1];
       expect(html).toContain('Te toca entrar');
       expect(html).toContain('antes de que abramos a todo el mundo');
+      expect(html).toContain('Salir de la Waitlist de CircleSfera');
     });
 
     it('should enqueue a verification email', async () => {

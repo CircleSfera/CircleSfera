@@ -21,8 +21,9 @@ const groupsFor = (waiting: number) => [
 ];
 
 /**
- * Tells the Waitlist that they can create their account, in groups, those who
- * have waited longest first. While sign-ups are closed they are invited before
+ * Tells those of the Waitlist still waiting that they can create their account,
+ * sooner than they are told on their own: in groups, those who have waited
+ * longest first. While sign-ups are closed they are invited before
  * everyone else. Not there once everyone knows.
  */
 export default function WaitlistOpening() {

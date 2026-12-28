@@ -16,12 +16,6 @@ export interface EmailCopy {
   unsubscribe: string;
   // The one that leaves the Waitlist.
   waitlistLeave: string;
-  waitlistJoined: {
-    subject: string;
-    title: string;
-    body: string;
-    footer: string;
-  };
   waitlistOpen: {
     subject: string;
     title: string;
@@ -177,13 +171,6 @@ const en: EmailCopy = {
   privacy: 'Privacy policy',
   unsubscribe: 'Unsubscribe from the CircleSfera newsletter',
   waitlistLeave: 'Leave the CircleSfera Waitlist',
-  waitlistJoined: {
-    subject: 'You are on the CircleSfera Waitlist',
-    title: 'Your spot is saved',
-    body: 'You are on the Waitlist of CircleSfera, the social network that tells you why you see every post. We will write to this address when you can create your account.',
-    footer:
-      'We only use this address for that. If you did not ask for it, or want to leave the list, use the link below and we will delete it.',
-  },
   waitlistOpen: {
     subject: 'You can create your CircleSfera account',
     title: 'The door is open',
@@ -193,7 +180,7 @@ const en: EmailCopy = {
       'The Waitlist comes in first: you can create your account and choose your username before we open to everyone. This link is yours alone and creates one account, with this email address. You must be 16 or older.',
     button: 'Create my account',
     footer:
-      'If you would rather not, use the link below and we will delete this address.',
+      'If you did not ask for it, or would rather not, use the link below and we will delete this address.',
   },
   verification: {
     subject: 'Verify your CircleSfera account',
@@ -374,13 +361,6 @@ const es: EmailCopy = {
   privacy: 'Política de privacidad',
   unsubscribe: 'Darse de baja de la newsletter de CircleSfera',
   waitlistLeave: 'Salir de la Waitlist de CircleSfera',
-  waitlistJoined: {
-    subject: 'Ya estás en la Waitlist de CircleSfera',
-    title: 'Tu sitio está guardado',
-    body: 'Estás en la Waitlist de CircleSfera, la red social que te dice por qué ves cada publicación. Te escribiremos a esta dirección cuando puedas crear tu cuenta.',
-    footer:
-      'Solo usamos esta dirección para eso. Si no lo has pedido tú, o quieres salir de la lista, usa el enlace de abajo y la borramos.',
-  },
   waitlistOpen: {
     subject: 'Ya puedes crear tu cuenta en CircleSfera',
     title: 'La puerta está abierta',
@@ -390,7 +370,7 @@ const es: EmailCopy = {
       'La Waitlist entra primero: ya puedes crear tu cuenta y elegir tu nombre de usuario antes de que abramos a todo el mundo. Este enlace es solo tuyo y crea una cuenta, con esta dirección de correo. Debes tener 16 años o más.',
     button: 'Crear mi cuenta',
     footer:
-      'Si prefieres no hacerlo, usa el enlace de abajo y borramos esta dirección.',
+      'Si no lo has pedido tú, o prefieres no hacerlo, usa el enlace de abajo y borramos esta dirección.',
   },
   verification: {
     subject: 'Verifica tu cuenta en CircleSfera',

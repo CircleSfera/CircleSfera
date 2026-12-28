@@ -2,51 +2,51 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Locale } from '@prisma/client';
 import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
 import { emailEquals } from '../common/utils/like-filter.util.js';
-import { EmailService } from '../email/email.service.js';
 import { WaitlistInvitation } from '../email/waitlist-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { STILL_WAITS } from './still-waits.js';
+import { HAS_NO_ACCOUNT, STILL_WAITS } from './still-waits.js';
+import type { WaitlistPerson } from './waitlist-inviter.service.js';
 
 @Injectable()
 export class WaitlistService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
     @Inject(WaitlistInvitation)
     private readonly invitations: WaitlistInvitation,
   ) {}
 
   /**
-   * Puts an email on the waitlist and confirms it by email. One that is
-   * already there keeps its place and is not written to again, so nobody can
-   * fill a mailbox by sending the same address many times; one already told
-   * that accounts could be created waits to be told again.
+   * Puts an email on the Waitlist, and says who is to be sent the invitation,
+   * in the language to write in. One that is already there keeps its place
+   * and its language.
    */
-  async join(email: string, locale: Locale = DEFAULT_LOCALE): Promise<void> {
-    // One left before emails had one form may be there with its capitals.
-    const there = await this.prisma.waitlist.findFirst({
-      where: emailEquals(email),
-      select: { id: true, email: true, toldOpenAt: true },
-    });
-    if (there) {
-      if (there.toldOpenAt) {
-        const { count: waits } = await this.prisma.waitlist.updateMany({
-          where: there,
-          data: { toldOpenAt: null },
-        });
-        // The entry changed since it was read, perhaps to another address.
-        if (waits === 0) await this.join(email, locale);
-      }
-      return;
+  async join(
+    email: string,
+    locale: Locale = DEFAULT_LOCALE,
+  ): Promise<WaitlistPerson | null> {
+    const there = () =>
+      this.prisma.waitlist.findFirst({
+        // One left before emails had one form may be there with its capitals.
+        where: emailEquals(email),
+        select: { id: true, email: true, locale: true },
+      });
+    let person = await there();
+    if (person) {
+      // Written down as registered with no account to their name, they wait.
+      await this.prisma.$executeRaw`
+        UPDATE "waitlist" w
+        SET "status" = 'VALID', "updatedAt" = now() AT TIME ZONE 'UTC'
+        WHERE w."id" = ${person.id} AND w."status" <> 'VALID'
+          AND ${HAS_NO_ACCOUNT}`;
+    } else {
+      // Two requests at the same moment both get here: one row is written.
+      await this.prisma.waitlist.createMany({
+        data: [{ email, locale }],
+        skipDuplicates: true,
+      });
+      person = await there();
     }
-    // Two requests at the same moment both get here: one row is written.
-    const { count } = await this.prisma.waitlist.createMany({
-      data: [{ email, locale }],
-      skipDuplicates: true,
-    });
-    if (count > 0) {
-      await this.emailService.sendWaitlistJoinedEmail(email, locale);
-    }
+    return person && { ...person, locale: person.locale ?? locale };
   }
 
   /**

@@ -1233,9 +1233,9 @@
     "invitation": {
       "email_hint": "La dirección que dejaste en la Waitlist.",
       "over_title": "Este enlace ya no sirve",
-      "over_body": "Si ya creaste tu cuenta con él, entra. Si no, vuelve a apuntarte a la Waitlist y te escribiremos.",
+      "over_body": "Si ya creaste tu cuenta con él, entra. Si no, vuelve a apuntarte a la Waitlist y te enviaremos otro.",
       "failed_title": "No hemos podido abrir tu invitación",
-      "failed_body": "Tu sitio sigue guardado. Comprueba tu conexión e inténtalo de nuevo.",
+      "failed_body": "Comprueba tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar"
     }
   },
@@ -5081,22 +5081,22 @@
   "waitlist": {
     "email_label": "Tu email",
     "email_placeholder": "tu@email.com",
-    "button": "Guardar mi sitio",
-    "note": "Solo usaremos tu email para avisarte cuando puedas crear tu cuenta. Debes tener 16 años o más.",
+    "button": "Recibir invitación",
+    "note": "Solo usaremos tu email para enviarte tu invitación. Debes tener 16 años o más.",
     "privacy": "Política de Privacidad",
-    "done_title": "Tu sitio está guardado",
-    "done_body": "Te escribiremos a {{email}} cuando puedas crear tu cuenta.",
+    "done_title": "Mira tu correo",
+    "done_body": "Si {{email}} aún no tiene cuenta, te enviamos un enlace para crearla, una vez al día como mucho. Mira también en el correo no deseado.",
     "error": "No se ha podido guardar. Inténtalo de nuevo.",
     "cta": "Únete a la Waitlist",
     "email_invalid": "Escribe un email válido, como ana@ejemplo.com.",
-    "closing": "El registro aún no está abierto. Deja tu email y te avisamos.",
-    "closing_title": "Guarda tu sitio.",
+    "closing": "De momento se entra con invitación. Deja tu email y te enviamos la tuya.",
+    "closing_title": "Pide tu invitación.",
     "leave": {
       "title": "Salir de la Waitlist",
-      "body": "Borraremos tu email y no te avisaremos cuando puedas crear tu cuenta.",
+      "body": "Borraremos tu email y tu invitación dejará de servir, salvo que vuelvas a apuntarte.",
       "button": "Salir",
       "done_title": "Ya no estás en la Waitlist",
-      "done_body": "No te escribiremos para avisarte. Si cambias de idea, puedes volver a apuntarte.",
+      "done_body": "Hemos borrado tu email. Si cambias de idea, puedes volver a apuntarte.",
       "error": "No se ha podido hacer con este enlace. Escribe a legal@circlesfera.com y borraremos tu email.",
       "home": "Ir a CircleSfera"
     }
