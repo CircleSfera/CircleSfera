@@ -1,6 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { AIService } from '../ai/ai.service.js';
 import {
@@ -39,6 +39,30 @@ import { PaidPostsService } from './paid-posts.service.js';
 // The part of a cached feed's key that what its viewer asked for changes.
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
+
+// The posts (as `p`) the viewer may open: the rule of assertCanAccessPost for
+// posts of others, as SQL. Whom the viewer has as close friend says nothing of
+// whom they follow: it only moves a post up.
+const mayBeSeenBy = (viewerId: string) => Prisma.sql`
+  p."scheduledStatus" = 'PUBLISHED'
+  AND (
+    (
+      p.visibility = 'PUBLIC'
+      AND EXISTS (
+        SELECT 1 FROM "profiles" author
+        WHERE author.id = p."profileId" AND author."privacyLevel" = 'PUBLIC'
+      )
+    )
+    OR (
+      p.visibility IN ('PUBLIC', 'FOLLOWERS')
+      AND EXISTS (
+        SELECT 1 FROM "follows" f
+        WHERE f."followerId" = ${viewerId}
+          AND f."followingId" = p."profileId"
+          AND f."status" = 'ACCEPTED'
+      )
+    )
+  )`;
 
 @Injectable()
 export class FeedService {
@@ -159,12 +183,12 @@ export class FeedService {
     // Only fold asOf into the cache key once the client is continuing a
     // specific session (page > 1) -- page 1 keeps a TTL-shared key without
     // it, so unrelated users hitting page 1 around the same time still
-    // share a cache entry. The key's version (v4) keeps out any feed cached
-    // under an older version, which brings its own promoted posts.
+    // share a cache entry. The key's version (v5) keeps out any feed cached
+    // under an older version, which followed other rules.
     const viewerKey = viewerCacheKey(viewerSettings);
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
+      ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
@@ -246,7 +270,7 @@ export class FeedService {
           JOIN "post_embeddings" pe ON p.id = pe."postId"
           LEFT JOIN relationships rel ON p."profileId" = rel."followingId"
           
-          WHERE (p.visibility = 'PUBLIC' OR (p.visibility = 'FOLLOWERS' AND rel.weight IS NOT NULL))
+          WHERE ${mayBeSeenBy(profileId)}
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
@@ -305,7 +329,7 @@ export class FeedService {
           FROM "posts" p
           LEFT JOIN relationships rel ON p."profileId" = rel."followingId"
           
-          WHERE (p.visibility = 'PUBLIC' OR (p.visibility = 'FOLLOWERS' AND rel.weight IS NOT NULL))
+          WHERE ${mayBeSeenBy(profileId)}
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL

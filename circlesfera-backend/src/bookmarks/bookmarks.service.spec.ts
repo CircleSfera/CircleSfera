@@ -364,6 +364,7 @@ describe('BookmarksService', () => {
         const others = open.OR[1];
         expect(others).toMatchObject({
           archivedAt: null,
+          scheduledStatus: 'PUBLISHED',
           moderationStatus: { not: 'HIDDEN' },
         });
         // No block either way.

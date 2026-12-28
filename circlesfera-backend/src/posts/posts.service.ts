@@ -1162,6 +1162,7 @@ export class PostsService {
       moderationStatus: 'VISIBLE',
       deletedAt: null,
       archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
       ...matureWhere(content),
       profile: {
         AND: [
@@ -1195,6 +1196,7 @@ export class PostsService {
       moderationStatus: { in: ['VISIBLE', 'FLAGGED'] }, // Still show flagged but not hidden
       deletedAt: null,
       archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
       ...matureWhere(content),
       OR: [
         publicFilter,

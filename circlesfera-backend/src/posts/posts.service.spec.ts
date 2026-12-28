@@ -1137,6 +1137,33 @@ describe('PostsService', () => {
       );
     });
 
+    it('lists of others only what is published, here and on a Profile', async () => {
+      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      await service.findAll({ page: 1, limit: 10 }, 'latest', 'viewer-1');
+      const [others] =
+        mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where.OR ?? [];
+      expect(others).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+
+      const onProfile = (viewer: string) =>
+        (
+          service as unknown as {
+            getUserProfileVisibilityFilter(
+              author: string,
+              viewer: string,
+              content: object,
+            ): object;
+          }
+        ).getUserProfileVisibilityFilter('author-1', viewer, {
+          allowMature: false,
+          blurSensitiveContent: true,
+        });
+      expect(onProfile('viewer-1')).toMatchObject({
+        scheduledStatus: 'PUBLISHED',
+      });
+      expect(onProfile('author-1')).not.toHaveProperty('scheduledStatus');
+    });
+
     it('sorts by latest when no sort is given', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([]);
       mockPrismaService.post.count.mockResolvedValue(0);

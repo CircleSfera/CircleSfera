@@ -70,6 +70,18 @@ describe('SearchService', () => {
   });
 
   describe('semanticSearchPosts', () => {
+    it('finds only published posts, signed in or not', async () => {
+      for (const viewer of [undefined, 'viewer-1']) {
+        mockCacheManager.get.mockResolvedValueOnce(null);
+        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+        await service.semanticSearchPosts('quiet beaches', 10, viewer);
+        const [strings] = mockPrismaService.$queryRaw.mock.calls.at(-1) ?? [[]];
+        expect((strings as string[]).join('?')).toContain(
+          `p."scheduledStatus" = 'PUBLISHED'`,
+        );
+      }
+    });
+
     it('returns empty array when query is too short', async () => {
       expect(await service.semanticSearchPosts('ab')).toEqual([]);
     });
@@ -681,6 +693,7 @@ describe('SearchService', () => {
       const sql = (strings as string[]).join('?');
       // Regression: the query used to read the non-existent "Comment" table.
       expect(sql).toContain('FROM comments c');
+      expect(sql).toContain(`p."scheduledStatus" = 'PUBLISHED'`);
       expect(sql).not.toContain('"Comment"');
       expect(sql).toContain(`p."moderationStatus" = 'VISIBLE'`);
       expect(sql).toContain(`pr."privacyLevel" = 'PUBLIC'`);
@@ -714,6 +727,7 @@ describe('SearchService', () => {
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            scheduledStatus: 'PUBLISHED',
             profile: expect.objectContaining({
               user: expect.objectContaining({
                 deactivatedAt: null,

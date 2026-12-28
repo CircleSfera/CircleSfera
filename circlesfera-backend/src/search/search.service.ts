@@ -130,6 +130,7 @@ export class SearchService {
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
+            AND p."scheduledStatus" = 'PUBLISHED'
             AND pr."privacyLevel" = 'PUBLIC'
             AND u."deactivatedAt" IS NULL
             AND u."isActive" = true
@@ -153,6 +154,7 @@ export class SearchService {
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
+            AND p."scheduledStatus" = 'PUBLISHED'
             AND pr."privacyLevel" = 'PUBLIC'
             AND u."deactivatedAt" IS NULL
             AND u."isActive" = true
@@ -614,6 +616,7 @@ export class SearchService {
         AND p."moderationStatus" = 'VISIBLE'
         AND p."deletedAt" IS NULL
         AND p."archivedAt" IS NULL
+        AND p."scheduledStatus" = 'PUBLISHED'
         AND pr."privacyLevel" = 'PUBLIC'
         AND u."deactivatedAt" IS NULL
       ORDER BY velocity_score DESC
@@ -658,6 +661,7 @@ export class SearchService {
         moderationStatus: 'VISIBLE',
         deletedAt: null,
         archivedAt: null,
+        scheduledStatus: 'PUBLISHED',
         profile: {
           privacyLevel: 'PUBLIC',
           user: { deactivatedAt: null },

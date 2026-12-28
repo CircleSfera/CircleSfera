@@ -1,5 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
+import type { Prisma } from '@prisma/client';
 import {
   afterAll,
   beforeAll,
@@ -274,6 +275,44 @@ describe('FeedService', () => {
       const vectorStrings: TemplateStringsArray =
         mockPrismaService.$queryRaw.mock.calls[2][0];
       expect(vectorStrings.join('')).toContain('AND p."createdAt" <= ');
+    });
+
+    it('ranks only published posts the viewer may open, with and without a liked post', async () => {
+      const rule = (call: unknown[]) =>
+        call
+          .slice(1)
+          .filter(
+            (v): v is Prisma.Sql => typeof (v as Prisma.Sql)?.sql === 'string',
+          )
+          .map((v) => ({ sql: v.sql.replace(/\s+/g, ' '), values: v.values }));
+
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([
+        { id: 'plain', final_score: 1 },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce([
+        { id: 'plain', likes: [] },
+      ]);
+      await service.getHybridFeed('user-1', { page: 1, limit: 10 });
+
+      mockPrismaService.like.findMany.mockResolvedValueOnce([
+        { postId: 'liked-1' },
+      ]);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ vector: '[0.1, 0.2]' }])
+        .mockResolvedValueOnce([{ id: 'alike', final_score: 1 }]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce([
+        { id: 'alike', likes: [] },
+      ]);
+      await service.getHybridFeed('user-1', { page: 1, limit: 10 });
+
+      for (const call of [0, 2]) {
+        const [seen] = rule(mockPrismaService.$queryRaw.mock.calls[call]);
+        expect(seen?.sql).toContain(`p."scheduledStatus" = 'PUBLISHED'`);
+        expect(seen?.sql).toContain(`author."privacyLevel" = 'PUBLIC'`);
+        expect(seen?.sql).toContain(`f."status" = 'ACCEPTED'`);
+        expect(seen?.values).toEqual(['user-1']);
+      }
     });
 
     it('freezes the ranking snapshot to the client-supplied asOf instead of NOW()', async () => {
