@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { type Locale, Prisma } from '@prisma/client';
@@ -23,6 +24,12 @@ export const TOLD_A_DAY = 50;
 export const DAILY_RUN_MARK = 'cron:waitlist-invitations';
 const DAILY_RUN_MARK_TTL_SECONDS = 12 * 60 * 60;
 
+// How long is waited before each new try at taking back a mark: some ten
+// minutes in all.
+export const UNMARK_WAITS_MS = [
+  1_000, 5_000, 30_000, 60_000, 120_000, 180_000, 240_000,
+];
+
 // On the list, not told yet, and with no account: neither the email of one
 // nor that of any of its sign-ins.
 const WAITING = Prisma.sql`
@@ -33,6 +40,8 @@ const CAN_BE_TOLD_AGAIN = Prisma.sql`
   (w."toldOpenAt" IS NULL
     OR w."toldOpenAt" < now() AT TIME ZONE 'UTC' - interval '1 day')
   AND ${STILL_WAITS}`;
+
+type Mark = { id: string; email: string; toldOpenAt: Date };
 
 export type WaitlistPerson = {
   id: string;
@@ -141,6 +150,32 @@ export class WaitlistInviter {
   }
 
   /**
+   * Takes back the mark of one whose email could not be queued, and no later
+   * one, which is of an email that left. When the database is down too, it is
+   * tried again for some minutes, with nobody waiting: whoever keeps the mark
+   * would not be told by any later run.
+   */
+  private async unmark(mark: Mark, tries = 0): Promise<void> {
+    try {
+      await this.prisma.waitlist.updateMany({
+        where: mark,
+        data: { toldOpenAt: null },
+      });
+    } catch (error) {
+      if (tries === UNMARK_WAITS_MS.length) {
+        this.logger.error(
+          `The Waitlist: ${mark.id} is marked as told and was not`,
+          error,
+        );
+        return;
+      }
+      void setTimeout(UNMARK_WAITS_MS[tries], undefined, { ref: false }).then(
+        () => this.unmark(mark, tries + 1),
+      );
+    }
+  }
+
+  /**
    * Whether this one was written to. It fails when the email cannot be
    * queued, and leaves them to be told.
    */
@@ -149,29 +184,29 @@ export class WaitlistInviter {
     open: boolean,
     when: Prisma.Sql,
   ): Promise<boolean> {
-    // The mark is kept only once the email is queued: whatever fails, or
-    // stops, in between leaves it unmade, and they are told with the rest.
-    // Meanwhile their row is held, so that nobody else tells them too. One
-    // who since it was read changed address, signed up or was told is not
-    // written to.
-    return this.prisma.$transaction(
-      async (tx) => {
-        const marked = await tx.$executeRaw`
-          UPDATE "waitlist" w
-          SET "toldOpenAt" = now() AT TIME ZONE 'UTC',
-              "updatedAt" = now() AT TIME ZONE 'UTC'
-          WHERE w."id" = ${id} AND w."email" = ${email} AND ${when}`;
-        if (marked === 0) return false;
-        await this.emails.failingWhenUnqueued(() =>
-          this.emails.sendWaitlistOpenEmail(
-            email,
-            locale ?? DEFAULT_LOCALE,
-            !open,
-          ),
-        );
-        return true;
-      },
-      { timeout: 30_000 },
-    );
+    // Written before it is sent: a stop in between leaves one marked and
+    // not written to, never one told twice. Both at once would not do: the
+    // queue may keep an email for longer than the database waits. One who since it was read
+    // changed address, signed up or was told is not written to.
+    const [marked] = await this.prisma.$queryRaw<{ toldOpenAt: Date }[]>`
+      UPDATE "waitlist" w
+      SET "toldOpenAt" = now() AT TIME ZONE 'UTC',
+          "updatedAt" = now() AT TIME ZONE 'UTC'
+      WHERE w."id" = ${id} AND w."email" = ${email} AND ${when}
+      RETURNING w."toldOpenAt"`;
+    if (!marked) return false;
+    try {
+      await this.emails.failingWhenUnqueued(() =>
+        this.emails.sendWaitlistOpenEmail(
+          email,
+          locale ?? DEFAULT_LOCALE,
+          !open,
+        ),
+      );
+    } catch (error) {
+      await this.unmark({ id, email, toldOpenAt: marked.toldOpenAt });
+      throw error;
+    }
+    return true;
   }
 }
