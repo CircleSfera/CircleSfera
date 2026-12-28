@@ -144,6 +144,21 @@ export interface OperationsCspSummary {
 }
 
 /** Lives and recordings running against the limits staff set. */
+/** The nightly copies and the weekly check that they can be restored. */
+export interface OperationsBackups {
+  tasks: {
+    task: 'DATABASE_BACKUP' | 'MEDIA_BACKUP' | 'RESTORE_DRILL';
+    // late: none has worked for longer than `lateAfterHours`. never: none was
+    // ever noted, as where the server makes no copies.
+    state: 'ok' | 'failed' | 'late' | 'never';
+    lastRunAt: string | null;
+    lastGoodAt: string | null;
+    // Of the last good copy; the check leaves none.
+    sizeBytes: number | null;
+    lateAfterHours: number;
+  }[];
+}
+
 export interface OperationsLives {
   generatedAt: string;
   lives: {
@@ -1115,6 +1130,13 @@ export const adminApi = {
   getOperationsOrphanFiles: async (): Promise<OperationsOrphanFiles> => {
     const { data } = await apiClient.get<OperationsOrphanFiles>(
       '/admin/operations/orphan-files',
+    );
+    return data;
+  },
+
+  getOperationsBackups: async (): Promise<OperationsBackups> => {
+    const { data } = await apiClient.get<OperationsBackups>(
+      '/admin/operations/backups',
     );
     return data;
   },

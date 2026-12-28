@@ -1560,6 +1560,22 @@
       "none": "ninguno",
       "set": "Definida",
       "unset": "Sin definir",
+      "backups_title": "Copias de seguridad",
+      "backups_subtitle": "Se hacen cada noche en el propio servidor. Cada domingo se comprueba que se pueden restaurar. Si algo falla o se retrasa, avisa por Slack.",
+      "backups_task": {
+        "DATABASE_BACKUP": "Base de datos",
+        "MEDIA_BACKUP": "Fotos y vídeos",
+        "RESTORE_DRILL": "Prueba de restauración"
+      },
+      "backups_state": {
+        "ok": "Al día",
+        "failed": "Falló la última vez",
+        "late": "Atrasada",
+        "never": "Sin datos todavía"
+      },
+      "backups_last_good": "Última correcta: {{date}}",
+      "backups_no_good": "Ninguna correcta",
+      "backups_last_failed": "Último fallo: {{date}}",
       "lives_title": "Directos",
       "lives_subtitle": "Directos en emisión y grabaciones en curso.",
       "lives_on_air": "Directos en emisión",

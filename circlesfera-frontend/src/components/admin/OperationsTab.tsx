@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Archive,
   Calculator,
   Database,
   EyeOff,
@@ -15,6 +16,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   adminApi,
+  type OperationsBackups,
   type OperationsCspSummary,
   type OperationsLives,
   type OperationsOrphanFiles,
@@ -612,6 +614,52 @@ function OrphansBody({ data }: { data: OperationsOrphanFiles }) {
   );
 }
 
+const TASK_TONES = {
+  ok: 'text-emerald-400',
+  failed: 'text-red-400',
+  late: 'text-red-400',
+  never: 'text-white/60',
+} as const;
+
+function BackupsBody({ data }: { data: OperationsBackups }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  return (
+    <ul className="divide-y divide-white/5">
+      {data.tasks.map(({ task, state, lastRunAt, lastGoodAt, sizeBytes }) => (
+        <li key={task} className="px-3 py-3">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <span className="text-sm text-white">
+              {t(`admin.operations.backups_task.${task}`)}
+            </span>
+            <span className={`text-sm font-semibold ${TASK_TONES[state]}`}>
+              {t(`admin.operations.backups_state.${state}`)}
+            </span>
+          </p>
+          {lastRunAt && (
+            <p className="mt-1 text-xs text-white/60 tabular-nums">
+              {[
+                lastGoodAt
+                  ? t('admin.operations.backups_last_good', {
+                      date: formatDateTime(lastGoodAt, lang),
+                    })
+                  : t('admin.operations.backups_no_good'),
+                sizeBytes !== null && formatBytes(sizeBytes, lang),
+                lastRunAt !== lastGoodAt &&
+                  t('admin.operations.backups_last_failed', {
+                    date: formatDateTime(lastRunAt, lang),
+                  }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function LivesBody({ data }: { data: OperationsLives }) {
   const { t, i18n } = useTranslation();
   const count = (n: number) => formatNumber(n, i18n.language);
@@ -646,7 +694,7 @@ function LivesBody({ data }: { data: OperationsLives }) {
 
 /**
  * The Operations page of the Backoffice: the server's resources, the
- * analytics warehouse, the CSP reports and the orphan files, read from the
+ * backups, the analytics warehouse, the CSP reports and the orphan files, read from the
  * backend. Read only; the API checks the system permission on each request.
  */
 export default function OperationsTab() {
@@ -667,6 +715,10 @@ export default function OperationsTab() {
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
+  const backups = useQuery({
+    queryKey: ['admin', 'operations', 'backups'],
+    queryFn: adminApi.getOperationsBackups,
+  });
   const csp = useQuery({
     queryKey: ['admin', 'operations', 'csp'],
     queryFn: adminApi.getOperationsCsp,
@@ -679,7 +731,7 @@ export default function OperationsTab() {
     enabled: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const queries = [resources, lives, warehouse, csp];
+  const queries = [resources, lives, backups, warehouse, csp];
   const refreshing = queries.some((query) => query.isFetching);
 
   const body = <T,>(
@@ -739,6 +791,15 @@ export default function OperationsTab() {
           </Section>
         </div>
         <div className="space-y-3 min-w-0">
+          <Section
+            title={t('admin.operations.backups_title')}
+            subtitle={t('admin.operations.backups_subtitle')}
+            icon={Archive}
+          >
+            {body(backups, (data) => (
+              <BackupsBody data={data} />
+            ))}
+          </Section>
           <Section
             title={t('admin.operations.warehouse_title')}
             subtitle={t('admin.operations.warehouse_subtitle')}

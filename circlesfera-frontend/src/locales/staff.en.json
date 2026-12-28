@@ -1560,6 +1560,22 @@
       "none": "none",
       "set": "Set",
       "unset": "Not set",
+      "backups_title": "Backups",
+      "backups_subtitle": "Made every night on the server itself. Every Sunday they are checked to restore. If one fails or is late, Slack is told.",
+      "backups_task": {
+        "DATABASE_BACKUP": "Database",
+        "MEDIA_BACKUP": "Photos and videos",
+        "RESTORE_DRILL": "Restore check"
+      },
+      "backups_state": {
+        "ok": "Up to date",
+        "failed": "Failed last time",
+        "late": "Late",
+        "never": "No data yet"
+      },
+      "backups_last_good": "Last good one: {{date}}",
+      "backups_no_good": "No good one",
+      "backups_last_failed": "Last failure: {{date}}",
       "lives_title": "Lives",
       "lives_subtitle": "Lives on air and recordings running.",
       "lives_on_air": "Lives on air",

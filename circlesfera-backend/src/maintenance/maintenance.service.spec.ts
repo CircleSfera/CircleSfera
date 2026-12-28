@@ -91,6 +91,7 @@ describe('MaintenanceService', () => {
     outboxEvent: { deleteMany: vi.fn() },
     companyVerification: { deleteMany: vi.fn(), updateMany: vi.fn() },
     waitlist: { deleteMany: vi.fn() },
+    serverTaskRun: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
     },
@@ -1165,6 +1166,7 @@ describe('MaintenanceService', () => {
         'dataExportRequest',
         'companyVerification',
         'waitlist',
+        'serverTaskRun',
         'adCampaignPayment',
         'promotion',
         'adConsentProof',
@@ -1291,6 +1293,14 @@ describe('MaintenanceService', () => {
       expect(
         mockPrismaService.appeal.deleteMany.mock.calls[0][0].where.status,
       ).toEqual({ in: ['APPROVED', 'REJECTED', 'WITHDRAWN'] });
+    });
+
+    it("deletes the results of the server's tasks after 90 days", async () => {
+      await service.purgeExpiredRecords();
+
+      expect(mockPrismaService.serverTaskRun.deleteMany).toHaveBeenCalledWith({
+        where: { finishedAt: { lt: new Date(now.getTime() - 90 * DAY) } },
+      });
     });
 
     it('deletes an email on the Waitlist 12 months after it was left', async () => {

@@ -12,6 +12,7 @@ import {
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
   SENT_POST_TASK_RETENTION_DAYS,
+  SERVER_TASK_RUN_RETENTION_DAYS,
   SETTLED_PROMOTION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
@@ -792,6 +793,15 @@ export class MaintenanceService {
         () =>
           this.prisma.waitlist.deleteMany({
             where: { createdAt: { lt: monthsAgo(WAITLIST_RETENTION_MONTHS) } },
+          }),
+      ],
+      [
+        "results of the server's tasks",
+        () =>
+          this.prisma.serverTaskRun.deleteMany({
+            where: {
+              finishedAt: { lt: daysAgo(SERVER_TASK_RUN_RETENTION_DAYS) },
+            },
           }),
       ],
       // Its documents go with it (a cascade of their foreign key). The

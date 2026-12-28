@@ -8,6 +8,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminApi,
+  type OperationsBackups,
   type OperationsCspSummary,
   type OperationsLives,
   type OperationsOrphanFiles,
@@ -24,6 +25,7 @@ vi.mock('../../services/admin.service', () => ({
     getOperationsCsp: vi.fn(),
     getOperationsOrphanFiles: vi.fn(),
     getOperationsLives: vi.fn(),
+    getOperationsBackups: vi.fn(),
   },
 }));
 
@@ -182,6 +184,20 @@ const lives = (over: Partial<OperationsLives> = {}): OperationsLives => ({
   ...over,
 });
 
+const backups = (
+  ...over: Partial<OperationsBackups['tasks'][number]>[]
+): OperationsBackups => ({
+  tasks: over.map((one) => ({
+    task: 'DATABASE_BACKUP',
+    state: 'ok',
+    lastRunAt: '2026-11-25T02:00:10.000Z',
+    lastGoodAt: '2026-11-25T02:00:10.000Z',
+    sizeBytes: null,
+    lateAfterHours: 26,
+    ...one,
+  })),
+});
+
 const section = (title: string) =>
   screen
     .getByRole('heading', { name: title })
@@ -199,6 +215,57 @@ describe('OperationsTab', () => {
     api.getOperationsCsp.mockResolvedValue(csp());
     api.getOperationsOrphanFiles.mockResolvedValue(orphans());
     api.getOperationsLives.mockResolvedValue(lives());
+    api.getOperationsBackups.mockResolvedValue(backups({}));
+  });
+
+  describe('backups', () => {
+    const rows = async () => {
+      await screen.findByText('Database');
+      return within(section('Backups'))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent);
+    };
+
+    it('shows how each one is, when it last worked and its size', async () => {
+      api.getOperationsBackups.mockResolvedValue(
+        backups(
+          { sizeBytes: 1.5 * 1024 ** 2 },
+          {
+            task: 'MEDIA_BACKUP',
+            state: 'late',
+            lastRunAt: '2026-11-24T02:00:10.000Z',
+            lastGoodAt: null,
+          },
+          {
+            task: 'RESTORE_DRILL',
+            state: 'failed',
+            lastRunAt: '2026-11-22T04:00:10.000Z',
+            lastGoodAt: '2026-11-15T04:00:10.000Z',
+          },
+        ),
+      );
+      renderWithProviders(<OperationsTab />);
+
+      const [database, media, drill] = await rows();
+      expect(database).toMatch(
+        /^DatabaseUp to dateLast good one: .*Nov 25, 2026.* · 1\.5 MB$/,
+      );
+      expect(media).toMatch(
+        /^Photos and videosLateNo good one · Last failure: .*Nov 24, 2026/,
+      );
+      expect(drill).toMatch(
+        /^Restore checkFailed last timeLast good one: .*Nov 15, 2026.* · Last failure: .*Nov 22, 2026/,
+      );
+    });
+
+    it('says there is no data where no copy was ever noted', async () => {
+      api.getOperationsBackups.mockResolvedValue(
+        backups({ state: 'never', lastRunAt: null, lastGoodAt: null }),
+      );
+      renderWithProviders(<OperationsTab />);
+
+      expect(await rows()).toEqual(['DatabaseNo data yet']);
+    });
   });
 
   describe('lives', () => {
@@ -595,13 +662,14 @@ describe('OperationsTab', () => {
     api.getOperationsCsp.mockReturnValue(new Promise(() => {}));
     api.getOperationsOrphanFiles.mockReturnValue(new Promise(() => {}));
     api.getOperationsLives.mockReturnValue(new Promise(() => {}));
+    api.getOperationsBackups.mockReturnValue(new Promise(() => {}));
     renderWithProviders(<OperationsTab />);
 
     // The orphan files wait for their button.
-    expect(screen.getAllByTestId('ops-loading')).toHaveLength(4);
+    expect(screen.getAllByTestId('ops-loading')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Compute' }));
     await waitFor(() =>
-      expect(screen.getAllByTestId('ops-loading')).toHaveLength(5),
+      expect(screen.getAllByTestId('ops-loading')).toHaveLength(6),
     );
     expect(
       screen.getByText(

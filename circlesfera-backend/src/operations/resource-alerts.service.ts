@@ -18,6 +18,10 @@ import {
   type ServerResources,
   ServerResourcesService,
 } from './server-resources.service.js';
+import {
+  type ServerTaskReport,
+  ServerTasksService,
+} from './server-tasks.service.js';
 
 /** The resources the health check watches and nothing escalated before. */
 export type ResourceAlertKey =
@@ -28,7 +32,10 @@ export type ResourceAlertKey =
   | 'redis_unreachable'
   | 'redis_memory'
   | 'lives'
-  | 'live_recordings';
+  | 'live_recordings'
+  | 'database_backup'
+  | 'media_backup'
+  | 'restore_drill';
 
 export interface ResourceAlert {
   key: ResourceAlertKey;
@@ -121,6 +128,37 @@ export function crossedByLives(load: LiveLoad): ResourceAlert[] {
   return alerts;
 }
 
+const TASK_ALERTS: Record<
+  ServerTaskReport['task'],
+  { key: ResourceAlertKey; name: string }
+> = {
+  DATABASE_BACKUP: {
+    key: 'database_backup',
+    name: 'The nightly copy of the database',
+  },
+  MEDIA_BACKUP: {
+    key: 'media_backup',
+    name: 'The nightly copy of the media',
+  },
+  RESTORE_DRILL: {
+    key: 'restore_drill',
+    name: 'The check that the copies can be restored',
+  },
+};
+
+/**
+ * The copies, or their check, that have not worked for too long. A run that
+ * fails tells of itself from the server; this also covers one that never ran.
+ */
+export function lateTasks(tasks: ServerTaskReport[]): ResourceAlert[] {
+  return tasks
+    .filter(({ state }) => state === 'late')
+    .map(({ task, lastGoodAt, lateAfterHours }) => ({
+      key: TASK_ALERTS[task].key,
+      message: `${TASK_ALERTS[task].name} has not worked for more than ${lateAfterHours} hours (last good one: ${lastGoodAt ?? 'none noted'})`,
+    }));
+}
+
 /**
  * Tells the team, through the incident channel (Slack, the
  * system.incident event), when a resource crosses its ALERT threshold,
@@ -137,6 +175,7 @@ export class ResourceAlertsService {
     @Inject(REDIS_CLIENT) redis: Redis,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
     @Inject(LiveCapacityService) private readonly lives: LiveCapacityService,
+    @Inject(ServerTasksService) private readonly tasks: ServerTasksService,
   ) {
     this.gate = new DailyAlertGate(redis, 'ops:resource-alert');
   }
@@ -154,6 +193,11 @@ export class ResourceAlertsService {
       alerts.push(...crossedByLives(await this.lives.load()));
     } catch (error) {
       this.logger.warn('Could not read what the lives take', error);
+    }
+    try {
+      alerts.push(...lateTasks((await this.tasks.report(now)).tasks));
+    } catch (error) {
+      this.logger.warn('Could not read how the copies went', error);
     }
     const day = utcDay(now);
     const sent: ResourceAlertKey[] = [];

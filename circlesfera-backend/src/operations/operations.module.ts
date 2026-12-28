@@ -16,6 +16,7 @@ import {
   OPERATIONS_QUEUES,
   ServerResourcesService,
 } from './server-resources.service.js';
+import { ServerTasksService } from './server-tasks.service.js';
 import { WarehouseReportService } from './warehouse-report.service.js';
 
 const QUEUES = Object.values(QUEUE_NAMES);
@@ -37,6 +38,7 @@ const QUEUES = Object.values(QUEUE_NAMES);
       useFactory: (...queues: Queue[]) => queues,
     },
     ServerResourcesService,
+    ServerTasksService,
     WarehouseReportService,
     OrphanFilesReportService,
     ResourceAlertsService,

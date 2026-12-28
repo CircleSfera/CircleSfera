@@ -32,14 +32,19 @@ DUMP="\${OUT_DIR}/pg_backup_\${TIMESTAMP}.dump"
 DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
 FAILED=0
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# Shown in the Operations page of the Backoffice. A copy is as good or as bad
+# when this cannot be written down.
+note() { ./scripts/record-server-task.sh "\$@" || echo "[\$(ts)] The result of \$1 could not be noted" >&2; }
 {
   echo "[\$(ts)] Starting Postgres dump → \${DUMP}"
   if \${DC} exec -T postgres pg_dump -U "\${POSTGRES_USER}" -Fc "\${POSTGRES_DB}" > "\${DUMP}"; then
     echo "[\$(ts)] Postgres backup OK"
+    note DATABASE_BACKUP ok "\$(stat -c %s "\${DUMP}" || true)"
   else
     echo "[\$(ts)] Postgres backup FAILED" >&2
     rm -f "\${DUMP}" || true
     FAILED=1
+    note DATABASE_BACKUP failed
   fi
   find "\${OUT_DIR}" -type f -name 'pg_backup_*.dump' -mtime "+\${RETENTION_DAYS}" -delete || true
 
@@ -49,9 +54,12 @@ ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
   echo "[\$(ts)] Starting media backup"
   if MEDIA_REACH="\${DC} exec -T backend" flock -w 3600 "${BACKUP_DIR}/uploads/.lock" ./scripts/backup-media.sh; then
     echo "[\$(ts)] Media backup OK"
+    NEWEST="\$(find "${BACKUP_DIR}/uploads" -maxdepth 1 -type d -name 'uploads_*' ! -name '*.partial' | sort | tail -n 1 || true)"
+    note MEDIA_BACKUP ok "\$(du -s -B1 "\${NEWEST}" | cut -f1 || true)"
   else
     echo "[\$(ts)] Media backup FAILED" >&2
     FAILED=1
+    note MEDIA_BACKUP failed
   fi
 
   if [ "\${FAILED}" = 1 ] && [ -n "\${SLACK_WEBHOOK_ALERTS:-}" ]; then
@@ -83,7 +91,11 @@ export BACKUP_DIR="${BACKUP_DIR}"
   echo "[\$(date -u +%Y-%m-%dT%H:%M:%SZ)] Starting restore drill"
   # One at a time with a deploy, which takes the same lock: a deploy never
   # recreates the containers or migrates in the middle of the drill.
-  if ! flock -w 1800 "${ROOT}/.ops.lock" "${ROOT}/scripts/backup-restore-drill.sh"; then
+  RESULT=ok
+  flock -w 1800 "${ROOT}/.ops.lock" "${ROOT}/scripts/backup-restore-drill.sh" || RESULT=failed
+  # Shown in the Operations page of the Backoffice.
+  ./scripts/record-server-task.sh RESTORE_DRILL "\${RESULT}" || echo "The result could not be noted" >&2
+  if [ "\${RESULT}" = failed ]; then
     if [ -n "\${SLACK_WEBHOOK_ALERTS:-}" ]; then
       curl -s -m 10 -X POST -H 'Content-type: application/json' \\
         --data '{"text":"CircleSfera: the weekly backup restore drill FAILED on the VPS. See backups/restore-drill.log."}' \\

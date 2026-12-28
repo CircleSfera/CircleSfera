@@ -12,9 +12,11 @@ import { ALERT_PENDING_MS } from '../observability/daily-alert-gate.js';
 import {
   crossedByLives,
   crossedThresholds,
+  lateTasks,
   ResourceAlertsService,
 } from './resource-alerts.service.js';
 import type { ServerResources } from './server-resources.service.js';
+import type { ServerTaskReport } from './server-tasks.service.js';
 
 const GIB = 1024 * 1024 * 1024;
 
@@ -102,6 +104,9 @@ function setup(
     peopleSent: 0,
     tracksRecorded: 0,
   }),
+  report: () => Promise<{ tasks: ServerTaskReport[] }> = async () => ({
+    tasks: [],
+  }),
 ) {
   const events = slack();
   const service = new ResourceAlertsService(
@@ -109,6 +114,7 @@ function setup(
     redis as never,
     events as never,
     { load } as never,
+    { report } as never,
   );
   return { service, events };
 }
@@ -116,6 +122,68 @@ function setup(
 const MORNING = new Date('2026-11-25T08:00:00Z');
 const EVENING = new Date('2026-11-25T20:00:00Z');
 const NEXT_DAY = new Date('2026-11-26T08:00:00Z');
+
+const task = (over: Partial<ServerTaskReport> = {}): ServerTaskReport => ({
+  task: 'DATABASE_BACKUP',
+  state: 'ok',
+  lastRunAt: '2026-11-25T02:00:10.000Z',
+  lastGoodAt: '2026-11-25T02:00:10.000Z',
+  sizeBytes: 300_000,
+  lateAfterHours: 26,
+  ...over,
+});
+
+describe('the copies that have not worked for too long', () => {
+  it('names each one late, and no other', () => {
+    const alerts = lateTasks([
+      task({ state: 'late', lastGoodAt: null }),
+      task({ task: 'MEDIA_BACKUP', state: 'late' }),
+      task({ task: 'RESTORE_DRILL', state: 'late', lateAfterHours: 360 }),
+      task({ state: 'failed' }),
+      task({ state: 'never' }),
+      task(),
+    ]);
+
+    expect(alerts.map(({ key }) => key)).toEqual([
+      'database_backup',
+      'media_backup',
+      'restore_drill',
+    ]);
+    expect(alerts[0].message).toContain('none noted');
+    expect(alerts[2].message).toContain('360 hours');
+  });
+
+  it('is told once a day, even when the server resources cannot be read', async () => {
+    const { service, events } = setup(
+      async () => {
+        throw new Error('no reading');
+      },
+      undefined,
+      undefined,
+      async () => ({ tasks: [task({ state: 'late' })] }),
+    );
+
+    expect(await service.checkThresholds(MORNING)).toEqual(['database_backup']);
+    expect(await service.checkThresholds(EVENING)).toEqual([]);
+    expect(await service.checkThresholds(NEXT_DAY)).toEqual([
+      'database_backup',
+    ]);
+    expect(events.emit).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not silence the others when it cannot be read', async () => {
+    const { service } = setup(
+      async () => overBudget(),
+      undefined,
+      undefined,
+      async () => {
+        throw new Error('no table');
+      },
+    );
+
+    expect(await service.checkThresholds(MORNING)).toEqual(['disk']);
+  });
+});
 
 describe('the resource alert thresholds', () => {
   it('crosses none within budget', () => {

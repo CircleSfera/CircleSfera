@@ -9,6 +9,7 @@ import { LiveCapacityService } from '../live/capacity/live-capacity.service.js';
 import { CspReportStore } from '../security-reports/csp-report.store.js';
 import { OrphanFilesReportService } from './orphan-files-report.service.js';
 import { ServerResourcesService } from './server-resources.service.js';
+import { ServerTasksService } from './server-tasks.service.js';
 import { WarehouseReportService } from './warehouse-report.service.js';
 
 /**
@@ -31,6 +32,7 @@ export class OperationsController {
     private readonly orphans: OrphanFilesReportService,
     @Inject(LiveCapacityService)
     private readonly lives: LiveCapacityService,
+    @Inject(ServerTasksService) private readonly tasks: ServerTasksService,
   ) {}
 
   @Get('resources')
@@ -62,5 +64,12 @@ export class OperationsController {
   @ApiResponse({ status: 200 })
   getLives() {
     return this.lives.report();
+  }
+
+  // The nightly copies and the weekly check that they can be restored.
+  @Get('backups')
+  @ApiResponse({ status: 200 })
+  getBackups() {
+    return this.tasks.report();
   }
 }
