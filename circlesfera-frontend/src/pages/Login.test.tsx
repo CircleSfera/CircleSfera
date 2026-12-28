@@ -73,6 +73,7 @@ vi.mock('react-hot-toast', () => ({
 
 // Stands in for the security check: the button plays the solved challenge.
 // Solved once, it stays so until the form draws another.
+const answer = vi.hoisted(() => ({ token: 'captcha-token' }));
 vi.mock('../components/auth/TurnstileWidget', async () => {
   const { useState } = await import('react');
   return {
@@ -88,7 +89,7 @@ vi.mock('../components/auth/TurnstileWidget', async () => {
           disabled={solved}
           onClick={() => {
             setSolved(true);
-            onToken('captcha-token');
+            onToken(answer.token);
           }}
         >
           solve security check
@@ -673,6 +674,43 @@ describe('Login Page Integration', () => {
         i18n!.t('errors.codes.CAPTCHA_FAILED'),
       );
       expect(check()).toBeEnabled();
+    });
+
+    it('asks for the check again when going back from the code, whose answer is not kept', async () => {
+      vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'site-key');
+      onTestFinished(() => {
+        answer.token = 'captcha-token';
+      });
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: { data: { message: '2FA_REQUIRED' } },
+      });
+      const { i18n } = renderWithProviders(<Login />);
+      const check = () =>
+        screen.getByRole('button', { name: 'solve security check' });
+      fireEvent.click(check());
+      fillAndSubmit(i18n!);
+      await screen.findByLabelText(i18n!.t('auth.login.2fa_code'));
+
+      answer.token = 'answer-of-the-code-step';
+      fireEvent.click(check());
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: i18n!.t('auth.login.back_to_login'),
+        }),
+      );
+      fireEvent.click(await screen.findByTestId('login-submit-button'));
+      expect(
+        screen.getByText(i18n!.t('auth.captcha_required')),
+      ).toBeInTheDocument();
+      expect(authApi.login).toHaveBeenCalledTimes(1);
+
+      answer.token = 'answer-of-the-form';
+      fireEvent.click(check());
+      fireEvent.click(screen.getByTestId('login-submit-button'));
+      await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(2));
+      expect(authApi.login).toHaveBeenLastCalledWith(
+        expect.objectContaining({ captchaToken: 'answer-of-the-form' }),
+      );
     });
 
     it('refuses to sign in on a production build that has no security check', () => {

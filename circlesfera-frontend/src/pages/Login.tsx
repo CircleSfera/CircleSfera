@@ -173,6 +173,9 @@ export default function Login() {
     setCodeStep(false);
     setCode('');
     loginMutation.reset();
+    // An answer given for the code is not kept for the password: its time
+    // may have passed by then.
+    securityCheck.renew();
   };
 
   // Back to what the visitor opened before signing in, or home.
