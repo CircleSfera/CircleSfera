@@ -2111,6 +2111,33 @@ describe('FeedService', () => {
       expect(res.data[0].media[0].url).toBe('secret.mp4');
     });
 
+    it('calls a post new only while it is, and says nothing of an older one', async () => {
+      const posts = [
+        { id: 'p-new', createdAt: new Date(), likes: [] },
+        { id: 'p-old', createdAt: new Date('2020-01-01'), likes: [] },
+      ];
+      // Ranked for them, and then from the list that stands in.
+      mockCache.get.mockResolvedValue(null);
+      mockPrismaService.like.findMany.mockResolvedValue([]);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce(posts.map(({ id }) => ({ id, final_score: 1 })))
+        .mockResolvedValueOnce([]);
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce(posts)
+        .mockResolvedValueOnce(posts);
+      mockPrismaService.post.count.mockResolvedValueOnce(2);
+
+      for (const signals of [['ranked_for_you'], []]) {
+        const { data } = (await service.getHybridFeed('viewer-1', {
+          page: 1,
+          limit: 10,
+        })) as any;
+        expect(data[0].recommendationReason).toBe('new');
+        expect(data[1].recommendationReason).toBeUndefined();
+        expect(data[1].recommendationSignals).toEqual(signals);
+      }
+    });
+
     it('sets recommendationReason to interest and popular when social_weight is neutral', async () => {
       mockCache.get.mockResolvedValue(null);
       mockPrismaService.like.findMany.mockResolvedValueOnce([]);

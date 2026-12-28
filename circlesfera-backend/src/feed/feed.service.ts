@@ -31,6 +31,7 @@ import {
 import {
   CLOSE_FRIEND_WEIGHT,
   FOLLOWED_WEIGHT,
+  isNew,
   type RankingReason,
   rankingReasons,
   tasteOf,
@@ -48,7 +49,6 @@ import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
 import { PaidPostsService } from './paid-posts.service.js';
 
-// The part of a cached feed's key that what its viewer asked for changes.
 // What the feed calls each reason among its signals.
 const SIGNALS: Record<RankingReason, string> = {
   close_friend: 'close_friend',
@@ -57,6 +57,7 @@ const SIGNALS: Record<RankingReason, string> = {
   popular: 'high_engagement',
 };
 
+// The part of a cached feed's key that what its viewer asked for changes.
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
 
@@ -139,20 +140,23 @@ export class FeedService {
       ai_score?: unknown;
       final_score?: number;
     } | null,
-    performanceScore: number,
+    post: { performanceScore?: number | null; createdAt: Date | string },
     listReason?: string,
   ) {
     const reasons = rankingReasons({
       socialWeight: rawData?.social_weight,
       similarity: rawData?.ai_score,
-      performanceScore,
+      performanceScore: post.performanceScore,
     });
-    const recommendationReason = listReason ?? reasons[0] ?? 'new';
+    const recommendationReason =
+      listReason ?? reasons[0] ?? (isNew(post.createdAt) ? 'new' : undefined);
     const signals = listReason
       ? [listReason]
       : reasons.map((reason) => SIGNALS[reason]);
     if (rawData?.final_score != null) signals.push('ranked_for_you');
-    if (signals.length === 0) signals.push(recommendationReason);
+    if (signals.length === 0 && recommendationReason) {
+      signals.push(recommendationReason);
+    }
 
     return {
       recommendationReason,
@@ -375,10 +379,7 @@ export class FeedService {
 
         // Attach algorithm reasoning score for debugging
         const rawData = postsRaw.find((r) => r.id === post.id);
-        const recommendationMeta = this.buildRecommendationMeta(
-          rawData,
-          post.performanceScore || 0,
-        );
+        const recommendationMeta = this.buildRecommendationMeta(rawData, post);
 
         const finalPost = {
           ...rest,
@@ -755,7 +756,7 @@ export class FeedService {
       const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
       const recommendationMeta = this.buildRecommendationMeta(
         null,
-        post.performanceScore || 0,
+        post,
         reason,
       );
 
@@ -841,10 +842,7 @@ export class FeedService {
       rest.media = rest.media?.map(resolveMediaFields);
       rest.collaborator = shownCollaborator(rest.collaborator);
       const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
-      const recommendationMeta = this.buildRecommendationMeta(
-        null,
-        post.performanceScore || 0,
-      );
+      const recommendationMeta = this.buildRecommendationMeta(null, post);
 
       const finalPost = {
         ...rest,

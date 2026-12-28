@@ -81,10 +81,43 @@ describe('FeedController', () => {
     expect(mockService.betweenStories).not.toHaveBeenCalled();
 
     const page = { page: 1, limit: 10 };
+    mockService.getHybridFeed.mockResolvedValue({ data: [] });
     await app.get(FeedController).getForYou(member, page);
     expect(mockService.getHybridFeed.mock.calls[0].at(-1)).toBe(false);
     await app.get(FeedController).getFollowing(member, page);
     expect(mockService.getFollowingFeed.mock.calls[0].at(-1)).toBe(false);
+  });
+
+  it('tells the owner a post is of a close friend, and a team member nothing of it', async () => {
+    const followed = { id: 'p-2', recommendationReason: 'following' };
+    const answer = {
+      data: [
+        {
+          id: 'p-1',
+          recommendationReason: 'close_friend',
+          recommendationSignals: ['close_friend', 'ranked_for_you'],
+        },
+        followed,
+      ],
+      asOf: 'now',
+    };
+    mockService.getHybridFeed.mockResolvedValue(answer);
+    const page = { page: 1, limit: 10 };
+    const controller = app.get(FeedController);
+
+    expect(await controller.getForYou(TEST_USER, page)).toEqual(answer);
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    expect(await controller.getForYou(member, page)).toEqual({
+      data: [
+        {
+          id: 'p-1',
+          recommendationReason: undefined,
+          recommendationSignals: ['ranked_for_you'],
+        },
+        followed,
+      ],
+      asOf: 'now',
+    });
   });
 
   it('rejects the Favorites feed without a session', async () => {

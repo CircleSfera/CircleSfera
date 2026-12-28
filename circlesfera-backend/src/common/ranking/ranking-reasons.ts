@@ -11,6 +11,8 @@ export const CLOSE_FRIEND_WEIGHT = 2;
 export const POPULAR_SCORE = 20;
 // Above this similarity a post is like what the viewer likes.
 export const SIMILAR_SCORE = 0.65;
+// A post this recent is new.
+const NEW_HOURS = 48;
 // The latest likes the taste is read from.
 const RECENT_LIKES = 20;
 
@@ -35,14 +37,23 @@ export function rankingReasons(of: {
   return reasons;
 }
 
+// Whether a post is recent enough to be shown for it.
+export const isNew = (createdAt: Date | string) =>
+  Date.now() - new Date(createdAt).getTime() < NEW_HOURS * 3_600_000;
+
 // What the viewer likes, as a vector to compare posts with: the average of
-// the latest posts they liked. Null while nothing they liked has one.
+// the latest posts they liked. Null while nothing they liked has one. For You
+// never ranks a post already liked; asked about one, it is left out here.
 export async function tasteOf(
   db: Pick<PrismaService, 'like' | '$queryRaw'>,
   viewerProfileId: string,
+  exceptPostId?: string,
 ): Promise<string | null> {
   const likes = await db.like.findMany({
-    where: { profileId: viewerProfileId },
+    where: {
+      profileId: viewerProfileId,
+      ...(exceptPostId ? { postId: { not: exceptPostId } } : {}),
+    },
     orderBy: { createdAt: 'desc' },
     take: RECENT_LIKES,
     select: { postId: true },

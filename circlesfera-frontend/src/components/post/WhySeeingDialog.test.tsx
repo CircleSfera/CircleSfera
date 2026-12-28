@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services';
 import { placementsApi } from '../../services/placements.service';
 import { postsApi } from '../../services/posts.service';
+import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
-import type { Post } from '../../types';
+import type { Post, Profile } from '../../types';
 import WhySeeingDialog from './WhySeeingDialog';
 
 vi.mock('../../services/posts.service', () => ({
@@ -209,6 +210,20 @@ describe('WhySeeingDialog', () => {
       expect(
         screen.getByRole('link', { name: 'Feed Preferences' }),
       ).toHaveAttribute('href', '/accounts/feed_prefs');
+    });
+
+    it('offers nothing of the kind to a team member, who cannot change it', async () => {
+      useAuthStore.setState({
+        profile: { id: 'shop', memberRole: 'EDITOR' } as unknown as Profile,
+      });
+      try {
+        await show();
+        expect(
+          screen.queryByRole('button', { name: 'Not interested' }),
+        ).not.toBeInTheDocument();
+      } finally {
+        useAuthStore.setState({ profile: null });
+      }
     });
 
     it('offers nothing of the kind on a post of their own', async () => {

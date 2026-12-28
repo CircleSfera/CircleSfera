@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { rankingReasons, tasteOf } from './ranking-reasons.js';
+import { isNew, rankingReasons, tasteOf } from './ranking-reasons.js';
 
 describe('rankingReasons', () => {
   it.each([
@@ -19,6 +19,16 @@ describe('rankingReasons', () => {
     ],
   ])('says of %j what it is ranked by, the strongest first', (of, expected) => {
     expect(rankingReasons(of)).toEqual(expected);
+  });
+});
+
+describe('isNew', () => {
+  it('is so for two days', () => {
+    const hoursAgo = (hours: number) =>
+      new Date(Date.now() - hours * 3_600_000);
+    expect(isNew(hoursAgo(47))).toBe(true);
+    expect(isNew(hoursAgo(47).toISOString())).toBe(true);
+    expect(isNew(hoursAgo(49))).toBe(false);
   });
 });
 

@@ -12,15 +12,13 @@ import { utcDay } from '../common/promotions/promotion-pacing.js';
 import {
   CLOSE_FRIEND_WEIGHT,
   FOLLOWED_WEIGHT,
+  isNew,
   type RankingReason,
   rankingReasons,
   tasteOf,
 } from '../common/ranking/ranking-reasons.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-// A post this recent is "new".
-const NEW_HOURS = 48;
 
 /** Where the post was seen, when that place orders posts in its own way. */
 export type WhyPlace = 'FRAMES';
@@ -54,7 +52,7 @@ export class PostWhyService {
   async why(
     postId: string,
     viewerProfileId: string,
-    place?: WhyPlace,
+    { place, isMember = false }: { place?: WhyPlace; isMember?: boolean } = {},
   ): Promise<{ reasons: WhyReason[] }> {
     try {
       await assertCanAccessPost(this.prisma, postId, viewerProfileId);
@@ -92,22 +90,23 @@ export class PostWhyService {
     const viewer = viewerProfileId;
     const reasons: WhyReason[] = [];
     if (viewer === post.profileId) reasons.push({ code: 'own' });
-    const promoted = await this.promotionReason(post.id, viewer, author);
-    if (promoted) reasons.push(promoted);
-    // Frames come by date alone: nothing else placed it there.
+    // Frames come by date alone: nothing else placed it there, and what is
+    // paid for never does.
     if (place === 'FRAMES') {
       return { reasons: [...reasons, { code: 'newest_first' }] };
     }
+    const promoted = await this.promotionReason(post.id, viewer, author);
+    if (promoted) reasons.push(promoted);
 
-    reasons.push(...(await this.rankedBy(viewer, post)));
-    if (Date.now() - post.createdAt.getTime() < NEW_HOURS * 3_600_000) {
-      reasons.push({ code: 'new' });
-    }
+    reasons.push(...(await this.rankedBy(viewer, post, isMember)));
+    if (isNew(post.createdAt)) reasons.push({ code: 'new' });
     return { reasons };
   }
 
   // What For You ranks the post by, as it holds for this viewer, and the
-  // co-author whose follow brings it to Following.
+  // co-author whose follow brings it to Following, which For You does not
+  // rank by. A team member is never told whom the Profile has as close
+  // friends: they cannot read that list.
   private async rankedBy(
     viewer: string,
     post: {
@@ -121,6 +120,7 @@ export class PostWhyService {
         profile: { username: string };
       } | null;
     },
+    isMember: boolean,
   ): Promise<WhyReason[]> {
     const isOwn = viewer === post.profileId;
     const coAuthor =
@@ -136,12 +136,17 @@ export class PostWhyService {
         },
         select: { followingId: true },
       }),
-      this.prisma.closeFriend.findUnique({
-        where: {
-          profileId_friendId: { profileId: viewer, friendId: post.profileId },
-        },
-        select: { id: true },
-      }),
+      isMember
+        ? null
+        : this.prisma.closeFriend.findUnique({
+            where: {
+              profileId_friendId: {
+                profileId: viewer,
+                friendId: post.profileId,
+              },
+            },
+            select: { id: true },
+          }),
       isOwn ? null : this.similarity(viewer, post.id),
     ]);
     const follows = (id: string) => followed.some((f) => f.followingId === id);
@@ -163,7 +168,7 @@ export class PostWhyService {
       performanceScore: post.performanceScore,
     }).map((reason) => said[reason]);
     if (coAuthor && !follows(post.profileId) && follows(coAuthor.profileId)) {
-      reasons.unshift({
+      reasons.push({
         code: 'following',
         username: coAuthor.profile.username,
       });
@@ -173,7 +178,7 @@ export class PostWhyService {
 
   // How close the post is to what the viewer likes, as For You measures it.
   private async similarity(viewer: string, postId: string) {
-    const taste = await tasteOf(this.prisma, viewer);
+    const taste = await tasteOf(this.prisma, viewer, postId);
     if (!taste) return null;
     const [row] = await this.prisma.$queryRaw<{ similarity: number }[]>`
       SELECT 1 - (pe.vector <=> ${taste}::vector) AS similarity

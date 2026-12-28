@@ -153,7 +153,10 @@ export class PostsController {
     @Param('id') id: string,
     @Query() { place }: WhyPostDto,
   ) {
-    const answer = await this.postWhyService.why(id, user.profileId, place);
+    const answer = await this.postWhyService.why(id, user.profileId, {
+      place,
+      isMember: !!user.memberRole,
+    });
     // A team member browses as the Business Profile they work on, whose
     // owner's age and country decide a promotion: the member is shown no
     // promoted post, so the reason is never "promoted" for them.

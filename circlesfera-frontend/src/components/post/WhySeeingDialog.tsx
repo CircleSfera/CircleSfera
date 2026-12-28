@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { type PostWhyPlace, postsApi } from '../../services/posts.service';
+import { useAuthStore } from '../../stores/authStore';
 import type { Post } from '../../types';
 import { Button } from '../ui';
 import { Dialog } from '../ui/Dialog';
@@ -34,6 +35,8 @@ export default function WhySeeingDialog({
     enabled: isOpen,
     staleTime: 0,
   });
+  // What a Profile sets aside is its owner's: a team member cannot change it.
+  const canSayNo = useAuthStore((state) => !state.profile?.memberRole);
   return (
     <Dialog
       isOpen={isOpen}
@@ -79,7 +82,7 @@ export default function WhySeeingDialog({
             >
               {t('post.why_seeing.how_link')}
             </Link>
-            {!data.reasons.some(({ code }) => code === 'own') && (
+            {canSayNo && !data.reasons.some(({ code }) => code === 'own') && (
               <SayNo post={post} onDone={onClose} />
             )}
           </>

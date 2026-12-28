@@ -126,6 +126,10 @@ vi.mock('./modals/ReportModal', () => ({
     isOpen ? <div data-testid="report">{targetId}</div> : null,
 }));
 
+vi.mock('./post/WhySeeingDialog', () => ({
+  default: ({ place, isOpen }: { place?: string; isOpen: boolean }) =>
+    isOpen ? <div data-testid="why">{place ?? 'by itself'}</div> : null,
+}));
 vi.mock('./creator/PromoteModal', () => ({
   default: ({ post }: { post: Post }) => (
     <div data-testid="promote">{post.id}</div>
@@ -802,6 +806,18 @@ describe('FrameItem', () => {
       );
       expect(actions()).toBeNull();
     });
+
+    it.each([
+      ['in its turn', false, 'FRAMES'],
+      ['opened by its address', true, 'by itself'],
+    ])(
+      'asks why it is shown as it was reached: %s',
+      async (_how, isLinked, place) => {
+        const { actions } = withMenu(frame(), { isLinked });
+        act(() => actions()?.onWhy?.());
+        expect(await screen.findByTestId('why')).toHaveTextContent(place);
+      },
+    );
 
     it('lets its author turn its template off and on, and tells them', async () => {
       const own = frame({

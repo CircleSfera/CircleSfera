@@ -7,6 +7,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
+import { withoutCloseFriendsForMembers } from './close-friends-for-members.js';
 import { BetweenStoriesDto } from './dto/between-stories.dto.js';
 import { FeedService } from './feed.service.js';
 import { isShownPaid } from './paid-posts-for-members.js';
@@ -24,11 +25,14 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return this.feedService.getHybridFeed(
-      user.profileId,
-      pagination,
-      user.userId,
-      isShownPaid(user),
+    return withoutCloseFriendsForMembers(
+      user,
+      await this.feedService.getHybridFeed(
+        user.profileId,
+        pagination,
+        user.userId,
+        isShownPaid(user),
+      ),
     );
   }
 

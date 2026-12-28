@@ -101,6 +101,30 @@ describe('PostWhyService', () => {
     ]);
   });
 
+  it('never tells a team member whom the Profile has as close friends', async () => {
+    prisma.follow.findMany.mockResolvedValue([{ followingId: 'author' }]);
+    prisma.closeFriend.findUnique.mockResolvedValue({ id: 'cf-1' });
+    expect(
+      (await service.why('post-1', 'viewer', { isMember: true })).reasons,
+    ).toEqual([{ code: 'following', username: 'ana' }]);
+    expect(prisma.closeFriend.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('names a co-author after what For You ranks the post by', async () => {
+    prisma.post.findUnique.mockResolvedValue(
+      post({
+        performanceScore: 21,
+        collaborator: {
+          status: 'ACCEPTED',
+          profileId: 'co-author',
+          profile: { username: 'ben' },
+        },
+      }),
+    );
+    prisma.follow.findMany.mockResolvedValue([{ followingId: 'co-author' }]);
+    expect(await codes('viewer')).toEqual(['popular', 'following']);
+  });
+
   it.each([
     ['ACCEPTED', [{ code: 'following', username: 'ben' }]],
     ['PENDING', []],
@@ -131,8 +155,11 @@ describe('PostWhyService', () => {
 
     measured([{ similarity: 0.8 }]);
     expect(await codes('viewer')).toEqual(['similar_content']);
+    // Their likes but the one of this post, which For You no longer ranks.
     expect(prisma.like.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { profileId: 'viewer' } }),
+      expect.objectContaining({
+        where: { profileId: 'viewer', postId: { not: 'post-1' } },
+      }),
     );
 
     measured([{ similarity: 0.5 }]);
@@ -142,23 +169,20 @@ describe('PostWhyService', () => {
     expect(await codes('viewer')).toEqual([]);
   });
 
-  it('says of one of the Frames what puts them in order, and who paid', async () => {
+  it('says of one of the Frames only what puts them in order', async () => {
     prisma.follow.findMany.mockResolvedValue([{ followingId: 'author' }]);
     prisma.post.findUnique.mockResolvedValue(
       post({ performanceScore: 21, createdAt: new Date() }),
     );
     const inFrames = async (viewer: string) =>
-      (await service.why('post-1', viewer, 'FRAMES')).reasons.map(
+      (await service.why('post-1', viewer, { place: 'FRAMES' })).reasons.map(
         ({ code }) => code,
       );
 
     expect(await inFrames('viewer')).toEqual(['newest_first']);
     expect(await inFrames('author')).toEqual(['own', 'newest_first']);
-    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
-    prisma.promotionView.findFirst.mockResolvedValue({
-      promotion: { countries: null, languages: [] },
-    });
-    expect(await inFrames('viewer')).toEqual(['promoted', 'newest_first']);
+    // Promotions are given in the feed, never in Frames.
+    expect(prisma.promotionView.findFirst).not.toHaveBeenCalled();
   });
 
   it('says popular and new from the post itself', async () => {

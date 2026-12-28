@@ -133,11 +133,10 @@ describe('PostsController', () => {
       .set(BEARER)
       .expect(200);
     expect(res.body).toEqual({ reasons: [{ code: 'new' }] });
-    expect(mockWhy.why).toHaveBeenCalledWith(
-      'post-1',
-      TEST_USER.profileId,
-      undefined,
-    );
+    expect(mockWhy.why).toHaveBeenCalledWith('post-1', TEST_USER.profileId, {
+      place: undefined,
+      isMember: false,
+    });
   });
 
   // Nobody reads a post, a list of posts or why one is shown
@@ -180,6 +179,14 @@ describe('PostsController', () => {
     expect(await controller.why(member, 'post-1', {})).toEqual({
       reasons: [{ code: 'new' }],
     });
+    expect(mockWhy.why).toHaveBeenLastCalledWith(
+      'post-1',
+      TEST_USER.profileId,
+      {
+        place: undefined,
+        isMember: true,
+      },
+    );
     // The owner of the Business Profile still reads it.
     expect(
       (await controller.why(TEST_USER, 'post-1', {})).reasons,
