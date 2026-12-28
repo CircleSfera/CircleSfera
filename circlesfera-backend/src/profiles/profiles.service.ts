@@ -32,7 +32,7 @@ import {
 import { buildMediaCreateInput } from '../common/utils/media-lifecycle.util.js';
 import { resolvePlaceAttachment } from '../common/utils/place.util.js';
 import { isVerifiedCompany } from '../company-verification/company-mark.js';
-import { markEndedVerifications } from '../company-verification/company-retention.js';
+import { followProfileKind } from '../company-verification/company-retention.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
@@ -628,7 +628,7 @@ export class ProfilesService {
     // its company verification; one that returns takes both back.
     if (profileData.accountType !== undefined) {
       await followTeamPlan(this.prisma, profileId);
-      await markEndedVerifications(this.prisma, new Date(), profileId);
+      await followProfileKind(this.prisma, profileId);
     }
 
     // Flatten for UI convenience

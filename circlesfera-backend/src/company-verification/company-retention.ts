@@ -1,4 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { CompanyVerificationStatus, type Prisma } from '@prisma/client';
+
+const logger = new Logger('CompanyRetention');
 
 const { APPROVED, REPLACED } = CompanyVerificationStatus;
 
@@ -36,8 +39,7 @@ async function resumeVerifications(
 // Writes down which approved verifications have ended: those no longer on a
 // Business Profile. One whose Profile is a Business Profile again stands
 // again. The plan ending does not end it: the mark is hidden, and shows when
-// the plan returns. Called when the kind of a Profile changes, for that one,
-// and every day for all, in case one was missed.
+// the plan returns.
 export async function markEndedVerifications(
   prisma: Applications,
   now: Date,
@@ -53,6 +55,20 @@ export async function markEndedVerifications(
     data: { endedAt: now },
   });
   await resumeVerifications(prisma, profileId ? { id: profileId } : {});
+}
+
+// The same for one Profile, when its kind has just changed. The change is
+// already saved: a failure here never makes it look as if it were not, and the
+// daily job writes what was missed.
+export async function followProfileKind(
+  prisma: Applications,
+  profileId: string,
+): Promise<void> {
+  try {
+    await markEndedVerifications(prisma, new Date(), profileId);
+  } catch (error) {
+    logger.error('Failed to follow the kind of a profile', error);
+  }
 }
 
 // A newer approval takes the place of the earlier one of its Profile, which
