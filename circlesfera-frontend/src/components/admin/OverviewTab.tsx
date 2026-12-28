@@ -152,6 +152,8 @@ export default function OverviewTab() {
   const count = (value: number | undefined) =>
     value === undefined ? undefined : formatNumber(value, i18n.language);
   const tiers = money?.tierDistribution;
+  const formerPlans =
+    (tiers?.VERIFIED ?? 0) + (tiers?.PREMIUM ?? 0) + (tiers?.STUDIO_PRO ?? 0);
 
   const queues = [
     payments && {
@@ -267,12 +269,21 @@ export default function OverviewTab() {
               value={count(money?.totalSubscriptions)}
               hint={
                 tiers &&
-                t('backoffice.overview.subscriptions_by_plan', {
-                  verified: tiers.VERIFIED ?? 0,
-                  premium: tiers.PREMIUM,
-                  elite: tiers.ELITE,
-                  business: tiers.BUSINESS,
-                })
+                [
+                  t('backoffice.overview.subscriptions_by_plan', {
+                    plus: tiers.PLUS ?? 0,
+                    creator: tiers.ELITE,
+                    business: tiers.BUSINESS,
+                  }),
+                  // Plans no longer sold, while someone still holds one.
+                  ...(formerPlans > 0
+                    ? [
+                        t('backoffice.overview.subscriptions_former', {
+                          former: formerPlans,
+                        }),
+                      ]
+                    : []),
+                ].join(' · ')
               }
             />
             <Figure

@@ -32,27 +32,17 @@ const updates = new Map(
 );
 const text = (id: string) => updates.get(id)?.body ?? '';
 
-// The plans of the catalog whose features include priority support, read
-// from the catalog itself so a change of plans makes this spec fail.
-const catalog = read('../../scripts/plan-catalog.ts');
+// The plans sold when the text was written; the one on the plans sold today
+// rewrites it again (helpdesk-faq-plans.spec.ts).
 const plans = [
-  ...catalog.matchAll(/name: '([^']+)',[\s\S]*?features: \[([^\]]*)\]/g),
-].map(([, name, features]) => ({
-  name,
-  priority: features.includes("'priority_support'"),
-}));
+  { name: 'Verified', priority: false },
+  { name: 'Premium', priority: true },
+  { name: 'Elite Creator', priority: true },
+  { name: 'Business', priority: true },
+  { name: 'Edits Studio Pro', priority: false },
+];
 
 describe('the help article on contacting support names the plans answered first', () => {
-  it('reads the plans of the catalog', () => {
-    expect(plans.map((plan) => plan.name)).toEqual([
-      'Verified',
-      'Premium',
-      'Elite Creator',
-      'Business',
-      'Edits Studio Pro',
-    ]);
-  });
-
   it('rewrites the two texts of that article and nothing else', () => {
     expect([...updates.keys()].sort()).toEqual([
       'hda_faq_support_en',

@@ -124,7 +124,7 @@ export class PaidPostsService {
 
   // Who is looking, or null of someone who is shown nothing that is paid for:
   // under ADS_MIN_AGE, with no date of birth, labelled as automated, or on a
-  // Profile whose plan (Premium, Elite Creator, Business) includes seeing none.
+  // Profile whose plan includes seeing none (every plan on sale does).
   private async viewerOf(profileId: string): Promise<AdViewer | null> {
     const profile = await this.prisma.profile.findUnique({
       where: { id: profileId },

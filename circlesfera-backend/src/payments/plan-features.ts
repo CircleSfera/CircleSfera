@@ -9,7 +9,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
  * still give them (ENTITLED_STATUSES: a renewal being tried again included).
  * A plan of another Profile of the same person does not count, and a session
  * without a Profile has none. A benefit follows these features, never the
- * badge, so Premium (a verified badge) can carry what Elite Creator has.
+ * badge, so Plus (a verified badge) can carry what Creator has.
  */
 export async function profilePlanFeatures(
   prisma: Pick<PrismaService, 'platformSubscription'>,

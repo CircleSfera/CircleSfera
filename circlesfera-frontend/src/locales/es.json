@@ -100,7 +100,7 @@
     "studio": "Studio",
     "creator_studio": "Panel de Creador",
     "profile": "Perfil",
-    "premium": "Premium",
+    "plans": "Planes",
     "settings": "Configuración",
     "log_out": "Cerrar sesión",
     "explore": "Explorar",
@@ -240,7 +240,7 @@
       "colour": {
         "title": "Color del perfil",
         "hint": "Se ve en la parte alta de tu perfil, en el botón principal y en tu enlace. Lo ve todo el que visita tu perfil.",
-        "plan_hint": "El color del perfil viene con los planes Premium, Elite Creator y Business.",
+        "plan_hint": "El color del perfil viene con los planes Plus, Creator y Business.",
         "options": {
           "default": "Morado de CircleSfera",
           "blue": "Azul",
@@ -427,9 +427,9 @@
       "price_monthly": "{{price}} al mes",
       "price_yearly": "{{price}} al año",
       "verified_badge": "Insignia de verificado",
-      "verified_desc": "Viene con Verified, Premium, Elite Creator y Business.",
+      "verified_desc": "Viene con Plus, Creator y Business.",
       "advanced_analytics": "Analíticas avanzadas",
-      "advanced_analytics_desc": "Vienen con Elite Creator y Business.",
+      "advanced_analytics_desc": "Vienen con Creator y Business.",
       "status_active": "Activa",
       "status_trialing": "Prueba gratuita",
       "status_past_due": "Pago atrasado: lo seguimos intentando y mantienes tu plan. Revisa tu tarjeta en el portal de pagos.",
@@ -1273,7 +1273,7 @@
         "s5_title": "5. Qué no se puede anunciar",
         "s5_content": "• Productos o servicios ilegales.\n• Armas, munición y explosivos.\n• Drogas, tabaco, cigarrillos electrónicos y productos relacionados.\n• Medicamentos y productos sanitarios.\n• Contenido o servicios sexuales.\n• Política, elecciones y asuntos sociales.\n• Juego y apuestas.\n• Bebidas alcohólicas.\n• Criptoactivos y productos financieros de alto riesgo.\n• Engaños: afirmaciones falsas, ofertas o urgencias falsas, y promesas de salud, de pérdida de peso o de ingresos.\n• Programas espía o dañinos.\n• Suplantaciones y marcas ajenas usadas sin derecho.\n• Productos o mensajes dirigidos a menores de 18 años.\n\nUn anuncio no puede decir ni insinuar que sabe algo sensible de quien lo ve: su salud, origen, religión, ideas políticas, sexualidad, afiliación sindical o situación económica. Tampoco puedes usar los temas o los países para deducirlo.\n\nAl crear cada anuncio declaras si es publicidad política según el Reglamento (UE) 2024/900. Si lo es, no lo mostramos. Guardamos tu declaración.",
         "s6_title": "6. Dónde se ve y cómo se identifica",
-        "s6_content": "Los anuncios solo se muestran a personas de 18 años o más con fecha de nacimiento en su cuenta, y nunca a perfiles con Premium, Elite Creator o Business.\n\nCada anuncio lleva la etiqueta «Publicidad», el nombre del anunciante, quién paga si es otra persona, y una explicación de por qué se muestra y cómo cambiarlo.",
+        "s6_content": "Los anuncios solo se muestran a personas de 18 años o más con fecha de nacimiento en su cuenta, y nunca a perfiles con Plus, Creator o Business.\n\nCada anuncio lleva la etiqueta «Publicidad», el nombre del anunciante, quién paga si es otra persona, y una explicación de por qué se muestra y cómo cambiarlo.",
         "s7_title": "7. Precio y presupuesto",
         "s7_content": "Cada mil visualizaciones cuestan 5 €, IVA no incluido. Contamos una visualización cuando al menos la mitad del anuncio está en pantalla durante un segundo o más, y como máximo una por persona, anuncio y día. El gasto se descuenta en céntimos enteros: un céntimo por cada dos visualizaciones.\n\nEliges un presupuesto diario o total, de entre 1 € y 1.000 € al día de media. Una campaña puede costar hasta 10.000 € y cada conjunto de anuncios puede durar hasta 90 días. Nunca gastamos más de lo que elegiste. Las fechas y el presupuesto de una campaña pagada no se cambian, salvo para aumentar el presupuesto con otro pago.\n\nNo cobramos las visualizaciones que detectemos como falsas, por ejemplo de programas automáticos. Si las detectamos después, vuelven a tu presupuesto o te las devolvemos.",
         "s8_title": "8. Pago, facturas e impuestos",
@@ -1381,11 +1381,11 @@
         "s5_title": "5. Moderación, sanciones y apelaciones",
         "s5_content": "• Puedes denunciar contenido o perfiles. Una persona de nuestro equipo revisa las denuncias.\n• Una primera infracción leve recibe un aviso sin consecuencias; las siguientes reciben strikes. Con 2 strikes activos el perfil queda suspendido 7 días, y con 3 queda bloqueado. Cada aviso y cada strike caduca a los 90 días. Las infracciones graves pueden suponer un bloqueo inmediato.\n• Las sanciones se aplican al perfil que incumplió las normas, no a tus otros perfiles, salvo en casos graves (contenido ilegal, eludir un bloqueo anterior o una orden de una autoridad).\n• Un sistema automático detecta actividad de spam y puede limitar temporalmente, durante un máximo de 72 horas, a cuántas cuentas puedes seguir y a cuántas personas puedes escribir mientras una persona lo revisa.\n• Siempre explicamos el motivo de cada decisión, y puedes apelarla desde Ajustes → Apelaciones.",
         "s6_title": "6. Planes de pago",
-        "s6_content": "Ofrecemos planes (Verified, Premium, Elite Creator y Business) y el complemento Edits Studio Pro, con las funciones y los precios que se muestran en la app. Solo pueden pagar las personas de 18 años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe. Se cobran por adelantado a través de Stripe y se pagan por mes; los planes que muestran un precio anual también se pueden pagar por año. Un plan se renueva al final de cada periodo pagado hasta que lo canceles; si cancelas, sigue activo hasta el final del periodo pagado. Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Premium, Elite Creator o Business, el perfil no ve contenido promocionado ni anuncios. Un plan mensual puede pasar a anual mientras está en vigor, en Ajustes → Suscripción en la web: lo que queda del mes pagado se descuenta del precio del año, que empieza ese día. En los 14 días siguientes a la compra de un plan, o a su paso a anual, puedes desistir del contrato en Ajustes → Suscripción: el plan termina entonces y se te devuelve la parte de lo pagado por el tiempo no usado.",
+        "s6_content": "Ofrecemos los planes Plus, Creator y Business, con las funciones y los precios que se muestran en la app. Quien ya tuviera un plan anterior lo conserva, con su precio y sus funciones, hasta que lo cancele. Solo pueden pagar las personas de 18 años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe. Se cobran por adelantado a través de Stripe y se pagan por mes; los planes que muestran un precio anual también se pueden pagar por año. Un plan se renueva al final de cada periodo pagado hasta que lo canceles; si cancelas, sigue activo hasta el final del periodo pagado. Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Plus, Creator o Business, el perfil no ve contenido promocionado ni anuncios. Un plan mensual puede pasar a anual mientras está en vigor, en Ajustes → Suscripción en la web: lo que queda del mes pagado se descuenta del precio del año, que empieza ese día. En los 14 días siguientes a la compra de un plan, o a su paso a anual, puedes desistir del contrato en Ajustes → Suscripción: el plan termina entonces y se te devuelve la parte de lo pagado por el tiempo no usado.",
         "s7_title": "7. Pagos entre usuarios",
         "s7_content": "• CircleSfera no procesa pagos entre usuarios: nadie puede comprar contenido ni pagar a otro usuario a través de CircleSfera, y CircleSfera no cobra comisión sobre las ventas de nadie.\n• Los únicos pagos en CircleSfera son los de sus propios planes y promociones.\n• Stripe, nuestro proveedor de pagos, puede revisar cómo aplicamos estas normas, para cumplir sus propias obligaciones legales y de supervisión. Para ello le damos un acceso de solo lectura que termina en una fecha fijada y registra cada página que abre.",
         "s8_title": "8. Promociones",
-        "s8_content": "Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de 18 años o más, y nunca a perfiles con Premium, Elite Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado.",
+        "s8_content": "Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de 18 años o más, y nunca a perfiles con Plus, Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado.",
         "s9_title": "9. Suspensión y cierre de la cuenta",
         "s9_content": "Puedes desactivar o eliminar tu cuenta en cualquier momento desde Ajustes; la borramos definitivamente a los 30 días. Podemos suspender o cerrar perfiles o cuentas que incumplan estos términos, como se describe en el apartado 5.",
         "s10_title": "10. Responsabilidad",
@@ -1398,7 +1398,7 @@
       "next": {
         "s2_content": "Debes tener al menos 16 años. Eres responsable de la seguridad de tu cuenta y de lo que se haga con ella. Una cuenta puede tener varios perfiles; cada perfil debe cumplir estos términos.\n\nEquipos en un perfil Business. El propietario de un perfil Business con el plan Business puede invitar hasta 5 personas a trabajar en él. Cada persona usa su propia cuenta, necesita tener activada la verificación en dos pasos para unirse y tiene un rol: un Administrador puede publicar, responder comentarios, ver las estadísticas y editar el perfil; un Editor puede publicar, responder comentarios y ver las estadísticas. Lo que publica un miembro aparece como publicado por el perfil Business, y el propietario puede ver qué persona hizo cada cosa. Solo el propietario lee los mensajes directos, crea promociones y campañas de anuncios, gestiona el plan y el equipo, y puede eliminar el perfil. El propietario es responsable del perfil y de lo que el equipo hace en él. El acceso de un miembro queda en pausa mientras el perfil no tenga el plan Business, y el propietario puede retirar a un miembro en cualquier momento.",
         "s7_content": "• CircleSfera no procesa pagos entre usuarios: nadie puede comprar contenido ni pagar a otro usuario a través de CircleSfera, y CircleSfera no cobra comisión sobre las ventas de nadie.\n• Los únicos pagos en CircleSfera son los de sus propios planes, promociones y campañas de anuncios.\n• Stripe, nuestro proveedor de pagos, puede revisar cómo aplicamos estas normas, para cumplir sus propias obligaciones legales y de supervisión. Para ello le damos un acceso de solo lectura que termina en una fecha fijada y registra cada página que abre.",
-        "s8_content": "Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de 18 años o más, y nunca a perfiles con Premium, Elite Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado. Las campañas de anuncios de las empresas se rigen por las Condiciones de publicidad."
+        "s8_content": "Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de 18 años o más, y nunca a perfiles con Plus, Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado. Las campañas de anuncios de las empresas se rigen por las Condiciones de publicidad."
       },
       "changes": {
         "s2": "Solo el propietario lee los mensajes directos, crea promociones y campañas de anuncios, gestiona el plan y el equipo, y puede eliminar el perfil.",
@@ -1623,7 +1623,7 @@
           },
           "p3": {
             "title": "Para perfiles de creador y Business",
-            "body": "Creator Studio viene con ellos. Las analíticas avanzadas, con los planes Elite Creator y Business."
+            "body": "Creator Studio viene con ellos. Las analíticas avanzadas, con los planes Creator y Business."
           }
         }
       }
@@ -2006,7 +2006,7 @@
     },
     "badges": {
       "verified": "Verificado",
-      "elite": "Creador Elite",
+      "elite": "Creador",
       "business": "Perfil Business",
       "identity": "Identidad comprobada",
       "bot": "Posiblemente automatizada",
@@ -3050,7 +3050,7 @@
       }
     },
     "advanced": {
-      "plan_desc": "Las horas a las que miran tus publicaciones, tus mejores publicaciones y la exportación completa vienen con los planes Elite Creator y Business.",
+      "plan_desc": "Las horas a las que miran tus publicaciones, tus mejores publicaciones y la exportación completa vienen con los planes Creator y Business.",
       "plan_cta": "Ver planes",
       "title": "Analítica avanzada",
       "error": "No se pudo cargar la analítica avanzada.",
@@ -3790,9 +3790,10 @@
       "income_no_days": "Aún no se ha guardado ningún día.",
       "income_error": "No se pudieron leer los días guardados.",
       "income_retry": "Volver a leer",
-      "tier_verified": "Verified",
-      "tier_premium": "Premium",
-      "tier_elite": "Elite Creator",
+      "tier_plus": "Plus",
+      "tier_creator": "Creator",
+      "tier_verified": "Verified (ya no se vende)",
+      "tier_premium": "Premium (ya no se vende)",
       "tier_business": "Business",
       "tier_members": "{{count}} miembros",
       "growth_period": "Altas, últimos 30 días frente a los 30 anteriores",
@@ -3816,7 +3817,7 @@
         "PROMOTION_PAYMENT": "Pago de una promoción",
         "AD_CAMPAIGN_PAYMENT": "Pago de una campaña de anuncios"
       },
-      "tier_studio_pro": "Edits Studio Pro (complemento)"
+      "tier_studio_pro": "Edits Studio Pro (ya no se vende)"
     },
     "appeals": {
       "title": "Apelaciones",
@@ -4863,7 +4864,7 @@
       "level_basic": "Estándar",
       "level_verified": "Verificado (insignia azul)",
       "level_business": "Business (insignia dorada)",
-      "level_elite": "Creador de élite (insignia roja)",
+      "level_elite": "Creador (insignia roja)",
       "level_hint": "Define la insignia pública que se muestra en el perfil.",
       "account_type_label": "Tipo de cuenta",
       "account_personal": "Cuenta personal",
@@ -5610,6 +5611,33 @@
     },
     "company_verifications": {
       "title": "Verificación de empresas",
+      "view_waiting": "En espera",
+      "view_kept": "Guardadas",
+      "kept": {
+        "search": "Nombre legal, dominio o usuario",
+        "search_action": "Buscar",
+        "search_failed": "No se pudo buscar",
+        "none_title": "Ninguna verificación guardada",
+        "none_description": "Se guardan las aprobadas, hasta 12 meses después de terminar. Si la cuenta ya no existe, busca por nombre legal o dominio.",
+        "document": "Documento {{number}}",
+        "more": "Ver más",
+        "account_gone": "La cuenta ya no existe",
+        "approved_on": "Aprobada el",
+        "ended_on": "Terminó el",
+        "deleted_from": "Se borra a partir del",
+        "reason": "Motivo para abrirla",
+        "reason_choose": "Elige un motivo",
+        "reasons": {
+          "CLAIM": "Reclamación o litigio",
+          "AUTHORITY": "Lo pide una autoridad o un juez",
+          "IMPERSONATION": "Otra empresa denuncia suplantación",
+          "OWN_REQUEST": "Lo pide la propia empresa"
+        },
+        "show_number": "Ver número",
+        "number_failed": "No se pudo leer el número",
+        "recorded": "Cada apertura queda registrada con su motivo.",
+        "no_documents": "No tiene documentos guardados. Cada lectura queda registrada con su motivo."
+      },
       "subtitle_one": "{{count}} solicitud en espera, la más antigua primero",
       "subtitle_other": "{{count}} solicitudes en espera, las más antiguas primero",
       "load_failed": "No se pudieron cargar las solicitudes",
@@ -5946,7 +5974,7 @@
     "badge": "Precios",
     "heading": "Es gratis.",
     "subtitle": "Publicar, hablar con tu gente y ver directos no cuesta nada. Los planes son para quien quiere más.",
-    "most_popular": "Recomendado",
+    "recommended": "Recomendado",
     "current_plan": "Tu plan",
     "manage_subscription": "Gestionar suscripción",
     "default_description": "Desbloquea más de CircleSfera.",
@@ -5954,20 +5982,15 @@
     "features": {
       "verified_badge": "Insignia de verificación",
       "priority_support": "Soporte prioritario",
-      "no_promoted_content": "Sin contenido promocionado",
+      "no_promoted_content": "Sin anuncios ni promociones",
       "profile_colour": "Color de perfil",
       "advanced_analytics": "Analíticas avanzadas",
       "team_access": "Acceso de equipo: hasta 5 personas",
       "studio_pro": "Edits Studio Pro"
     },
-    "desc_verified": "La insignia de verificado en tu perfil.",
-    "desc_premium": "La insignia de verificado y soporte prioritario.",
-    "desc_elite": "Para perfiles de creador.",
+    "desc_plus": "Para cualquier perfil.",
+    "desc_creator": "Para perfiles de creador.",
     "desc_business": "Para perfiles Business.",
-    "button_verified": "Elegir Verified",
-    "button_premium": "Elegir Premium",
-    "button_elite": "Elegir Elite Creator",
-    "button_business": "Elegir Business",
     "identity_verified": "¡Tu identidad ha sido verificada!",
     "verification_required_title": "Verificación requerida",
     "verification_required_desc": "Los planes con la insignia de verificado necesitan antes tu identidad verificada.",
@@ -5990,7 +6013,7 @@
       "manage_title": "Lo gestionas tú",
       "manage_desc": "Cambia o gestiona tu suscripción desde Ajustes.",
       "support_title": "Soporte para todos",
-      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Premium, Elite Creator o Business, te respondemos antes."
+      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Creator o Business, te respondemos antes."
     },
     "for_profile": {
       "CREATOR": "Para perfiles de creador. Cambia el tipo de este perfil en Ajustes para elegirlo.",
@@ -6000,7 +6023,7 @@
     "not_in_app": "No disponible en la app.",
     "add_on": {
       "heading": "Complemento",
-      "subtitle": "Edits Studio Pro se suma a Verified o Premium, o va por su cuenta. Elite Creator y Business lo incluyen.",
+      "subtitle": "Se suma a tu plan o va por su cuenta. Creator y Business ya incluyen Edits Studio Pro.",
       "button": "Conseguir Edits Studio Pro",
       "included": "Incluido en tu plan",
       "monthly_only": "Solo mensual por ahora",
@@ -6277,7 +6300,7 @@
       "replace": "Cambiar por",
       "add_hint": "Se añade en el cursor, en la capa de efectos",
       "duotone": "Duotono",
-      "pro_note": "Duotono, caleidoscopio, destello de luz y VHS vienen con Edits Studio Pro.",
+      "pro_note": "Duotono, caleidoscopio, destello de luz y VHS vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "kaleidoscope": "Caleidoscopio",
       "lightleak": "Destello de luz",
       "vhs": "VHS"
@@ -6297,7 +6320,7 @@
       "glitch": "Glitch",
       "spin": "Giro",
       "zoomblur": "Zoom con desenfoque",
-      "pro_note": "Barrido rápido, glitch, giro y zoom con desenfoque vienen con Edits Studio Pro.",
+      "pro_note": "Barrido rápido, glitch, giro y zoom con desenfoque vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "length": "Duración",
       "apply_all": "Aplicar a todas",
       "cut": "Transición tras el clip {{index}}",
@@ -6378,14 +6401,14 @@
       "by": "Plantilla de @{{username}}",
       "from_frame": "Del Frame del que vienes",
       "pro": "Edits Studio Pro",
-      "pro_note": "Las plantillas marcadas con Edits Studio Pro usan sus efectos, transiciones o curvas: lo necesitan.",
+      "pro_note": "Las plantillas marcadas con Edits Studio Pro usan sus efectos, transiciones o curvas: lo necesitan. Viene con los planes Creator y Business.",
       "unavailable": "La plantilla de ese Frame ya no está disponible."
     },
     "curves": {
       "title": "Curva",
       "open": "Curva hasta el siguiente fotograma clave",
       "hint": "Cómo van los valores de este fotograma clave al siguiente.",
-      "pro_note": "Suave al entrar y salir es gratis. Las demás curvas y una curva propia vienen con Edits Studio Pro.",
+      "pro_note": "Suave al entrar y salir es gratis. Las demás curvas y una curva propia vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "no_keyframe": "Lleva el cursor a un fotograma clave del clip elegido.",
       "presets": {
         "smooth": "Suave",
@@ -7038,7 +7061,8 @@
       "open_disputes_hint": "Tienen plazo de respuesta en Stripe",
       "subtitle": "Lo que conviene mirar cada día. Cada cifra abre su sección.",
       "subscriptions": "Suscripciones activas",
-      "subscriptions_by_plan": "Verified {{verified}} · Premium {{premium}} · Elite {{elite}} · Business {{business}}",
+      "subscriptions_by_plan": "Plus {{plus}} · Creator {{creator}} · Business {{business}}",
+      "subscriptions_former": "Ya no se venden {{former}}",
       "recurring_revenue": "Ingresos recurrentes al mes",
       "recurring_revenue_hint": "Suma del precio mensual de las suscripciones activas",
       "open_tickets": "Tickets abiertos",
@@ -7374,7 +7398,7 @@
       "IDENTITY_VERIFICATION_REQUIRED": "Verifica tu identidad para continuar.",
       "CREATOR_ACCOUNT_REQUIRED": "Las herramientas de creador son para perfiles de creador y Business.",
       "BUSINESS_ACCOUNT_REQUIRED": "Estas estadísticas son para perfiles Business.",
-      "PLAN_REQUIRED": "Esto viene con los planes Elite Creator y Business.",
+      "PLAN_REQUIRED": "Esto viene con los planes Creator y Business.",
       "CAPTCHA_FAILED": "No hemos podido comprobar que eres una persona. Inténtalo de nuevo.",
       "CAPTCHA_REQUIRED": "Completa la comprobación de seguridad para continuar.",
       "ACCOUNT_BANNED": "Este perfil está bloqueado.",
@@ -7383,6 +7407,7 @@
       "REPORT_ALREADY_CLAIMED": "Otra persona de moderación ya ha cogido esta denuncia.",
       "PASSWORD_RESET_REQUIRED": "Por tu seguridad, restablece tu contraseña desde el email que te hemos enviado.",
       "TWO_FA_REQUIRED": "Introduce tu código de verificación en dos pasos.",
+      "TWO_FACTOR_CODE_INVALID": "Ese código no es válido o ya se ha usado. Espera al siguiente y escríbelo.",
       "TEST_ACCOUNT_NO_REAL_MONEY": "Las cuentas de prueba no pueden hacer pagos reales.",
       "STORY_DURATION_TOO_LONG": "Este vídeo es demasiado largo para una historia.",
       "POST_DURATION_TOO_LONG": "Este vídeo es demasiado largo para una publicación.",

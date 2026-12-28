@@ -1486,12 +1486,14 @@ export const adminApi = {
       activeMRR: number;
       totalSubscriptions: number;
       tierDistribution: {
-        // Missing from a server older than the Verified plan.
-        VERIFIED?: number;
-        PREMIUM: number;
+        // Missing from a server older than the Plus plan.
+        PLUS?: number;
+        // The Creator plan, and Elite Creator before it.
         ELITE: number;
         BUSINESS: number;
-        // Missing from a server older than Edits Studio Pro.
+        // No longer sold, kept by who holds them.
+        VERIFIED?: number;
+        PREMIUM: number;
         STUDIO_PRO?: number;
       };
       subscriptionGrowth: number;

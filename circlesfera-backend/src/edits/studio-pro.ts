@@ -3,8 +3,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 
 /**
  * Whether a Profile has the Edits Studio's Pro features: a plan or add-on of
- * this Profile that includes them (Edits Studio Pro, Elite Creator,
- * Business) and still gives them (ENTITLED_STATUSES: a renewal being tried
+ * this Profile that includes them (Creator, Business, or one no longer sold
+ * that had them) and still gives them (ENTITLED_STATUSES: a renewal being tried
  * again included). A plan of another Profile of the same person does not
  * count, and a session without a Profile has none.
  */

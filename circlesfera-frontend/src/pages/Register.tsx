@@ -4,7 +4,7 @@ import {
   USERNAME_MIN_LENGTH,
 } from '@circlesfera/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -18,6 +18,7 @@ import {
   FORM_COLUMN,
 } from '../components/ui/buttonWidth';
 import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
+import { useSecurityCheck } from '../hooks/useSecurityCheck';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
 import { waitlistApi } from '../services/waitlist.service';
@@ -127,12 +128,8 @@ function RegisterForm({
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [noNewsletter, setNoNewsletter] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const securityCheck = useSecurityCheck();
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
-
-  const onCaptchaToken = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-  }, []);
 
   const registerMutation = useMutation({
     mutationFn: async () => {
@@ -143,7 +140,7 @@ function RegisterForm({
         username,
         fullName,
         dateOfBirth,
-        captchaToken: captchaToken || undefined,
+        captchaToken: securityCheck.token || undefined,
         visitorId,
         invitationToken,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
@@ -170,6 +167,8 @@ function RegisterForm({
     // A refused sign-up (email or username taken, closed registration,
     // failed security check) used to leave the form silent.
     onError: (error) => {
+      // The answer of the security check is spent: the next try needs another.
+      securityCheck.renew();
       toast.error(
         apiErrorCode(error) === 'PASSWORD_LEAKED'
           ? t('errors.codes.PASSWORD_LEAKED')
@@ -195,7 +194,7 @@ function RegisterForm({
       toast.error(t('auth.register.age_error'));
       return;
     }
-    if (siteKey && !captchaToken) {
+    if (siteKey && !securityCheck.token) {
       toast.error(t('auth.captcha_required'));
       return;
     }
@@ -351,7 +350,10 @@ function RegisterForm({
               </label>
             </div>
 
-            <TurnstileWidget onToken={onCaptchaToken} />
+            <TurnstileWidget
+              key={securityCheck.round}
+              onToken={securityCheck.onToken}
+            />
 
             <div className={BUTTON_ROW}>
               <Button

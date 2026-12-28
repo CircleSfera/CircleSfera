@@ -1086,8 +1086,8 @@ describe('FeedService', () => {
     }
 
     it.each([
-      ['Premium', 'VERIFIED'],
-      ['Elite Creator', 'ELITE'],
+      ['Plus', 'VERIFIED'],
+      ['Creator', 'ELITE'],
       ['Business', 'BUSINESS'],
     ])(
       'shows no promoted posts to a Profile on the %s plan, which includes it',

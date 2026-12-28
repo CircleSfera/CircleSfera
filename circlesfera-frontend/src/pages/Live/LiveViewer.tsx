@@ -50,7 +50,7 @@ import { LIVE_ROOM } from '../../utils/liveRoom';
 import { hasElitePlan } from '../../utils/plans';
 
 const REACTION_EMOJIS = ['🔥', '❤️', '👏', '🚀', '⭐'];
-// The reactions of the Elite Creator and Business plans. Everyone sees them
+// The reactions of the Creator and Business plans. Everyone sees them
 // float; the server only lets a profile on one of those plans send them.
 const ELITE_REACTION_EMOJIS = ['💎', '👑', '⚡', '🎉', '💯'];
 
