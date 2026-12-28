@@ -13,6 +13,7 @@ import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { AdminQueryDto } from './dto/admin-query.dto.js';
 import { RecurringIncomeService } from './recurring-income.service.js';
+import { WhoStaysService } from './who-stays.service.js';
 
 @Controller('admin')
 @UseGuards(AdminJwtAuthGuard, AdminGuard)
@@ -22,6 +23,7 @@ export class AdminStatsController {
     private readonly adminStatsService: AdminStatsService,
     @Inject(RecurringIncomeService)
     private readonly recurringIncome: RecurringIncomeService,
+    @Inject(WhoStaysService) private readonly whoStays: WhoStaysService,
   ) {}
 
   @RequireStaffPermissions('users.read')
@@ -118,6 +120,15 @@ export class AdminStatsController {
   async getActivityChart(@Query('days') daysStr?: string) {
     const days = daysStr ? parseInt(daysStr, 10) : 14;
     return this.adminStatsService.getActivityChart(days);
+  }
+
+  // By the week people joined, how many are still active later and how many
+  // have a plan. Totals only.
+  @RequireStaffPermissions('users.read')
+  @Get('stats/who-stays')
+  @ApiResponse({ status: 200 })
+  getWhoStays() {
+    return this.whoStays.results();
   }
 
   @RequireStaffPermissions('users.read')

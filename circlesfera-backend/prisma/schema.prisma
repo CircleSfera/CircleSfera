@@ -2017,6 +2017,22 @@ model RecurringIncomeDay {
   @@map("recurring_income_days")
 }
 
+// How many people joined each day, and how many of them were active one, seven
+// and thirty days later. Totals of nobody in particular; each is null until its
+// day is over, and stays null when nobody looked in time.
+model JoinedDay {
+  // The day, in UTC.
+  day       DateTime @id @db.Date
+  people    Int
+  after1    Int?
+  after7    Int?
+  after30   Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("joined_days")
+}
+
 model WebhookEvent {
   // Retention: prune processed/failed events via maintenance (src/maintenance/); do not grow unbounded.
   id          String    @id @default(uuid())

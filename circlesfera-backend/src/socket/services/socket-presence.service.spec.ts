@@ -40,7 +40,7 @@ describe('SocketPresenceService', () => {
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      data: { isOnline: true },
+      data: { isOnline: true, lastSeenAt: expect.any(Date) },
     });
   });
 
