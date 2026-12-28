@@ -7383,6 +7383,7 @@
       "REPORT_ALREADY_CLAIMED": "Otra persona de moderación ya ha cogido esta denuncia.",
       "PASSWORD_RESET_REQUIRED": "Por tu seguridad, restablece tu contraseña desde el email que te hemos enviado.",
       "TWO_FA_REQUIRED": "Introduce tu código de verificación en dos pasos.",
+      "TWO_FACTOR_CODE_INVALID": "Ese código no es válido o ya se ha usado. Espera al siguiente y escríbelo.",
       "TEST_ACCOUNT_NO_REAL_MONEY": "Las cuentas de prueba no pueden hacer pagos reales.",
       "STORY_DURATION_TOO_LONG": "Este vídeo es demasiado largo para una historia.",
       "POST_DURATION_TOO_LONG": "Este vídeo es demasiado largo para una publicación.",
