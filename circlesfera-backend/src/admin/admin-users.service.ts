@@ -33,6 +33,7 @@ import {
   containsIgnoringCase,
   emailEquals,
 } from '../common/utils/like-filter.util.js';
+import { followProfileKind } from '../company-verification/company-retention.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -480,8 +481,10 @@ export class AdminUsersService {
           where: { id: user.profiles[0].id },
           data: updateData,
         });
-        // A level or kind set by staff moves the team like a plan change.
+        // A level or kind set by staff moves the team like a plan change, and
+        // a kind ends or resumes the company verification.
         await followTeamPlan(this.prisma, user.profiles[0].id);
+        await followProfileKind(this.prisma, user.profiles[0].id);
       }
     }
 

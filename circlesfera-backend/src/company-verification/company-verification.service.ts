@@ -75,6 +75,7 @@ const PUBLIC_SELECT = {
       contentType: true,
       sizeBytes: true,
       createdAt: true,
+      keptIfApproved: true,
     },
     orderBy: { createdAt: 'asc' },
   },
@@ -394,12 +395,14 @@ export class CompanyVerificationService {
     return this.status(userId, profileId);
   }
 
-  // Keeps a document, encrypted, until staff decide. PDF, JPG or PNG, told
-  // by its content, not by its name.
+  // Keeps a document, encrypted: until staff decide, or with the
+  // verification when they approve it. PDF, JPG or PNG, told by its content,
+  // not by its name.
   async addDocument(
     userId: string,
     profileId: string,
     file: UploadedDocument | undefined,
+    toldKept = false,
   ) {
     await this.assertEligible(userId, profileId);
     const application = await this.draft(profileId);
@@ -441,6 +444,7 @@ export class CompanyVerificationService {
           contentType: detected.mime,
           sizeBytes: file.size,
           content,
+          keptIfApproved: toldKept,
         },
       });
     });

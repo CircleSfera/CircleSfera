@@ -40,6 +40,7 @@ import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js'
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { openNumbers } from '../company-verification/company-numbers.js';
+import { endCompanyVerificationsOf } from '../company-verification/company-retention.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -580,8 +581,8 @@ export class UsersService {
 
   // The rest of what is kept about the person, for the export: warnings and
   // strikes, spam review cases, searches, what they viewed and did, support
-  // requests, plans, company verifications (never their documents),
-  // experiments, the notes staff wrote about them, their answers about ads,
+  // requests, plans, company verifications (of their documents, the
+  // name and the day, never the content), experiments, the notes staff wrote about them, their answers about ads,
   // the ads they were shown, the advertisers they hid and the advertising
   // campaigns they wrote. Who on the staff wrote or
   // decided is not included.
@@ -723,7 +724,12 @@ export class UsersService {
           rejectionReason: true,
           rejectionNote: true,
           withdrawnAt: true,
+          endedAt: true,
           createdAt: true,
+          documents: {
+            select: { fileName: true, contentType: true, createdAt: true },
+            orderBy: { createdAt: 'asc' },
+          },
         },
       }),
       this.prisma.userExperiment.findMany({
@@ -946,6 +952,7 @@ export class UsersService {
       await endAdCampaignsOf(tx, userId);
       await endPromotionsOf(tx, userId);
       await keepAdConsentProof(tx, this.crypto, userId);
+      await endCompanyVerificationsOf(tx, userId);
       await tx.user.deleteMany({ where: due });
       for (const { conversationId } of administered) {
         const notice = await ensureGroupAdmin(tx, conversationId);

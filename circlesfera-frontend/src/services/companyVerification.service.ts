@@ -16,6 +16,9 @@ export interface CompanyDocument {
   contentType: string;
   sizeBytes: number;
   createdAt: string;
+  // Whether it is kept when the application is approved: not one uploaded
+  // before the form said so.
+  keptIfApproved?: boolean;
 }
 
 export interface CompanyApplication {
@@ -104,6 +107,8 @@ export const companyVerificationApi = {
     form.append('file', file);
     const { data } = await apiClient.post(`${BASE}/documents`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      // The form says that the documents of an approved application are kept.
+      params: { toldKept: true },
     });
     return data as CompanyVerificationStatusView;
   },

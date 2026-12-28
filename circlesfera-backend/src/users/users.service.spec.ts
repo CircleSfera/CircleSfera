@@ -60,7 +60,11 @@ describe('UsersService', () => {
     supportTicket: { findMany: vi.fn() },
     platformSubscription: { findMany: vi.fn() },
     userExperiment: { findMany: vi.fn() },
-    companyVerification: { findMany: vi.fn().mockResolvedValue([]) },
+    companyVerification: {
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     staffNote: { findMany: vi.fn() },
     pushSubscription: { findMany: vi.fn() },
     nativePushToken: { findMany: vi.fn() },
@@ -733,14 +737,15 @@ describe('UsersService', () => {
         taxId: true,
         registrationNumber: true,
         registryDocumentIssuedOn: true,
-        // When it was withdrawn, which starts its 12 months.
+        // When it was withdrawn or ended, which starts its 12 months.
         withdrawnAt: true,
+        endedAt: true,
       });
-      // Never the documents of an application.
+      // Of its documents, which ones are kept, never their content.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select
-          .documents,
-      ).toBeUndefined();
+          .documents.select,
+      ).toEqual({ fileName: true, contentType: true, createdAt: true });
       // The export reads no founding-creator application and no free-year
       // mark on a plan.
       expect(res).not.toHaveProperty('foundingCreatorApplications');
@@ -1078,6 +1083,63 @@ describe('UsersService', () => {
         ['/uploads/own-1.jpg', '/uploads/own-2.mp4'],
         { tx: mockPrismaService },
       );
+    });
+
+    it('lets go of its company applications, except the approved ones, which end when the person deleted the account', async () => {
+      const { companyVerification } = heldModels;
+      const deletedAt = new Date('2026-11-20T10:00:00Z');
+      const now = new Date('2026-12-20T10:00:00Z');
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      try {
+        mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
+        for (const [account, endedAt] of [
+          [{ deletedAt }, deletedAt],
+          // Scheduled without that moment: it ends now.
+          [{ deletedAt: null }, now],
+          [null, now],
+        ] as const) {
+          companyVerification.deleteMany.mockClear();
+          companyVerification.updateMany.mockClear();
+          mockPrismaService.user.deleteMany.mockClear();
+          mockPrismaService.user.findUnique.mockResolvedValueOnce(account);
+
+          await service.deleteScheduledUser('u_sched');
+
+          expect(companyVerification.deleteMany).toHaveBeenCalledWith({
+            where: {
+              profile: { is: { userId: 'u_sched' } },
+              status: { notIn: ['APPROVED', 'REPLACED'] },
+            },
+          });
+          // An end written before its Profile was a Business Profile again
+          // does not count.
+          expect(companyVerification.updateMany).toHaveBeenNthCalledWith(1, {
+            where: {
+              status: 'APPROVED',
+              endedAt: { not: null },
+              profile: { is: { userId: 'u_sched', accountType: 'BUSINESS' } },
+            },
+            data: { endedAt: null },
+          });
+          expect(companyVerification.updateMany).toHaveBeenNthCalledWith(2, {
+            where: {
+              profile: { is: { userId: 'u_sched' } },
+              status: { in: ['APPROVED', 'REPLACED'] },
+              endedAt: null,
+            },
+            data: { endedAt },
+          });
+          // Before its Profiles go, or they could not be found.
+          expect(
+            companyVerification.updateMany.mock.invocationCallOrder[1],
+          ).toBeLessThan(
+            mockPrismaService.user.deleteMany.mock.invocationCallOrder[0],
+          );
+        }
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('keeps for three years only the proof of what it answered about its ads', async () => {

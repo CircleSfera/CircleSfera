@@ -89,7 +89,7 @@ describe('MaintenanceService', () => {
     adCampaignPayment: { deleteMany: vi.fn() },
     adConsentProof: { deleteMany: vi.fn() },
     outboxEvent: { deleteMany: vi.fn() },
-    companyVerification: { deleteMany: vi.fn() },
+    companyVerification: { deleteMany: vi.fn(), updateMany: vi.fn() },
     waitlist: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
@@ -1312,13 +1312,14 @@ describe('MaintenanceService', () => {
       expect(mockPrismaService.dataExportRequest.deleteMany).toHaveBeenCalled();
       expect(
         mockPrismaService.companyVerification.deleteMany,
-      ).toHaveBeenCalledTimes(3);
+      ).toHaveBeenCalledTimes(5);
     });
 
-    // As the Privacy Policy says: a draft goes 30 days after it last changed, a rejected or withdrawn application
-    // 12 months after its decision or withdrawal; approved and replaced ones
-    // stay. The applications are kept in memory and each delete applies the
-    // filter the job sends, so what is checked is which rows it picks.
+    // As the Privacy Policy says: a draft goes 30 days after it last changed,
+    // a rejected or withdrawn application 12 months after its decision or
+    // withdrawal, and an approved one 12 months after it ends. The
+    // applications are kept in memory and each write applies the filter the
+    // job sends, so what is checked is which rows it picks.
     describe('company verification applications', () => {
       type Row = {
         id: string;
@@ -1326,10 +1327,16 @@ describe('MaintenanceService', () => {
         updatedAt: Date;
         decidedAt: Date | null;
         withdrawnAt: Date | null;
+        endedAt: Date | null;
+        profileId: string | null;
+        // Of its Profile, null when it is gone.
+        accountType: string | null;
       };
       type Where = Record<string, unknown>;
       let table: Row[];
 
+      // As the database compares: nothing is less than, among or different
+      // from a value that is not there.
       const matches = (row: Row, where: Where): boolean =>
         Object.entries(where).every(([field, condition]) => {
           if (field === 'OR') {
@@ -1337,16 +1344,26 @@ describe('MaintenanceService', () => {
               matches(row, branch),
             );
           }
+          if (field === 'profile') {
+            const { is } = condition as { is: Where };
+            return row.profileId !== null && matches(row, is);
+          }
           const value = row[field as keyof Row];
           if (condition && typeof condition === 'object') {
-            const { lt, in: among } = condition as { lt?: Date; in?: string[] };
-            if (lt !== undefined && !(value instanceof Date && value < lt)) {
-              return false;
-            }
-            if (among !== undefined && !among.includes(value as string)) {
-              return false;
-            }
-            return lt !== undefined || among !== undefined;
+            return Object.entries(condition).every(([operator, against]) => {
+              if (operator === 'not' && against === null) return value !== null;
+              if (value === null) return false;
+              switch (operator) {
+                case 'lt':
+                  return value < against;
+                case 'not':
+                  return value !== against;
+                case 'notIn':
+                  return !against.includes(value);
+                default:
+                  throw new Error(`Unknown filter ${operator}`);
+              }
+            });
           }
           return value === condition;
         });
@@ -1364,6 +1381,9 @@ describe('MaintenanceService', () => {
         updatedAt: now,
         decidedAt: null,
         withdrawnAt: null,
+        endedAt: null,
+        profileId: `profile-of-${id}`,
+        accountType: 'BUSINESS',
         ...at,
       });
       const kept = () => table.map((r) => r.id).sort();
@@ -1374,6 +1394,13 @@ describe('MaintenanceService', () => {
             const before = table.length;
             table = table.filter((r) => !matches(r, where));
             return { count: before - table.length };
+          },
+        );
+        mockPrismaService.companyVerification.updateMany.mockImplementation(
+          async ({ where, data }: { where: Where; data: Partial<Row> }) => {
+            const picked = table.filter((r) => matches(r, where));
+            for (const one of picked) Object.assign(one, data);
+            return { count: picked.length };
           },
         );
       });
@@ -1460,9 +1487,9 @@ describe('MaintenanceService', () => {
         expect(kept()).toEqual(['rejected-after', 'withdrawn-after']);
       });
 
-      it('never deletes an approved, replaced or pending one, however old', async () => {
+      it('never deletes one that stands or one waiting for staff, however old', async () => {
         const longAgo = daysBefore(3650);
-        table = ['APPROVED', 'REPLACED', 'PENDING'].map((status) =>
+        table = ['APPROVED', 'PENDING'].map((status) =>
           row(status, status, {
             updatedAt: longAgo,
             decidedAt: status === 'PENDING' ? null : longAgo,
@@ -1471,7 +1498,109 @@ describe('MaintenanceService', () => {
 
         await service.purgeExpiredRecords();
 
-        expect(kept()).toEqual(['APPROVED', 'PENDING', 'REPLACED']);
+        expect(kept()).toEqual(['APPROVED', 'PENDING']);
+        expect(table.map((r) => r.endedAt)).toEqual([null, null]);
+      });
+
+      it('deletes an approved one 12 months after it ended, whatever ended it', async () => {
+        const ended = { endedAt: monthsBefore(12, 1) };
+        const endedLater = { endedAt: monthsBefore(12, -1) };
+        const gone = { profileId: null, accountType: null };
+        table = [
+          row('old-replaced', 'REPLACED', ended),
+          row('recent-replaced', 'REPLACED', endedLater),
+          row('old-without-account', 'APPROVED', { ...gone, ...ended }),
+          row('recent-without-account', 'APPROVED', { ...gone, ...endedLater }),
+          row('old-personal', 'APPROVED', {
+            accountType: 'PERSONAL',
+            ...ended,
+          }),
+          row('recent-personal', 'APPROVED', {
+            accountType: 'PERSONAL',
+            ...endedLater,
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual([
+          'recent-personal',
+          'recent-replaced',
+          'recent-without-account',
+        ]);
+      });
+
+      it('one ends the day its Profile is found gone or of another kind, and the day already written stays', async () => {
+        const before = daysBefore(40);
+        table = [
+          row('creator', 'APPROVED', { accountType: 'CREATOR' }),
+          row('gone', 'APPROVED', { profileId: null, accountType: null }),
+          row('ended', 'APPROVED', {
+            accountType: 'PERSONAL',
+            endedAt: before,
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(table.map((r) => r.endedAt)).toEqual([now, now, before]);
+      });
+
+      it('one whose Profile is a Business Profile again stands again, however long ago it ended', async () => {
+        table = [
+          row('back', 'APPROVED', { endedAt: monthsBefore(13, 0) }),
+          // Its place was taken: the Profile coming back does not matter.
+          row('replaced', 'REPLACED', { endedAt: monthsBefore(11, 0) }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['back', 'replaced']);
+        expect(table[0].endedAt).toBeNull();
+        expect(table[1].endedAt).toEqual(monthsBefore(11, 0));
+      });
+
+      it('when what ended cannot be written down, one that stands again is still not deleted', async () => {
+        mockPrismaService.companyVerification.updateMany.mockRejectedValue(
+          new Error('db'),
+        );
+        table = [
+          row('back', 'APPROVED', { endedAt: monthsBefore(13, 0) }),
+          row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['back']);
+      });
+
+      it('judges a replaced one with no date by when it last changed', async () => {
+        table = [
+          row('old-undated', 'REPLACED', { updatedAt: monthsBefore(12, 1) }),
+          row('recent-undated', 'REPLACED', {
+            updatedAt: monthsBefore(12, -1),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-undated']);
+      });
+
+      it('deletes at once what was not approved and lost its Profile', async () => {
+        table = ['DRAFT', 'PENDING', 'REJECTED', 'WITHDRAWN', 'APPROVED'].map(
+          (status) =>
+            row(status, status, {
+              profileId: null,
+              accountType: null,
+              decidedAt: now,
+              withdrawnAt: now,
+            }),
+        );
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['APPROVED']);
       });
 
       it('one kind that fails does not stop the other kinds', async () => {

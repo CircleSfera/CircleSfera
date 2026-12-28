@@ -51,7 +51,10 @@ describe('ProfilesService', () => {
       return profile ? [{ username: profile.username }] : [];
     }),
     storedFile: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-    companyVerification: { findFirst: vi.fn().mockResolvedValue(null) },
+    companyVerification: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     profileMember: {
       findUnique: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn(),
@@ -1060,6 +1063,34 @@ describe('ProfilesService', () => {
             }),
           }),
         );
+        // Its company verification ends or stands again with its kind, and
+        // only its own.
+        expect(
+          mockPrismaService.companyVerification.updateMany.mock.calls.map(
+            (call: unknown[]) => call[0],
+          ),
+        ).toEqual([
+          {
+            where: {
+              profileId: 'p-1',
+              status: 'APPROVED',
+              endedAt: null,
+              OR: [
+                { profileId: null },
+                { profile: { is: { accountType: { not: 'BUSINESS' } } } },
+              ],
+            },
+            data: { endedAt: expect.any(Date) },
+          },
+          {
+            where: {
+              status: 'APPROVED',
+              endedAt: { not: null },
+              profile: { is: { id: 'p-1', accountType: 'BUSINESS' } },
+            },
+            data: { endedAt: null },
+          },
+        ]);
       });
 
       it('saves a creator category on a Creator, or one becoming a Creator, refuses it on another kind, and always lets it go', async () => {

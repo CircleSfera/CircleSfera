@@ -667,7 +667,7 @@ describe('CompanyVerificationService', () => {
         mime: 'application/pdf',
         ext: 'pdf',
       });
-      await service.addDocument('u-1', 'prof-1', file());
+      await service.addDocument('u-1', 'prof-1', file(), true);
       expect(prisma.companyVerificationDocument.create).toHaveBeenCalledWith({
         data: {
           verificationId: 'app-1',
@@ -675,8 +675,18 @@ describe('CompanyVerificationService', () => {
           contentType: 'application/pdf',
           sizeBytes: 1000,
           content: `enc(${Buffer.from('%PDF-1.7').toString('base64')})`,
+          keptIfApproved: true,
         },
       });
+    });
+
+    it('is kept with an approval only if the person was told', async () => {
+      open = application();
+      await service.addDocument('u-1', 'prof-1', file());
+      expect(
+        prisma.companyVerificationDocument.create.mock.calls[0][0].data
+          .keptIfApproved,
+      ).toBe(false);
     });
 
     it('a file with no usable name gets one', async () => {

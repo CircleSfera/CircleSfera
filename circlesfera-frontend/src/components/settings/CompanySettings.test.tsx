@@ -586,6 +586,37 @@ describe('CompanySettings', () => {
     );
   });
 
+  it.each([
+    [[true], false],
+    [[true, false], true],
+  ])(
+    'says which documents are not kept, of ones that are %j',
+    async (kept, said) => {
+      serveStatus(
+        view({
+          application: application({
+            documents: kept.map((keptIfApproved, i) => ({
+              id: `d${i}`,
+              fileName: `${i}.pdf`,
+              contentType: 'application/pdf',
+              sizeBytes: 10,
+              createdAt: '2026-11-14',
+              keptIfApproved,
+            })),
+          }),
+        }),
+      );
+      const { i18n } = renderWithProviders(<CompanySettings />);
+      const card = await screen.findByTestId('company-documents');
+      expect(card).toHaveTextContent(
+        i18n!.t('settings.company.documents_kept'),
+      );
+      const notAll = i18n!.t('settings.company.documents_kept_not_all');
+      if (said) expect(card).toHaveTextContent(notAll);
+      else expect(card).not.toHaveTextContent(notAll);
+    },
+  );
+
   it('removes a document from the draft', async () => {
     serveStatus(
       view({

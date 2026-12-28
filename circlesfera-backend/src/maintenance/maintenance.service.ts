@@ -22,6 +22,11 @@ import {
   refusedForGood,
   staffTask,
 } from '../common/payments/refund-errors.js';
+import {
+  endedVerificationsBefore,
+  markEndedVerifications,
+  strayApplications,
+} from '../company-verification/company-retention.js';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { FRAME_COVER_JOB } from '../posts/services/frame-cover.service.js';
@@ -661,10 +666,12 @@ export class MaintenanceService {
   // Retention of records with no product use after a while: read
   // notifications (90 days), closed support tickets, resolved appeals and
   // the staff audit log (2 years), advertising payments nobody paid (30
-  // days), settled promotions of erased accounts (90 days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
-  // withdrawn applications (12 months after the decision or withdrawal), the
-  // emails on the Waitlist (12 months), and
-  // the proof of what a deleted account answered about its ads (3 years).
+  // days), settled promotions of erased accounts (90 days), failed export
+  // requests (7 days), company verification drafts (30 days after they last
+  // changed), rejected or withdrawn applications (12 months after the
+  // decision or withdrawal) and approved ones (12 months after they end), the
+  // emails on the Waitlist (12 months), and the proof of what a deleted
+  // account answered about its ads (3 years).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
     const daysAgo = (days: number) =>
@@ -802,8 +809,6 @@ export class MaintenanceService {
             },
           }),
       ],
-      // Approved and replaced applications are never picked here: they are
-      // the proof of a verification.
       [
         'rejected company verifications',
         () =>
@@ -830,7 +835,28 @@ export class MaintenanceService {
             },
           }),
       ],
+      [
+        'ended company verifications',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: endedVerificationsBefore(closedCompanyCutoff),
+          }),
+      ],
+      [
+        'company verification applications without a profile',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: strayApplications,
+          }),
+      ],
     ];
+    // Before anything is deleted: a verification that stands again is not
+    // among the ended ones.
+    try {
+      await markEndedVerifications(this.prisma, new Date());
+    } catch (error) {
+      this.logger.error('Error marking ended company verifications', error);
+    }
     // Each job runs on its own, so one failure does not stop the others.
     for (const [label, job] of jobs) {
       try {

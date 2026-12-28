@@ -388,7 +388,7 @@ describe('CompanyVerificationsTab', () => {
     );
   });
 
-  it('approves, and says the documents were deleted', async () => {
+  it('approves, and says the documents are kept', async () => {
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     fireEvent.click(
       await screen.findByRole('button', {
@@ -401,6 +401,32 @@ describe('CompanyVerificationsTab', () => {
     expect(adminToast).toHaveBeenCalledWith(
       i18n!.t('admin.company_verifications.approved'),
       'success',
+    );
+  });
+
+  it.each([
+    [[], 'approved_without_documents'],
+    [['d1'], 'approved_some_documents'],
+    [['d1', 'd2'], 'approved'],
+  ])('of two documents the approval kept %j: %s', async (ids, message) => {
+    const holding = (kept: string[]) =>
+      application({ documents: kept.map((id) => ({ id, fileName: id })) });
+    api.queue.mockResolvedValue({
+      items: [holding(['d1', 'd2'])],
+      total: 1,
+    } as never);
+    api.decide.mockResolvedValue(holding(ids) as never);
+    const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('admin.company_verifications.approve'),
+      }),
+    );
+    await waitFor(() =>
+      expect(adminToast).toHaveBeenCalledWith(
+        i18n!.t(`admin.company_verifications.${message}`),
+        'success',
+      ),
     );
   });
 

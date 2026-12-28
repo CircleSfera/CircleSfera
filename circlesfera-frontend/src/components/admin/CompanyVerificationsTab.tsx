@@ -27,8 +27,9 @@ const REASONS: CompanyRejectionReason[] = [
 ];
 const NOTE_MAX = 500;
 
-// The company verifications waiting for staff, oldest first. A decision
-// deletes the documents; the person is told in the app and by email.
+// The company verifications waiting for staff, oldest first. A rejection
+// deletes the documents and an approval keeps them; the person is told in the
+// app and by email.
 export default function CompanyVerificationsTab() {
   const { t } = useTranslation();
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
@@ -155,11 +156,16 @@ function ApplicationCard({
           ? { approve: true }
           : { approve: false, reason, note: note.trim() || undefined },
       ),
-    onSuccess: (_res, approve) => {
+    onSuccess: (res, approve) => {
       adminToast(
         t(
           approve
-            ? 'admin.company_verifications.approved'
+            ? // Those uploaded before keeping them was said are deleted.
+              res.documents.length === 0
+              ? 'admin.company_verifications.approved_without_documents'
+              : res.documents.length < application.documents.length
+                ? 'admin.company_verifications.approved_some_documents'
+                : 'admin.company_verifications.approved'
             : 'admin.company_verifications.rejected',
         ),
         'success',

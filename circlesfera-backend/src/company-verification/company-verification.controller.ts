@@ -1,14 +1,17 @@
 import {
   Body,
   Controller,
+  DefaultValuePipe,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
+  ParseBoolPipe,
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   UploadedFile as UploadedFileDecorator,
   UseGuards,
   UseInterceptors,
@@ -87,6 +90,8 @@ export class CompanyVerificationController {
     );
   }
 
+  // The form says whether it told the person that the documents of an
+  // approved application are kept: one left open from before did not.
   @Post('documents')
   @Throttle({ short: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(
@@ -99,8 +104,15 @@ export class CompanyVerificationController {
     @CurrentUser() user: CurrentUserData,
     @UploadedFileDecorator()
     file: { originalname: string; size: number; buffer: Buffer } | undefined,
+    @Query('toldKept', new DefaultValuePipe(false), ParseBoolPipe)
+    toldKept: boolean,
   ) {
-    return this.service.addDocument(user.userId, user.profileId, file);
+    return this.service.addDocument(
+      user.userId,
+      user.profileId,
+      file,
+      toldKept,
+    );
   }
 
   @Delete('documents/:id')

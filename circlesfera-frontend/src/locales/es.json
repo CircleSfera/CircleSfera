@@ -1075,7 +1075,9 @@
           "SOLE_TRADER": "Sube un documento oficial de tu actividad, como el alta fiscal o del registro, emitido en los últimos {{months}} meses; el nombre debe coincidir con tu identidad verificada."
         }
       },
-      "documents_format": "PDF, JPG o PNG, hasta 5 MB, hasta 3 archivos. Se borran cuando nuestro equipo decide.",
+      "documents_format": "PDF, JPG o PNG, hasta 5 MB, hasta 3 archivos.",
+      "documents_kept": "Si aprobamos la solicitud, guardamos los documentos mientras la verificación siga vigente y 12 meses más. Si no, se borran al decidir.",
+      "documents_kept_not_all": "Los que subiste antes de este aviso se borran al decidir en cualquier caso.",
       "add_document": "Añadir documento",
       "remove_document": "Quitar {{name}}",
       "submit": "Enviar a revisión",
@@ -5653,7 +5655,9 @@
       "reject": "Rechazar",
       "confirm_reject": "Rechazar y avisar",
       "cancel": "Cancelar",
-      "approved": "Aprobada. Los documentos se han borrado.",
+      "approved": "Aprobada. Los documentos se guardan con la verificación.",
+      "approved_some_documents": "Aprobada. Se guardan los documentos subidos con el aviso de que se conservan; los anteriores se han borrado.",
+      "approved_without_documents": "Aprobada. Los documentos se han borrado.",
       "rejected": "Rechazada. Los documentos se han borrado.",
       "decide_failed": "No se pudo guardar la decisión",
       "document_failed": "No se pudo abrir el documento",
