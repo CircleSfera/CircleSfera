@@ -70,6 +70,7 @@ describe('companyVerificationApi', () => {
     expect((form as FormData).get('file')).toBe(file);
     expect(options).toEqual({
       headers: { 'Content-Type': 'multipart/form-data' },
+      params: { toldKept: true },
     });
   });
 });

@@ -160,6 +160,14 @@ describe('CompanyVerificationController', () => {
     expect(service.addDocument.mock.calls[0][2]).toMatchObject({
       originalname: 'cif.pdf',
     });
+    // A form that does not say it told the person did not.
+    expect(service.addDocument.mock.calls[0][3]).toBe(false);
+    await request(server)
+      .post('/api/v1/company-verification/documents?toldKept=true')
+      .set(BEARER)
+      .attach('file', Buffer.from('%PDF-1.7'), 'cif.pdf')
+      .expect(201);
+    expect(service.addDocument.mock.calls[1][3]).toBe(true);
     await request(server)
       .delete('/api/v1/company-verification/documents/not-a-uuid')
       .set(BEARER)

@@ -75,6 +75,7 @@ const PUBLIC_SELECT = {
       contentType: true,
       sizeBytes: true,
       createdAt: true,
+      keptIfApproved: true,
     },
     orderBy: { createdAt: 'asc' },
   },
@@ -401,6 +402,7 @@ export class CompanyVerificationService {
     userId: string,
     profileId: string,
     file: UploadedDocument | undefined,
+    toldKept = false,
   ) {
     await this.assertEligible(userId, profileId);
     const application = await this.draft(profileId);
@@ -442,8 +444,7 @@ export class CompanyVerificationService {
           contentType: detected.mime,
           sizeBytes: file.size,
           content,
-          // As the form says where it is uploaded.
-          keptIfApproved: true,
+          keptIfApproved: toldKept,
         },
       });
     });

@@ -161,9 +161,11 @@ function ApplicationCard({
         t(
           approve
             ? // Those uploaded before keeping them was said are deleted.
-              res.documents.length > 0
-              ? 'admin.company_verifications.approved'
-              : 'admin.company_verifications.approved_without_documents'
+              res.documents.length === 0
+              ? 'admin.company_verifications.approved_without_documents'
+              : res.documents.length < application.documents.length
+                ? 'admin.company_verifications.approved_some_documents'
+                : 'admin.company_verifications.approved'
             : 'admin.company_verifications.rejected',
         ),
         'success',

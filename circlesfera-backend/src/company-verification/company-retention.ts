@@ -36,16 +36,23 @@ async function resumeVerifications(
 // Writes down which approved verifications have ended: those no longer on a
 // Business Profile. One whose Profile is a Business Profile again stands
 // again. The plan ending does not end it: the mark is hidden, and shows when
-// the plan returns.
+// the plan returns. Called when the kind of a Profile changes, for that one,
+// and every day for all, in case one was missed.
 export async function markEndedVerifications(
   prisma: Applications,
   now: Date,
+  profileId?: string,
 ): Promise<void> {
   await prisma.companyVerification.updateMany({
-    where: { status: APPROVED, endedAt: null, OR: NOT_ON_A_BUSINESS_PROFILE },
+    where: {
+      ...(profileId && { profileId }),
+      status: APPROVED,
+      endedAt: null,
+      OR: NOT_ON_A_BUSINESS_PROFILE,
+    },
     data: { endedAt: now },
   });
-  await resumeVerifications(prisma, {});
+  await resumeVerifications(prisma, profileId ? { id: profileId } : {});
 }
 
 // A newer approval takes the place of the earlier one of its Profile, which

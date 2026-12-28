@@ -404,8 +404,18 @@ describe('CompanyVerificationsTab', () => {
     );
   });
 
-  it('says the documents were deleted when the approval kept none', async () => {
-    api.decide.mockResolvedValue(application({ documents: [] }) as never);
+  it.each([
+    [[], 'approved_without_documents'],
+    [['d1'], 'approved_some_documents'],
+    [['d1', 'd2'], 'approved'],
+  ])('of two documents the approval kept %j: %s', async (ids, message) => {
+    const holding = (kept: string[]) =>
+      application({ documents: kept.map((id) => ({ id, fileName: id })) });
+    api.queue.mockResolvedValue({
+      items: [holding(['d1', 'd2'])],
+      total: 1,
+    } as never);
+    api.decide.mockResolvedValue(holding(ids) as never);
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     fireEvent.click(
       await screen.findByRole('button', {
@@ -414,7 +424,7 @@ describe('CompanyVerificationsTab', () => {
     );
     await waitFor(() =>
       expect(adminToast).toHaveBeenCalledWith(
-        i18n!.t('admin.company_verifications.approved_without_documents'),
+        i18n!.t(`admin.company_verifications.${message}`),
         'success',
       ),
     );

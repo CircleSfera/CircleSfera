@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { AccountType, CompanyVerificationStatus } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdminUsersService } from '../src/admin/admin-users.service.js';
 import { AppModule } from '../src/app.module.js';
 import {
   endedVerificationsBefore,
@@ -9,6 +10,7 @@ import {
 } from '../src/company-verification/company-retention.js';
 import { CompanyVerificationReviewService } from '../src/company-verification/company-verification-review.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { UsersService } from '../src/users/users.service.js';
 import { createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -176,6 +178,29 @@ describe('Retention of company verifications (e2e)', () => {
     expect(await kept([approved])).toMatchObject([
       { profileId: null, endedAt: deletedAt },
     ]);
+  });
+
+  it('ends the day its Profile last stopped being a Business Profile, also when it returned and left the same day', async () => {
+    const { userId, profileId } = await business('CREATOR');
+    const approved = await application(profileId, 'APPROVED');
+    const before = new Date(Date.now() - 300 * DAY);
+    await prisma.companyVerification.update({
+      where: { id: approved },
+      data: { endedAt: before },
+    });
+    const since = new Date();
+
+    // By the person, and by staff.
+    await app
+      .get(ProfilesService)
+      .updateProfile(profileId, { accountType: 'BUSINESS' });
+    expect((await kept([approved]))[0].endedAt).toBeNull();
+    await app
+      .get(AdminUsersService)
+      .updateUserStatus(adminId, userId, { accountType: 'PERSONAL' });
+
+    const [{ endedAt }] = await kept([approved]);
+    expect(endedAt?.getTime()).toBeGreaterThanOrEqual(since.getTime());
   });
 
   it('ends when its Profile stops being a Business Profile, and stands again when it returns', async () => {
