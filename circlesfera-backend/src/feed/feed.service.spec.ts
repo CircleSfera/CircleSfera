@@ -185,7 +185,7 @@ describe('FeedService', () => {
       mockPrismaService.like.findMany.mockResolvedValue([{ postId: '1' }]);
       // Embedding lookup + hybrid ranking via $queryRaw
       mockPrismaService.$queryRaw
-        .mockResolvedValueOnce([{ vector: '[0.1, 0.2]' }])
+        .mockResolvedValueOnce([{ taste: '[0.1, 0.2]' }])
         .mockResolvedValueOnce([{ id: '2', final_score: 5.5 }]);
       // Hydrating returns the full post
       mockPrismaService.post.findMany.mockResolvedValueOnce([
@@ -206,7 +206,7 @@ describe('FeedService', () => {
     it('leaves out a ranked post deleted, archived or removed before it is loaded', async () => {
       mockPrismaService.like.findMany.mockResolvedValue([{ postId: '1' }]);
       mockPrismaService.$queryRaw
-        .mockResolvedValueOnce([{ vector: '[0.1, 0.2]' }])
+        .mockResolvedValueOnce([{ taste: '[0.1, 0.2]' }])
         .mockResolvedValueOnce([{ id: '2', final_score: 5.5 }]);
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
 
@@ -270,7 +270,7 @@ describe('FeedService', () => {
         { postId: 'liked-1' },
       ]);
       mockPrismaService.$queryRaw
-        .mockResolvedValueOnce([{ vector: '[0.1, 0.2]' }])
+        .mockResolvedValueOnce([{ taste: '[0.1, 0.2]' }])
         .mockResolvedValueOnce([{ id: 'vector', final_score: 1 }]);
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         { id: 'vector', likes: [] },
@@ -309,7 +309,7 @@ describe('FeedService', () => {
         { postId: 'liked-1' },
       ]);
       mockPrismaService.$queryRaw
-        .mockResolvedValueOnce([{ vector: '[0.1, 0.2]' }])
+        .mockResolvedValueOnce([{ taste: '[0.1, 0.2]' }])
         .mockResolvedValueOnce([{ id: 'alike', final_score: 1 }]);
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         { id: 'alike', likes: [] },
@@ -1056,7 +1056,7 @@ describe('FeedService', () => {
         { postId: 'p-liked' },
       ]);
       mockPrismaService.$queryRaw
-        .mockResolvedValueOnce([{ vector: '[0.1]' }])
+        .mockResolvedValueOnce([{ taste: '[0.1]' }])
         .mockResolvedValueOnce([
           {
             id: 'prem-hybrid',
@@ -1099,7 +1099,7 @@ describe('FeedService', () => {
       })) as any;
       expect(res.data[0].id).toBe('trending-cached');
       expect(mockCache.get).toHaveBeenLastCalledWith(
-        expect.stringMatching(/^feed:trending:v4:user_viewer-prof:/),
+        expect.stringMatching(/^feed:trending:v5:user_viewer-prof:/),
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });

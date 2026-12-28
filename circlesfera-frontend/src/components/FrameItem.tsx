@@ -50,6 +50,8 @@ interface FrameItemProps {
   post: Post;
   isActive: boolean;
   isNext?: boolean;
+  /** Opened by its own address, not placed there by the order of Frames. */
+  isLinked?: boolean;
   onCommentsOpen?: () => void;
   onShareOpen?: () => void;
   onSaveOpen?: () => void;
@@ -61,6 +63,7 @@ export default function FrameItem({
   post,
   isActive,
   isNext,
+  isLinked,
   onCommentsOpen,
   onShareOpen,
   onSaveOpen,
@@ -623,7 +626,8 @@ export default function FrameItem({
       )}
       {showWhy && !post.ad && (
         <WhySeeingDialog
-          postId={post.id}
+          post={post}
+          place={isLinked ? undefined : 'FRAMES'}
           isOpen={showWhy}
           onClose={() => setShowWhy(false)}
         />

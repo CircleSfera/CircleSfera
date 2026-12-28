@@ -29,6 +29,23 @@ describe('Dialog', () => {
     expect(overlay.style.background).not.toMatch(/gradient/);
   });
 
+  it('is no taller than the screen, unless it says its own limit', () => {
+    const { rerender } = renderWithProviders(
+      <Dialog isOpen onClose={vi.fn()} title="Long">
+        text
+      </Dialog>,
+    );
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-full');
+
+    rerender(
+      <Dialog isOpen onClose={vi.fn()} title="Long" className="max-h-[90vh]">
+        text
+      </Dialog>,
+    );
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-[90vh]');
+    expect(screen.getByRole('dialog')).not.toHaveClass('max-h-full');
+  });
+
   it('uses the Spanish close label', () => {
     const { i18n } = renderWithProviders(
       <Dialog isOpen title="Cuenta" onClose={vi.fn()}>

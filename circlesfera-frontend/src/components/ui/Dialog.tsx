@@ -93,7 +93,10 @@ export function Dialog({
           title && typeof title === 'string' ? 'dialog-title' : undefined
         }
         aria-label={!title || typeof title !== 'string' ? ariaLabel : undefined}
-        className={`w-full ${maxWidthClasses[maxWidth]} relative modal-glass rounded-xl shadow-2xl flex flex-col animate-in zoom-in-95 duration-200 ${className}`}
+        className={`w-full ${maxWidthClasses[maxWidth]} relative modal-glass rounded-xl shadow-2xl flex flex-col animate-in zoom-in-95 duration-200 ${
+          // Never taller than the screen: what does not fit is scrolled inside.
+          className.includes('max-h-') ? '' : 'max-h-full'
+        } ${className}`}
       >
         {title && (
           <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0 bg-surface-elevated/95 rounded-t-xl">

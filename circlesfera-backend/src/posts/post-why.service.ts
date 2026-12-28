@@ -5,35 +5,34 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type Locale, Prisma } from '@prisma/client';
+import type { Locale } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
+import {
+  CLOSE_FRIEND_WEIGHT,
+  FOLLOWED_WEIGHT,
+  type RankingReason,
+  rankingReasons,
+  tasteOf,
+} from '../common/ranking/ranking-reasons.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-// How far back the viewer's own activity counts as a reason.
-const ACTIVITY_DAYS = 90;
 // A post this recent is "new".
 const NEW_HOURS = 48;
-// The For You feed calls a post popular above this performance score, and a
-// match with the viewer's taste above this similarity (feed.service.ts).
-export const POPULAR_SCORE = 20;
-export const SIMILAR_SCORE = 0.65;
-// The viewer's likes the taste is read from, as the feed does.
-const RECENT_LIKES = 20;
-// How many of the viewer's recent likes and saves the shared tags are read
-// from, each.
-const RECENT_ACTIVITY = 200;
+
+/** Where the post was seen, when that place orders posts in its own way. */
+export type WhyPlace = 'FRAMES';
 
 export type WhyReason =
   | { code: 'own' }
+  | { code: 'close_friend'; username: string }
   | { code: 'following'; username: string }
-  | { code: 'engaged_with_author'; username: string }
-  | { code: 'liked_similar_tags'; tags: string[] }
   | { code: 'similar_content' }
   | { code: 'popular' }
   | { code: 'new' }
+  | { code: 'newest_first' }
   | {
       code: 'promoted';
       username: string;
@@ -42,10 +41,10 @@ export type WhyReason =
     };
 
 /**
- * Why one post is shown to one viewer: only reasons that are true for this
- * viewer, read from what the viewer may know (their own follows, likes,
- * comments and saves, the author's public handle, a promotion's public
- * aim). Never who else liked it, nor anything of a private account. A post
+ * Why one post is shown to one viewer: only what the lists really place it
+ * by, as it holds for this viewer, read from what the viewer may know (their
+ * own follows, close friends and likes, the author's public handle, a
+ * promotion's public aim). Never who else liked it, nor anything of a private account. A post
  * the viewer cannot see answers not found, whatever the reason it is hidden.
  */
 @Injectable()
@@ -55,6 +54,7 @@ export class PostWhyService {
   async why(
     postId: string,
     viewerProfileId: string,
+    place?: WhyPlace,
   ): Promise<{ reasons: WhyReason[] }> {
     try {
       await assertCanAccessPost(this.prisma, postId, viewerProfileId);
@@ -76,9 +76,12 @@ export class PostWhyService {
         createdAt: true,
         performanceScore: true,
         profile: { select: { username: true } },
-        hashtags: {
-          where: { hashtag: { isHidden: false } },
-          select: { hashtag: { select: { id: true, tag: true } } },
+        collaborator: {
+          select: {
+            status: true,
+            profileId: true,
+            profile: { select: { username: true } },
+          },
         },
       },
     });
@@ -86,140 +89,97 @@ export class PostWhyService {
       throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
     }
     const author = post.profile?.username ?? '';
-    const reasons: WhyReason[] = [];
     const viewer = viewerProfileId;
-
-    if (viewer === post.profileId) {
-      reasons.push({ code: 'own' });
-    } else {
-      reasons.push(...(await this.relationshipReasons(viewer, post, author)));
-    }
-
+    const reasons: WhyReason[] = [];
+    if (viewer === post.profileId) reasons.push({ code: 'own' });
     const promoted = await this.promotionReason(post.id, viewer, author);
     if (promoted) reasons.push(promoted);
-    if ((post.performanceScore ?? 0) > POPULAR_SCORE) {
-      reasons.push({ code: 'popular' });
+    // Frames come by date alone: nothing else placed it there.
+    if (place === 'FRAMES') {
+      return { reasons: [...reasons, { code: 'newest_first' }] };
     }
+
+    reasons.push(...(await this.rankedBy(viewer, post)));
     if (Date.now() - post.createdAt.getTime() < NEW_HOURS * 3_600_000) {
       reasons.push({ code: 'new' });
     }
     return { reasons };
   }
 
-  private async relationshipReasons(
+  // What For You ranks the post by, as it holds for this viewer, and the
+  // co-author whose follow brings it to Following.
+  private async rankedBy(
     viewer: string,
     post: {
       id: string;
       profileId: string;
-      hashtags: { hashtag: { id: string; tag: string } }[];
+      performanceScore: number | null;
+      profile: { username: string } | null;
+      collaborator: {
+        status: string;
+        profileId: string;
+        profile: { username: string };
+      } | null;
     },
-    author: string,
   ): Promise<WhyReason[]> {
-    const reasons: WhyReason[] = [];
-    const since = new Date(Date.now() - ACTIVITY_DAYS * 86_400_000);
-
-    const follow = await this.prisma.follow.findUnique({
-      where: {
-        followerId_followingId: {
+    const isOwn = viewer === post.profileId;
+    const coAuthor =
+      post.collaborator?.status === 'ACCEPTED' ? post.collaborator : null;
+    const [followed, closeFriend, similarity] = await Promise.all([
+      this.prisma.follow.findMany({
+        where: {
           followerId: viewer,
-          followingId: post.profileId,
+          followingId: {
+            in: [post.profileId, ...(coAuthor ? [coAuthor.profileId] : [])],
+          },
+          status: 'ACCEPTED',
         },
-      },
-      select: { status: true },
-    });
+        select: { followingId: true },
+      }),
+      this.prisma.closeFriend.findUnique({
+        where: {
+          profileId_friendId: { profileId: viewer, friendId: post.profileId },
+        },
+        select: { id: true },
+      }),
+      isOwn ? null : this.similarity(viewer, post.id),
+    ]);
+    const follows = (id: string) => followed.some((f) => f.followingId === id);
+    const username = post.profile?.username ?? '';
 
-    const follows = follow?.status === 'ACCEPTED';
-    if (follows) {
-      reasons.push({ code: 'following', username: author });
-    } else {
-      const [liked, commented] = await Promise.all([
-        this.prisma.like.count({
-          where: {
-            profileId: viewer,
-            createdAt: { gte: since },
-            post: { profileId: post.profileId, id: { not: post.id } },
-          },
-        }),
-        this.prisma.comment.count({
-          where: {
-            profileId: viewer,
-            createdAt: { gte: since },
-            post: { profileId: post.profileId, id: { not: post.id } },
-          },
-        }),
-      ]);
-      if (liked + commented > 0) {
-        reasons.push({ code: 'engaged_with_author', username: author });
-      }
-    }
-
-    // Tags of this post that are also on posts the viewer liked or saved.
-    // It starts from the viewer's own recent likes and saves (few, and read
-    // by the viewer's index), never from every post of a popular tag.
-    const tagIds = post.hashtags.map((h) => h.hashtag.id);
-    if (tagIds.length > 0) {
-      const recent = { profileId: viewer, createdAt: { gte: since } };
-      const [liked, saved] = await Promise.all([
-        this.prisma.like.findMany({
-          where: { ...recent, postId: { not: post.id } },
-          orderBy: { createdAt: 'desc' },
-          take: RECENT_ACTIVITY,
-          select: { postId: true },
-        }),
-        this.prisma.bookmark.findMany({
-          where: { ...recent, postId: { not: post.id } },
-          orderBy: { createdAt: 'desc' },
-          take: RECENT_ACTIVITY,
-          select: { postId: true },
-        }),
-      ]);
-      const postIds = [
-        ...new Set([...liked, ...saved].map((row) => row.postId)),
-      ];
-      const shared = postIds.length
-        ? await this.prisma.postHashtag.findMany({
-            where: { postId: { in: postIds }, hashtagId: { in: tagIds } },
-            distinct: ['hashtagId'],
-            select: { hashtag: { select: { tag: true } } },
-            take: 3,
-          })
-        : [];
-      if (shared.length > 0) {
-        reasons.push({
-          code: 'liked_similar_tags',
-          tags: shared.map((s) => s.hashtag.tag),
-        });
-      }
-    }
-
-    if (await this.matchesTaste(viewer, post.id)) {
-      reasons.push({ code: 'similar_content' });
+    const said: Record<RankingReason, WhyReason> = {
+      close_friend: { code: 'close_friend', username },
+      following: { code: 'following', username },
+      interest: { code: 'similar_content' },
+      popular: { code: 'popular' },
+    };
+    const reasons = rankingReasons({
+      socialWeight: closeFriend
+        ? CLOSE_FRIEND_WEIGHT
+        : follows(post.profileId)
+          ? FOLLOWED_WEIGHT
+          : 1,
+      similarity,
+      performanceScore: post.performanceScore,
+    }).map((reason) => said[reason]);
+    if (coAuthor && !follows(post.profileId) && follows(coAuthor.profileId)) {
+      reasons.unshift({
+        code: 'following',
+        username: coAuthor.profile.username,
+      });
     }
     return reasons;
   }
 
-  // The same measure the For You feed ranks by: how close the post is to
-  // what the viewer liked lately.
-  private async matchesTaste(viewer: string, postId: string): Promise<boolean> {
-    const likes = await this.prisma.like.findMany({
-      where: { profileId: viewer, postId: { not: postId } },
-      orderBy: { createdAt: 'desc' },
-      take: RECENT_LIKES,
-      select: { postId: true },
-    });
-    if (likes.length === 0) return false;
-    const rows = await this.prisma.$queryRaw<{ score: number | null }[]>(
-      Prisma.sql`
-        SELECT 1 - (pe.vector <=> (
-          SELECT AVG(v.vector) FROM "post_embeddings" v
-          WHERE v."postId" = ANY(${likes.map((l) => l.postId)}::text[])
-        )) AS score
-        FROM "post_embeddings" pe
-        WHERE pe."postId" = ${postId}
-      `,
-    );
-    const score = rows[0]?.score;
-    return score != null && Number(score) > SIMILAR_SCORE;
+  // How close the post is to what the viewer likes, as For You measures it.
+  private async similarity(viewer: string, postId: string) {
+    const taste = await tasteOf(this.prisma, viewer, postId);
+    if (!taste) return null;
+    const [row] = await this.prisma.$queryRaw<{ similarity: number }[]>`
+      SELECT 1 - (pe.vector <=> ${taste}::vector) AS similarity
+      FROM "post_embeddings" pe
+      WHERE pe."postId" = ${postId}`;
+    return row?.similarity ?? null;
   }
 
   // The promotion of this post the feed gave this person: who paid and where

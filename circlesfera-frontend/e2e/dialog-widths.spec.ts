@@ -1,6 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { FIXTURES, prepareComposerSession } from './helpers/composer';
-import { prepareAuthenticatedSession, testProfile } from './helpers/session';
+import {
+  prepareAuthenticatedSession,
+  testPost,
+  testProfile,
+} from './helpers/session';
 
 // Captures go to this folder when it is given.
 const SHOTS = process.env.DIALOG_SHOTS;
@@ -82,6 +86,58 @@ for (const [label, viewport, max] of [
         .last()
         .click();
       await expectShortAndCentred(page, page.getByRole('dialog'), max);
+    });
+
+    test('why a post is shown, with every reason and what to say no to', async ({
+      page,
+    }) => {
+      await prepareComposerSession(page);
+      await page.route('**/api/v1/posts/post-1', (route) =>
+        route.fulfill({
+          json: testPost({
+            profileId: 'profile-ana',
+            profile: {
+              ...testProfile(),
+              id: 'profile-ana',
+              username: 'ana',
+            },
+          }),
+        }),
+      );
+      await page.route('**/api/v1/posts/post-1/why', (route) =>
+        route.fulfill({
+          json: {
+            reasons: [
+              { code: 'close_friend', username: 'ana' },
+              { code: 'similar_content' },
+              { code: 'popular' },
+              { code: 'new' },
+            ],
+          },
+        }),
+      );
+      await page.goto('/p/post-1');
+      await page.getByRole('button', { name: 'Más opciones' }).first().click();
+      await page.getByText('¿Por qué veo esto?').click();
+      const dialog = page.getByRole('dialog', { name: '¿Por qué veo esto?' });
+      await expect(dialog.getByText('No me interesa')).toBeVisible();
+      await expectShortAndCentred(page, dialog, max);
+      // Its name and its close stay on the screen, and its end can be reached.
+      const box = await dialog.boundingBox();
+      expect(box?.y).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+        viewport.height,
+      );
+      const undo = dialog.getByRole('link', { name: 'Preferencias de Feed' });
+      await undo.scrollIntoViewIfNeeded();
+      await expect(undo).toBeInViewport();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/why-${label}.png` });
+
+      await dialog
+        .getByRole('button', { name: 'Silenciar una palabra' })
+        .click();
+      await dialog.getByRole('textbox').fill('spoiler');
+      await expectShortAndCentred(page, dialog, max);
     });
 
     test('the longest name in the list of followers', async ({ page }) => {

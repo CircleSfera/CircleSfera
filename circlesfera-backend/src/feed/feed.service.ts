@@ -28,6 +28,13 @@ import {
   isTestViewerProfile,
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
+import {
+  CLOSE_FRIEND_WEIGHT,
+  FOLLOWED_WEIGHT,
+  type RankingReason,
+  rankingReasons,
+  tasteOf,
+} from '../common/ranking/ranking-reasons.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -42,6 +49,14 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 import { PaidPostsService } from './paid-posts.service.js';
 
 // The part of a cached feed's key that what its viewer asked for changes.
+// What the feed calls each reason among its signals.
+const SIGNALS: Record<RankingReason, string> = {
+  close_friend: 'close_friend',
+  following: 'following',
+  interest: 'interest_match',
+  popular: 'high_engagement',
+};
+
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
 
@@ -104,51 +119,28 @@ export class FeedService {
     return loadViewerContent(this.prisma, profileId);
   }
 
+  // Why the feed placed a post, by the same calculation that answers "Why am I
+  // seeing this?". A list that is not ranked says its own reason.
   private buildRecommendationMeta(
     rawData: {
-      social_weight?: number;
-      ai_score?: number;
+      social_weight?: unknown;
+      ai_score?: unknown;
       final_score?: number;
     } | null,
     performanceScore: number,
-    fallbackReason?: string,
+    listReason?: string,
   ) {
-    const signals: string[] = [];
-    let recommendationReason = fallbackReason || 'new';
-
-    if (rawData) {
-      if (rawData.social_weight === 2.0) {
-        recommendationReason = 'close_friend';
-        signals.push('close_friend');
-      } else if (rawData.social_weight === 1.5) {
-        recommendationReason = 'following';
-        signals.push('following');
-      }
-
-      if (rawData.ai_score && Number(rawData.ai_score) > 0.65) {
-        signals.push('interest_match');
-        if (recommendationReason === 'new') {
-          recommendationReason = 'interest';
-        }
-      }
-
-      if (performanceScore > 20) {
-        signals.push('high_engagement');
-        if (recommendationReason === 'new') {
-          recommendationReason = 'popular';
-        }
-      }
-
-      if (rawData.final_score != null) {
-        signals.push('ranked_for_you');
-      }
-    } else if (fallbackReason) {
-      signals.push(fallbackReason);
-    }
-
-    if (signals.length === 0) {
-      signals.push(recommendationReason);
-    }
+    const reasons = rankingReasons({
+      socialWeight: rawData?.social_weight,
+      similarity: rawData?.ai_score,
+      performanceScore,
+    });
+    const recommendationReason = listReason ?? reasons[0] ?? 'new';
+    const signals = listReason
+      ? [listReason]
+      : reasons.map((reason) => SIGNALS[reason]);
+    if (rawData?.final_score != null) signals.push('ranked_for_you');
+    if (signals.length === 0) signals.push(recommendationReason);
 
     return {
       recommendationReason,
@@ -188,48 +180,22 @@ export class FeedService {
     // Only fold asOf into the cache key once the client is continuing a
     // specific session (page > 1) -- page 1 keeps a TTL-shared key without
     // it, so unrelated users hitting page 1 around the same time still
-    // share a cache entry. The key's version (v5) keeps out any feed cached
+    // share a cache entry. The key's version (v6) keeps out any feed cached
     // under an older version, which followed other rules.
     // What the viewer set aside is in the key too: every page is made again
     // once they add something or take it back, so none repeats or lacks a post.
     const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, profileId)}`;
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
+      ? `feed:hybrid:v6:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v6:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
     // Build the hybrid feed
     try {
-      // Step A: Calculate the User's Average Vector Preference based on recent likes
-      const lastLikes = await this.prisma.like.findMany({
-        where: { profileId },
-        take: 20,
-        orderBy: { createdAt: 'desc' },
-        select: { postId: true },
-      });
-
-      const likedPostIds = lastLikes.map((l) => l.postId);
+      // Step A: What the viewer likes, from the latest posts they liked
+      const targetVectorStr = await tasteOf(this.prisma, profileId);
       const viewerIsTest = await isTestViewerProfile(this.prisma, profileId);
-
-      // If no likes, we skip vector search to avoid null vectors.
-      let targetVectorStr = '';
-
-      if (likedPostIds.length > 0) {
-        // Embeddings live in post_embeddings (not on posts).
-        const likedEmbeddings = await this.prisma.$queryRaw<
-          { vector: string }[]
-        >`
-          SELECT pe.vector::text AS vector
-          FROM "post_embeddings" pe
-          WHERE pe."postId" = ANY(${likedPostIds}::text[])
-          LIMIT 1
-        `;
-
-        if (likedEmbeddings[0]?.vector) {
-          targetVectorStr = likedEmbeddings[0].vector;
-        }
-      }
 
       // Step B: Execute the Hybrid SQL Query
       // We use $queryRaw to combine vector distance, time decay, and social relationships
@@ -240,11 +206,11 @@ export class FeedService {
         // Hybrid Query WITH AI Vector
         postsRaw = await this.prisma.$queryRaw`
           WITH relationship_graph_raw AS (
-            SELECT "followingId", 1.5 AS weight
+            SELECT "followingId", ${FOLLOWED_WEIGHT}::float8 AS weight
             FROM "follows"
             WHERE "followerId" = ${profileId} AND "status" = 'ACCEPTED'
             UNION ALL
-            SELECT "friendId" AS "followingId", 2.0 AS weight
+            SELECT "friendId" AS "followingId", ${CLOSE_FRIEND_WEIGHT}::float8 AS weight
             FROM "close_friends"
             WHERE "profileId" = ${profileId}
           ),
@@ -308,11 +274,11 @@ export class FeedService {
         // Hybrid Query WITHOUT AI Vector (User has no likes yet)
         postsRaw = await this.prisma.$queryRaw`
           WITH relationship_graph_raw AS (
-            SELECT "followingId", 1.5 AS weight
+            SELECT "followingId", ${FOLLOWED_WEIGHT}::float8 AS weight
             FROM "follows"
             WHERE "followerId" = ${profileId} AND "status" = 'ACCEPTED'
             UNION ALL
-            SELECT "friendId" AS "followingId", 2.0 AS weight
+            SELECT "friendId" AS "followingId", ${CLOSE_FRIEND_WEIGHT}::float8 AS weight
             FROM "close_friends"
             WHERE "profileId" = ${profileId}
           ),
@@ -808,10 +774,10 @@ export class FeedService {
     const viewerSettings =
       await this.getViewerContentSettings(currentProfileId);
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
-    // The key's version (v4) keeps out any feed cached under an older
+    // The key's version (v5) keeps out any feed cached under an older
     // version, which brings its own promoted posts.
     const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, currentProfileId)}`;
-    const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
+    const cacheKey = `feed:trending:v5:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) {
       return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
@@ -866,7 +832,6 @@ export class FeedService {
       const recommendationMeta = this.buildRecommendationMeta(
         null,
         post.performanceScore || 0,
-        'popular',
       );
 
       const finalPost = {
