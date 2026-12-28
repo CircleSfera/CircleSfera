@@ -69,6 +69,10 @@ export class FeedFanoutProcessor extends WorkerHost {
         return;
       }
 
+      // Its author sees it in Following too, among those of the people they
+      // follow.
+      await this.feedInbox.fanoutToFollowers([authorId], postId);
+
       let cursor: string | undefined;
       let followersCount = 0;
       let hasMore = true;

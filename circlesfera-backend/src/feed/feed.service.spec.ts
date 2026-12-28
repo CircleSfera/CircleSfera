@@ -114,6 +114,7 @@ describe('FeedService', () => {
     getInbox: vi.fn().mockResolvedValue([]),
     getInboxCount: vi.fn().mockResolvedValue(0),
     rebuildInbox: vi.fn().mockResolvedValue(0),
+    isOfThoseFollowed: vi.fn().mockResolvedValue(true),
   };
 
   const mockFeedPreferences = {
@@ -545,9 +546,10 @@ describe('FeedService', () => {
           },
         },
       ]);
-      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
+      const rebuilt =
+        await mockFeedInboxService.rebuildInbox.mock.calls[0][1]();
       expect(rebuilt.AND.at(-1).OR[0]).toEqual({
-        profileId: { in: ['friend'] },
+        profileId: { in: ['friend', 'user-1'] },
       });
     });
 
@@ -779,37 +781,43 @@ describe('FeedService', () => {
 
       expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
         'user-1',
-        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+        expect.any(Function),
       );
     });
 
-    it('makes no inbox of its own posts for someone who follows nobody yet', async () => {
-      mockFeedInboxService.getInbox.mockResolvedValue([]);
-      mockPrismaService.follow.findMany.mockResolvedValue([]);
-      mockPrismaService.post.findMany.mockResolvedValue([
-        { id: 'own', profileId: 'user-1', likes: [] },
-      ]);
-      mockPrismaService.post.count.mockResolvedValue(1);
+    it.each([
+      [1, 1],
+      [2, 0],
+    ])(
+      'makes the inbox again when it is not of those followed now, never in the middle of a scroll (page %i)',
+      async (page, times) => {
+        mockFeedInboxService.isOfThoseFollowed.mockResolvedValueOnce(false);
+        mockFeedInboxService.getInbox
+          .mockResolvedValueOnce(['since-followed'])
+          .mockResolvedValueOnce(['since-followed', 'earlier']);
+        mockPrismaService.post.findMany
+          .mockResolvedValueOnce([{ id: 'since-followed', likes: [] }])
+          .mockResolvedValueOnce([
+            { id: 'earlier', likes: [] },
+            { id: 'since-followed', likes: [] },
+          ]);
 
-      const { data } = await service.getFollowingFeed('user-1', {
-        page: 1,
-        limit: 10,
-      });
+        const { data } = await service.getFollowingFeed('user-1', {
+          page,
+          limit: 10,
+        });
 
-      // Shown to them, read from the database.
-      expect(data.map((p: { id: string }) => p.id)).toEqual(['own']);
-      await vi.waitFor(() =>
-        expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalled(),
-      );
-      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
-      expect(rebuilt.AND.at(-1).OR).toEqual([
-        { profileId: { in: [] } },
-        {
-          collaborator: { status: 'ACCEPTED', profileId: { in: [] } },
-          profileId: { notIn: ['user-1'] },
-        },
-      ]);
-    });
+        expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledTimes(times);
+        expect(data.map((p: { id: string }) => p.id)).toEqual(
+          times ? ['since-followed', 'earlier'] : ['since-followed'],
+        );
+        mockFeedInboxService.isOfThoseFollowed
+          .mockReset()
+          .mockResolvedValue(true);
+        mockFeedInboxService.getInbox.mockReset().mockResolvedValue([]);
+        mockPrismaService.post.findMany.mockReset();
+      },
+    );
 
     it('handles Redis failure (null) safely by falling back to SQL without triggering rebuild (REDIS-002)', async () => {
       // Redis unavailable returns null
@@ -868,7 +876,7 @@ describe('FeedService', () => {
       await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
       expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
         'user-1',
-        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+        expect.any(Function),
       );
     });
 

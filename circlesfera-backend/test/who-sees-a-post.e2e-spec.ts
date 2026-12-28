@@ -219,9 +219,25 @@ describe('Who sees a post (e2e)', () => {
       );
     expect(await following()).toEqual(['own']);
     await createFollow(prisma, newcomer, openAuthor.id);
+    // Read twice: the second time what was made the first is there.
+    for (const _again of [1, 2]) {
+      const read = await following();
+      expect(read).toEqual(
+        expect.arrayContaining(['open', 'open for followers', 'own']),
+      );
+      expect(read).not.toContain('closed');
+    }
+    // The earlier posts of someone followed later come too.
+    await createFollow(prisma, newcomer, closedAuthor.id);
     expect(await following()).toEqual(
-      expect.arrayContaining(['open', 'open for followers', 'own']),
+      expect.arrayContaining(['closed', 'open', 'own']),
     );
+    await prisma.follow.deleteMany({
+      where: { followerId: newcomer, followingId: closedAuthor.id },
+    });
+    expect(await following()).not.toContain('closed');
+    await createFollow(prisma, newcomer, closedAuthor.id);
+    expect(await following()).toContain('closed');
   });
 
   it("follows the author's audience on the Profile of whoever co-authors the post", async () => {

@@ -554,17 +554,20 @@ export class FeedService {
         ],
       };
     };
-    // The inbox holds what others publish. With its own posts in it, that of
-    // someone who follows nobody yet would no longer count as empty, and hide
-    // the posts of those they follow next.
-    const rebuildInbox = async () =>
-      this.feedInbox.rebuildInbox(profileId, {
+    const rebuildInbox = () =>
+      this.feedInbox.rebuildInbox(profileId, async () => ({
         ...shown,
-        AND: [...mayShow, await authoredBy(new Set([profileId]))],
-      });
-    // It holds what may no longer be shown: it is made again and read once
-    // more, so the page comes full and the next ones follow it.
-    if (inboxPostIds && rawPosts.length < inboxPostIds.length) {
+        AND: [...mayShow, await authoredBy(new Set())],
+      }));
+    // It holds what may no longer be shown, or was not made for those followed
+    // now: it is made again and read once more, so the page comes full and the
+    // next ones follow it. Whom it follows is looked at on the first page
+    // only: a scroll already started keeps its order.
+    const isOld =
+      inboxPostIds !== null &&
+      (rawPosts.length < inboxPostIds.length ||
+        (page === 1 && !(await this.feedInbox.isOfThoseFollowed(profileId))));
+    if (isOld) {
       await rebuildInbox();
       ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
     }
@@ -604,7 +607,7 @@ export class FeedService {
         );
 
         // Trigger background rebuild of Redis inbox if empty on initial page
-        if (page === 1) {
+        if (page === 1 && !isOld) {
           rebuildInbox().catch((err) => {
             this.logger.warn(
               `Background inbox rebuild failed for ${profileId}: ${err}`,

@@ -481,6 +481,7 @@ describe('Failure Injection & Recovery Invariants', () => {
         getInbox: vi.fn(),
         getInboxCount: vi.fn(),
         rebuildInbox: vi.fn().mockResolvedValue(undefined),
+        isOfThoseFollowed: vi.fn().mockResolvedValue(true),
       } as unknown as FeedInboxService;
 
       const mockFeedPreferences = {
@@ -534,7 +535,7 @@ describe('Failure Injection & Recovery Invariants', () => {
 
       expect(mockFeedInbox.rebuildInbox).toHaveBeenCalledWith(
         'profile-reader',
-        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+        expect.any(Function),
       );
     });
 
