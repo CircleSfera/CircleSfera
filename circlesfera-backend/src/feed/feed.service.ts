@@ -468,11 +468,6 @@ export class FeedService {
       ...prefs.hiddenAuthorIds,
     ]);
     mutedIds.delete(profileId);
-    const muted = [...mutedIds];
-    // A post whose author the viewer muted or hid stays out, even when
-    // someone it follows co-authors it.
-    const authorFilter =
-      muted.length > 0 ? { profileId: { notIn: muted } } : {};
     const preferenceFilter =
       prefs.hiddenPostIds.length > 0
         ? { id: { notIn: prefs.hiddenPostIds } }
@@ -485,25 +480,6 @@ export class FeedService {
           })
         : list;
 
-    const follows = await this.prisma.follow.findMany({
-      where: { followerId: profileId, status: 'ACCEPTED' },
-      select: { followingId: true },
-    });
-    // Its own posts, those of the Profiles it follows, and those they accepted
-    // to author too.
-    const authoredBy = (
-      ids: string[],
-      others: Prisma.PostWhereInput = {},
-    ): Prisma.PostWhereInput => ({
-      OR: [
-        { profileId: { in: ids } },
-        {
-          collaborator: { status: 'ACCEPTED', profileId: { in: ids } },
-          ...others,
-        },
-      ],
-    });
-    const followed = [...follows.map((f) => f.followingId), profileId];
     // What the feed may show, read from the inbox or not: the inbox keeps a
     // post after the viewer stops following its author, or its author closes
     // it.
@@ -521,21 +497,75 @@ export class FeedService {
     ];
 
     // 1. Try to read from Redis Inbox (Fast Path)
-    const inboxPostIds = await this.feedInbox.getInbox(profileId, skip, limit);
-
-    if (inboxPostIds !== null && inboxPostIds.length > 0) {
-      this.logger.debug(
-        `Fetching ${inboxPostIds.length} posts from Redis inbox for user ${profileId}`,
-      );
-
-      const rawPosts = await this.prisma.post.findMany({
+    const followedByViewer: Prisma.ProfileWhereInput = {
+      followers: { some: { followerId: profileId, status: 'ACCEPTED' } },
+    };
+    const readInbox = async () => {
+      const ids = await this.feedInbox.getInbox(profileId, skip, limit);
+      if (!ids?.length) return { ids, posts: [] };
+      const found = await this.prisma.post.findMany({
         where: {
           ...shown,
-          id: { in: inboxPostIds },
-          AND: [...mayShow, authoredBy(followed)],
+          id: { in: ids },
+          AND: [
+            ...mayShow,
+            {
+              OR: [
+                { profileId },
+                { profile: followedByViewer },
+                {
+                  collaborator: {
+                    status: 'ACCEPTED',
+                    OR: [{ profileId }, { profile: followedByViewer }],
+                  },
+                },
+              ],
+            },
+          ],
         },
         include: this.postHydrationInclude(profileId),
       });
+      return { ids, posts: found };
+    };
+    let { ids: inboxPostIds, posts: rawPosts } = await readInbox();
+    // Its own posts, those of the Profiles it follows, and those they accepted
+    // to author too; without those of some authors, whoever co-authors them.
+    const authoredBy = async (
+      without: Set<string>,
+    ): Promise<Prisma.PostWhereInput> => {
+      const follows = await this.prisma.follow.findMany({
+        where: { followerId: profileId, status: 'ACCEPTED' },
+        select: { followingId: true },
+      });
+      const ids = [...follows.map((f) => f.followingId), profileId].filter(
+        (id) => !without.has(id),
+      );
+      return {
+        OR: [
+          { profileId: { in: ids } },
+          {
+            collaborator: { status: 'ACCEPTED', profileId: { in: ids } },
+            ...(without.size > 0 ? { profileId: { notIn: [...without] } } : {}),
+          },
+        ],
+      };
+    };
+    const rebuildInbox = async () =>
+      this.feedInbox.rebuildInbox(profileId, {
+        ...shown,
+        AND: [...mayShow, await authoredBy(new Set())],
+      });
+    // It holds what may no longer be shown: it is made again and read once
+    // more, so the page comes full and the next ones follow it.
+    if (inboxPostIds && rawPosts.length < inboxPostIds.length) {
+      await rebuildInbox();
+      ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
+    }
+
+    if (inboxPostIds !== null && inboxPostIds.length > 0) {
+      this.logger.debug(
+        `Fetched ${inboxPostIds.length} posts from Redis inbox for user ${profileId}`,
+      );
 
       // Maintain Redis order (chronological by push time). The viewer's
       // filters apply here, after the read, so a post kept out only by a
@@ -551,21 +581,6 @@ export class FeedService {
               !hiddenPostIds.has(p.id),
           ),
       );
-
-      // Prune stale or deleted post IDs from Redis inbox
-      if (rawPosts.length < inboxPostIds.length) {
-        const foundIds = new Set(rawPosts.map((p) => p.id));
-        const staleIds = inboxPostIds.filter((id) => !foundIds.has(id));
-        if (staleIds.length > 0) {
-          this.feedInbox
-            .removePostsFromInbox(profileId, staleIds)
-            .catch((err) => {
-              this.logger.warn(
-                `Failed to prune stale posts from inbox for ${profileId}: ${err}`,
-              );
-            });
-        }
-      }
 
       total = (await this.feedInbox.getInboxCount(profileId)) ?? posts.length;
     } else {
@@ -583,7 +598,7 @@ export class FeedService {
 
         // Trigger background rebuild of Redis inbox if empty on initial page
         if (page === 1) {
-          this.feedInbox.rebuildInbox(profileId).catch((err) => {
+          rebuildInbox().catch((err) => {
             this.logger.warn(
               `Background inbox rebuild failed for ${profileId}: ${err}`,
             );
@@ -596,13 +611,7 @@ export class FeedService {
         ...shown,
         type: 'POST',
         ...preferenceFilter,
-        AND: [
-          ...mayShow,
-          authoredBy(
-            followed.filter((id) => !mutedIds.has(id)),
-            authorFilter,
-          ),
-        ],
+        AND: [...mayShow, await authoredBy(mutedIds)],
       };
 
       const [fallbackPosts, fallbackTotal] = await Promise.all([

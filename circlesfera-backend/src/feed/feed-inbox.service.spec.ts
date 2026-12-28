@@ -27,7 +27,6 @@ describe('FeedInboxService', () => {
     pipeline: vi.fn(() => mockPipeline),
     zrevrange: vi.fn(),
     zcard: vi.fn(),
-    zrem: vi.fn().mockResolvedValue(1),
     llen: vi.fn(),
     del: vi.fn().mockResolvedValue(1),
     disconnect: vi.fn(),
@@ -189,70 +188,26 @@ describe('FeedInboxService', () => {
     });
   });
 
-  describe('removePostsFromInbox (Stale Post Eviction)', () => {
-    it('should evict specific post IDs from user inbox', async () => {
-      await service.removePostsFromInbox('profile-1', [
-        'post-deleted-1',
-        'post-deleted-2',
-      ]);
-
-      expect(mockRedisClient.zrem).toHaveBeenCalledWith(
-        'user:profile-1:inbox',
-        'post-deleted-1',
-        'post-deleted-2',
-      );
-    });
-
-    it('should do nothing if postIds is empty', async () => {
-      await service.removePostsFromInbox('profile-1', []);
-
-      expect(mockRedisClient.zrem).not.toHaveBeenCalled();
-    });
-
-    it('catches and logs error when zrem fails', async () => {
-      mockRedisClient.zrem.mockRejectedValueOnce(new Error('zrem failed'));
-      await expect(
-        service.removePostsFromInbox('profile-1', ['p-1']),
-      ).resolves.not.toThrow();
-    });
-  });
-
   describe('rebuildInbox (Rebuild Semantics)', () => {
-    it('should return 0 if user follows no profiles', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([]);
+    const where = { profileId: { in: ['creator-A', 'creator-B'] } };
 
-      const count = await service.rebuildInbox('profile-1');
-
-      expect(count).toBe(0);
-      expect(mockRedisClient.del).toHaveBeenCalledWith('user:profile-1:inbox');
-      expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
-    });
-
-    it('returns 0 when followed profiles have no recent posts', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([
-        { followingId: 'creator-A' },
-      ]);
+    it('returns 0 when there is nothing to show', async () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
 
-      const count = await service.rebuildInbox('viewer-empty');
+      const count = await service.rebuildInbox('viewer-empty', where);
       expect(count).toBe(0);
     });
 
     it('catches error and returns 0 when rebuild throws', async () => {
-      mockPrismaService.follow.findMany.mockRejectedValueOnce(
+      mockPrismaService.post.findMany.mockRejectedValueOnce(
         new Error('DB crash'),
       );
 
-      const count = await service.rebuildInbox('viewer-err');
+      const count = await service.rebuildInbox('viewer-err', where);
       expect(count).toBe(0);
     });
 
     it('should query canonical DB posts from followed profiles and populate Redis ZSET', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([
-        { followingId: 'creator-A' },
-        { followingId: 'creator-B' },
-      ]);
-
       const now = new Date();
       const earlier = new Date(now.getTime() - 60000);
       mockPrismaService.post.findMany.mockResolvedValueOnce([
@@ -260,34 +215,21 @@ describe('FeedInboxService', () => {
         { id: 'post-2', createdAt: earlier },
       ]);
 
-      const count = await service.rebuildInbox('viewer-1');
+      const count = await service.rebuildInbox('viewer-1', where);
 
       expect(count).toBe(2);
       // 1. Invalidates existing inbox
       expect(mockRedisClient.del).toHaveBeenCalledWith('user:viewer-1:inbox');
 
-      // 2. Queries follows
-      expect(mockPrismaService.follow.findMany).toHaveBeenCalledWith({
-        where: { followerId: 'viewer-1', status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-
-      // 3. Queries canonical published posts
+      // 2. Queries the posts it was asked for
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith({
-        where: {
-          profileId: { in: ['creator-A', 'creator-B'] },
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-          visibility: { in: ['PUBLIC', 'FOLLOWERS'] },
-        },
+        where,
         select: { id: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: 1000,
       });
 
-      // 4. Pipelined zadd
+      // 3. Pipelined zadd
       expect(mockPipeline.zadd).toHaveBeenCalledWith(
         'user:viewer-1:inbox',
         now.getTime(),

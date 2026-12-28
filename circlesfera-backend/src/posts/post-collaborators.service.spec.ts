@@ -6,7 +6,10 @@ import {
 } from './post-collaborators.service.js';
 
 const isBlockedEitherWay = vi.hoisted(() => vi.fn());
-vi.mock('../common/policies/block.policy.js', () => ({ isBlockedEitherWay }));
+vi.mock('../common/policies/block.policy.js', () => ({
+  isBlockedEitherWay,
+  visibleToViewerWhere: vi.fn().mockResolvedValue({}),
+}));
 
 describe('PostCollaboratorsService', () => {
   const prisma = {

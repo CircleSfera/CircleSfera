@@ -101,7 +101,6 @@ describe('FeedService', () => {
   const mockFeedInboxService = {
     getInbox: vi.fn().mockResolvedValue([]),
     getInboxCount: vi.fn().mockResolvedValue(0),
-    removePostsFromInbox: vi.fn().mockResolvedValue(undefined),
     rebuildInbox: vi.fn().mockResolvedValue(0),
   };
 
@@ -496,7 +495,11 @@ describe('FeedService', () => {
     });
 
     it('reads from the inbox only what the viewer may open, by those it still follows', async () => {
-      mockFeedInboxService.getInbox.mockResolvedValue(['closed-since']);
+      // Made again without it, the inbox is empty.
+      mockFeedInboxService.getInbox
+        .mockResolvedValueOnce(['closed-since'])
+        .mockResolvedValue([]);
+      mockPrismaService.post.count.mockResolvedValue(0);
       mockPrismaService.follow.findMany.mockResolvedValue([
         { followingId: 'friend' },
       ]);
@@ -517,11 +520,23 @@ describe('FeedService', () => {
           AND: [{ blockedBy: { none: { blockerId: 'user-1' } } }, {}],
         },
       });
-      expect(by.OR[0]).toEqual({ profileId: { in: ['friend', 'user-1'] } });
-      expect(mockFeedInboxService.removePostsFromInbox).toHaveBeenCalledWith(
-        'user-1',
-        ['closed-since'],
-      );
+      const follows = {
+        followers: { some: { followerId: 'user-1', status: 'ACCEPTED' } },
+      };
+      expect(by.OR).toEqual([
+        { profileId: 'user-1' },
+        { profile: follows },
+        {
+          collaborator: {
+            status: 'ACCEPTED',
+            OR: [{ profileId: 'user-1' }, { profile: follows }],
+          },
+        },
+      ]);
+      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
+      expect(rebuilt.AND.at(-1).OR[0]).toEqual({
+        profileId: { in: ['friend', 'user-1'] },
+      });
     });
 
     it("applies the viewer's mutes, hidden authors and posts, and muted words to the inbox, keeping them in it", async () => {
@@ -568,7 +583,7 @@ describe('FeedService', () => {
         'own',
       ]);
       // Kept out, not removed: they come back when the filter ends.
-      expect(mockFeedInboxService.removePostsFromInbox).not.toHaveBeenCalled();
+      expect(mockFeedInboxService.rebuildInbox).not.toHaveBeenCalled();
     });
 
     it('leaves out a post a followed Profile co-authors when the viewer muted its author', async () => {
@@ -720,17 +735,15 @@ describe('FeedService', () => {
       expect(result.data[0].shouldBlurSensitive).toBe(true);
     });
 
-    it('prunes stale/deleted post IDs from Redis inbox when DB returns fewer posts', async () => {
-      mockFeedInboxService.getInbox.mockResolvedValueOnce([
-        'post-active',
-        'post-deleted',
-      ]);
+    it('fills the page again when the inbox holds posts that may no longer be shown', async () => {
+      mockFeedInboxService.getInbox
+        .mockResolvedValueOnce(['post-deleted', 'post-closed'])
+        .mockResolvedValueOnce(['post-active']);
       mockFeedInboxService.getInboxCount.mockResolvedValueOnce(2);
 
-      // Only post-active exists in DB
-      mockPrismaService.post.findMany.mockResolvedValueOnce([
-        { id: 'post-active', likes: [] },
-      ]);
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'post-active', likes: [] }]);
 
       const result = await service.getFollowingFeed('user-1', {
         page: 1,
@@ -739,10 +752,7 @@ describe('FeedService', () => {
 
       expect(result.data).toHaveLength(1);
       expect(result.data[0].id).toBe('post-active');
-      expect(mockFeedInboxService.removePostsFromInbox).toHaveBeenCalledWith(
-        'user-1',
-        ['post-deleted'],
-      );
+      expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledTimes(1);
     });
 
     it('triggers background rebuild of inbox when empty on page 1', async () => {
@@ -755,7 +765,10 @@ describe('FeedService', () => {
 
       await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
 
-      expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith('user-1');
+      expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+      );
     });
 
     it('handles Redis failure (null) safely by falling back to SQL without triggering rebuild (REDIS-002)', async () => {
@@ -801,22 +814,6 @@ describe('FeedService', () => {
       expect(result.meta.total).toBe(1);
     });
 
-    it('catches and logs warning when prune stale posts fails', async () => {
-      mockFeedInboxService.getInbox.mockResolvedValueOnce(['p1', 'p2']);
-      mockPrismaService.post.findMany.mockResolvedValueOnce([
-        { id: 'p1', likes: [] },
-      ]);
-      mockFeedInboxService.removePostsFromInbox.mockRejectedValueOnce(
-        new Error('Redis fail'),
-      );
-
-      await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
-      expect(mockFeedInboxService.removePostsFromInbox).toHaveBeenCalledWith(
-        'user-1',
-        ['p2'],
-      );
-    });
-
     it('catches and logs warning when background rebuild fails', async () => {
       mockFeedInboxService.getInbox.mockResolvedValueOnce([]);
       mockFeedInboxService.rebuildInbox.mockRejectedValueOnce(
@@ -829,7 +826,10 @@ describe('FeedService', () => {
       mockPrismaService.post.count.mockResolvedValueOnce(0);
 
       await service.getFollowingFeed('user-1', { page: 1, limit: 10 });
-      expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith('user-1');
+      expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
+      );
     });
 
     it('filters hidden posts, authors, and muted keywords in SQL fallback', async () => {

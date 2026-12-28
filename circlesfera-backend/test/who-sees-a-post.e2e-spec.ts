@@ -193,16 +193,21 @@ describe('Who sees a post (e2e)', () => {
     const [closedPost] = [...names].find(([, name]) => name === 'closed') ?? [
       '',
     ];
+    // The closed one is the newest of the inbox, and the page holds one.
     const following = async () => {
       await inbox.fanoutToFollowers([reader], closedPost);
       return ours(
-        (await feed.getFollowingFeed(reader, { page: 1, limit: 50 })).data,
+        (await feed.getFollowingFeed(reader, { page: 1, limit: 1 })).data,
       );
     };
+    await createFollow(prisma, reader, openAuthor.id);
     await createFollow(prisma, reader, closedAuthor.id);
-    expect(await following()).toContain('closed');
-    await prisma.follow.deleteMany({ where: { followerId: reader } });
-    expect(await following()).toEqual([]);
+    expect(await following()).toEqual(['closed']);
+    await prisma.follow.deleteMany({
+      where: { followerId: reader, followingId: closedAuthor.id },
+    });
+    // Another takes its place: the page is not left empty.
+    expect(await following()).toEqual(['open Frame']);
   });
 
   it("follows the author's audience on the Profile of whoever co-authors the post", async () => {

@@ -1,7 +1,12 @@
 import type { Prisma } from '@prisma/client';
+import { accessiblePostsWhere } from '../common/policies/post-access.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 
-type PinReader = Pick<Prisma.TransactionClient, 'post' | 'postCollaborator'>;
+type PinReader = Pick<
+  Prisma.TransactionClient,
+  'post' | 'postCollaborator' | 'profile' | 'user'
+> &
+  Parameters<typeof accessiblePostsWhere>[0];
 
 // How many posts a Profile has pinned on its profile: its own, and those it
 // co-authors and pinned as collaborator. Archived, deleted and removed posts
@@ -19,7 +24,10 @@ export async function countProfilePins(
         profileId,
         status: 'ACCEPTED',
         pinnedAt: { not: null },
-        post: LISTED_POST,
+        // One it may no longer open is not on its profile either.
+        post: {
+          AND: [LISTED_POST, await accessiblePostsWhere(db, profileId)],
+        },
       },
     }),
   ]);

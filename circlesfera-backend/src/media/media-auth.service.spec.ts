@@ -1289,11 +1289,11 @@ describe('MediaAuthService', () => {
     });
 
     it.each([
-      ['an archived post or frame', { archivedAt: new Date() }],
-      ['one scheduled for later', { scheduledStatus: 'SCHEDULED' }],
+      ['an archived post or frame', { archivedAt: new Date() }, false],
+      ['one scheduled for later', { scheduledStatus: 'SCHEDULED' }, true],
     ])(
       'gives a file of %s, or of a comment on one, to its author only',
-      async (_what, state) => {
+      async (_what, state, staffMay) => {
         const archivedPost = {
           ...publicPost('VISIBLE'),
           deletedAt: null,
@@ -1330,10 +1330,20 @@ describe('MediaAuthService', () => {
                 '/uploads/x.jpg',
                 user,
                 profile,
-                staff,
+                notStaff,
               ),
             ).toBe(false);
           }
+          // Staff who moderate content may have to judge a scheduled one.
+          match();
+          expect(
+            await service.isAccessAllowed(
+              '/uploads/x.jpg',
+              'viewer-u',
+              'viewer-1',
+              staff,
+            ),
+          ).toBe(staffMay);
           match();
           expect(
             await service.isAccessAllowed(

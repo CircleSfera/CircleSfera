@@ -1718,6 +1718,7 @@ describe('PostsService', () => {
           update: vi.fn(async ({ data }) => ({ id: 'post-1', ...data })),
         },
         postCollaborator: { count: vi.fn().mockResolvedValue(0) },
+        user: { findMany: vi.fn().mockResolvedValue([]) },
         $queryRaw: vi.fn().mockResolvedValue([]),
       };
       (mockPrismaService as any).$transaction = vi.fn((cb: any) => cb(tx));
@@ -1752,6 +1753,13 @@ describe('PostsService', () => {
           profileId: 'author-1',
           status: 'ACCEPTED',
           pinnedAt: { not: null },
+          // One its author closed to it is not on its profile.
+          post: {
+            AND: [
+              expect.objectContaining({ archivedAt: null }),
+              { OR: [{ profileId: 'author-1' }, expect.any(Object)] },
+            ],
+          },
         }),
       });
       expect(tx.post.update).not.toHaveBeenCalled();

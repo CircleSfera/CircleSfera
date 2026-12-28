@@ -65,7 +65,7 @@ interface MessageAccess {
  * │ Post author == viewer   │ Yes                                          │
  * │ Private account's post  │ Only if viewer follows the author            │
  * │ Post is FOLLOWERS-only  │ Only if viewer follows the author            │
- * │ Post is PRIVATE (CF)    │ Only if viewer is in author's Close Friends  │
+ * │ Post is PRIVATE         │ No: its author only                          │
  * └─────────────────────────┴───────────────────────────────────────────────┘
  *
  * Story: author always allowed;
@@ -458,6 +458,12 @@ export class MediaAuthService {
     // waits in their Recently deleted; a post they archived likewise, while
     // it is in their archive, and one scheduled for later until it is
     // published. The other rows naming the file are still checked.
+    // Staff who moderate content still see one scheduled for later: the
+    // automatic checks may ask them to look at it.
+    const staffSeeScheduled =
+      [...postMedia, ...comment].some(
+        (item) => item.post.scheduledStatus === 'SCHEDULED',
+      ) && (await isStaff('content'));
     const ownersOnly = (post: {
       deletedAt: Date | null;
       archivedAt: Date | null;
@@ -465,7 +471,7 @@ export class MediaAuthService {
     }) =>
       !!post.deletedAt ||
       !!post.archivedAt ||
-      post.scheduledStatus === 'SCHEDULED';
+      (post.scheduledStatus === 'SCHEDULED' && !staffSeeScheduled);
     const deletedPostMedia = postMedia.filter((media) =>
       ownersOnly(media.post),
     );

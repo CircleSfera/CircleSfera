@@ -1,5 +1,5 @@
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InteractiveService } from './interactive.service.js';
@@ -31,6 +31,8 @@ describe('InteractiveService', () => {
     story: {
       findUnique: vi.fn(),
     },
+    follow: { findUnique: vi.fn().mockResolvedValue(null) },
+    closeFriend: { findUnique: vi.fn().mockResolvedValue(null) },
     storySticker: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
@@ -473,6 +475,52 @@ describe('InteractiveService', () => {
       settings: { question: '¿Playa?', options: ['Sí', 'No'] },
       story: { profileId: 'author' },
     };
+    const story = {
+      profileId: 'author',
+      expiresAt: new Date('2027-01-01'),
+      isCloseFriendsOnly: false,
+      moderationStatus: 'VISIBLE',
+      deletedAt: null,
+      profile: { privacyLevel: 'PUBLIC' },
+    };
+
+    beforeEach(() => {
+      mockPrismaService.story.findUnique.mockResolvedValue(story);
+    });
+    afterEach(() => {
+      mockPrismaService.story.findUnique.mockReset();
+      mockPrismaService.storySticker.findFirst.mockReset();
+      mockPrismaService.storySticker.findFirst.mockResolvedValue(null);
+    });
+
+    it.each([
+      ['a private Profile', { profile: { privacyLevel: 'PRIVATE' } }],
+      ['close friends only', { isCloseFriendsOnly: true }],
+    ])(
+      'takes no vote or answer, and tells nothing, of a story of %s to whoever may not see it',
+      async (_whose, closed) => {
+        mockPrismaService.story.findUnique.mockResolvedValue({
+          ...story,
+          ...closed,
+        });
+        mockPrismaService.storySticker.findFirst.mockResolvedValue(storyPoll);
+
+        for (const tried of [
+          () => service.votePoll('viewer', 'st-poll', 1),
+          () => service.getPoll('st-poll', 'viewer'),
+          () => service.answerQna('viewer', 'st-q', 'Hola'),
+          () => service.getQnaBox('st-q', 'viewer'),
+        ]) {
+          await expect(tried()).rejects.toThrow('Story not found');
+        }
+        expect(
+          mockPrismaService.storyStickerResponse.upsert,
+        ).not.toHaveBeenCalled();
+        expect(
+          mockPrismaService.storyStickerResponse.create,
+        ).not.toHaveBeenCalled();
+      },
+    );
 
     it('records a vote on the sticker and answers in the poll shape', async () => {
       mockPrismaService.storySticker.findFirst.mockResolvedValue(storyPoll);
@@ -517,7 +565,7 @@ describe('InteractiveService', () => {
       mockPrismaService.storySticker.findFirst.mockResolvedValueOnce(storyPoll);
       mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });
       await expect(service.getPoll('st-poll', 'viewer')).rejects.toThrow(
-        AppException,
+        'Story not found',
       );
     });
 
