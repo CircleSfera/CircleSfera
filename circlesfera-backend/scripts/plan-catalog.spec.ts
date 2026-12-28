@@ -231,6 +231,15 @@ describe('priceProblems', () => {
     ).toEqual(['Plus: the default price its VAT is exclusive, not inclusive']);
   });
 
+  it('refuses a price charged every few months', () => {
+    expect(
+      priceProblems(
+        monthly(399, { recurring: { interval: 'month', interval_count: 3 } }),
+        plan('Plus'),
+      ),
+    ).toEqual(['Plus: the default price it is not monthly']);
+  });
+
   it('names everything wrong with the default price', () => {
     expect(
       priceProblems(

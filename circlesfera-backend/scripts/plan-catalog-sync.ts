@@ -69,19 +69,24 @@ export async function syncPlanCatalog({
   let toCreate = false;
 
   for (const plan of PLAN_CATALOG) {
+    // The product the plan is sold with here, whatever it is called there.
+    const isOfStoredPlan = ({ id }: ProviderProduct) =>
+      stored.some(
+        (row) =>
+          row.stripeProductId === id &&
+          row.name === plan.name &&
+          !isRetiredPlan(row),
+      );
     const found = findProviderProduct(products, plan);
     if (found.missing) {
+      found.product = products.find(isOfStoredPlan);
+    }
+    if (found.missing && !found.product) {
       archived ??= await listProducts(stripe, false);
-      // By its label, or as the product of the plan stored here.
       const withdrawn = archived.find(
         (candidate) =>
           candidate.metadata?.circlesfera_plan === plan.name ||
-          stored.some(
-            (row) =>
-              row.stripeProductId === candidate.id &&
-              row.name === plan.name &&
-              !isRetiredPlan(row),
-          ),
+          isOfStoredPlan(candidate),
       );
       if (withdrawn) {
         problems.push(

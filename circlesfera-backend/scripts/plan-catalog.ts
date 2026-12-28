@@ -299,7 +299,13 @@ export function priceProblems(
   }
   const problems: string[] = [];
   if (!price.active) problems.push('it is archived');
-  if (price.recurring?.interval !== 'month') problems.push('it is not monthly');
+  // Once a month, never every two or more.
+  if (
+    price.recurring?.interval !== 'month' ||
+    (price.recurring.interval_count ?? 1) !== 1
+  ) {
+    problems.push('it is not monthly');
+  }
   if (price.currency !== 'eur') problems.push(`it is in ${price.currency}`);
   if (price.unit_amount !== plan.priceCents) {
     problems.push(`it is ${price.unit_amount} cents, not ${plan.priceCents}`);

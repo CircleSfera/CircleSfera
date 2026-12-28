@@ -518,6 +518,24 @@ describe('syncPlanCatalog', () => {
     expect(database.onSale()).toEqual([...RETIRED_PLAN_NAMES, 'Business']);
   });
 
+  it('keeps the product of a stored plan that was given another name there', async () => {
+    const business = provider.addProduct('CircleSfera Business');
+    provider.addPrice(business.id, 'month', 4999);
+    provider.addPrice(business.id, 'year', 49990);
+    database.add('Business', 4999, { stripeProductId: business.id });
+
+    expect(await sync()).toEqual([]);
+    expect(provider.products.map((product) => product.name)).toEqual([
+      'CircleSfera Business',
+      'Plus',
+      'Creator',
+    ]);
+    expect(database.rows.find((row) => row.name === 'Business')).toMatchObject({
+      stripeProductId: business.id,
+      isActive: true,
+    });
+  });
+
   it('does not make again a price archived in the provider', async () => {
     await sync();
     const plus = provider.products.find((one) => one.name === 'Plus')!;
