@@ -66,6 +66,7 @@ import { GetPromotionsQuery } from './use-cases/content/queries/get-promotions.q
 import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.js';
 import { WaitlistOpeningController } from './waitlist-opening.controller.js';
 import { WaitlistOpeningService } from './waitlist-opening.service.js';
+import { WhoStaysService } from './who-stays.service.js';
 
 @Module({
   imports: [
@@ -120,6 +121,7 @@ import { WaitlistOpeningService } from './waitlist-opening.service.js';
     AdminRiskCasesService,
     AdminStatsService,
     RecurringIncomeService,
+    WhoStaysService,
     WaitlistOpeningService,
     // Content Use Cases & Queries
     DeleteCommentUseCase,

@@ -13,6 +13,7 @@ vi.mock('../../services/admin.service', () => ({
     getEnhancedStats: vi.fn(),
     getActivityChart: vi.fn(),
     getTopUsers: vi.fn(),
+    getWhoStays: vi.fn(),
   },
 }));
 vi.mock('../common/SafeResponsiveContainer', () => ({
@@ -214,6 +215,66 @@ describe('StatsTab', () => {
     api.getEnhancedStats.mockResolvedValue(stats() as never);
     api.getActivityChart.mockResolvedValue({ data: days } as never);
     api.getTopUsers.mockResolvedValue({ data: [] } as never);
+    api.getWhoStays.mockResolvedValue({
+      data: {
+        smallest: 10,
+        weeks: [
+          {
+            week: '2026-03-09',
+            people: null,
+            after1: null,
+            after7: null,
+            after30: null,
+            subscribed: null,
+          },
+          {
+            week: '2026-03-02',
+            people: 40,
+            after1: { counted: 40, active: 20 },
+            after7: { counted: 30, active: 9 },
+            after30: null,
+            subscribed: 3,
+          },
+        ],
+        all: {
+          after1: { counted: 40, active: 20 },
+          after7: { counted: 30, active: 9 },
+          after30: null,
+        },
+      },
+    } as never);
+  });
+
+  it('shows who stays by the week they joined, and nothing of a week of few', async () => {
+    renderWithProviders(<StatsTab />);
+    const row = async (name: string) =>
+      (await screen.findByRole('row', { name: new RegExp(`^${name}`) }))
+        .textContent;
+    expect(await row('Mar 2')).toBe('Mar 24050%30%–3');
+    expect(await row('Mar 9')).toBe('Mar 9Fewer than 10 people');
+    expect(await row('Total')).toBe('Total4050%30%–3');
+  });
+
+  it('says who stays could not be read, and reads it again', async () => {
+    api.getWhoStays.mockRejectedValueOnce(new Error('down'));
+    renderWithProviders(<StatsTab />);
+    await screen.findByText('It could not be loaded.');
+    fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    expect(await screen.findByRole('row', { name: /^Total/ })).toBeVisible();
+  });
+
+  it('says when there is nobody to count yet', async () => {
+    api.getWhoStays.mockResolvedValue({
+      data: {
+        smallest: 10,
+        weeks: [],
+        all: { after1: null, after7: null, after30: null },
+      },
+    } as never);
+    renderWithProviders(<StatsTab />);
+    expect(
+      await screen.findByText(/There is nobody to count yet/),
+    ).toBeInTheDocument();
   });
 
   it('shows placeholders while the figures load', () => {

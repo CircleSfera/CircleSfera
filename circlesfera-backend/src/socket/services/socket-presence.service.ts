@@ -21,12 +21,24 @@ export class SocketPresenceService {
   }
 
   /**
-   * Sets a user's presence state to online.
+   * Sets a user's presence state to online. They are here now: a server that
+   * stops without saying goodbye would otherwise lose that they came.
    */
   async setUserOnline(userId: string): Promise<void> {
     await this.prisma.user.update({
       where: { id: userId },
-      data: { isOnline: true },
+      data: { isOnline: true, lastSeenAt: new Date() },
+    });
+  }
+
+  /**
+   * Writes that these people are here now, for whoever stays connected all
+   * day: otherwise only coming and leaving is written.
+   */
+  async setStillHere(userIds: string[]): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: { in: userIds } },
+      data: { lastSeenAt: new Date() },
     });
   }
 

@@ -34,6 +34,7 @@ import { AdminEmptyState } from './AdminEmptyState';
 import { AdminListRow } from './AdminList';
 import { AdminPageHeader } from './AdminPageHeader';
 import StatCard from './StatCard';
+import { WhoStays } from './WhoStays';
 
 export default function StatsTab() {
   const { t, i18n } = useTranslation();
@@ -287,6 +288,8 @@ export default function StatsTab() {
           )}
         </div>
       </div>
+
+      <WhoStays />
 
       {stats?.recentActivity && stats.recentActivity.length > 0 && (
         <div className="glass-panel rounded-lg overflow-hidden">
