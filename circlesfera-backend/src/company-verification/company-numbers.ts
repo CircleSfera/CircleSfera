@@ -103,9 +103,11 @@ export function holdsPersonalId(application: { kind: string }): boolean {
   return application.kind === 'SOLE_TRADER';
 }
 
-// Only the last 4 characters.
+// Only the last 4 characters, and fewer of a short number, which they would
+// tell whole or nearly.
 export function maskNumber(value: string): string {
-  return `${MASK}${value.slice(-4)}`;
+  const shown = value.length >= 8 ? 4 : Math.floor(value.length / 4);
+  return `${MASK}${value.slice(value.length - shown)}`;
 }
 
 // What staff see of the numbers: in full, except a sole trader's (the VAT

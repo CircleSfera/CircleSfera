@@ -137,6 +137,18 @@ describe('company numbers at rest', () => {
   });
 });
 
+describe('maskNumber', () => {
+  it.each([
+    ['12345678Z', '••••678Z'],
+    ['12345678', '••••5678'],
+    ['1234567', '••••7'],
+    ['A12', '••••'],
+    ['12', '••••'],
+  ])('never tells a short number whole: %s', (number, shown) => {
+    expect(maskNumber(number)).toBe(shown);
+  });
+});
+
 describe('sealStoredNumbers', () => {
   const store = (
     rows: {
