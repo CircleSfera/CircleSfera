@@ -74,7 +74,7 @@ describe('AdminStatsService excludes Test Accounts', () => {
 });
 
 describe('AdminStatsService monetization tiers', () => {
-  it('tells each plan by what it includes, so the €9.99 plan once named Verified is Premium', async () => {
+  it('tells each plan by what it includes, those no longer sold too', async () => {
     const { service, prisma } = build();
     const plan = (name: string, priceCents: number, features: string[]) => ({
       plan: { name, priceCents, features },
@@ -86,6 +86,8 @@ describe('AdminStatsService monetization tiers', () => {
       findMany: vi
         .fn()
         .mockResolvedValue([
+          plan('Plus', 399, [badge, 'no_promoted_content', 'profile_colour']),
+          plan('Creator', 1499, [...elite, 'studio_pro']),
           plan('Verified', 499, [badge]),
           plan('Premium', 999, [badge, support]),
           plan('Verified', 999, [badge, support]),
@@ -99,11 +101,13 @@ describe('AdminStatsService monetization tiers', () => {
     const result = await service.getMonetizationAnalytics();
 
     expect(result.tierDistribution).toEqual({
+      PLUS: 1,
+      // Creator and the Elite Creator before it.
+      ELITE: 2,
+      BUSINESS: 1,
       VERIFIED: 1,
       PREMIUM: 2,
-      ELITE: 1,
-      BUSINESS: 1,
-      // The add-on counts on its own; Elite and Business include it too.
+      // The add-on counts on its own; Creator and Business include it too.
       STUDIO_PRO: 1,
     });
   });

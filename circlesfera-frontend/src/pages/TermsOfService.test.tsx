@@ -9,6 +9,12 @@ const ES_TEAMS =
 const EN_TEAMS =
   "Teams on a Business profile. The owner of a Business profile on the Business plan can invite up to 5 people to work on it. Each person uses their own account, must have two-step verification on to join, and has a role: an Administrator can publish, answer comments, see the statistics and edit the profile; an Editor can publish, answer comments and see the statistics. What a member publishes is shown as published by the Business profile, and the owner can see which person did what. Only the owner reads direct messages, creates promotions, manages the plan and the team, and can delete the profile. The owner is responsible for the profile and for what the team does on it. A member's access is paused while the profile is not on the Business plan, and the owner can remove a member at any time.";
 
+// Approved word for word: the start of section 6, about the plans.
+const ES_PLANS =
+  'Ofrecemos los planes Plus, Creator y Business, con las funciones y los precios que se muestran en la app. Quien ya tuviera un plan anterior lo conserva, con su precio y sus funciones, hasta que lo cancele. ';
+const EN_PLANS =
+  'We offer the Plus, Creator and Business plans, with the features and prices shown in the app. Anyone who already had an earlier plan keeps it, with its price and features, until they cancel it. ';
+
 describe('TermsOfService teams on a Business profile', () => {
   it('is the text the owner approved, at the end of section 2, in Spanish and English', () => {
     expect(es.legal.terms.sections.s2_content.split('\n\n').at(-1)).toBe(
@@ -38,12 +44,26 @@ describe('TermsOfService texts', () => {
     );
   });
 
-  it('a failed renewal keeps the plan while Stripe retries, and the top plans see no promotions or ads', () => {
+  it('names the plans on sale, and says that who has an earlier one keeps it', () => {
+    expect(esPlans.startsWith(ES_PLANS)).toBe(true);
+    expect(enPlans.startsWith(EN_PLANS)).toBe(true);
+  });
+
+  it.each([
+    ['es', es.legal],
+    ['en', en.legal],
+  ])('no legal text names a plan no longer sold, in %s', (_, legal) => {
+    expect(JSON.stringify(legal)).not.toMatch(
+      /Premium|Elite Creator|Studio Pro|Verified,/,
+    );
+  });
+
+  it('a failed renewal keeps the plan while Stripe retries, and no plan sees promotions or ads', () => {
     expect(esPlans).toContain(
-      'Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Premium, Elite Creator o Business, el perfil no ve contenido promocionado ni anuncios.',
+      'Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Plus, Creator o Business, el perfil no ve contenido promocionado ni anuncios.',
     );
     expect(enPlans).toContain(
-      'If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Premium, Elite Creator or Business, the profile sees no promoted content and no ads.',
+      'If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Plus, Creator or Business, the profile sees no promoted content and no ads.',
     );
   });
 
@@ -56,10 +76,10 @@ describe('TermsOfService texts', () => {
 
   it('says how a promotion is bought, who sees it and what is refunded', () => {
     expect(esPromotions).toBe(
-      `Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de ${ADS_MIN_AGE} años o más, y nunca a perfiles con Premium, Elite Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado.`,
+      `Puedes promocionar contenido eligiendo un presupuesto por día y una duración. Pagas el total por adelantado, y ningún día se gasta más que el presupuesto diario. La promoción empieza en cuanto pagas. Al comprarla pides que empiece ya y aceptas que pierdes tu derecho de desistimiento de 14 días en cuanto empiece. Las promociones solo se muestran a personas de ${ADS_MIN_AGE} años o más, y nunca a perfiles con Plus, Creator o Business. La promoción debe cumplir estas normas. Si la cancelas o la rechazamos, te devolvemos el presupuesto que no se haya gastado. Si la promoción termina en su fecha sin haber gastado todo el presupuesto, te devolvemos lo no gastado.`,
     );
     expect(enPromotions).toBe(
-      `You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged ${ADS_MIN_AGE} or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.`,
+      `You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged ${ADS_MIN_AGE} or over, and never to profiles with Plus, Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.`,
     );
   });
 });

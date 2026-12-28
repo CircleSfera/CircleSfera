@@ -1203,7 +1203,10 @@ describe('AuthService', () => {
           ...dto,
           twoFactorCode: '999999',
         }),
-      ).rejects.toThrow('Invalid 2FA code');
+      ).rejects.toMatchObject({
+        errorCode: 'TWO_FACTOR_CODE_INVALID',
+        message: 'Invalid 2FA code',
+      });
     });
 
     it('should fail securely when argon2.verify throws an exception', async () => {
@@ -2750,7 +2753,10 @@ describe('AuthService', () => {
           twoFactorCode: '123456',
         }),
         // otplib failing reads as a wrong code.
-      ).rejects.toThrow(new UnauthorizedException('Invalid 2FA code'));
+      ).rejects.toMatchObject({
+        errorCode: 'TWO_FACTOR_CODE_INVALID',
+        status: 401,
+      });
     });
 
     it('says the configuration failed when the stored 2FA secret cannot be read', async () => {
@@ -2801,7 +2807,10 @@ describe('AuthService', () => {
           password: 'Password123!',
           twoFactorCode: '123456',
         }),
-      ).rejects.toThrow(new UnauthorizedException('Invalid 2FA code'));
+      ).rejects.toMatchObject({
+        errorCode: 'TWO_FACTOR_CODE_INVALID',
+        status: 401,
+      });
     });
   });
 

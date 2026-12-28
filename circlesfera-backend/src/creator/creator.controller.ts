@@ -271,7 +271,7 @@ export class CreatorController {
     );
   }
 
-  // Advanced analytics come with the Elite Creator and Business plans. The
+  // Advanced analytics come with the Creator and Business plans. The
   // summary, the content lists and promotions stay with the kind of account
   // alone.
   @Get('analytics/retention')

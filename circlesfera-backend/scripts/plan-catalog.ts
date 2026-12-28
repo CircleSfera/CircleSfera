@@ -4,8 +4,6 @@
 // profile reads to show the badge.
 export type CatalogPlan = {
   name: string;
-  // Names a stored plan had before, told apart by its price.
-  formerNames: readonly string[];
   priceCents: number;
   // The price of a year, when the plan is sold by the year too;
   // it is on sale once the provider has that price.
@@ -22,80 +20,69 @@ export type CatalogPlan = {
 
 export const PLAN_CATALOG: readonly CatalogPlan[] = [
   {
-    name: 'Verified',
-    formerNames: [],
-    priceCents: 499,
-    yearlyPriceCents: 4990,
-    description: 'Verified badge.',
-    features: ['verified_badge'],
-    badge: 'VERIFIED',
-  },
-  {
-    // The €9.99 plan was once named Verified.
-    name: 'Premium',
-    formerNames: ['Verified'],
-    priceCents: 999,
-    yearlyPriceCents: 9990,
+    name: 'Plus',
+    priceCents: 399,
+    yearlyPriceCents: 3990,
     description:
-      'Verified badge, priority support, a feed without promoted posts and a Profile colour.',
-    features: [
-      'verified_badge',
-      'priority_support',
-      'no_promoted_content',
-      'profile_colour',
-    ],
+      'Verified badge, no ads or promoted posts, and a Profile colour.',
+    features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
     badge: 'VERIFIED',
   },
   {
-    name: 'Elite Creator',
-    formerNames: [],
+    name: 'Creator',
     badge: 'ELITE',
     forAccountType: 'CREATOR',
-    priceCents: 1999,
-    yearlyPriceCents: 19990,
+    priceCents: 1499,
+    yearlyPriceCents: 14990,
     description:
-      'Elite badge, priority support, a feed without promoted posts, a Profile colour, advanced analytics and Edits Studio Pro.',
+      'Creator badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics and Edits Studio Pro.',
     features: [
       'verified_badge',
-      'priority_support',
       'no_promoted_content',
       'profile_colour',
+      'priority_support',
       'advanced_analytics',
       'studio_pro',
     ],
   },
   {
     name: 'Business',
-    formerNames: [],
     badge: 'BUSINESS',
     forAccountType: 'BUSINESS',
     priceCents: 4999,
     yearlyPriceCents: 49990,
     description:
-      'Business badge, priority support, a feed without promoted posts, a Profile colour, advanced analytics, team access for up to 5 people and Edits Studio Pro.',
+      'Business badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
     features: [
       'verified_badge',
-      'priority_support',
       'no_promoted_content',
       'profile_colour',
+      'priority_support',
       'advanced_analytics',
-      'team_access',
       'studio_pro',
+      'team_access',
     ],
   },
-  {
-    // An add-on, held beside Verified or Premium. Sold by the year too.
-    name: 'Edits Studio Pro',
-    formerNames: [],
-    badge: 'BASIC',
-    addOn: true,
-    priceCents: 799,
-    yearlyPriceCents: 7990,
-    description:
-      'Edits Studio Pro: export in up to 4K and at 60 fps on a computer, keyframe curves, the duotone, kaleidoscope, light leak and VHS effects, and the whip pan, glitch, spin and zoom blur transitions.',
-    features: ['studio_pro'],
-  },
 ];
+
+/**
+ * Plans no longer sold. Whoever holds one keeps it, so their stored rows
+ * stay as they are (name, price, what they include, the provider's ids): the
+ * sync only takes them off sale, and never takes one for a plan of the
+ * catalog.
+ */
+export const RETIRED_PLAN_NAMES: readonly string[] = [
+  'Verified',
+  'Premium',
+  'Elite Creator',
+  'Edits Studio Pro',
+];
+
+export function isRetiredPlan(row: Pick<StoredPlan, 'name'>): boolean {
+  return RETIRED_PLAN_NAMES.some(
+    (name) => name.toLowerCase() === row.name.toLowerCase(),
+  );
+}
 
 // What is read of the payment provider's catalog.
 export type ProviderPrice = {
@@ -113,6 +100,7 @@ export type ProviderProduct = {
   active: boolean;
   metadata: Record<string, string>;
   default_price: ProviderPrice | string | null;
+  tax_code?: string | { id: string } | null;
 };
 
 // What is read of a stored plan.
@@ -148,12 +136,13 @@ export function staleProductDescription(
  * The product of a plan in the provider's own catalog (live or test): the
  * active one labelled with the plan (metadata circlesfera_plan), else the
  * active one with its exact name. Two candidates are refused: which one is
- * meant is not guessed.
+ * meant is not guessed. `missing` says that there is none at all, and so
+ * one can be created.
  */
 export function findProviderProduct(
   products: readonly ProviderProduct[],
   plan: CatalogPlan,
-): { product?: ProviderProduct; problem?: string } {
+): { product?: ProviderProduct; problem?: string; missing?: boolean } {
   const active = products.filter((product) => product.active);
   const labelled = active.filter(
     (product) => product.metadata?.circlesfera_plan === plan.name,
@@ -163,7 +152,10 @@ export function findProviderProduct(
       ? labelled
       : active.filter((product) => product.name === plan.name);
   if (candidates.length === 0) {
-    return { problem: `${plan.name}: no active product in the provider` };
+    return {
+      problem: `${plan.name}: no active product in the provider`,
+      missing: true,
+    };
   }
   if (candidates.length > 1) {
     return {
@@ -171,6 +163,60 @@ export function findProviderProduct(
     };
   }
   return { product: candidates[0] };
+}
+
+/**
+ * The tax code the products of the plans share in the provider, for a product
+ * about to be created: none when they have none or differ, and the
+ * account's default then applies.
+ */
+export function plansTaxCode(
+  products: readonly ProviderProduct[],
+): string | undefined {
+  const names = [
+    ...PLAN_CATALOG.map((plan) => plan.name),
+    ...RETIRED_PLAN_NAMES,
+  ];
+  const codes = new Set(
+    products
+      .filter(
+        (product) =>
+          product.active &&
+          names.includes(product.metadata?.circlesfera_plan ?? product.name),
+      )
+      .map(({ tax_code: code }) =>
+        typeof code === 'object' ? code?.id : code,
+      ),
+  );
+  const [only] = codes;
+  return codes.size === 1 && only ? only : undefined;
+}
+
+/**
+ * Which prices of a plan its product does not have, and can be created. A
+ * price that exists is never replaced, whatever is wrong with it: the monthly
+ * one is missing only when the product has no price by the month in euros,
+ * and the yearly one only when none by the year has its amount (one whose
+ * VAT is wrong or cannot be told is for a person to look at).
+ */
+export function missingPrices(
+  product: ProviderProduct,
+  prices: readonly ProviderPrice[],
+  plan: CatalogPlan,
+): { month: boolean; year: boolean } {
+  // An archived one counts: a person withdrew it, and it is not made again
+  // behind them.
+  const by = (interval: string) =>
+    prices.filter(
+      (price) =>
+        price.currency === 'eur' && price.recurring?.interval === interval,
+    );
+  return {
+    month: !product.default_price && by('month').length === 0,
+    year:
+      !!plan.yearlyPriceCents &&
+      !by('year').some((price) => price.unit_amount === plan.yearlyPriceCents),
+  };
 }
 
 /**
@@ -210,8 +256,7 @@ function vatIncluded(
  * of its product in euros at the catalog's yearly amount, VAT included.
  * None, with a notice, while the provider has no such price or has several
  * (which one is meant is not guessed): the plan is then sold monthly only,
- * and the run does not fail, since the yearly prices are created at the
- * provider by hand.
+ * and the run does not fail.
  */
 export function planYearlyPrice(
   activePrices: readonly ProviderPrice[],
@@ -254,7 +299,13 @@ export function priceProblems(
   }
   const problems: string[] = [];
   if (!price.active) problems.push('it is archived');
-  if (price.recurring?.interval !== 'month') problems.push('it is not monthly');
+  // Once a month, never every two or more.
+  if (
+    price.recurring?.interval !== 'month' ||
+    (price.recurring.interval_count ?? 1) !== 1
+  ) {
+    problems.push('it is not monthly');
+  }
   if (price.currency !== 'eur') problems.push(`it is in ${price.currency}`);
   if (price.unit_amount !== plan.priceCents) {
     problems.push(`it is ${price.unit_amount} cents, not ${plan.priceCents}`);
@@ -269,25 +320,44 @@ export function priceProblems(
 
 /**
  * The stored plan a catalog plan is: the one with its product, else one with
- * its name or a former name and its price. In a database copied from
- * another environment the products differ, and the name with the price
- * still finds the plan.
+ * its name and its price. In a database copied from another environment the
+ * products differ, and the name with the price still finds the plan. A plan
+ * no longer sold is never taken for one of the catalog.
  */
 export function findStoredPlan(
   stored: readonly StoredPlan[],
   plan: CatalogPlan,
   productId: string,
 ): StoredPlan | undefined {
-  const byProduct = stored.find((row) => row.stripeProductId === productId);
-  if (byProduct) return byProduct;
-  const names = [plan.name, ...plan.formerNames].map((name) =>
-    name.toLowerCase(),
+  const sold = stored.filter((row) => !isRetiredPlan(row));
+  return (
+    sold.find((row) => row.stripeProductId === productId) ??
+    sold.find(
+      (row) =>
+        row.name.toLowerCase() === plan.name.toLowerCase() &&
+        row.priceCents === plan.priceCents,
+    )
   );
-  return stored.find(
-    (row) =>
-      names.includes(row.name.toLowerCase()) &&
-      row.priceCents === plan.priceCents,
+}
+
+/**
+ * The plans no longer sold that are still on sale and can be taken off it:
+ * none until every plan of the catalog is stored and one of them is on sale,
+ * so there is always one to buy. One that staff took off sale does not keep
+ * the former ones on it. `rows` are the stored plans as they will be.
+ */
+export function plansToTakeOffSale<
+  Row extends Pick<StoredPlan, 'name' | 'priceCents' | 'isActive'>,
+>(rows: readonly Row[]): Row[] {
+  const catalogRows = PLAN_CATALOG.map((plan) =>
+    rows.filter(
+      (row) => row.name === plan.name && row.priceCents === plan.priceCents,
+    ),
   );
+  const ready =
+    catalogRows.every((found) => found.length > 0) &&
+    catalogRows.flat().some((row) => row.isActive);
+  return ready ? rows.filter((row) => row.isActive && isRetiredPlan(row)) : [];
 }
 
 /**

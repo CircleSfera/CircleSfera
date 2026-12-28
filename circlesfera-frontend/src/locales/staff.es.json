@@ -367,9 +367,10 @@
       "income_no_days": "Aún no se ha guardado ningún día.",
       "income_error": "No se pudieron leer los días guardados.",
       "income_retry": "Volver a leer",
-      "tier_verified": "Verified",
-      "tier_premium": "Premium",
-      "tier_elite": "Elite Creator",
+      "tier_plus": "Plus",
+      "tier_creator": "Creator",
+      "tier_verified": "Verified (ya no se vende)",
+      "tier_premium": "Premium (ya no se vende)",
       "tier_business": "Business",
       "tier_members": "{{count}} miembros",
       "growth_period": "Altas, últimos 30 días frente a los 30 anteriores",
@@ -393,7 +394,7 @@
         "PROMOTION_PAYMENT": "Pago de una promoción",
         "AD_CAMPAIGN_PAYMENT": "Pago de una campaña de anuncios"
       },
-      "tier_studio_pro": "Edits Studio Pro (complemento)"
+      "tier_studio_pro": "Edits Studio Pro (ya no se vende)"
     },
     "appeals": {
       "title": "Apelaciones",
@@ -1440,7 +1441,7 @@
       "level_basic": "Estándar",
       "level_verified": "Verificado (insignia azul)",
       "level_business": "Business (insignia dorada)",
-      "level_elite": "Creador de élite (insignia roja)",
+      "level_elite": "Creador (insignia roja)",
       "level_hint": "Define la insignia pública que se muestra en el perfil.",
       "account_type_label": "Tipo de cuenta",
       "account_personal": "Cuenta personal",
@@ -2418,7 +2419,8 @@
       "open_disputes_hint": "Tienen plazo de respuesta en Stripe",
       "subtitle": "Lo que conviene mirar cada día. Cada cifra abre su sección.",
       "subscriptions": "Suscripciones activas",
-      "subscriptions_by_plan": "Verified {{verified}} · Premium {{premium}} · Elite {{elite}} · Business {{business}}",
+      "subscriptions_by_plan": "Plus {{plus}} · Creator {{creator}} · Business {{business}}",
+      "subscriptions_former": "Ya no se venden {{former}}",
       "recurring_revenue": "Ingresos recurrentes al mes",
       "recurring_revenue_hint": "Suma del precio mensual de las suscripciones activas",
       "open_tickets": "Tickets abiertos",

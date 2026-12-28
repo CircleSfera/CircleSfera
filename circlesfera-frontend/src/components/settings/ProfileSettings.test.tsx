@@ -462,7 +462,7 @@ describe('ProfileSettings', () => {
     expect(within(colours).getByRole('radio', { name: 'Blue' })).toBeDisabled();
     expect(
       screen.getByText(
-        'The profile colour comes with the Premium, Elite Creator and Business plans.',
+        'The profile colour comes with the Plus, Creator and Business plans.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute(
@@ -479,7 +479,7 @@ describe('ProfileSettings', () => {
     );
   });
 
-  it('offers the colour by what the plan includes, not by the badge: Premium has a verified badge', async () => {
+  it('offers the colour by what the plan includes, not by the badge: Plus has a verified badge', async () => {
     await show(mine({ verificationLevel: 'VERIFIED', canChooseColour: true }));
 
     const colours = screen.getByRole('radiogroup', { name: 'Profile colour' });

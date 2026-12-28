@@ -27,8 +27,8 @@ export default function VerificationBadge({
     VERIFIED: {
       icon: BadgeCheck,
       color: 'fill-blue-400',
-      // The Verified and Premium plans both give this level
-      // (scripts/plan-catalog.ts), so it is named after the badge, not a plan.
+      // More than one plan gives this level, and staff can give it without a
+      // plan, so it is named after the badge, not after a plan.
       tooltipKey: 'profile.badges.verified',
     },
     BUSINESS: {

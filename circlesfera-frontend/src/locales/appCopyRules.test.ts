@@ -23,9 +23,9 @@ function matching(
 
 // The plans whose features include `priority_support`
 // (circlesfera-backend/scripts/plan-catalog.ts). Support answers their
-// requests first (PlanServiceLevel in the helpdesk host); Verified and Edits
-// Studio Pro are paid plans without it.
-const PRIORITY_SUPPORT_PLANS = ['Premium', 'Elite Creator', 'Business'];
+// requests first (PlanServiceLevel in the helpdesk host); Plus is a paid plan
+// without it.
+const PRIORITY_SUPPORT_PLANS = ['Creator', 'Business'];
 
 describe('support answered first', () => {
   it('names the plans with priority support, not any plan', () => {
@@ -35,6 +35,8 @@ describe('support answered first', () => {
       expect(esText).toContain(plan);
       expect(enText).toContain(plan);
     }
+    expect(esText).not.toContain('Plus');
+    expect(enText).not.toContain('Plus');
     expect(esText).not.toMatch(/con un plan/i);
     expect(enText).not.toMatch(/with a plan/i);
   });
@@ -164,8 +166,8 @@ describe('the people of a live', () => {
 });
 
 describe('badge names', () => {
-  // The VERIFIED level comes with the Verified and the Premium plans
-  // (scripts/plan-catalog.ts), so its badge is not named after Premium.
+  // More than one plan gives the VERIFIED level (scripts/plan-catalog.ts),
+  // and staff can give it without a plan.
   it('names the blue badge "Verificado" / "Verified", not after a plan', () => {
     expect(es.profile.badges).not.toHaveProperty('premium');
     expect(en.profile.badges).not.toHaveProperty('premium');
@@ -188,7 +190,7 @@ describe('Billing benefits', () => {
       es.settings.billing.advanced_analytics_desc,
       en.settings.billing.advanced_analytics_desc,
     ]) {
-      expect(text).toContain('Elite Creator');
+      expect(text).toContain('Creator');
       expect(text).toContain('Business');
     }
     expect(es.settings.billing).not.toHaveProperty('pro_insights');

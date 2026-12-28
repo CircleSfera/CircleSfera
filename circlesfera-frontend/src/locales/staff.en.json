@@ -367,9 +367,10 @@
       "income_no_days": "No day has been kept yet.",
       "income_error": "The days kept could not be read.",
       "income_retry": "Read again",
-      "tier_verified": "Verified",
-      "tier_premium": "Premium",
-      "tier_elite": "Elite Creator",
+      "tier_plus": "Plus",
+      "tier_creator": "Creator",
+      "tier_verified": "Verified (no longer sold)",
+      "tier_premium": "Premium (no longer sold)",
       "tier_business": "Business",
       "tier_members": "{{count}} members",
       "growth_period": "New subscriptions, last 30 days against the 30 before",
@@ -393,7 +394,7 @@
         "PROMOTION_PAYMENT": "Promotion payment",
         "AD_CAMPAIGN_PAYMENT": "Ad campaign payment"
       },
-      "tier_studio_pro": "Edits Studio Pro (add-on)"
+      "tier_studio_pro": "Edits Studio Pro (no longer sold)"
     },
     "appeals": {
       "title": "Appeals",
@@ -1440,7 +1441,7 @@
       "level_basic": "Standard",
       "level_verified": "Verified (blue badge)",
       "level_business": "Business (gold badge)",
-      "level_elite": "Elite creator (red badge)",
+      "level_elite": "Creator (red badge)",
       "level_hint": "Sets the public badge shown on the profile.",
       "account_type_label": "Account type",
       "account_personal": "Personal account",
@@ -2418,7 +2419,8 @@
       "open_disputes_hint": "They have a deadline to answer in Stripe",
       "subtitle": "What is worth a look every day. Each figure opens its section.",
       "subscriptions": "Active subscriptions",
-      "subscriptions_by_plan": "Verified {{verified}} · Premium {{premium}} · Elite {{elite}} · Business {{business}}",
+      "subscriptions_by_plan": "Plus {{plus}} · Creator {{creator}} · Business {{business}}",
+      "subscriptions_former": "No longer sold {{former}}",
       "recurring_revenue": "Monthly recurring revenue",
       "recurring_revenue_hint": "Sum of the monthly price of the active subscriptions",
       "open_tickets": "Open tickets",

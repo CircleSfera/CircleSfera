@@ -329,8 +329,8 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
 }
 
 // A requester has preference when any of their Profiles is on an active
-// plan that includes priority support. The Verified plan gives the badge
-// only, so its badge alone is no sign of preference.
+// plan that includes priority support. Plus gives the badge without it, so
+// the badge alone is no sign of preference.
 @Injectable()
 export class PlanServiceLevel implements ServiceLevelProvider {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}

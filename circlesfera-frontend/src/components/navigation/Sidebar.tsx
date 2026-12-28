@@ -263,13 +263,13 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
       {/* Separator */}
       <div className="mx-3 mt-2 mb-2 h-px bg-linear-to-r from-transparent via-white/8 to-transparent shrink-0" />
 
-      {/* Bottom: Premium + Settings + Logout */}
+      {/* Bottom: Plans + Settings + Logout */}
       <div className="px-2 pb-4 space-y-0.5 shrink-0">
         {/* Plans are bought on the web only: not offered in the apps. */}
         {sellsInApp() && (
           <Link
             to="/pricing"
-            aria-label={t('nav.premium')}
+            aria-label={t('nav.plans')}
             className="flex items-center gap-3 py-2.5 px-3 rounded-xl text-amber-400/90 hover:text-amber-300 transition-all duration-200 group relative overflow-hidden active:scale-95"
             style={{
               background:
@@ -286,7 +286,7 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
             <span
               className={`hidden ${wide('xl:block')} text-sm font-bold tracking-wide`}
             >
-              {t('nav.premium')}
+              {t('nav.plans')}
             </span>
           </Link>
         )}

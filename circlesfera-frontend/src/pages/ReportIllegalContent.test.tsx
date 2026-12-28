@@ -8,13 +8,31 @@ vi.mock('../services/illegalNotices.service', () => ({
   illegalNoticesApi: { create: vi.fn() },
 }));
 // The bot check, passed with a button.
-vi.mock('../components/auth/TurnstileWidget', () => ({
-  default: ({ onToken }: { onToken: (token: string | null) => void }) => (
-    <button type="button" onClick={() => onToken('token-1')}>
-      pass the check
-    </button>
-  ),
-}));
+// Solved once, it stays so until the form draws another.
+vi.mock('../components/auth/TurnstileWidget', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function Check({
+      onToken,
+    }: {
+      onToken: (token: string | null) => void;
+    }) {
+      const [solved, setSolved] = useState(false);
+      return (
+        <button
+          type="button"
+          disabled={solved}
+          onClick={() => {
+            setSolved(true);
+            onToken('token-1');
+          }}
+        >
+          pass the check
+        </button>
+      );
+    },
+  };
+});
 
 const fill = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -93,8 +111,13 @@ describe('ReportIllegalContent', () => {
     fill(/Your name/, 'Ana');
     fill(/Your email/, 'ana@example.com');
     fireEvent.click(screen.getByRole('checkbox', { name: /good faith/ }));
+    const check = () => screen.getByRole('button', { name: 'pass the check' });
+    fireEvent.click(check());
+    expect(check()).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Send notice' }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+    // The answer of the check is spent: another is asked for.
+    expect(check()).toBeEnabled();
   });
 });
