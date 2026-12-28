@@ -10,13 +10,20 @@ export interface TextOrderOptions {
   client: TextOrderClient;
   apply: boolean;
   log: (line: string) => void;
+  /** Whether no other index may be started. */
+  outOfTime: () => boolean;
 }
 
 // One run at a time in a database.
 const LOCK = 7_305_118_203;
 
+// Before the library's version, in the comment of an index built again.
+const MARK = "'text order: '";
+
 // The indexes that keep text in the order of a language, which the system's
-// library decides. PostgreSQL's own tables keep theirs in a fixed order.
+// library decides, still to be built with version $1: those not marked with
+// it, or, when the database already notes it ($2), those marked with another.
+// PostgreSQL's own tables keep theirs in a fixed order.
 const TEXT_INDEXES = `
   SELECT format('%I.%I', n.nspname, c.relname) AS name
   FROM pg_index i
@@ -30,6 +37,11 @@ const TEXT_INDEXES = `
       JOIN pg_collation o ON o.oid = i.indcollation[part]
       WHERE o.collprovider IN ('d', 'c') AND o.collname NOT IN ('C', 'POSIX')
     )
+    AND CASE
+      WHEN obj_description(c.oid, 'pg_class') LIKE ${MARK} || '%'
+        THEN obj_description(c.oid, 'pg_class') <> ${MARK} || $1::text
+      ELSE NOT $2::boolean
+    END
   ORDER BY 1`;
 
 // What a build that was cut or refused leaves behind: a copy nobody reads.
@@ -45,74 +57,110 @@ const LEFTOVERS = `
 const reason = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+// Two rows that may not be equal are of one index; anything else (a lock
+// waited for too long, a lost connection) would stop the next ones too.
+const isDuplicate = (error: unknown) =>
+  (error as { code?: string } | null)?.code === '23505';
+
 /**
  * Makes the indexes on text follow the system library the database runs on.
  * A new image of the database can bring a library that orders text otherwise;
  * an index built with the old order can then miss a row or let a duplicate
  * in, and PostgreSQL refuses to copy the database. Each index is built again
- * without locking its table, and the library is noted as followed only when
- * every one was built. Answers what could not be done.
+ * without locking its table and marked with the library it follows, so a run
+ * cut short goes on where it stopped, also after going back to the library
+ * of before. The database notes the library only when every index follows it.
+ * Answers what could not be done, already told in the log.
  */
 export async function followTextOrder({
   client,
   apply,
   log,
+  outOfTime,
 }: TextOrderOptions): Promise<string[]> {
   const { rows } = await client.query<{
     name: string;
     noted: string | null;
     actual: string | null;
+    mark: string | null;
   }>(
     `SELECT format('%I', datname) AS name, datcollversion AS noted,
-            pg_database_collation_actual_version(oid) AS actual
+            pg_database_collation_actual_version(oid) AS actual,
+            quote_literal(${MARK} || pg_database_collation_actual_version(oid)) AS mark
      FROM pg_database WHERE datname = current_database()`,
   );
-  const [{ name, noted, actual }] = rows;
-  if (noted === null || actual === null || noted === actual) {
-    log(`${name}: its indexes follow the library it runs on`);
+  const [{ name, noted, actual, mark }] = rows;
+  if (noted === null || actual === null || mark === null) {
+    log(`${name}: its order of text names no library version`);
     return [];
   }
 
-  const indexes = (await client.query<{ name: string }>(TEXT_INDEXES)).rows;
+  const same = noted === actual;
+  const indexes = (
+    await client.query<{ name: string }>(TEXT_INDEXES, [actual, same])
+  ).rows;
+  if (same && indexes.length === 0) {
+    log(`${name}: its indexes follow the library it runs on`);
+    return [];
+  }
   log(
-    `${name}: built with library ${noted}, runs on ${actual}, ${indexes.length} indexes on text`,
+    `${name}: noted library ${noted}, runs on ${actual}, ${indexes.length} indexes to build again`,
   );
   if (!apply) return [];
 
+  const problems: string[] = [];
+  const problem = (text: string) => {
+    problems.push(text);
+    log(`PROBLEM ${text}`);
+  };
   const lock = await client.query<{ taken: boolean }>(
     'SELECT pg_try_advisory_lock($1) AS taken',
     [LOCK],
   );
-  if (!lock.rows[0].taken) return [`${name}: another run is at work`];
+  if (!lock.rows[0].taken) {
+    problem(`${name}: another run is at work`);
+    return problems;
+  }
 
-  const problems: string[] = [];
   const dropLeftovers = async () => {
     for (const left of (await client.query<{ name: string }>(LEFTOVERS)).rows) {
       try {
         await client.query(`DROP INDEX CONCURRENTLY IF EXISTS ${left.name}`);
       } catch (error) {
-        problems.push(`${left.name} could not be removed: ${reason(error)}`);
+        problem(`${left.name} could not be removed: ${reason(error)}`);
+        return;
       }
     }
   };
   try {
     // A long transaction of somebody else is not waited for without end.
-    await client.query("SET lock_timeout = '30s'");
-    await client.query("SET statement_timeout = '120s'");
+    await client.query("SET lock_timeout = '20s'");
+    await client.query("SET statement_timeout = '60s'");
     await dropLeftovers();
-    for (const index of indexes) {
+    let built = 0;
+    for (const [position, index] of indexes.entries()) {
+      if (outOfTime()) {
+        problem(
+          `${name}: out of time, ${indexes.length - position} indexes left for the next run`,
+        );
+        break;
+      }
       try {
         await client.query(`REINDEX INDEX CONCURRENTLY ${index.name}`);
+        await client.query(`COMMENT ON INDEX ${index.name} IS ${mark}`);
+        built += 1;
       } catch (error) {
-        problems.push(`${index.name} was not built: ${reason(error)}`);
+        problem(`${index.name} was not built: ${reason(error)}`);
+        if (!isDuplicate(error)) break;
       }
     }
     if (problems.length > 0) {
       await dropLeftovers();
       return problems;
     }
-    await client.query(`ALTER DATABASE ${name} REFRESH COLLATION VERSION`);
-    log(`${name}: ${indexes.length} indexes built again, follows ${actual}`);
+    if (!same)
+      await client.query(`ALTER DATABASE ${name} REFRESH COLLATION VERSION`);
+    log(`${name}: ${built} indexes built again, follows ${actual}`);
     return [];
   } finally {
     await client.query('SELECT pg_advisory_unlock($1)', [LOCK]);

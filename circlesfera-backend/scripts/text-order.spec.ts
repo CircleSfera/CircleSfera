@@ -12,7 +12,14 @@ const database = (options: {
   const answer = (text: string): object[] => {
     if (text.includes('datcollversion')) {
       const noted = options.noted === undefined ? '2.36' : options.noted;
-      return [{ name: '"CircleSfera"', noted, actual: '2.41' }];
+      return [
+        {
+          name: '"CircleSfera"',
+          noted,
+          actual: '2.41',
+          mark: "'text order: 2.41'",
+        },
+      ];
     }
     if (text.includes('pg_try_advisory_lock'))
       return [{ taken: !options.locked }];
@@ -23,7 +30,7 @@ const database = (options: {
   };
   return {
     asked,
-    changes: () => asked.filter((q) => /^(REINDEX|ALTER|DROP)/.test(q)),
+    changes: () => asked.filter((q) => /^(REINDEX|ALTER|DROP|COMMENT)/.test(q)),
     client: {
       query: async <Row extends object>(text: string) => {
         asked.push(text);
@@ -36,24 +43,76 @@ const database = (options: {
 };
 
 describe('followTextOrder', () => {
-  const run = async (db: ReturnType<typeof database>, apply = true) => {
+  const run = async (
+    db: ReturnType<typeof database>,
+    apply = true,
+    outOfTime = () => false,
+  ) => {
     const lines: string[] = [];
     const problems = await followTextOrder({
       client: db.client,
       apply,
       log: (line) => lines.push(line),
+      outOfTime,
     });
     return { lines, problems };
   };
 
-  it.each(['2.41', null])(
-    'does nothing when the library is the same or unknown (%s)',
-    async (noted) => {
-      const db = database({ noted, indexes: ['public.a'] });
-      expect((await run(db)).problems).toEqual([]);
-      expect(db.asked).toHaveLength(1);
-    },
-  );
+  it('does nothing when the library is the same', async () => {
+    const db = database({ noted: '2.41' });
+    const { problems, lines } = await run(db);
+    expect(problems).toEqual([]);
+    expect(lines[0]).toContain('follow the library');
+    expect(db.changes()).toEqual([]);
+  });
+
+  it('does not say they follow a library when none is named', async () => {
+    const db = database({ noted: null, indexes: ['public.a'] });
+    const { problems, lines } = await run(db);
+    expect(problems).toEqual([]);
+    expect(lines).toEqual([
+      '"CircleSfera": its order of text names no library version',
+    ]);
+    expect(db.changes()).toEqual([]);
+  });
+
+  it('finishes what another library left marked, with nothing to note', async () => {
+    const db = database({ noted: '2.41', indexes: ['public.a'] });
+    expect((await run(db)).problems).toEqual([]);
+    expect(db.changes()).toEqual([
+      'REINDEX INDEX CONCURRENTLY public.a',
+      "COMMENT ON INDEX public.a IS 'text order: 2.41'",
+    ]);
+  });
+
+  it('starts no index once out of time and leaves the rest for the next run', async () => {
+    const db = database({ indexes: ['public.a', 'public.b', 'public.c'] });
+    let asked = 0;
+    const { problems, lines } = await run(db, true, () => ++asked > 1);
+    expect(problems).toEqual([
+      '"CircleSfera": out of time, 2 indexes left for the next run',
+    ]);
+    expect(lines.at(-1)).toBe(`PROBLEM ${problems[0]}`);
+    expect(db.changes()).toEqual([
+      'REINDEX INDEX CONCURRENTLY public.a',
+      "COMMENT ON INDEX public.a IS 'text order: 2.41'",
+    ]);
+  });
+
+  it('stops at a lock it cannot get', async () => {
+    const db = database({
+      indexes: ['public.a', 'public.b'],
+      refuses: {
+        'CONCURRENTLY public.a': Object.assign(new Error('lock timeout'), {
+          code: '55P03',
+        }),
+      },
+    });
+    expect((await run(db)).problems).toEqual([
+      'public.a was not built: lock timeout',
+    ]);
+    expect(db.changes()).toEqual(['REINDEX INDEX CONCURRENTLY public.a']);
+  });
 
   it('says what it would do and changes nothing without permission', async () => {
     const db = database({ indexes: ['public.a', 'public.b'] });
@@ -68,7 +127,9 @@ describe('followTextOrder', () => {
     expect((await run(db)).problems).toEqual([]);
     expect(db.changes()).toEqual([
       'REINDEX INDEX CONCURRENTLY public.a',
+      "COMMENT ON INDEX public.a IS 'text order: 2.41'",
       'REINDEX INDEX CONCURRENTLY public.b',
+      "COMMENT ON INDEX public.b IS 'text order: 2.41'",
       'ALTER DATABASE "CircleSfera" REFRESH COLLATION VERSION',
     ]);
     expect(db.asked.at(-1)).toContain('pg_advisory_unlock');
@@ -76,6 +137,7 @@ describe('followTextOrder', () => {
 
   it('goes on after an index that cannot be built, does not note the library, and never tells what people wrote', async () => {
     const refused = Object.assign(new Error('could not create unique index'), {
+      code: '23505',
       detail: 'Key (email)=(ana@example.com) is duplicated.',
     });
     const db = database({
@@ -89,6 +151,7 @@ describe('followTextOrder', () => {
     expect(db.changes()).toEqual([
       'REINDEX INDEX CONCURRENTLY public.a',
       'REINDEX INDEX CONCURRENTLY public.b',
+      "COMMENT ON INDEX public.b IS 'text order: 2.41'",
     ]);
     expect([...problems, ...lines].join()).not.toContain('ana@');
     expect(db.asked.at(-1)).toContain('pg_advisory_unlock');

@@ -106,6 +106,21 @@ describe('The indexes on text follow the library the database runs on (e2e)', ()
   );
 
   it(
+    'builds again what another library left half done, once back on the one of before',
+    async () => {
+      await db.query(`COMMENT ON INDEX "People_Name" IS 'text order: another'`);
+      expect(await followed(name)).toBe(true);
+      const before = await files();
+
+      expect(follow(true).output).toContain('1 indexes built again');
+
+      expect((await files()).People_Name).not.toBe(before.People_Name);
+      expect(follow(true).output).not.toContain('built again');
+    },
+    MINUTE,
+  );
+
+  it(
     'lets new databases be made again',
     async () => {
       const copy = `${name}_copy`;
@@ -125,6 +140,7 @@ describe('The indexes on text follow the library the database runs on (e2e)', ()
   it(
     'leaves a duplicate as it is, names the index and not the person, and leaves no half-built copy',
     async () => {
+      await db.query('COMMENT ON INDEX "People_Name" IS NULL');
       const unique = (is: boolean) =>
         db.query(
           `UPDATE pg_index SET indisunique = $1

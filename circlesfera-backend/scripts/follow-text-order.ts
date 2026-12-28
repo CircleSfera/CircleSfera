@@ -3,6 +3,10 @@ import { followTextOrder } from './text-order.ts';
 
 const { Client } = pkg;
 
+// No index is started after this, so that the run ends before the deploy
+// stops waiting for it; the next deploy goes on with the rest.
+const TIME_MS = 200_000;
+
 // Builds the indexes on text again when the database runs on another system
 // library than the one they were built with, in the platform's database and
 // in the two PostgreSQL makes new ones from. It prints what would change and
@@ -15,33 +19,36 @@ async function main() {
   const apply = process.env.APPLY === '1';
   const own = decodeURIComponent(new URL(connectionString).pathname.slice(1));
 
-  const problems: string[] = [];
+  const end = Date.now() + TIME_MS;
+  let failed = false;
   for (const database of new Set([own, 'postgres', 'template1'])) {
     const url = new URL(connectionString);
     url.pathname = `/${encodeURIComponent(database)}`;
     const client = new Client({ connectionString: url.toString() });
+    // A connection lost midway also refuses the next query, told below.
+    client.on('error', () => {});
     try {
       await client.connect();
-      problems.push(
-        ...(await followTextOrder({
-          client,
-          apply,
-          log: (line) => console.log(line),
-        })),
-      );
+      const problems = await followTextOrder({
+        client,
+        apply,
+        log: (line) => console.log(line),
+        outOfTime: () => Date.now() > end,
+      });
+      if (problems.length > 0) failed = true;
     } catch (error) {
-      problems.push(
-        `${database}: ${error instanceof Error ? error.message : String(error)}`,
+      failed = true;
+      console.log(
+        `PROBLEM ${database}: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
       await client.end().catch(() => {});
     }
   }
-  for (const problem of problems) console.log(`PROBLEM ${problem}`);
   console.log(apply ? 'Applied.' : 'Dry run: nothing was changed.');
   // An index that could not be built is left as it was, and the run fails so
   // that it is seen.
-  if (problems.length > 0) process.exit(1);
+  if (failed) process.exit(1);
 }
 
 main().catch((err) => {
