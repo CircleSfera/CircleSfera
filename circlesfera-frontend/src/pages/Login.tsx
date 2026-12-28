@@ -65,6 +65,11 @@ const OUTCOMES_OF_THE_FORM: readonly (string | undefined)[] = [
   ApiErrorCode.PASSWORD_RESET_REQUIRED,
 ];
 
+const REFUSED_CHECKS: readonly string[] = [
+  ApiErrorCode.CAPTCHA_FAILED,
+  ApiErrorCode.CAPTCHA_REQUIRED,
+];
+
 export default function Login() {
   const navigate = useNavigate();
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
@@ -156,11 +161,9 @@ export default function Login() {
   // The code is sent as soon as it is whole and the security check, drawn
   // again for this try, has its answer: whichever comes last.
   const { mutate: signIn, isPending: isSigningIn } = loginMutation;
-  const codeReady =
-    codeStep &&
-    code.length === 6 &&
-    !isSigningIn &&
-    (!siteKey || !!securityCheck.token);
+  const codeWhole = codeStep && code.length === 6 && !isSigningIn;
+  const waitsForCheck = codeWhole && !!siteKey && !securityCheck.token;
+  const codeReady = codeWhole && !waitsForCheck;
   useEffect(() => {
     if (!codeReady) return;
     signIn({ identifier, password, twoFactorCode: code });
@@ -250,9 +253,12 @@ export default function Login() {
   const isSuspended = errorCode === ApiErrorCode.ACCOUNT_SUSPENDED;
   const isPasswordResetRequired =
     errorCode === ApiErrorCode.PASSWORD_RESET_REQUIRED;
-  const errorMessage = err
-    ? apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true })
-    : undefined;
+  // A refused security check is told as such, not as wrong credentials.
+  const errorMessage = !err
+    ? undefined
+    : errorCode && REFUSED_CHECKS.includes(errorCode)
+      ? t(`errors.codes.${errorCode}`)
+      : apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true });
   // Ban and suspension details arrive under `details`.
   const errorDetails = apiErrorDetails(err) as
     | {
@@ -487,10 +493,19 @@ export default function Login() {
                   key={securityCheck.round}
                   onToken={securityCheck.onToken}
                 />
+                {waitsForCheck && (
+                  <p
+                    role="status"
+                    className="text-center text-sm text-white/60"
+                  >
+                    {t('auth.captcha_required')}
+                  </p>
+                )}
                 <Button
                   variant="ghost"
                   type="button"
                   onClick={leaveCodeStep}
+                  disabled={isSigningIn}
                   className="button-alone"
                 >
                   {t('auth.login.back_to_login')}

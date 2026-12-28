@@ -649,7 +649,17 @@ describe('Login Page Integration', () => {
         { target: { value: '123456' } },
       );
       expect(authApi.login).toHaveBeenCalledTimes(1);
+      // The person is told what the code waits for.
+      expect(
+        screen.getByText(i18n!.t('auth.captcha_required')),
+      ).toBeInTheDocument();
 
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: {
+          status: 400,
+          data: { errorCode: 'HTTP_EXCEPTION', message: 'CAPTCHA_FAILED' },
+        },
+      });
       fireEvent.click(check());
       await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(2));
       expect(authApi.login).toHaveBeenLastCalledWith(
@@ -658,6 +668,11 @@ describe('Login Page Integration', () => {
           captchaToken: 'captcha-token',
         }),
       );
+      // A refused check is not told as a wrong password, and another is drawn.
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        i18n!.t('errors.codes.CAPTCHA_FAILED'),
+      );
+      expect(check()).toBeEnabled();
     });
 
     it('refuses to sign in on a production build that has no security check', () => {
@@ -751,6 +766,33 @@ describe('Login Page Integration', () => {
           screen.queryByLabelText(i18n!.t('auth.login.2fa_code')),
         ).not.toBeInTheDocument(),
       );
+      expect(screen.getByText(/temporarily suspended/)).toBeInTheDocument();
+    });
+
+    it('cannot be left while a code is being checked', async () => {
+      const { i18n } = renderWithProviders(<Login />);
+      const codeInput = await reachCodeStep(i18n!);
+      let refuse: (reason: unknown) => void = () => {};
+      vi.mocked(authApi.login).mockReturnValueOnce(
+        new Promise<never>((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      const back = () =>
+        screen.getByRole('button', {
+          name: i18n!.t('auth.login.back_to_login'),
+        });
+
+      fireEvent.change(codeInput, { target: { value: '123456' } });
+      await waitFor(() => expect(back()).toBeDisabled());
+
+      refuse({
+        response: {
+          status: 401,
+          data: { errorCode: 'TWO_FACTOR_CODE_INVALID' },
+        },
+      });
+      await waitFor(() => expect(back()).toBeEnabled());
     });
 
     it('returns to the sign-in form from the code step', async () => {
