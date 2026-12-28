@@ -33,8 +33,9 @@ describe('the texts the checks of staging look for', () => {
     .map(pattern);
   const wanted = Object.entries(CHECKS)
     .flatMap(([file, code]) =>
-      [...code.matchAll(/(?:\bname: |getByText\()'([^']+)'/g)].map(
-        ([, text]) => ({ file, text }),
+      [...code.matchAll(/(?:\bname: |getByText\()(['`])(.+?)\1/g)].map(
+        // What the check fills in can be anything too.
+        ([, , text]) => ({ file, text: text.replace(/\$\{[^}]+\}/g, 'any') }),
       ),
     )
     .filter(({ text }) => !NOT_OURS.includes(text));
