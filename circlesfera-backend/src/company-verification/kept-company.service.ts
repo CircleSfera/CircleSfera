@@ -6,7 +6,7 @@ import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { openNumbers } from './company-numbers.js';
+import { numbersForStaff } from './company-numbers.js';
 import { keptAsProof } from './company-retention.js';
 
 const RESULTS = 20;
@@ -109,10 +109,12 @@ export class KeptCompanyService {
     };
   }
 
+  // A company's in full; a sole trader's, which is the person's, only its
+  // last characters: in full it is read only while the application waits.
   async number(adminId: string, id: string, reason: CompanyProofReason) {
     const verification = await this.prisma.companyVerification.findFirst({
       where: { id, ...keptAsProof },
-      select: { taxId: true, registrationNumber: true },
+      select: { kind: true, taxId: true, registrationNumber: true },
     });
     if (!verification) throw this.notFound();
     await this.record(
@@ -121,7 +123,11 @@ export class KeptCompanyService {
       AdminAction.COMPANY_IDENTITY_VIEWED,
       `Kept number. Reason: ${reason}`,
     );
-    return openNumbers(this.crypto, verification);
+    const { taxId, registrationNumber } = numbersForStaff(
+      this.crypto,
+      verification,
+    );
+    return { taxId, registrationNumber };
   }
 
   // Written before anything is shown: without the record, nothing opens.

@@ -128,8 +128,9 @@ describe('KeptCompanyService', () => {
     });
   });
 
-  it('gives the number in full, and records the reading without it', async () => {
+  it('gives the number of a company in full, and records the reading without it', async () => {
     prisma.companyVerification.findFirst.mockResolvedValue({
+      kind: 'COMPANY',
       taxId: 'enc(B12345674)',
       registrationNumber: null,
     });
@@ -142,6 +143,18 @@ describe('KeptCompanyService', () => {
     expect(prisma.adminAuditLog.create.mock.calls[0][0].data).toMatchObject({
       action: 'COMPANY_IDENTITY_VIEWED',
       details: 'Kept number. Reason: AUTHORITY',
+    });
+  });
+
+  it('never gives the number of a sole trader in full', async () => {
+    prisma.companyVerification.findFirst.mockResolvedValue({
+      kind: 'SOLE_TRADER',
+      taxId: 'enc(12345678Z)',
+      registrationNumber: 'enc(AB-998877)',
+    });
+    await expect(service.number('admin-1', 'app-1', 'CLAIM')).resolves.toEqual({
+      taxId: '••••678Z',
+      registrationNumber: '••••8877',
     });
   });
 
