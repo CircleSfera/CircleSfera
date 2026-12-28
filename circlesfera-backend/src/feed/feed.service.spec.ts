@@ -535,7 +535,7 @@ describe('FeedService', () => {
       ]);
       const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
       expect(rebuilt.AND.at(-1).OR[0]).toEqual({
-        profileId: { in: ['friend', 'user-1'] },
+        profileId: { in: ['friend'] },
       });
     });
 
@@ -769,6 +769,34 @@ describe('FeedService', () => {
         'user-1',
         expect.objectContaining({ scheduledStatus: 'PUBLISHED' }),
       );
+    });
+
+    it('makes no inbox of its own posts for someone who follows nobody yet', async () => {
+      mockFeedInboxService.getInbox.mockResolvedValue([]);
+      mockPrismaService.follow.findMany.mockResolvedValue([]);
+      mockPrismaService.post.findMany.mockResolvedValue([
+        { id: 'own', profileId: 'user-1', likes: [] },
+      ]);
+      mockPrismaService.post.count.mockResolvedValue(1);
+
+      const { data } = await service.getFollowingFeed('user-1', {
+        page: 1,
+        limit: 10,
+      });
+
+      // Shown to them, read from the database.
+      expect(data.map((p: { id: string }) => p.id)).toEqual(['own']);
+      await vi.waitFor(() =>
+        expect(mockFeedInboxService.rebuildInbox).toHaveBeenCalled(),
+      );
+      const [, rebuilt] = mockFeedInboxService.rebuildInbox.mock.calls[0];
+      expect(rebuilt.AND.at(-1).OR).toEqual([
+        { profileId: { in: [] } },
+        {
+          collaborator: { status: 'ACCEPTED', profileId: { in: [] } },
+          profileId: { notIn: ['user-1'] },
+        },
+      ]);
     });
 
     it('handles Redis failure (null) safely by falling back to SQL without triggering rebuild (REDIS-002)', async () => {

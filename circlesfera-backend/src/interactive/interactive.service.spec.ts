@@ -511,7 +511,9 @@ describe('InteractiveService', () => {
           () => service.answerQna('viewer', 'st-q', 'Hola'),
           () => service.getQnaBox('st-q', 'viewer'),
         ]) {
-          await expect(tried()).rejects.toThrow('Story not found');
+          await expect(tried()).rejects.toMatchObject({
+            errorCode: 'INTERACTIVE_NOT_FOUND',
+          });
         }
         expect(
           mockPrismaService.storyStickerResponse.upsert,
@@ -564,9 +566,9 @@ describe('InteractiveService', () => {
     it('hides the poll of a story from a viewer blocked either way', async () => {
       mockPrismaService.storySticker.findFirst.mockResolvedValueOnce(storyPoll);
       mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });
-      await expect(service.getPoll('st-poll', 'viewer')).rejects.toThrow(
-        'Story not found',
-      );
+      await expect(service.getPoll('st-poll', 'viewer')).rejects.toMatchObject({
+        errorCode: 'INTERACTIVE_NOT_FOUND',
+      });
     });
 
     it('refuses an option the sticker does not have', async () => {

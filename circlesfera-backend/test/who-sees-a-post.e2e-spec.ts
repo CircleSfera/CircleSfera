@@ -210,6 +210,20 @@ describe('Who sees a post (e2e)', () => {
     expect(await following()).toEqual(['open Frame']);
   });
 
+  it('shows in Following those a new person starts to follow after publishing', async () => {
+    const newcomer = (await person()).id;
+    await post('own', newcomer);
+    const following = async () =>
+      ours(
+        (await feed.getFollowingFeed(newcomer, { page: 1, limit: 50 })).data,
+      );
+    expect(await following()).toEqual(['own']);
+    await createFollow(prisma, newcomer, openAuthor.id);
+    expect(await following()).toEqual(
+      expect.arrayContaining(['open', 'open for followers', 'own']),
+    );
+  });
+
   it("follows the author's audience on the Profile of whoever co-authors the post", async () => {
     const coAuthored = await post('closed, co-authored', closedAuthor.id);
     await prisma.postCollaborator.create({

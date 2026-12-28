@@ -1,5 +1,5 @@
 import { ErrorCode } from '@circlesfera/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import {
@@ -574,7 +574,16 @@ export class InteractiveService {
       },
     });
     if (sticker) {
-      await assertCanAccessStory(this.prisma, sticker.storyId, profileId);
+      await assertCanAccessStory(this.prisma, sticker.storyId, profileId).catch(
+        (error: unknown) => {
+          // Told as a sticker that is not there: the app words that.
+          if (!(error instanceof NotFoundException)) throw error;
+          throw AppException.NotFound(
+            ErrorCode.INTERACTIVE_NOT_FOUND,
+            kind === 'POLL' ? 'Poll not found' : 'Q&A box not found',
+          );
+        },
+      );
     }
     return sticker;
   }

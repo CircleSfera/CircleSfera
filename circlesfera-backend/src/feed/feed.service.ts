@@ -550,10 +550,13 @@ export class FeedService {
         ],
       };
     };
+    // The inbox holds what others publish. With its own posts in it, that of
+    // someone who follows nobody yet would no longer count as empty, and hide
+    // the posts of those they follow next.
     const rebuildInbox = async () =>
       this.feedInbox.rebuildInbox(profileId, {
         ...shown,
-        AND: [...mayShow, await authoredBy(new Set())],
+        AND: [...mayShow, await authoredBy(new Set([profileId]))],
       });
     // It holds what may no longer be shown: it is made again and read once
     // more, so the page comes full and the next ones follow it.
