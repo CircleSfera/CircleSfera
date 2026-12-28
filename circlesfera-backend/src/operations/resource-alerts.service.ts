@@ -148,7 +148,8 @@ const TASK_ALERTS: Record<
 
 /**
  * The copies, or their check, that have not worked for too long. A run that
- * fails tells of itself from the server; this also covers one that never ran.
+ * fails tells of itself from the server; this also covers one that is
+ * expected and never ran.
  */
 export function lateTasks(tasks: ServerTaskReport[]): ResourceAlert[] {
   return tasks

@@ -7,7 +7,7 @@ const hoursAgo = (hours: number) =>
 
 interface Run {
   task: string;
-  succeeded: boolean;
+  outcome: string;
   sizeBytes: bigint | null;
   finishedAt: Date;
 }
@@ -15,23 +15,32 @@ interface Run {
 const run = (
   task: string,
   hours: number,
-  succeeded = true,
+  outcome = 'WORKED',
   sizeBytes: bigint | null = null,
-): Run => ({ task, succeeded, sizeBytes, finishedAt: hoursAgo(hours) });
+): Run => ({ task, outcome, sizeBytes, finishedAt: hoursAgo(hours) });
 
 /** The table with these runs, answering what is asked of it. */
 async function report(runs: Run[]) {
   const findFirst = vi.fn(
-    async ({ where }: { where: { task: string; succeeded?: boolean } }) =>
-      runs
+    async ({
+      where,
+      orderBy,
+    }: {
+      where: { task: string; outcome?: string | { not: string } };
+      orderBy: { finishedAt: 'asc' | 'desc' };
+    }) => {
+      const wanted = where.outcome;
+      const found = runs
         .filter(
-          ({ task, succeeded }) =>
+          ({ task, outcome }) =>
             task === where.task &&
-            (where.succeeded === undefined || succeeded === where.succeeded),
+            (typeof wanted === 'object'
+              ? outcome !== wanted.not
+              : wanted === undefined || outcome === wanted),
         )
-        .toSorted(
-          (a, b) => b.finishedAt.getTime() - a.finishedAt.getTime(),
-        )[0] ?? null,
+        .toSorted((a, b) => a.finishedAt.getTime() - b.finishedAt.getTime());
+      return found.at(orderBy.finishedAt === 'asc' ? 0 : -1) ?? null;
+    },
   );
   const service = new ServerTasksService({
     serverTaskRun: { findFirst },
@@ -43,9 +52,9 @@ async function report(runs: Run[]) {
 describe('ServerTasksService', () => {
   it('says when each task last worked, and the size of the copy', async () => {
     const tasks = await report([
-      run('DATABASE_BACKUP', 32, true, 100n),
-      run('DATABASE_BACKUP', 8, true, 320_000n),
-      run('MEDIA_BACKUP', 7, true, 86_000_000n),
+      run('DATABASE_BACKUP', 32, 'WORKED', 100n),
+      run('DATABASE_BACKUP', 8, 'WORKED', 320_000n),
+      run('MEDIA_BACKUP', 7, 'WORKED', 86_000_000n),
       run('RESTORE_DRILL', 78),
     ]);
 
@@ -76,11 +85,15 @@ describe('ServerTasksService', () => {
     expect(tasks.RESTORE_DRILL.state).toBe('late');
   });
 
-  it('tells a failed run from one that never worked or never ran', async () => {
+  it('tells a failed run from one that is late', async () => {
     const tasks = await report([
       run('RESTORE_DRILL', 10 * 24),
-      run('RESTORE_DRILL', 3 * 24, false),
-      run('MEDIA_BACKUP', 8, false),
+      run('RESTORE_DRILL', 3 * 24, 'FAILED'),
+      // It never worked: one failure is not yet a delay, and a day of them is.
+      run('DATABASE_BACKUP', 9, 'EXPECTED'),
+      run('DATABASE_BACKUP', 8, 'FAILED'),
+      run('MEDIA_BACKUP', 32, 'FAILED'),
+      run('MEDIA_BACKUP', 8, 'FAILED'),
     ]);
 
     expect(tasks.RESTORE_DRILL).toMatchObject({
@@ -88,13 +101,30 @@ describe('ServerTasksService', () => {
       lastRunAt: hoursAgo(3 * 24).toISOString(),
       lastGoodAt: hoursAgo(10 * 24).toISOString(),
     });
+    expect(tasks.DATABASE_BACKUP).toMatchObject({
+      state: 'failed',
+      lastGoodAt: null,
+    });
     expect(tasks.MEDIA_BACKUP).toMatchObject({
       state: 'late',
       lastGoodAt: null,
     });
+  });
+
+  it('is late when it was expected and never ran, and not where it is not expected', async () => {
+    const tasks = await report([
+      run('DATABASE_BACKUP', 27, 'EXPECTED'),
+      run('MEDIA_BACKUP', 5, 'EXPECTED'),
+    ]);
+
     expect(tasks.DATABASE_BACKUP).toMatchObject({
+      state: 'late',
+      lastRunAt: null,
+    });
+    expect(tasks.MEDIA_BACKUP).toMatchObject({
       state: 'never',
       lastRunAt: null,
     });
+    expect(tasks.RESTORE_DRILL.state).toBe('never');
   });
 });

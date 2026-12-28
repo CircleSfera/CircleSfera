@@ -3,10 +3,12 @@
 -- Operations page and its alerts. The previous image ignores it.
 CREATE TYPE "ServerTask" AS ENUM ('DATABASE_BACKUP', 'MEDIA_BACKUP', 'RESTORE_DRILL');
 
+CREATE TYPE "ServerTaskOutcome" AS ENUM ('EXPECTED', 'WORKED', 'FAILED');
+
 CREATE TABLE "server_task_runs" (
     "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
     "task" "ServerTask" NOT NULL,
-    "succeeded" BOOLEAN NOT NULL,
+    "outcome" "ServerTaskOutcome" NOT NULL,
     "sizeBytes" BIGINT,
     "finishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

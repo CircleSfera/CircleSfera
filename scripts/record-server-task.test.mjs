@@ -76,8 +76,8 @@ describe('record-server-task.sh', () => {
     assert.equal(record('RESTORE_DRILL', 'failed').status, 0);
 
     const [copy, drill] = noted();
-    assert.match(copy, /VALUES \('DATABASE_BACKUP', true, 320000\);$/);
-    assert.match(drill, /VALUES \('RESTORE_DRILL', false, NULL\);$/);
+    assert.match(copy, /SELECT 'DATABASE_BACKUP', 'WORKED', 320000;$/);
+    assert.match(drill, /SELECT 'RESTORE_DRILL', 'FAILED', NULL;$/);
   });
 
   it('writes nothing it does not know, nor a size that is no number', () => {
@@ -86,7 +86,15 @@ describe('record-server-task.sh', () => {
     assert.deepEqual(noted(), []);
 
     assert.equal(record('MEDIA_BACKUP', 'ok', '1); DROP').status, 0);
-    assert.match(noted()[0], /VALUES \('MEDIA_BACKUP', true, NULL\);$/);
+    assert.match(noted()[0], /SELECT 'MEDIA_BACKUP', 'WORKED', NULL;$/);
+  });
+
+  it('writes that a task is expected only when nothing is noted of it', () => {
+    assert.equal(record('MEDIA_BACKUP', 'expected').status, 0);
+    assert.match(
+      noted()[0],
+      /'EXPECTED', NULL WHERE NOT EXISTS \(SELECT 1 FROM server_task_runs WHERE task = 'MEDIA_BACKUP'\);$/,
+    );
   });
 
   it('fails when the database does not take it', () => {
@@ -121,6 +129,12 @@ describe('the tasks install-backup-cron.sh writes', () => {
       { BACKUP_DIR: at('copies') },
     );
     assert.equal(installed.status, 0, installed.stderr);
+    assert.deepEqual(noted(), [
+      'DATABASE_BACKUP expected',
+      'MEDIA_BACKUP expected',
+      'RESTORE_DRILL expected',
+    ]);
+    rmSync(at('noted'));
   });
 
   it('note the copies and their sizes', () => {

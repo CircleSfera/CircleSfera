@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ServerTask } from '@prisma/client';
+import { ServerTask, ServerTaskOutcome } from '@prisma/client';
 import {
   BACKUP_RETENTION_POLICY,
   isBackupStale,
@@ -15,9 +15,11 @@ export const SERVER_TASK_LATE_HOURS: Record<ServerTask, number> = {
 };
 
 /**
- * `never`: no run was ever noted, as in an environment without the cron.
- * `failed`: the last run failed, though one before it is recent enough.
- * `late`: none has worked for longer than the task may go without.
+ * `never`: it has not run yet, or is not expected to, as in an environment
+ * without the cron.
+ * `failed`: the last run failed, and it is not late.
+ * `late`: none has worked for longer than the task may go without, counted
+ * from when it was first expected if none ever did.
  */
 export type ServerTaskState = 'ok' | 'failed' | 'late' | 'never';
 
@@ -47,23 +49,28 @@ export class ServerTasksService {
   }
 
   private async one(task: ServerTask, now: Date): Promise<ServerTaskReport> {
-    const newest = { finishedAt: 'desc' } as const;
-    const [last, good] = await Promise.all([
+    const { EXPECTED, WORKED } = ServerTaskOutcome;
+    const [first, last, good] = await Promise.all([
       this.prisma.serverTaskRun.findFirst({
         where: { task },
-        orderBy: newest,
+        orderBy: { finishedAt: 'asc' },
       }),
       this.prisma.serverTaskRun.findFirst({
-        where: { task, succeeded: true },
-        orderBy: newest,
+        where: { task, outcome: { not: EXPECTED } },
+        orderBy: { finishedAt: 'desc' },
+      }),
+      this.prisma.serverTaskRun.findFirst({
+        where: { task, outcome: WORKED },
+        orderBy: { finishedAt: 'desc' },
       }),
     ]);
+    const since = good ?? first;
     const lateAfterHours = SERVER_TASK_LATE_HOURS[task];
     let state: ServerTaskState = 'ok';
-    if (!last) state = 'never';
-    else if (!good || isBackupStale(good.finishedAt, lateAfterHours, now))
+    if (since && isBackupStale(since.finishedAt, lateAfterHours, now))
       state = 'late';
-    else if (!last.succeeded) state = 'failed';
+    else if (!last) state = 'never';
+    else if (last.outcome !== WORKED) state = 'failed';
     return {
       task,
       state,

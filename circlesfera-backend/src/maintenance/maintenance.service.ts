@@ -797,12 +797,22 @@ export class MaintenanceService {
       ],
       [
         "results of the server's tasks",
-        () =>
-          this.prisma.serverTaskRun.deleteMany({
+        async () => {
+          const cutoff = daysAgo(SERVER_TASK_RUN_RETENTION_DAYS);
+          // What is left of a task that stopped working stays, so that its
+          // alert does not end with it.
+          const working = await this.prisma.serverTaskRun.findMany({
+            where: { outcome: 'WORKED', finishedAt: { gte: cutoff } },
+            distinct: ['task'],
+            select: { task: true },
+          });
+          return this.prisma.serverTaskRun.deleteMany({
             where: {
-              finishedAt: { lt: daysAgo(SERVER_TASK_RUN_RETENTION_DAYS) },
+              task: { in: working.map(({ task }) => task) },
+              finishedAt: { lt: cutoff },
             },
-          }),
+          });
+        },
       ],
       // Its documents go with it (a cascade of their foreign key). The
       // status is checked as the row is deleted, so one sent meanwhile is

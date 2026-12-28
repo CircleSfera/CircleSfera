@@ -121,3 +121,9 @@ FILTERED="$(printf '%s\n' "${EXISTING}" | grep -v -e "${CRON_MARKER}" -e "${DRIL
 echo "Installed cron:"
 crontab -l | grep -e "${CRON_MARKER}" -e "${DRILL_MARKER}" || true
 echo "BACKUP_DIR=${BACKUP_DIR}"
+
+# Each task is expected from now on. The cron is installed by now: a failure
+# here is told by whoever installs it.
+for TASK in DATABASE_BACKUP MEDIA_BACKUP RESTORE_DRILL; do
+  "${ROOT}/scripts/record-server-task.sh" "${TASK}" expected
+done
