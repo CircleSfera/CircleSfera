@@ -306,7 +306,15 @@ describe('FeedService', () => {
       await service.getHybridFeed('user-1', { page: 1, limit: 10 });
 
       for (const call of [0, 2]) {
-        const [seen] = rule(mockPrismaService.$queryRaw.mock.calls[call]);
+        const fragments = rule(mockPrismaService.$queryRaw.mock.calls[call]);
+        const seen = fragments.find(({ sql }) => sql.includes('visibility'));
+        // No exponent past what the database can hold.
+        const powers = fragments.filter(({ sql }) => sql.includes('EXP('));
+        expect(powers).toHaveLength(3);
+        for (const { sql, values } of powers) {
+          expect(sql).toContain('EXP(-LEAST(');
+          expect(values.at(-1)).toBe(600);
+        }
         expect(seen?.sql).toContain(`p."scheduledStatus" = 'PUBLISHED'`);
         expect(seen?.sql).toContain(`author."privacyLevel" = 'PUBLIC'`);
         expect(seen?.sql).toContain(`f."status" = 'ACCEPTED'`);
