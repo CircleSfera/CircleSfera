@@ -12,10 +12,13 @@ vi.mock('../payments/WithdrawalConsent', async () =>
   (await import('../../test/withdrawalConsentGiven')).withdrawalConsentGiven(),
 );
 
-const auth = vi.hoisted(() => ({ verificationLevel: undefined as unknown }));
+const auth = vi.hoisted(() => ({
+  verificationLevel: undefined as unknown,
+  accountType: 'CREATOR',
+}));
 vi.mock('../../stores/authStore', () => ({
   useAuthStore: (selector: (s: unknown) => unknown) =>
-    selector({ profile: { verificationLevel: auth.verificationLevel } }),
+    selector({ profile: { ...auth } }),
 }));
 
 vi.mock('../../services/payments.service', () => ({
@@ -75,6 +78,7 @@ describe('CreatorPlansTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.verificationLevel = undefined;
+    auth.accountType = 'CREATOR';
     location.href = '/';
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -93,6 +97,26 @@ describe('CreatorPlansTab', () => {
       configurable: true,
       value: originalLocation,
     });
+  });
+
+  it('says that a plan is for another type of Profile instead of offering it', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      plan('Creator', 'plan-2', 1499),
+      plan('Business', 'plan-3', 4999),
+    ] as never);
+    const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
+
+    expect(
+      await screen.findByText(i18n!.t('pricingPage.for_profile.BUSINESS')),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(i18n!.t('pricingPage.for_profile.CREATOR')),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole('button', {
+        name: i18n!.t('creator.plans.upgrade_now'),
+      }),
+    ).toHaveLength(1);
   });
 
   it('renders the plan chrome from the catalog, not Spanish fallbacks', async () => {
@@ -390,6 +414,7 @@ describe('CreatorPlansTab', () => {
       'of the plans, marks as active for a %s account given by staff: %s',
       async (level, planName) => {
         auth.verificationLevel = level;
+        auth.accountType = level === 'BUSINESS' ? 'BUSINESS' : 'CREATOR';
         vi.mocked(paymentsApi.getPlans).mockResolvedValue([
           plan('Plus', 'p1', 399),
           plan('Creator', 'p2', 1499),
@@ -410,7 +435,10 @@ describe('CreatorPlansTab', () => {
           screen.getAllByRole('button', {
             name: i18n!.t('creator.plans.upgrade_now'),
           }),
-        ).toHaveLength(planName ? 3 : 4);
+        ).toHaveLength(
+          // The plan for the other type of Profile is not offered.
+          planName ? 2 : 3,
+        );
         expect(
           screen.getByText(
             i18n!.t('creator.plans.current_plan', { plan: level }),

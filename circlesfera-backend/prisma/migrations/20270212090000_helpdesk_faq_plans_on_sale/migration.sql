@@ -1,6 +1,6 @@
 -- Four help articles name the plans on sale: Plus, Creator and Business
--- (scripts/plan-catalog.ts). Each text is rewritten only while it still
--- names a plan no longer sold, so what the team wrote since is kept.
+-- (scripts/plan-catalog.ts). Each text is replaced whole while it still
+-- names the plans no longer sold; one the team took them out of is kept.
 
 -- "Is CircleSfera free?"
 UPDATE "helpdesk_article_texts"

@@ -72,8 +72,16 @@ export async function syncPlanCatalog({
     const found = findProviderProduct(products, plan);
     if (found.missing) {
       archived ??= await listProducts(stripe, false);
+      // By its label, or as the product of the plan stored here.
       const withdrawn = archived.find(
-        (candidate) => candidate.metadata?.circlesfera_plan === plan.name,
+        (candidate) =>
+          candidate.metadata?.circlesfera_plan === plan.name ||
+          stored.some(
+            (row) =>
+              row.stripeProductId === candidate.id &&
+              row.name === plan.name &&
+              !isRetiredPlan(row),
+          ),
       );
       if (withdrawn) {
         problems.push(
@@ -106,20 +114,15 @@ export async function syncPlanCatalog({
       continue;
     }
 
-    if (staleProductDescription(product)) {
-      log(`${would}CLEAR the description of ${plan.name} in the provider`);
-      if (apply) await stripe.products.update(product.id, { description: '' });
-    }
-
-    const activePrices: ProviderPrice[] = [];
+    const prices: ProviderPrice[] = [];
     for await (const price of stripe.prices.list({
       product: product.id,
-      active: true,
       limit: 100,
     })) {
-      activePrices.push(price as unknown as ProviderPrice);
+      prices.push(price as unknown as ProviderPrice);
     }
-    const missing = missingPrices(product, activePrices, plan);
+    const activePrices = prices.filter((price) => price.active);
+    const missing = missingPrices(product, prices, plan);
     if (missing.month) {
       logPrice(log, would, plan, 'month');
       if (!apply) {
@@ -134,6 +137,11 @@ export async function syncPlanCatalog({
     if (wrong.length > 0) {
       problems.push(...wrong);
       continue;
+    }
+    // Only once its price says that the product is the plan's.
+    if (staleProductDescription(product)) {
+      log(`${would}CLEAR the description of ${plan.name} in the provider`);
+      if (apply) await stripe.products.update(product.id, { description: '' });
     }
     if (missing.year) {
       logPrice(log, would, plan, 'year');

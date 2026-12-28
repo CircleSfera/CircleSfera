@@ -99,13 +99,19 @@ class Provider {
         this.write(idempotencyKey, () =>
           this.addProduct(name, { metadata, tax_code: tax_code ?? null }),
         ),
-      update: async (id: string) => {
+      update: async (id: string, change: Partial<Product>) => {
         this.writes.push(`update:${id}`);
+        Object.assign(this.products.find((one) => one.id === id)!, change);
       },
     },
     prices: {
-      list: ({ product }: { product: string }) =>
-        this.prices.filter((price) => price.product === product),
+      // Without `active`, the archived ones too.
+      list: ({ product, active }: { product: string; active?: boolean }) =>
+        this.prices.filter(
+          (price) =>
+            price.product === product &&
+            (active === undefined || price.active === active),
+        ),
       create: async (
         body: {
           product: string;
@@ -134,6 +140,8 @@ class Provider {
 // The stored plans.
 class Database {
   rows: StoredPlan[] = [];
+  // The step of the transaction that fails, if any.
+  failsAt = -1;
   readonly api = {
     platformPlan: {
       findMany: async () => this.rows.map((row) => ({ ...row })),
@@ -146,22 +154,36 @@ class Database {
       }) => {
         Object.assign(this.rows.find((row) => row.id === where.id)!, data);
       },
-      create: ({ data }: { data: Omit<StoredPlan, 'id'> }) => {
-        this.rows.push({ ...data, id: `plan_${this.rows.length + 1}` });
-      },
-      updateMany: ({
-        where,
-        data,
-      }: {
-        where: { id: { in: string[] } };
-        data: Partial<StoredPlan>;
-      }) => {
-        for (const row of this.rows) {
-          if (where.id.in.includes(row.id)) Object.assign(row, data);
-        }
-      },
+      create:
+        ({ data }: { data: Omit<StoredPlan, 'id'> }) =>
+        () => {
+          this.rows.push({ ...data, id: `plan_${this.rows.length + 1}` });
+        },
+      updateMany:
+        ({
+          where,
+          data,
+        }: {
+          where: { id: { in: string[] } };
+          data: Partial<StoredPlan>;
+        }) =>
+        () => {
+          for (const row of this.rows) {
+            if (where.id.in.includes(row.id)) Object.assign(row, data);
+          }
+        },
     },
-    $transaction: async (steps: unknown[]) => steps,
+    // All of its steps or none.
+    $transaction: async (steps: (() => void)[]) => {
+      const before = structuredClone(this.rows);
+      steps.forEach((step, index) => {
+        if (index === this.failsAt) {
+          this.rows = before;
+          throw new Error('step failed');
+        }
+        step();
+      });
+    },
   } as unknown as Parameters<typeof syncPlanCatalog>[0]['prisma'];
 
   add(name: string, priceCents: number, over: Partial<StoredPlan> = {}) {
@@ -461,6 +483,77 @@ describe('syncPlanCatalog', () => {
     ).toMatchObject([
       { id, stripeProductId: 'prod_of_Business', isActive: true },
     ]);
+  });
+
+  it('puts the new plans on sale and takes the former off it in one step', async () => {
+    database.failsAt = 3;
+    await expect(sync()).rejects.toThrow('step failed');
+
+    expect(database.onSale()).toEqual([...RETIRED_PLAN_NAMES]);
+  });
+
+  it('takes the former plans off sale though staff keep Business off it', async () => {
+    const business = provider.addProduct('Business');
+    provider.addPrice(business.id, 'month', 4999);
+    provider.addPrice(business.id, 'year', 49990);
+    database.add('Business', 4999, {
+      stripeProductId: business.id,
+      isActive: false,
+    });
+
+    expect(await sync()).toEqual([]);
+    expect(database.onSale()).toEqual(['Plus', 'Creator']);
+  });
+
+  it('does not make a second product for a stored plan whose own is archived', async () => {
+    const business = provider.addProduct('Business', { active: false });
+    database.add('Business', 4999, { stripeProductId: business.id });
+
+    expect(await sync()).toEqual([
+      `Business: its product is archived in the provider (${business.id})`,
+    ]);
+    expect(
+      provider.products.filter((product) => product.name === 'Business'),
+    ).toEqual([business]);
+    expect(database.onSale()).toEqual([...RETIRED_PLAN_NAMES, 'Business']);
+  });
+
+  it('does not make again a price archived in the provider', async () => {
+    await sync();
+    const plus = provider.products.find((one) => one.name === 'Plus')!;
+    const archive = (interval: string) => {
+      provider.prices.find(
+        (price) =>
+          price.product === plus.id && price.recurring.interval === interval,
+      )!.active = false;
+    };
+    provider.writes = [];
+
+    archive('year');
+    expect(await sync()).toEqual([]);
+    expect(database.rows.find((row) => row.name === 'Plus')).toMatchObject({
+      yearlyStripePriceId: null,
+      yearlyPriceCents: null,
+      isActive: true,
+    });
+
+    archive('month');
+    expect(await sync()).toEqual([
+      'Plus: the product has no default price, nor a single monthly price in euros',
+    ]);
+    expect(provider.writes).toEqual([]);
+    expect(provider.prices).toHaveLength(6);
+  });
+
+  it('clears the description of a product only once its price is that of the plan', async () => {
+    const plus = provider.addProduct('Plus', { description: 'Another thing' });
+    const price = provider.addPrice(plus.id, 'month', 500);
+    await sync();
+    expect(plus.description).toBe('Another thing');
+
+    price.unit_amount = 399;
+    await sync();
+    expect(plus.description).toBe('');
   });
 
   it('leaves off sale a plan of the catalog that staff took off it', async () => {

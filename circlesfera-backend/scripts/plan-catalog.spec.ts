@@ -337,15 +337,24 @@ describe('plansToTakeOffSale', () => {
     ).toEqual([...RETIRED_PLAN_NAMES]);
   });
 
-  it('leaves them on sale while one of the catalog is missing or off sale', () => {
+  it('leaves them on sale while one of the catalog is missing or none is on sale', () => {
     expect(plansToTakeOffSale([...former, ...onSale.slice(1)])).toEqual([]);
+    expect(
+      plansToTakeOffSale([
+        ...former,
+        ...onSale.map((row) => ({ ...row, isActive: false })),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('takes them off sale though staff keep one of the catalog off it', () => {
     expect(
       plansToTakeOffSale([
         ...former,
         ...onSale.slice(1),
         { ...onSale[0], isActive: false },
-      ]),
-    ).toEqual([]);
+      ]).map((row) => row.name),
+    ).toEqual([...RETIRED_PLAN_NAMES]);
   });
 
   it('names only those still on sale', () => {

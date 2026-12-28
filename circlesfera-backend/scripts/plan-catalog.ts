@@ -201,15 +201,15 @@ export function plansTaxCode(
  */
 export function missingPrices(
   product: ProviderProduct,
-  activePrices: readonly ProviderPrice[],
+  prices: readonly ProviderPrice[],
   plan: CatalogPlan,
 ): { month: boolean; year: boolean } {
+  // An archived one counts: a person withdrew it, and it is not made again
+  // behind them.
   const by = (interval: string) =>
-    activePrices.filter(
+    prices.filter(
       (price) =>
-        price.active &&
-        price.currency === 'eur' &&
-        price.recurring?.interval === interval,
+        price.currency === 'eur' && price.recurring?.interval === interval,
     );
   return {
     month: !product.default_price && by('month').length === 0,
@@ -336,23 +336,22 @@ export function findStoredPlan(
 
 /**
  * The plans no longer sold that are still on sale and can be taken off it:
- * none until every plan of the catalog is on sale, so there is always one to
- * buy. `rows` are the stored plans as they will be.
+ * none until every plan of the catalog is stored and one of them is on sale,
+ * so there is always one to buy. One that staff took off sale does not keep
+ * the former ones on it. `rows` are the stored plans as they will be.
  */
 export function plansToTakeOffSale<
   Row extends Pick<StoredPlan, 'name' | 'priceCents' | 'isActive'>,
 >(rows: readonly Row[]): Row[] {
-  const everyPlanOnSale = PLAN_CATALOG.every((plan) =>
-    rows.some(
-      (row) =>
-        row.isActive &&
-        row.name === plan.name &&
-        row.priceCents === plan.priceCents,
+  const catalogRows = PLAN_CATALOG.map((plan) =>
+    rows.filter(
+      (row) => row.name === plan.name && row.priceCents === plan.priceCents,
     ),
   );
-  return everyPlanOnSale
-    ? rows.filter((row) => row.isActive && isRetiredPlan(row))
-    : [];
+  const ready =
+    catalogRows.every((found) => found.length > 0) &&
+    catalogRows.flat().some((row) => row.isActive);
+  return ready ? rows.filter((row) => row.isActive && isRetiredPlan(row)) : [];
 }
 
 /**

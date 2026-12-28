@@ -19,7 +19,12 @@ import {
 import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
-import { isAddOnPlan, planOfLevel, studioProState } from '../../utils/plans';
+import {
+  isAddOnPlan,
+  planFitsProfile,
+  planOfLevel,
+  studioProState,
+} from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
 import {
   useWithdrawalConsent,
@@ -178,6 +183,10 @@ export default function CreatorPlansTab({ onToast }: Props) {
             // Edits Studio Pro already comes with this Profile's plan.
             const included =
               isAddOnPlan(plan) && studioProState(billingStatus) === 'included';
+            // For another type of Profile: said instead of a button that the
+            // server would refuse.
+            const notForThisProfile =
+              !active && !planFitsProfile(plan, profile?.accountType);
             return (
               <div
                 key={plan.id}
@@ -244,6 +253,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                 {/* A plan that includes Edits Studio Pro ends the add-on
                     held, with its unused part refunded: said before paying. */}
                 {!active &&
+                  !notForThisProfile &&
                   !isAddOnPlan(plan) &&
                   studioProState(billingStatus) === 'held' &&
                   plan.features.includes('studio_pro') && (
@@ -254,12 +264,20 @@ export default function CreatorPlansTab({ onToast }: Props) {
                       {t('pricingPage.add_on.ends_with_plan')}
                     </p>
                   )}
-                {!active && !included && !sellsInApp() && (
-                  <p className="text-sm text-white/60">
-                    {t('pricingPage.not_in_app')}
+                {notForThisProfile && (
+                  <p className="text-sm leading-relaxed text-white/60">
+                    {t(`pricingPage.for_profile.${plan.forAccountType}`)}
                   </p>
                 )}
-                {!active && !included && sellsInApp() && (
+                {!active &&
+                  !included &&
+                  !notForThisProfile &&
+                  !sellsInApp() && (
+                    <p className="text-sm text-white/60">
+                      {t('pricingPage.not_in_app')}
+                    </p>
+                  )}
+                {!active && !included && !notForThisProfile && sellsInApp() && (
                   <Button
                     variant="secondary"
                     disabled={checkoutMutation.isPending}
