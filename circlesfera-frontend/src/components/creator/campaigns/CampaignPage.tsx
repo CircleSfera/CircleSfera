@@ -129,7 +129,7 @@ function Campaign({
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
             <CampaignState campaign={campaign} />
-            {t(`admin.creatives.objectives.${campaign.objective}`)}
+            {t(`ad_labels.objectives.${campaign.objective}`)}
           </div>
         </div>
         {written ? (
@@ -390,7 +390,7 @@ function Campaign({
         to: formatUniversalDay(adSet.endsOn, language),
       }),
       adSet.placements
-        .map((place) => t(`admin.creatives.places.${place}`))
+        .map((place) => t(`ad_labels.places.${place}`))
         .join(', '),
       adSet.countries.length > 0
         ? adSet.countries.map((code) => countryName(code, language)).join(', ')
@@ -465,12 +465,12 @@ function AdRow({ ad, onOpen }: { ad: AdView; onOpen?: () => void }) {
         facts={[
           ad.destinationUrl ??
             post?.caption ??
-            t(post ? 'creator.post.untitled' : 'admin.creatives.no_post'),
+            t(post ? 'creator.post.untitled' : 'ad_labels.no_post'),
         ]}
         state={
           review ? (
             <CreatorBadge on={review.status === 'APPROVED'}>
-              {t(`admin.creatives.state.${review.status}`)}
+              {t(`ad_labels.state.${review.status}`)}
             </CreatorBadge>
           ) : undefined
         }
@@ -483,7 +483,7 @@ function AdRow({ ad, onOpen }: { ad: AdView; onOpen?: () => void }) {
         <p className="px-3 text-sm text-white/80 leading-relaxed">
           {[
             review.rejectionRule &&
-              `${t(`admin.ad_rules.${review.rejectionRule}`)}.`,
+              `${t(`ad_labels.rules.${review.rejectionRule}`)}.`,
             review.rejectionReason,
           ]
             .filter(Boolean)

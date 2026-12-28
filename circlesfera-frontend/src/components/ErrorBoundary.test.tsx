@@ -99,4 +99,45 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('back')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  describe('a screen that could not be downloaded', () => {
+    const reload = vi.fn();
+    const tryAgain = (online: boolean, message: string) => {
+      vi.stubGlobal('location', { reload });
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+      const Missing = () => {
+        throw new Error(message);
+      };
+      render(
+        <ErrorBoundary scope="page">
+          <Missing />
+        </ErrorBoundary>,
+      );
+      fireEvent.click(screen.getAllByRole('button')[0]);
+    };
+    afterEach(() => {
+      reload.mockReset();
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      'Failed to fetch dynamically imported module: https://x/assets/Map-1.js',
+      'error loading dynamically imported module: https://x/assets/Map-1.js',
+      'Importing a module script failed.',
+      'Unable to preload CSS for /assets/Map-1.css',
+    ])('is asked for again by loading the page: %s', (message) => {
+      tryAgain(true, message);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not leave the page without a connection', () => {
+      tryAgain(false, 'Importing a module script failed.');
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('does not load the page again for another error', () => {
+      tryAgain(true, 'audioList.map is not a function');
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
 });

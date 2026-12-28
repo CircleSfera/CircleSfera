@@ -29,6 +29,19 @@ describe('reloadOnceForStaleBuild', () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
+  it('does not reload without a connection, and may once it is back', () => {
+    const storage = memory();
+    const reload = vi.fn();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    expect(reloadOnceForStaleBuild(() => storage, reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    expect(reloadOnceForStaleBuild(() => storage, reload)).toBe(true);
+    online.mockRestore();
+  });
+
   it('does not reload when the tab cannot remember it did', () => {
     const reload = vi.fn();
     const broken = {

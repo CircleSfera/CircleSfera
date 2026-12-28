@@ -1,6 +1,11 @@
 import i18next, { type LanguageDetectorModule } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
-import { type CatalogLoaders, changeAppLanguage, startI18n } from './i18n';
+import {
+  type CatalogLoaders,
+  catalogsFor,
+  changeAppLanguage,
+  startI18n,
+} from './i18n';
 
 // What the browser would report as its language.
 const browserLanguage = (language: string): LanguageDetectorModule => ({
@@ -53,6 +58,22 @@ describe('translations at startup', () => {
     expect(i18n.hasResourceBundle('es', 'translation')).toBe(true);
     expect(i18n.t('chat.decline')).toBe('Rechazar');
   });
+});
+
+describe('the texts of the staff sites', () => {
+  it.each(['en', 'es'] as const)(
+    'in %s, are read on a staff site and never downloaded by the app',
+    async (language) => {
+      const app = (await catalogsFor(false)[language]()).default;
+      const staff = (await catalogsFor(true)[language]()).default;
+
+      for (const part of ['admin', 'backoffice', 'adminPanel']) {
+        expect(app).not.toHaveProperty(part);
+        expect(staff).toHaveProperty(part);
+      }
+      expect(staff.auth).toBe(app.auth);
+    },
+  );
 });
 
 describe('the catalog once downloaded', () => {

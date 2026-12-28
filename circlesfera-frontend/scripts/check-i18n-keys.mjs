@@ -10,10 +10,26 @@ const src = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../src',
 );
-const catalogs = {
-  en: JSON.parse(readFileSync(path.join(src, 'locales/en.json'), 'utf8')),
-  es: JSON.parse(readFileSync(path.join(src, 'locales/es.json'), 'utf8')),
+const read = (name) =>
+  JSON.parse(readFileSync(path.join(src, 'locales', name), 'utf8'));
+const appTexts = { en: read('en.json'), es: read('es.json') };
+const staffTexts = { en: read('staff.en.json'), es: read('staff.es.json') };
+const allTexts = {
+  en: { ...appTexts.en, ...staffTexts.en },
+  es: { ...appTexts.es, ...staffTexts.es },
 };
+
+// The files only the staff sites load. Any other one has the texts of the app
+// and not those of staff, in whatever way it names them.
+const STAFF_FILE =
+  /^(components\/admin\/|pages\/(Admin|AdminPanelLogin)\.tsx$|pages\/backoffice\/)/;
+const staffKeys = Object.entries(staffTexts.en).flatMap(([part, keys]) =>
+  Object.keys(keys).map((key) => `${part}.${key}`),
+);
+const staffKey = new RegExp(
+  `['"\`](${staffKeys.join('|').replaceAll('.', '\\.')})(?![\\w-])`,
+  'g',
+);
 
 function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -64,6 +80,13 @@ const files = sourceFiles(src);
 const missing = [];
 for (const file of files) {
   const text = readFileSync(file, 'utf8');
+  const name = path.relative(src, file).replaceAll('\\', '/');
+  const isStaff = STAFF_FILE.test(name);
+  const catalogs = isStaff ? allTexts : appTexts;
+  if (!isStaff) {
+    for (const m of text.matchAll(staffKey))
+      missing.push(`${name}: ${m[1]} (only on the staff sites)`);
+  }
   for (const m of text.matchAll(call)) {
     const args = callArguments(text, m.index + m[0].indexOf('(') + 1);
     const plural = /\bcount\b/.test(

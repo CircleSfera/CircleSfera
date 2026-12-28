@@ -73,7 +73,7 @@ export default function CampaignFigures({
     })),
     places: data.byPlacement.map(({ placement, figures }) => ({
       key: placement,
-      title: t(`admin.creatives.places.${placement}`),
+      title: t(`ad_labels.places.${placement}`),
       facts: facts(figures),
     })),
     days: data.byDay.map(({ day, figures }) => ({

@@ -231,7 +231,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             <p>
               {[
                 promo.rejectionRule &&
-                  `${t(`admin.ad_rules.${promo.rejectionRule}`)}.`,
+                  `${t(`ad_labels.rules.${promo.rejectionRule}`)}.`,
                 promo.rejectionReason,
               ]
                 .filter(Boolean)

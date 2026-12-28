@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from './en.json';
-import es from './es.json';
+import { en, es } from '../test/allTexts';
 
 // Messages are encrypted on CircleSfera's servers, not end to end: no text
 // of the app may tell people otherwise.

@@ -1,6 +1,7 @@
 import i18n, { type i18n as I18n, type LanguageDetectorModule } from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
+import { isStaffHost } from './utils/adminPanel';
 import { type AppLocale, toAppLocale } from './utils/appLocale';
 
 type Catalog = { default: Record<string, unknown> };
@@ -8,10 +9,30 @@ export type CatalogLoaders = Record<AppLocale, () => Promise<Catalog>>;
 
 // One catalog per language, downloaded when that language is used. Both
 // together are the largest script of the app, and a person reads one.
-const catalogs: CatalogLoaders = {
+const appCatalogs: CatalogLoaders = {
   en: () => import('./locales/en.json'),
   es: () => import('./locales/es.json'),
 };
+
+// The texts of the staff sites are apart, so nobody else downloads them.
+const staffTexts: CatalogLoaders = {
+  en: () => import('./locales/staff.en.json'),
+  es: () => import('./locales/staff.es.json'),
+};
+
+const withStaffTexts = (language: AppLocale) => async () => {
+  const [app, staff] = await Promise.all([
+    appCatalogs[language](),
+    staffTexts[language](),
+  ]);
+  return { default: { ...app.default, ...staff.default } };
+};
+
+// What each site reads: a staff site, the texts of the app and its own.
+export const catalogsFor = (staff: boolean): CatalogLoaders =>
+  staff ? { en: withStaffTexts('en'), es: withStaffTexts('es') } : appCatalogs;
+
+const catalogs = catalogsFor(isStaffHost());
 
 const otherLanguage = (language: AppLocale): AppLocale =>
   language === 'es' ? 'en' : 'es';

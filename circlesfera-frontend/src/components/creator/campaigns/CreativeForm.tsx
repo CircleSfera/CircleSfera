@@ -250,8 +250,8 @@ export default function CreativeForm({
             wrap
             label={t('creator.campaigns.creative_form.political')}
             items={[
-              { value: 'no', label: t('admin.creatives.no') },
-              { value: 'yes', label: t('admin.creatives.yes') },
+              { value: 'no', label: t('ad_labels.no') },
+              { value: 'yes', label: t('ad_labels.yes') },
             ]}
             value={political}
             onChange={setPolitical}

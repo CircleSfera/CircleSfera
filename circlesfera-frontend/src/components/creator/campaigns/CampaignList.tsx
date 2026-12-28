@@ -112,7 +112,7 @@ export default function CampaignList({ access, onOpen }: Props) {
               title={campaign.name}
               facts={[
                 [
-                  t(`admin.creatives.objectives.${campaign.objective}`),
+                  t(`ad_labels.objectives.${campaign.objective}`),
                   t('creator.campaigns.creatives', {
                     count: campaign.adCount,
                   }),
