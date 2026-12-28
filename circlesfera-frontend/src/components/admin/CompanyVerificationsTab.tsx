@@ -16,7 +16,10 @@ import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { Textarea } from '../ui/Textarea';
 import { ADMIN_PAGE_LIST_STATE, AdminEmptyState } from './AdminEmptyState';
 import { AdminPageHeader } from './AdminPageHeader';
+import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { adminToast } from './adminToast';
+import { KeptCompanies } from './KeptCompanies';
+import { openFileTab } from './openFileTab';
 
 const REASONS: CompanyRejectionReason[] = [
   'DOCUMENTS_UNREADABLE',
@@ -27,10 +30,34 @@ const REASONS: CompanyRejectionReason[] = [
 ];
 const NOTE_MAX = 500;
 
+// Company verification in the Backoffice: the applications waiting, and the
+// approved ones kept as proof.
+export default function CompanyVerificationsTab() {
+  const { t } = useTranslation();
+  const [view, setView] = useState('waiting');
+  return (
+    <div className="space-y-2.5">
+      <AdminPageHeader title={t('admin.company_verifications.title')} />
+      <AdminSegmentedControl
+        value={view}
+        onChange={setView}
+        options={[
+          {
+            value: 'waiting',
+            label: t('admin.company_verifications.view_waiting'),
+          },
+          { value: 'kept', label: t('admin.company_verifications.view_kept') },
+        ]}
+      />
+      {view === 'kept' ? <KeptCompanies /> : <WaitingCompanies />}
+    </div>
+  );
+}
+
 // The company verifications waiting for staff, oldest first. A rejection
 // deletes the documents and an approval keeps them; the person is told in the
 // app and by email.
-export default function CompanyVerificationsTab() {
+function WaitingCompanies() {
   const { t } = useTranslation();
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['admin', 'company-verifications'],
@@ -48,12 +75,13 @@ export default function CompanyVerificationsTab() {
 
   return (
     <div className="space-y-2.5">
-      <AdminPageHeader
-        title={t('admin.company_verifications.title')}
-        subtitle={t('admin.company_verifications.subtitle', {
-          count: data?.total ?? 0,
-        })}
-      />
+      {items.length > 0 ? (
+        <p className="text-xs text-white/60">
+          {t('admin.company_verifications.subtitle', {
+            count: data?.total ?? 0,
+          })}
+        </p>
+      ) : null}
       {isError ? (
         <div className={ADMIN_PAGE_LIST_STATE}>
           <AdminEmptyState
@@ -178,27 +206,12 @@ function ApplicationCard({
       adminToast(t('admin.company_verifications.decide_failed'), 'error'),
   });
 
-  // Opens a document in a new tab from memory; nothing is kept.
-  // The tab is opened during the click, so the browser does not block it
-  // however long the download takes, and filled once it arrives.
   const open = async (documentId: string) => {
-    const tab = window.open('', '_blank');
-    if (!tab) {
-      adminToast(t('admin.company_verifications.document_blocked'), 'error');
-      return;
-    }
-    tab.opener = null;
-    try {
-      const blob = await companyVerificationStaffApi.document(
-        application.id,
-        documentId,
-      );
-      const url = URL.createObjectURL(blob);
-      tab.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      tab.close();
-      adminToast(t('admin.company_verifications.document_failed'), 'error');
+    const result = await openFileTab(() =>
+      companyVerificationStaffApi.document(application.id, documentId),
+    );
+    if (result !== 'opened') {
+      adminToast(t(`admin.company_verifications.document_${result}`), 'error');
     }
   };
 

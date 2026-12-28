@@ -5610,6 +5610,32 @@
     },
     "company_verifications": {
       "title": "Company verification",
+      "view_waiting": "Waiting",
+      "view_kept": "Kept",
+      "kept": {
+        "search": "Legal name, domain or username",
+        "search_action": "Search",
+        "search_failed": "The search failed",
+        "none_title": "No kept verification",
+        "none_description": "Approved ones are kept, until 12 months after they end.",
+        "more": "There are more results. Type something more specific.",
+        "account_gone": "The account no longer exists",
+        "approved_on": "Approved on",
+        "ended_on": "Ended on",
+        "deleted_from": "Deleted from",
+        "reason": "Reason to open it",
+        "reason_choose": "Choose a reason",
+        "reasons": {
+          "CLAIM": "Claim or dispute",
+          "AUTHORITY": "An authority or a court asks for it",
+          "IMPERSONATION": "Another company reports impersonation",
+          "OWN_REQUEST": "The company itself asks for it"
+        },
+        "show_number": "Show number",
+        "number_failed": "The number could not be read",
+        "recorded": "Each opening is recorded with its reason.",
+        "no_documents": "It has no documents kept. Each reading is recorded with its reason."
+      },
       "subtitle_one": "{{count}} application waiting, oldest first",
       "subtitle_other": "{{count}} applications waiting, oldest first",
       "load_failed": "The applications could not be loaded",

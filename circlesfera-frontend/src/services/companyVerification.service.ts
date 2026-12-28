@@ -1,3 +1,4 @@
+import type { CompanyProofReason } from '@circlesfera/shared';
 import { apiClient } from './api';
 
 export type CompanyKind = 'COMPANY' | 'SOLE_TRADER';
@@ -144,24 +145,40 @@ export interface StaffCompanyApplication extends CompanyApplication {
   };
 }
 
+// An approved verification kept as proof, as staff find it: neither its
+// numbers nor its documents, which are opened with a reason.
+export interface KeptCompany {
+  id: string;
+  status: 'APPROVED' | 'REPLACED';
+  kind: CompanyKind;
+  legalName: string;
+  country: string | null;
+  domain: string | null;
+  decidedAt: string | null;
+  // Null while it stands.
+  endedAt: string | null;
+  deletedFrom: string | null;
+  // Null once the account is gone.
+  username: string | null;
+  documents: { id: string; fileName: string }[];
+}
+
 export interface CompanyDecision {
   approve: boolean;
   reason?: CompanyRejectionReason;
   note?: string;
 }
 
-const STAFF = 'admin/company-verifications';
-
 // Staff with the company-verification permission, in the Backoffice.
 export const companyVerificationStaffApi = {
   async queue(): Promise<{ items: StaffCompanyApplication[]; total: number }> {
-    const { data } = await apiClient.get(STAFF);
+    const { data } = await apiClient.get('admin/company-verifications');
     return data;
   },
   // A document, as a file the Backoffice opens; never stored by the app.
   async document(id: string, documentId: string): Promise<Blob> {
     const { data } = await apiClient.get(
-      `${STAFF}/${id}/documents/${documentId}`,
+      `admin/company-verifications/${id}/documents/${documentId}`,
       { responseType: 'blob' },
     );
     return data;
@@ -170,7 +187,9 @@ export const companyVerificationStaffApi = {
   async identityName(
     id: string,
   ): Promise<{ name: { firstName: string; lastName: string } | null }> {
-    const { data } = await apiClient.get(`${STAFF}/${id}/identity-name`);
+    const { data } = await apiClient.get(
+      `admin/company-verifications/${id}/identity-name`,
+    );
     return data;
   },
   // A masked number, VAT or registration, in full, read when asked; never
@@ -178,11 +197,50 @@ export const companyVerificationStaffApi = {
   async number(
     id: string,
   ): Promise<{ taxId: string | null; registrationNumber: string | null }> {
-    const { data } = await apiClient.get(`${STAFF}/${id}/number`);
+    const { data } = await apiClient.get(
+      `admin/company-verifications/${id}/number`,
+    );
+    return data;
+  },
+  async searchKept(
+    text: string,
+  ): Promise<{ items: KeptCompany[]; more: boolean }> {
+    const { data } = await apiClient.post(
+      `admin/company-verifications/kept/search`,
+      { text },
+    );
+    return data;
+  },
+  // The number or a document of a kept one; the server records the reason.
+  async keptNumber(
+    id: string,
+    reason: CompanyProofReason,
+  ): Promise<{ taxId: string | null; registrationNumber: string | null }> {
+    const { data } = await apiClient.post(
+      `admin/company-verifications/kept/${id}/number`,
+      {
+        reason,
+      },
+    );
+    return data;
+  },
+  async keptDocument(
+    id: string,
+    documentId: string,
+    reason: CompanyProofReason,
+  ): Promise<Blob> {
+    const { data } = await apiClient.post(
+      `admin/company-verifications/kept/${id}/documents/${documentId}`,
+      { reason },
+      { responseType: 'blob' },
+    );
     return data;
   },
   async decide(id: string, decision: CompanyDecision) {
-    const { data } = await apiClient.post(`${STAFF}/${id}/decision`, decision);
+    const { data } = await apiClient.post(
+      `admin/company-verifications/${id}/decision`,
+      decision,
+    );
     return data as StaffCompanyApplication;
   },
 };

@@ -6,6 +6,7 @@ import { AdminCompanyVerificationController } from './admin-company-verification
 import { CompanyVerificationController } from './company-verification.controller.js';
 import { CompanyVerificationService } from './company-verification.service.js';
 import { CompanyVerificationReviewService } from './company-verification-review.service.js';
+import { KeptCompanyService } from './kept-company.service.js';
 
 @Module({
   imports: [EmailModule, StripeModule],
@@ -16,6 +17,7 @@ import { CompanyVerificationReviewService } from './company-verification-review.
   providers: [
     CompanyVerificationService,
     CompanyVerificationReviewService,
+    KeptCompanyService,
     CryptoService,
   ],
   exports: [CompanyVerificationService],

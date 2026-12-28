@@ -9,6 +9,7 @@ import {
   markEndedVerifications,
 } from '../src/company-verification/company-retention.js';
 import { CompanyVerificationReviewService } from '../src/company-verification/company-verification-review.service.js';
+import { KeptCompanyService } from '../src/company-verification/kept-company.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -138,6 +139,14 @@ describe('Retention of company verifications (e2e)', () => {
     await expect(
       app.get(UsersService).deleteScheduledUser(userId),
     ).resolves.toBe(true);
+    // Staff still find the proof of an erased account, and nothing else.
+    const found = await app
+      .get(KeptCompanyService)
+      .search(`company ${id}`.toUpperCase());
+    expect(found.items.map((item) => item.id).sort()).toEqual(
+      [first, second].sort(),
+    );
+    expect(found.items[0]).toMatchObject({ username: null });
 
     expect(await kept(all)).toEqual([
       { ...replaced, profileId: null },
