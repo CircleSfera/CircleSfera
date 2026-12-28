@@ -2,10 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  TOLD_AT_ONCE,
-  WaitlistOpeningService,
-} from '../src/admin/waitlist-opening.service.js';
+import { WaitlistOpeningService } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AuthService } from '../src/auth/auth.service.js';
 import { EmailService } from '../src/email/email.service.js';
@@ -16,10 +13,14 @@ import {
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
+import {
+  TOLD_AT_ONCE,
+  WaitlistInviter,
+} from '../src/waitlist/waitlist-inviter.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
 // An email is on the Waitlist once, however many times and at the same
-// moment it is sent, and is written to once.
+// moment it is sent, and is invited once a day at most.
 describe('Waitlist (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -43,17 +44,49 @@ describe('Waitlist (e2e)', () => {
   });
 
   it('keeps an email once, in the language it was first left in', async () => {
-    const confirm = vi
-      .spyOn(app.get(EmailService), 'sendWaitlistJoinedEmail')
+    const invite = vi
+      .spyOn(app.get(EmailService), 'sendWaitlistOpenEmail')
       .mockResolvedValue(undefined);
+    const sends = vi
+      .spyOn(app.get(EmailService), 'sends', 'get')
+      .mockReturnValue(true);
     const waitlist = app.get(WaitlistService);
+    // What the form does.
+    const ask = async (locale: 'en' | 'es') => {
+      const person = await waitlist.join(email, locale);
+      if (person) await app.get(WaitlistInviter).tellNow(person);
+    };
 
-    await waitlist.join(email, 'en');
-    await Promise.all([waitlist.join(email, 'es'), waitlist.join(email, 'es')]);
+    await Promise.all([ask('en'), ask('en')]);
+    await Promise.all([ask('es'), ask('es')]);
 
     const rows = await prisma.waitlist.findMany({ where: { email } });
     expect(rows).toMatchObject([{ email, locale: 'en', status: 'VALID' }]);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(invite).toHaveBeenCalledTimes(1);
+
+    // Asked for again: once more when a day has passed, and only then.
+    const toldBefore = async (hours: number) => {
+      await prisma.waitlist.update({
+        where: { email },
+        data: { toldOpenAt: new Date(Date.now() - hours * 60 * 60 * 1000) },
+      });
+      invite.mockClear();
+      await Promise.all([ask('es'), ask('es')]);
+      return invite.mock.calls.map(([to, locale]) => [to, locale]);
+    };
+    expect(await toldBefore(23)).toEqual([]);
+    expect(await toldBefore(25)).toEqual([[email, 'en']]);
+
+    // One whose email could not be queued stays to be told.
+    await prisma.waitlist.update({
+      where: { email },
+      data: { toldOpenAt: null },
+    });
+    invite.mockRejectedValueOnce(new Error('queue down'));
+    await ask('es');
+    expect(
+      await prisma.waitlist.findUnique({ where: { email } }),
+    ).toMatchObject({ toldOpenAt: null });
 
     // Its link takes it off, and only it; who left can join again, and the
     // same link still takes them off.
@@ -82,7 +115,12 @@ describe('Waitlist (e2e)', () => {
         data: { status: 'REGISTERED' },
       });
       expect(await invited(other)).toBeNull();
+      // With no account to their name, asking again puts them back to wait.
+      await waitlist.join(other, 'en');
+      expect(await invited(other)).toBe(other);
     } finally {
+      invite.mockRestore();
+      sends.mockRestore();
       await prisma.waitlist.deleteMany({ where: { email: other } });
     }
   });

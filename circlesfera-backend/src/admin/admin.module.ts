@@ -18,6 +18,7 @@ import { ProfileStrikesModule } from '../strikes/profile-strikes.module.js';
 import { StripeModule } from '../stripe/stripe.module.js';
 import { TrustModule } from '../trust/trust.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { WaitlistModule } from '../waitlist/waitlist.module.js';
 import { AdminService } from './admin.service.js';
 import { AdminContentController } from './admin-content.controller.js';
 import { AdminDisputesController } from './admin-disputes.controller.js';
@@ -82,6 +83,7 @@ import { WaitlistOpeningService } from './waitlist-opening.service.js';
     PaymentsModule,
     StripeModule,
     LiveRecordingModule,
+    WaitlistModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.AI_PROCESSING),
       getRegisterQueueOptions(QUEUE_NAMES.ANALYTICS_PROCESSING),

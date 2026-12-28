@@ -19,13 +19,15 @@ import { WaitlistLeave } from '../email/waitlist-leave.js';
 import { InvitationDto } from './dto/invitation.dto.js';
 import { JoinWaitlistDto } from './dto/join-waitlist.dto.js';
 import { WaitlistService } from './waitlist.service.js';
+import { WaitlistInviter } from './waitlist-inviter.service.js';
 
-// Anyone can ask to be told when they can create an account. The bot check
+// Anyone can ask for the link that creates their account. The bot check
 // and the throttling stand in for the session.
 @Controller('waitlist')
 export class WaitlistController {
   constructor(
     @Inject(WaitlistService) private readonly waitlist: WaitlistService,
+    @Inject(WaitlistInviter) private readonly inviter: WaitlistInviter,
     @Inject(TurnstileService) private readonly turnstile: TurnstileService,
     @Inject(WaitlistLeave) private readonly leaveTokens: WaitlistLeave,
   ) {}
@@ -48,7 +50,10 @@ export class WaitlistController {
       meta.ip,
       meta.turnstileBypassToken,
     );
-    await this.waitlist.join(dto.email, dto.locale);
+    const person = await this.waitlist.join(dto.email, dto.locale);
+    // Not waited for: one who has an account is not written to, and answering
+    // sooner would tell so.
+    if (person) void this.inviter.tellNow(person);
   }
 
   // The address of a personal link, for the sign-up page it opens. Only whoever

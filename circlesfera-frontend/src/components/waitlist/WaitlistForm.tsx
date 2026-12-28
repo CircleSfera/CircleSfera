@@ -17,8 +17,8 @@ const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
 /**
- * Leaves an email to be told when an account can be created. `overPhoto`, its
- * box and its words stand out from what is behind.
+ * Leaves an email to be sent the link that creates an account. `overPhoto`,
+ * its box and its words stand out from what is behind.
  */
 export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -65,7 +65,7 @@ export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
         <p className="text-xl font-bold text-white">
           {t('waitlist.done_title')}
         </p>
-        <p className="mt-2 break-words text-sm leading-relaxed text-white/80">
+        <p className="mx-auto mt-2 max-w-80 break-words text-balance text-sm leading-relaxed text-white/80">
           {t('waitlist.done_body', { email: join.variables })}
         </p>
       </div>
