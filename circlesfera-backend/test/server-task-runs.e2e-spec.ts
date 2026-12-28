@@ -42,7 +42,10 @@ describe('The tasks of the server, from the script to the report (e2e)', () => {
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), 'server-tasks-'));
     // The last thing it is given is the statement.
-    writeFileSync(join(folder, 'say.sh'), 'echo "${@: -1}"\n');
+    writeFileSync(
+      join(folder, 'say.sh'),
+      'for last; do :; done; echo "$last"\n',
+    );
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
