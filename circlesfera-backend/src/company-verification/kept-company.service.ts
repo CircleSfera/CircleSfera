@@ -31,14 +31,13 @@ const KEPT_SELECT = {
 } satisfies Prisma.CompanyVerificationSelect;
 
 // The day an ended verification is deleted: whole calendar months after it
-// ended, on the last day of a month that lacks that day.
+// ended. In a month that lacks that day it is the first of the next one, as
+// the daily deletion, which counts back from its own day, never comes before.
 function deletedFrom(endedAt: Date): Date {
   const day = new Date(endedAt);
-  const dayOfMonth = day.getUTCDate();
   day.setUTCMonth(
     day.getUTCMonth() + COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
   );
-  if (day.getUTCDate() !== dayOfMonth) day.setUTCDate(0);
   return day;
 }
 
@@ -53,8 +52,9 @@ export class KeptCompanyService {
     @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
-  // By legal name, domain or username, the last decided first.
-  async search(text: string) {
+  // By legal name, domain or username, the last decided first. `after` is the
+  // last one already seen: those that follow it are read.
+  async search(text: string, after?: string) {
     const matches = containsIgnoringCase(text);
     const found = await this.prisma.companyVerification.findMany({
       where: {
@@ -67,6 +67,7 @@ export class KeptCompanyService {
       },
       orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }],
       take: RESULTS + 1,
+      ...(after && { cursor: { id: after }, skip: 1 }),
       select: KEPT_SELECT,
     });
     return {

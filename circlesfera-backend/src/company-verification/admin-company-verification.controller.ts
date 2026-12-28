@@ -108,7 +108,7 @@ export class AdminCompanyVerificationController {
   @Header('Cache-Control', 'no-store')
   @ApiResponse({ status: 200 })
   searchKept(@Body() dto: SearchKeptCompaniesDto) {
-    return this.kept.search(dto.text);
+    return this.kept.search(dto.text, dto.after);
   }
 
   // The number of a kept one, with the reason it is read for.

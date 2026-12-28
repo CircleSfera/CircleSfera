@@ -5619,7 +5619,7 @@
         "none_title": "Ninguna verificación guardada",
         "none_description": "Se guardan las aprobadas, hasta 12 meses después de terminar. Si la cuenta ya no existe, busca por nombre legal o dominio.",
         "document": "Documento {{number}}",
-        "more": "Hay más resultados. Escribe algo más concreto.",
+        "more": "Ver más",
         "account_gone": "La cuenta ya no existe",
         "approved_on": "Aprobada el",
         "ended_on": "Terminó el",

@@ -138,6 +138,7 @@ function ApplicationCard({
   >(undefined);
   const readName = useMutation({
     mutationFn: () => companyVerificationStaffApi.identityName(application.id),
+    gcTime: 0,
     onSuccess: (res) => setIdentityName(res.name),
     onError: () =>
       adminToast(
@@ -156,6 +157,7 @@ function ApplicationCard({
   } | null>(null);
   const readNumber = useMutation({
     mutationFn: () => companyVerificationStaffApi.number(application.id),
+    gcTime: 0,
     onSuccess: (res) => setFullNumbers(res),
     onError: () =>
       adminToast(

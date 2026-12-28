@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { companyVerificationStaffApi } from '../../services/companyVerification.service';
@@ -34,9 +35,15 @@ const kept = (over = {}) => ({
 
 const P = 'admin.company_verifications';
 
-async function look(items: ReturnType<typeof kept>[], more = false) {
+async function look(
+  items: ReturnType<typeof kept>[],
+  more = false,
+  queryClient?: QueryClient,
+) {
   api.searchKept.mockResolvedValue({ items, more });
-  const view = renderWithProviders(<CompanyVerificationsTab />);
+  const view = renderWithProviders(<CompanyVerificationsTab />, {
+    queryClient,
+  });
   const t = view.i18n!.t;
   fireEvent.click(screen.getByRole('button', { name: t(`${P}.view_kept`) }));
   const field = screen.getByLabelText(t(`${P}.kept.search`));
@@ -64,7 +71,7 @@ describe('KeptCompanies', () => {
     expect(
       await screen.findByText(t(`${P}.kept.none_title`)),
     ).toBeInTheDocument();
-    expect(api.searchKept).toHaveBeenCalledWith('acme');
+    expect(api.searchKept).toHaveBeenCalledWith('acme', undefined);
   });
 
   it('opens nothing until a reason is chosen, and sends it with each opening', async () => {
@@ -125,7 +132,59 @@ describe('KeptCompanies', () => {
     ]) {
       expect(card).toHaveTextContent(t(`${P}.kept.${key}`));
     }
-    expect(screen.getByText(t(`${P}.kept.more`))).toBeInTheDocument();
+  });
+
+  it('shows those that follow under the ones already there, of what was looked for', async () => {
+    const { t, field, button } = await look([kept()], true);
+    fireEvent.change(field, { target: { value: 'acme' } });
+    fireEvent.click(button);
+    const more = await screen.findByRole('button', {
+      name: t(`${P}.kept.more`),
+    });
+    fireEvent.change(field, { target: { value: 'another' } });
+    api.searchKept.mockResolvedValue({
+      items: [kept({ id: 'app-2' })],
+      more: false,
+    });
+    fireEvent.click(more);
+    expect(await screen.findByTestId('kept-company-app-2')).toBeInTheDocument();
+    expect(screen.getByTestId('kept-company-app-1')).toBeInTheDocument();
+    expect(more).not.toBeInTheDocument();
+    expect(api.searchKept).toHaveBeenLastCalledWith('acme', 'app-1');
+  });
+
+  it('keeps nothing of what was found or read once the view is left', async () => {
+    const queryClient = new QueryClient();
+    const { t, field, button } = await look([kept()], false, queryClient);
+    fireEvent.change(field, { target: { value: 'acme' } });
+    fireEvent.click(button);
+    const card = within(await screen.findByTestId('kept-company-app-1'));
+    fireEvent.change(card.getByLabelText(t(`${P}.kept.reason`)), {
+      target: { value: 'CLAIM' },
+    });
+    api.keptNumber.mockResolvedValue({
+      taxId: 'B12345674',
+      registrationNumber: null,
+    });
+    fireEvent.click(
+      card.getByRole('button', { name: t(`${P}.kept.show_number`) }),
+    );
+    await card.findByText('B12345674');
+    // One still on its way when the view is left.
+    let arrive = (_: { items: []; more: boolean }) => {};
+    api.searchKept.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    fireEvent.click(button);
+    fireEvent.click(
+      screen.getByRole('button', { name: t(`${P}.view_waiting`) }),
+    );
+    arrive({ items: [], more: false });
+    await waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
+    );
   });
 
   it('says when the search, the number or the document fails', async () => {

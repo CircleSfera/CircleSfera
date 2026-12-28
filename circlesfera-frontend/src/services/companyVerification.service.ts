@@ -202,12 +202,14 @@ export const companyVerificationStaffApi = {
     );
     return data;
   },
+  // `after` is the last one already shown, to read those that follow it.
   async searchKept(
     text: string,
+    after?: string,
   ): Promise<{ items: KeptCompany[]; more: boolean }> {
     const { data } = await apiClient.post(
       `admin/company-verifications/kept/search`,
-      { text },
+      { text, after },
     );
     return data;
   },
