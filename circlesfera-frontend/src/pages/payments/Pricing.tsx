@@ -195,8 +195,10 @@ export default function Pricing() {
   const isAnotherHeld = (plan: PlatformPlanDto) =>
     !!held && !isAddOnPlan(plan) && !isPlanActive(plan);
 
-  const cannotBuyRef = useRef<(plan: PlatformPlanDto) => boolean>(() => false);
-  cannotBuyRef.current = (plan) => isPlanActive(plan) || isAnotherHeld(plan);
+  const cannotBuy = (plan: PlatformPlanDto) =>
+    isPlanActive(plan) || isAnotherHeld(plan);
+  const cannotBuyRef = useRef(cannotBuy);
+  cannotBuyRef.current = cannotBuy;
 
   // Before paying for a plan: the consent to start at once and the
   // acknowledgement of losing the withdrawal right.
