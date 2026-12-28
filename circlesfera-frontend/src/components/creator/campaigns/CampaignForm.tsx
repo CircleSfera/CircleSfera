@@ -77,7 +77,7 @@ export default function CampaignForm({ campaign, onClose, onSaved }: Props) {
             label={t('creator.campaigns.form.objective')}
             items={AD_OBJECTIVES.map((value) => ({
               value,
-              label: t(`admin.creatives.objectives.${value}`),
+              label: t(`ad_labels.objectives.${value}`),
             }))}
             value={objective}
             onChange={setObjective}

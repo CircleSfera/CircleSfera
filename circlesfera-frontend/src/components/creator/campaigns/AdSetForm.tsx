@@ -219,7 +219,7 @@ export default function AdSetForm({
           </>
         ) : null}
 
-        <Choice label={t('admin.creatives.placements')}>
+        <Choice label={t('ad_labels.placements')}>
           <div className="flex flex-wrap gap-2">
             {AD_PLACEMENTS.map((place) => (
               <button
@@ -233,7 +233,7 @@ export default function AdSetForm({
                     : 'bg-white/3 border-white/10 text-white/60 hover:text-white hover:bg-white/5'
                 }`}
               >
-                {t(`admin.creatives.places.${place}`)}
+                {t(`ad_labels.places.${place}`)}
               </button>
             ))}
           </div>

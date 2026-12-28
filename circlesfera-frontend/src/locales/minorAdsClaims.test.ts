@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from './en.json';
-import es from './es.json';
+import { en, es } from '../test/allTexts';
 
 // No ad of any kind, contextual included, is shown to anyone under 18 or to
 // an account without a date of birth. No text may say that they get general

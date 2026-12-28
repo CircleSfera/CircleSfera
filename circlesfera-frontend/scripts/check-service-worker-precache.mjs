@@ -8,7 +8,8 @@
  * they use it or not. This fails the build when:
  *
  *   - a file that loads only on demand is listed (the video editor's FFmpeg
- *     files, the fonts used to export images, the legal notice);
+ *     files, the fonts used to export images, the legal notice, the map, the
+ *     staff sites and their texts);
  *   - the legal notice, which names a person, is not a file of its own;
  *   - the listed files add up to more than the budget below.
  *
@@ -27,6 +28,8 @@ const ON_DEMAND = [
   /^ffmpeg\//,
   /^fonts\/.*\.ttf$/,
   /^assets\/LegalNotice-.*\.js$/,
+  /^assets\/(ExploreMapPage|mapbox-gl-csp-worker)-/,
+  /^assets\/(Admin|AdminPanelLogin|BackofficeApp|StaffPassword|staff\.(en|es))-/,
 ];
 
 // Total precache size the service worker may download, in MiB: the measured

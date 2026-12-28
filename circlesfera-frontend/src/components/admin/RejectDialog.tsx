@@ -45,7 +45,8 @@ export function RejectDialog<Rule extends string>({
 }: Props<Rule>) {
   const { t } = useTranslation();
   const labelOf =
-    ruleLabel ?? ((key: Rule) => t(`admin.ad_rules.${key as AdRejectionRule}`));
+    ruleLabel ??
+    ((key: Rule) => t(`ad_labels.rules.${key as AdRejectionRule}`));
   // No rule is chosen beforehand, so none is sent by mistake.
   const [rule, setRule] = useState<Rule | ''>('');
   const [reason, setReason] = useState('');

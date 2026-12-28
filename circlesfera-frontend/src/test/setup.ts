@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import i18n, { i18nReady, loadCatalog } from '../i18n';
+import i18n, { catalogsFor, i18nReady } from '../i18n';
 
 vi.mock('i18next-browser-languagedetector', () => ({
   default: {
@@ -13,10 +13,14 @@ vi.mock('i18next-browser-languagedetector', () => ({
   },
 }));
 
-// Tests read both catalogs at once, as the app did before it loaded one
-// per language.
+// Tests read both languages at once, with the texts of the staff sites.
 await i18nReady;
-await Promise.all([loadCatalog(i18n, 'en'), loadCatalog(i18n, 'es')]);
+await Promise.all(
+  (['en', 'es'] as const).map(async (language) => {
+    const { default: texts } = await catalogsFor(true)[language]();
+    i18n.addResourceBundle(language, 'translation', texts, false, true);
+  }),
+);
 
 afterEach(() => {
   cleanup();

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from './en.json';
-import es from './es.json';
+import { en, es } from '../test/allTexts';
 
 // CircleSfera's promise is "Siempre sabes por qué lo ves" / "You always know
 // why you see it". With advertising chosen by the Pixel or by audiences,

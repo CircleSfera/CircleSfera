@@ -33,10 +33,7 @@ const OPEN_CAMPAIGNS = ['IN_REVIEW', 'ACTIVE', 'PAUSED'];
 export function CreativeState({ status }: { status: AdReviewStatus }) {
   const { t } = useTranslation();
   return (
-    <StatusBadge
-      status={PILL[status]}
-      label={t(`admin.creatives.state.${status}`)}
-    />
+    <StatusBadge status={PILL[status]} label={t(`ad_labels.state.${status}`)} />
   );
 }
 
@@ -143,7 +140,7 @@ export default function CreativeCase({
           </a>
         </>
       ) : (
-        <p className="text-sm text-white/60">{t('admin.creatives.no_post')}</p>
+        <p className="text-sm text-white/60">{t('ad_labels.no_post')}</p>
       )}
 
       <dl className="text-sm">
@@ -166,7 +163,7 @@ export default function CreativeCase({
         )}
         {rejectionRule && (
           <CaseText label={t('admin.creatives.rejected_for')}>
-            {[t(`admin.ad_rules.${rejectionRule}`), rejectionReason]
+            {[t(`ad_labels.rules.${rejectionRule}`), rejectionReason]
               .filter(Boolean)
               .join(' · ')}
           </CaseText>
@@ -175,13 +172,13 @@ export default function CreativeCase({
           {ad.payerName ?? ad.advertiser.companyName ?? '—'}
         </CaseLine>
         <CaseLine label={t('admin.creatives.political')}>
-          {t(ad.political ? 'admin.creatives.yes' : 'admin.creatives.no')}
+          {t(ad.political ? 'ad_labels.yes' : 'ad_labels.no')}
         </CaseLine>
         <CaseLine label={t('admin.creatives.campaign')}>
           {ad.campaign.name}
         </CaseLine>
         <CaseLine label={t('admin.creatives.objective')}>
-          {t(`admin.creatives.objectives.${ad.campaign.objective}`)}
+          {t(`ad_labels.objectives.${ad.campaign.objective}`)}
         </CaseLine>
         <CaseLine label={t('admin.creatives.days')}>
           {day(ad.adSet.startsOn)} – {day(ad.adSet.endsOn)}
@@ -205,11 +202,9 @@ export default function CreativeCase({
               )
             : t('admin.creatives.any_topic')}
         </CaseLine>
-        <CaseLine label={t('admin.creatives.placements')}>
+        <CaseLine label={t('ad_labels.placements')}>
           {list(
-            ad.adSet.placements.map((place) =>
-              t(`admin.creatives.places.${place}`),
-            ),
+            ad.adSet.placements.map((place) => t(`ad_labels.places.${place}`)),
           )}
         </CaseLine>
         {ad.payments.map((payment) => (

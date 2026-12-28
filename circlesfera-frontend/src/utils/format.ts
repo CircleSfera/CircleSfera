@@ -29,13 +29,12 @@ export function formatWaiting(
   const minutes = Math.floor(
     Math.max(0, Date.now() - new Date(value).getTime()) / 60_000,
   );
-  if (minutes < 1) return t('admin.shared.time_ago_now');
-  if (minutes < 60)
-    return t('admin.shared.time_ago_minutes', { count: minutes });
+  if (minutes < 1) return t('time_ago.now');
+  if (minutes < 60) return t('time_ago.minutes', { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t('admin.shared.time_ago_hours', { count: hours });
+  if (hours < 24) return t('time_ago.hours', { count: hours });
   const days = Math.floor(hours / 24);
-  if (days < 7) return t('admin.shared.time_ago_days', { count: days });
+  if (days < 7) return t('time_ago.days', { count: days });
   return formatDay(value, language);
 }
 

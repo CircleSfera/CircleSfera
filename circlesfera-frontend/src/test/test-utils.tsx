@@ -4,8 +4,7 @@ import i18n, { type i18n as I18nInstance } from 'i18next';
 import type { ReactElement, ReactNode } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { MemoryRouter, type MemoryRouterProps } from 'react-router-dom';
-import enTranslation from '../locales/en.json';
-import esTranslation from '../locales/es.json';
+import { en, es } from './allTexts';
 
 export function createTestQueryClient() {
   return new QueryClient({
@@ -23,8 +22,8 @@ export function createTestI18n(lng: 'es' | 'en' = 'en'): I18nInstance {
   void instance.init({
     lng,
     resources: {
-      es: { translation: esTranslation },
-      en: { translation: enTranslation },
+      es: { translation: es },
+      en: { translation: en },
     },
     supportedLngs: ['en', 'es'],
     fallbackLng: 'en',

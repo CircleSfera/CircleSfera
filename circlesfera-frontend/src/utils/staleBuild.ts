@@ -1,6 +1,7 @@
 // After a deploy, a tab opened earlier asks for pieces of the app that no
 // longer exist. Loading the page again gets the new ones. It is done once
-// per tab and minute, so a piece that really is missing cannot loop.
+// per tab and minute, so a piece that really is missing cannot loop, and
+// never without a connection, when the page would not come back.
 const RELOAD_KEY = 'cs_stale_build_reload';
 const RELOAD_WINDOW_MS = 60_000;
 
@@ -11,6 +12,7 @@ export function reloadOnceForStaleBuild(
   reload: () => void = () => window.location.reload(),
   now: number = Date.now(),
 ): boolean {
+  if (!navigator.onLine) return false;
   try {
     const storage = getStorage();
     const last = Number(storage.getItem(RELOAD_KEY) ?? 0);

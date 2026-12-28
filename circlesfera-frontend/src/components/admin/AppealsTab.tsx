@@ -119,7 +119,7 @@ export default function AppealsTab() {
     }
     if (preview?.adRejection) {
       const { rule, reason } = preview.adRejection;
-      return [t(`admin.ad_rules.${rule}`), reason].filter(Boolean).join(' · ');
+      return [t(`ad_labels.rules.${rule}`), reason].filter(Boolean).join(' · ');
     }
     if (preview?.adWithdrawal) {
       const { reason, explanation } = preview.adWithdrawal;

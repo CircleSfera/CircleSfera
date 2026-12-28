@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from './en.json';
-import es from './es.json';
+import { en, es } from '../test/allTexts';
 
 // Rules the app's text keeps, from the owner's decisions and from what the
 // code does. Each test names the rule and what it was written against.

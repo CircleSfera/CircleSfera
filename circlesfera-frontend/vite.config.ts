@@ -65,13 +65,17 @@ export default defineConfig({
       injectManifest: {
         // The video editor's FFmpeg files (over 30 MB) and the export fonts
         // load only when used, so the service worker does not download them
-        // for every visitor.
+        // for every visitor. Neither the map, which shows nothing without a
+        // connection, nor the staff sites.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         globIgnores: [
           '**/ffmpeg/**',
           '**/fonts/Roboto-*.ttf',
           // It names a person: fetched by whoever opens it, not by everybody.
           '**/LegalNotice-*.js',
+          '**/{ExploreMapPage,mapbox-gl-csp-worker}-*',
+          '**/{Admin,AdminPanelLogin,BackofficeApp,StaffPassword}-*',
+          '**/staff.{en,es}-*',
         ],
         maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
       },

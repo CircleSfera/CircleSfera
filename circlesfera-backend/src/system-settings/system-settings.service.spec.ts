@@ -185,7 +185,7 @@ describe('SystemSettingsService', () => {
         readFileSync(
           join(
             import.meta.dirname,
-            `../../../circlesfera-frontend/src/locales/${language}.json`,
+            `../../../circlesfera-frontend/src/locales/staff.${language}.json`,
           ),
           'utf8',
         ),
