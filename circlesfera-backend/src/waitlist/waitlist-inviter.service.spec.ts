@@ -10,7 +10,7 @@ import {
 describe('WaitlistInviter', () => {
   const prisma = {
     $queryRaw: vi.fn(),
-    waitlist: { updateMany: vi.fn() },
+    $transaction: vi.fn(),
   };
   const emails = {
     sends: true,
@@ -31,11 +31,11 @@ describe('WaitlistInviter', () => {
     locale,
   });
 
-  const TOLD_AT = new Date('2026-05-01T10:00:00Z');
   // Those still to be told, as they are read.
   const reads = vi.fn();
-  // The mark of one, which answers when it was made, or nothing.
+  // The mark of one, which answers how many were marked.
   const marks = vi.fn();
+  let undone = 0;
   const logged = vi.spyOn(Logger.prototype, 'error');
 
   beforeEach(() => {
@@ -43,12 +43,24 @@ describe('WaitlistInviter', () => {
     logged.mockImplementation(() => undefined);
     emails.sends = true;
     reads.mockReset().mockResolvedValue([]);
-    marks.mockReset().mockResolvedValue([{ toldOpenAt: TOLD_AT }]);
-    prisma.$queryRaw.mockImplementation((sql: string[], ...values) =>
-      sql.join('').includes('UPDATE') ? marks(...values) : reads(...values),
+    marks.mockReset().mockResolvedValue(1);
+    prisma.$queryRaw.mockImplementation((_sql: string[], ...values) =>
+      reads(...values),
     );
+    // What fails inside is undone, the mark with it.
+    undone = 0;
+    prisma.$transaction.mockImplementation(async (act) => {
+      try {
+        return await act({
+          $executeRaw: (_sql: string[], ...values: unknown[]) =>
+            marks(...values),
+        });
+      } catch (error) {
+        undone += 1;
+        throw error;
+      }
+    });
     settings.isEnabled.mockResolvedValue(false);
-    prisma.waitlist.updateMany.mockResolvedValue({ count: 1 });
     emails.sendWaitlistOpenEmail.mockReset().mockResolvedValue(undefined);
     redis.set.mockResolvedValue('OK');
   });
@@ -75,7 +87,7 @@ describe('WaitlistInviter', () => {
     });
 
     it('is not written to when they may not be told', async () => {
-      marks.mockResolvedValue([]);
+      marks.mockResolvedValue(0);
       await inviter.tellNow(person('ana'));
       expect(emails.sendWaitlistOpenEmail).not.toHaveBeenCalled();
     });
@@ -83,10 +95,8 @@ describe('WaitlistInviter', () => {
     it('stays to be told, with no error of their own, when the email cannot be queued', async () => {
       emails.sendWaitlistOpenEmail.mockRejectedValue(new Error('queue down'));
       await expect(inviter.tellNow(person('ana'))).resolves.toBeUndefined();
-      expect(prisma.waitlist.updateMany).toHaveBeenCalledWith({
-        where: { id: 'ana', email: 'ana@example.com', toldOpenAt: TOLD_AT },
-        data: { toldOpenAt: null },
-      });
+      expect(marks).toHaveBeenCalledTimes(1);
+      expect(undone).toBe(1);
       expect(logged).toHaveBeenCalledTimes(1);
     });
 
@@ -121,7 +131,7 @@ describe('WaitlistInviter', () => {
 
     it('are not written to when someone else told them meanwhile', async () => {
       reads.mockResolvedValue([person('ana')]);
-      marks.mockResolvedValue([]);
+      marks.mockResolvedValue(0);
       expect(await inviter.tellNext(50, true)).toEqual({
         told: 0,
         failed: false,
@@ -143,18 +153,15 @@ describe('WaitlistInviter', () => {
         told: 1,
         failed: true,
       });
-      expect(prisma.waitlist.updateMany).toHaveBeenCalledExactlyOnceWith({
-        // Its own mark, not a later one.
-        where: { id: 'eva', email: 'eva@example.com', toldOpenAt: TOLD_AT },
-        data: { toldOpenAt: null },
-      });
+      // Her mark alone.
+      expect(undone).toBe(1);
       expect(emails.sendWaitlistOpenEmail).toHaveBeenCalledTimes(2);
     });
 
     it('are counted up to where the database stopped answering', async () => {
       reads.mockResolvedValue([person('ana'), person('eva')]);
       marks
-        .mockResolvedValueOnce([{ toldOpenAt: TOLD_AT }])
+        .mockResolvedValueOnce(1)
         .mockRejectedValueOnce(new Error('database down'));
       expect(await inviter.tellNext(50, true)).toEqual({
         told: 1,

@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
 import { emailEquals } from '../common/utils/like-filter.util.js';
 import { WaitlistInvitation } from '../email/waitlist-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { STILL_WAITS } from './still-waits.js';
+import { HAS_NO_ACCOUNT, STILL_WAITS } from './still-waits.js';
 import type { WaitlistPerson } from './waitlist-inviter.service.js';
 
 @Injectable()
@@ -31,7 +31,14 @@ export class WaitlistService {
         select: { id: true, email: true, locale: true },
       });
     let person = await there();
-    if (!person) {
+    if (person) {
+      // Written down as registered with no account to their name, they wait.
+      await this.prisma.$executeRaw`
+        UPDATE "waitlist" w
+        SET "status" = 'VALID', "updatedAt" = now() AT TIME ZONE 'UTC'
+        WHERE w."id" = ${person.id} AND w."status" <> 'VALID'
+          AND ${HAS_NO_ACCOUNT}`;
+    } else {
       // Two requests at the same moment both get here: one row is written.
       await this.prisma.waitlist.createMany({
         data: [{ email, locale }],

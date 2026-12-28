@@ -149,32 +149,29 @@ export class WaitlistInviter {
     open: boolean,
     when: Prisma.Sql,
   ): Promise<boolean> {
-    // Written before it is sent: a stop in between leaves one marked and
-    // not written to, never one told twice. One who since it was read
-    // changed address, signed up or was told is not written to.
-    const [marked] = await this.prisma.$queryRaw<{ toldOpenAt: Date }[]>`
-      UPDATE "waitlist" w
-      SET "toldOpenAt" = now() AT TIME ZONE 'UTC',
-          "updatedAt" = now() AT TIME ZONE 'UTC'
-      WHERE w."id" = ${id} AND w."email" = ${email} AND ${when}
-      RETURNING w."toldOpenAt"`;
-    if (!marked) return false;
-    try {
-      await this.emails.failingWhenUnqueued(() =>
-        this.emails.sendWaitlistOpenEmail(
-          email,
-          locale ?? DEFAULT_LOCALE,
-          !open,
-        ),
-      );
-    } catch (error) {
-      // Only the mark made here: a later one is of an email that left.
-      await this.prisma.waitlist.updateMany({
-        where: { id, email, toldOpenAt: marked.toldOpenAt },
-        data: { toldOpenAt: null },
-      });
-      throw error;
-    }
-    return true;
+    // The mark is kept only once the email is queued: whatever fails, or
+    // stops, in between leaves it unmade, and they are told with the rest.
+    // Meanwhile their row is held, so that nobody else tells them too. One
+    // who since it was read changed address, signed up or was told is not
+    // written to.
+    return this.prisma.$transaction(
+      async (tx) => {
+        const marked = await tx.$executeRaw`
+          UPDATE "waitlist" w
+          SET "toldOpenAt" = now() AT TIME ZONE 'UTC',
+              "updatedAt" = now() AT TIME ZONE 'UTC'
+          WHERE w."id" = ${id} AND w."email" = ${email} AND ${when}`;
+        if (marked === 0) return false;
+        await this.emails.failingWhenUnqueued(() =>
+          this.emails.sendWaitlistOpenEmail(
+            email,
+            locale ?? DEFAULT_LOCALE,
+            !open,
+          ),
+        );
+        return true;
+      },
+      { timeout: 30_000 },
+    );
   }
 }

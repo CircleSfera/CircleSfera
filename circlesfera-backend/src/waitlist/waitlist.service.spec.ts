@@ -46,6 +46,11 @@ describe('WaitlistService', () => {
       select: { id: true, email: true, locale: true },
     });
     expect(createMany).not.toHaveBeenCalled();
+    // One marked as registered with no account waits again.
+    const [sql, id, noAccount] = $executeRaw.mock.calls[0];
+    expect(sql.join('?')).toContain(`SET "status" = 'VALID'`);
+    expect(id).toBe('w-1');
+    expect(noAccount.sql).toContain('NOT EXISTS (SELECT 1 FROM "users"');
   });
 
   it('writes in the language they ask in to one who has none', async () => {

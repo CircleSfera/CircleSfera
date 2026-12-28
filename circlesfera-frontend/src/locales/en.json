@@ -7659,7 +7659,7 @@
     "closing_title": "Get your invitation.",
     "leave": {
       "title": "Leave the Waitlist",
-      "body": "We will delete your email and your invitation will stop working.",
+      "body": "We will delete your email and your invitation will stop working, unless you join again.",
       "button": "Leave",
       "done_title": "You are no longer on the Waitlist",
       "done_body": "We have deleted your email. If you change your mind, you can join again.",

@@ -115,6 +115,9 @@ describe('Waitlist (e2e)', () => {
         data: { status: 'REGISTERED' },
       });
       expect(await invited(other)).toBeNull();
+      // With no account to their name, asking again puts them back to wait.
+      await waitlist.join(other, 'en');
+      expect(await invited(other)).toBe(other);
     } finally {
       invite.mockRestore();
       sends.mockRestore();

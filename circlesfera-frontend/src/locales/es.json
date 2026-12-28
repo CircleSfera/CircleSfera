@@ -7659,7 +7659,7 @@
     "closing_title": "Pide tu invitación.",
     "leave": {
       "title": "Salir de la Waitlist",
-      "body": "Borraremos tu email y tu invitación dejará de servir.",
+      "body": "Borraremos tu email y tu invitación dejará de servir, salvo que vuelvas a apuntarte.",
       "button": "Salir",
       "done_title": "Ya no estás en la Waitlist",
       "done_body": "Hemos borrado tu email. Si cambias de idea, puedes volver a apuntarte.",
