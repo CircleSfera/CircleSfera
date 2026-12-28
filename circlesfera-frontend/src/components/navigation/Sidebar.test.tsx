@@ -70,7 +70,7 @@ describe('Sidebar', () => {
       ['Studio', '/edits'],
       ['Profile', '/ana'],
     ]);
-    expect(screen.getByRole('link', { name: 'Premium' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Plans' })).toHaveAttribute(
       'href',
       '/pricing',
     );

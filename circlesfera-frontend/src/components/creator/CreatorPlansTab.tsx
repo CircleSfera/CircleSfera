@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Loader2,
   Shield,
-  Star,
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +19,7 @@ import {
 import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
-import { isAddOnPlan, studioProState } from '../../utils/plans';
+import { isAddOnPlan, planOfLevel, studioProState } from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
 import {
   useWithdrawalConsent,
@@ -91,20 +90,17 @@ export default function CreatorPlansTab({ onToast }: Props) {
 
   const getTierIcon = (name: string) => {
     const lower = name.toLowerCase();
-    if (lower === 'verified')
+    if (lower === 'plus')
       return <BadgeCheck className="text-brand-blue" size={20} />;
-    if (lower.includes('premium'))
-      return <Star className="text-brand-blue" size={20} />;
-    if (lower.includes('elite'))
+    if (lower === 'creator')
       return <Award className="text-brand-primary-text" size={20} />;
-    if (lower.includes('business'))
+    if (lower === 'business')
       return <Shield className="text-brand-accent" size={20} />;
     return <Zap className="text-brand-primary-text" size={20} />;
   };
 
   // The plan of the subscription when there is one; otherwise the plan the
-  // level stands for: the cheapest plan giving that badge (the plans come
-  // cheapest first), as Verified and Premium both give the VERIFIED level.
+  // level stands for.
   const isTierActive = (plan: PlatformPlanDto) => {
     // The add-on is held beside the plan, never as it.
     if (isAddOnPlan(plan)) return studioProState(billingStatus) === 'held';
@@ -114,11 +110,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
         plan.name.toLowerCase()
       );
     }
-    if (!currentLevel || currentLevel === 'BASIC') return false;
-    return (
-      plans?.find((p) => !isAddOnPlan(p) && p.badge === currentLevel)?.id ===
-      plan.id
-    );
+    return planOfLevel(currentLevel, plans)?.id === plan.id;
   };
 
   const currentPlanLabel =
@@ -179,7 +171,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
         </Card>
 
         {/* Pricing Tiers Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="flex flex-wrap justify-center gap-4">
           {plans?.map((plan) => {
             const displayName = plan.name;
             const active = isTierActive(plan);
@@ -189,7 +181,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
             return (
               <div
                 key={plan.id}
-                className={`p-5 rounded-xl border transition-colors flex flex-col justify-between space-y-5 ${
+                className={`w-72 max-w-full p-5 rounded-xl border transition-colors flex flex-col justify-between space-y-5 ${
                   active
                     ? 'border-brand-primary/40 bg-brand-primary/10'
                     : 'border-white/5 glass-panel hover:bg-white/5'

@@ -476,7 +476,7 @@ describe('MonetizationTab', () => {
       activeMRR: 120,
       totalSubscriptions: 14,
       subscriptionGrowth: 25,
-      tierDistribution: { PREMIUM: 6, ELITE: 3, BUSINESS: 1 },
+      tierDistribution: { PLUS: 6, ELITE: 3, BUSINESS: 1, PREMIUM: 0 },
       ...over,
     },
   });
@@ -551,15 +551,17 @@ describe('MonetizationTab', () => {
     expect(screen.getAllByText('+25%')).toHaveLength(1);
     expect(screen.queryByText('Stripe API')).not.toBeInTheDocument();
 
-    expect(tier('Premium')).toHaveTextContent('6 members');
-    expect(tier('Premium')).toHaveTextContent('60%');
-    expect(tier('Elite Creator')).toHaveTextContent('3 members');
-    expect(tier('Elite Creator')).toHaveTextContent('30%');
+    expect(tier('Plus')).toHaveTextContent('6 members');
+    expect(tier('Plus')).toHaveTextContent('60%');
+    expect(tier('Creator')).toHaveTextContent('3 members');
+    expect(tier('Creator')).toHaveTextContent('30%');
     expect(tier('Business')).toHaveTextContent('1 members');
     expect(tier('Business')).toHaveTextContent('10%');
+    // Nobody holds a plan no longer sold: none is shown.
+    expect(screen.queryByText(/no longer sold/)).not.toBeInTheDocument();
   });
 
-  it('counts the Edits Studio Pro add-on in the breakdown, and none from an older server', async () => {
+  it('counts a plan no longer sold in the breakdown while someone holds it, and no Plus from an older server', async () => {
     api.getMonetizationAnalytics.mockResolvedValue(
       analytics({
         tierDistribution: { PREMIUM: 6, ELITE: 0, BUSINESS: 0, STUDIO_PRO: 2 },
@@ -567,9 +569,14 @@ describe('MonetizationTab', () => {
     );
     show();
     await waitFor(() =>
-      expect(tier('Edits Studio Pro (add-on)')).toHaveTextContent('2 members'),
+      expect(tier('Edits Studio Pro (no longer sold)')).toHaveTextContent(
+        '2 members',
+      ),
     );
-    expect(tier('Edits Studio Pro (add-on)')).toHaveTextContent('25%');
+    expect(tier('Edits Studio Pro (no longer sold)')).toHaveTextContent('25%');
+    expect(tier('Premium (no longer sold)')).toHaveTextContent('75%');
+    expect(screen.queryByText(/^Verified/)).not.toBeInTheDocument();
+    expect(tier('Plus')).toHaveTextContent('0 members');
   });
 
   it.each([
@@ -600,7 +607,7 @@ describe('MonetizationTab', () => {
     show();
 
     await screen.findByText('Monthly recurring revenue');
-    for (const name of ['Premium', 'Elite Creator', 'Business']) {
+    for (const name of ['Plus', 'Creator', 'Business']) {
       expect(tier(name)).toHaveTextContent('0 members');
       expect(tier(name)).toHaveTextContent('0%');
     }

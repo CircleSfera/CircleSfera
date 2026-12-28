@@ -117,14 +117,10 @@ describe('BillingSettings', () => {
       await screen.findByText(t('pricingPage.features.advanced_analytics')),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Come with Elite Creator and Business.'),
+      screen.getByText('Come with Creator and Business.'),
     ).toBeInTheDocument();
-    // The four plans give a verified badge; the Edits Studio Pro add-on
-    // does not.
     expect(
-      screen.getByText(
-        'Comes with Verified, Premium, Elite Creator and Business.',
-      ),
+      screen.getByText('Comes with Plus, Creator and Business.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Comes with any plan.')).not.toBeInTheDocument();
     expect(screen.queryByText('Pro insights')).not.toBeInTheDocument();

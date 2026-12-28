@@ -100,7 +100,7 @@
     "studio": "Studio",
     "creator_studio": "Panel de Creador",
     "profile": "Perfil",
-    "premium": "Premium",
+    "plans": "Planes",
     "settings": "Configuración",
     "log_out": "Cerrar sesión",
     "explore": "Explorar",
@@ -240,7 +240,7 @@
       "colour": {
         "title": "Color del perfil",
         "hint": "Se ve en la parte alta de tu perfil, en el botón principal y en tu enlace. Lo ve todo el que visita tu perfil.",
-        "plan_hint": "El color del perfil viene con los planes Premium, Elite Creator y Business.",
+        "plan_hint": "El color del perfil viene con los planes Plus, Creator y Business.",
         "options": {
           "default": "Morado de CircleSfera",
           "blue": "Azul",
@@ -427,9 +427,9 @@
       "price_monthly": "{{price}} al mes",
       "price_yearly": "{{price}} al año",
       "verified_badge": "Insignia de verificado",
-      "verified_desc": "Viene con Verified, Premium, Elite Creator y Business.",
+      "verified_desc": "Viene con Plus, Creator y Business.",
       "advanced_analytics": "Analíticas avanzadas",
-      "advanced_analytics_desc": "Vienen con Elite Creator y Business.",
+      "advanced_analytics_desc": "Vienen con Creator y Business.",
       "status_active": "Activa",
       "status_trialing": "Prueba gratuita",
       "status_past_due": "Pago atrasado: lo seguimos intentando y mantienes tu plan. Revisa tu tarjeta en el portal de pagos.",
@@ -1623,7 +1623,7 @@
           },
           "p3": {
             "title": "Para perfiles de creador y Business",
-            "body": "Creator Studio viene con ellos. Las analíticas avanzadas, con los planes Elite Creator y Business."
+            "body": "Creator Studio viene con ellos. Las analíticas avanzadas, con los planes Creator y Business."
           }
         }
       }
@@ -2006,7 +2006,7 @@
     },
     "badges": {
       "verified": "Verificado",
-      "elite": "Creador Elite",
+      "elite": "Creador",
       "business": "Perfil Business",
       "identity": "Identidad comprobada",
       "bot": "Posiblemente automatizada",
@@ -3050,7 +3050,7 @@
       }
     },
     "advanced": {
-      "plan_desc": "Las horas a las que miran tus publicaciones, tus mejores publicaciones y la exportación completa vienen con los planes Elite Creator y Business.",
+      "plan_desc": "Las horas a las que miran tus publicaciones, tus mejores publicaciones y la exportación completa vienen con los planes Creator y Business.",
       "plan_cta": "Ver planes",
       "title": "Analítica avanzada",
       "error": "No se pudo cargar la analítica avanzada.",
@@ -3790,9 +3790,10 @@
       "income_no_days": "Aún no se ha guardado ningún día.",
       "income_error": "No se pudieron leer los días guardados.",
       "income_retry": "Volver a leer",
-      "tier_verified": "Verified",
-      "tier_premium": "Premium",
-      "tier_elite": "Elite Creator",
+      "tier_plus": "Plus",
+      "tier_creator": "Creator",
+      "tier_verified": "Verified (ya no se vende)",
+      "tier_premium": "Premium (ya no se vende)",
       "tier_business": "Business",
       "tier_members": "{{count}} miembros",
       "growth_period": "Altas, últimos 30 días frente a los 30 anteriores",
@@ -3816,7 +3817,7 @@
         "PROMOTION_PAYMENT": "Pago de una promoción",
         "AD_CAMPAIGN_PAYMENT": "Pago de una campaña de anuncios"
       },
-      "tier_studio_pro": "Edits Studio Pro (complemento)"
+      "tier_studio_pro": "Edits Studio Pro (ya no se vende)"
     },
     "appeals": {
       "title": "Apelaciones",
@@ -4863,7 +4864,7 @@
       "level_basic": "Estándar",
       "level_verified": "Verificado (insignia azul)",
       "level_business": "Business (insignia dorada)",
-      "level_elite": "Creador de élite (insignia roja)",
+      "level_elite": "Creador (insignia roja)",
       "level_hint": "Define la insignia pública que se muestra en el perfil.",
       "account_type_label": "Tipo de cuenta",
       "account_personal": "Cuenta personal",
@@ -5946,7 +5947,7 @@
     "badge": "Precios",
     "heading": "Es gratis.",
     "subtitle": "Publicar, hablar con tu gente y ver directos no cuesta nada. Los planes son para quien quiere más.",
-    "most_popular": "Recomendado",
+    "recommended": "Recomendado",
     "current_plan": "Tu plan",
     "manage_subscription": "Gestionar suscripción",
     "default_description": "Desbloquea más de CircleSfera.",
@@ -5954,20 +5955,15 @@
     "features": {
       "verified_badge": "Insignia de verificación",
       "priority_support": "Soporte prioritario",
-      "no_promoted_content": "Sin contenido promocionado",
+      "no_promoted_content": "Sin anuncios ni promociones",
       "profile_colour": "Color de perfil",
       "advanced_analytics": "Analíticas avanzadas",
       "team_access": "Acceso de equipo: hasta 5 personas",
       "studio_pro": "Edits Studio Pro"
     },
-    "desc_verified": "La insignia de verificado en tu perfil.",
-    "desc_premium": "La insignia de verificado y soporte prioritario.",
-    "desc_elite": "Para perfiles de creador.",
+    "desc_plus": "Para cualquier perfil.",
+    "desc_creator": "Para perfiles de creador.",
     "desc_business": "Para perfiles Business.",
-    "button_verified": "Elegir Verified",
-    "button_premium": "Elegir Premium",
-    "button_elite": "Elegir Elite Creator",
-    "button_business": "Elegir Business",
     "identity_verified": "¡Tu identidad ha sido verificada!",
     "verification_required_title": "Verificación requerida",
     "verification_required_desc": "Los planes con la insignia de verificado necesitan antes tu identidad verificada.",
@@ -5990,7 +5986,7 @@
       "manage_title": "Lo gestionas tú",
       "manage_desc": "Cambia o gestiona tu suscripción desde Ajustes.",
       "support_title": "Soporte para todos",
-      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Premium, Elite Creator o Business, te respondemos antes."
+      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Creator o Business, te respondemos antes."
     },
     "for_profile": {
       "CREATOR": "Para perfiles de creador. Cambia el tipo de este perfil en Ajustes para elegirlo.",
@@ -6000,7 +5996,7 @@
     "not_in_app": "No disponible en la app.",
     "add_on": {
       "heading": "Complemento",
-      "subtitle": "Edits Studio Pro se suma a Verified o Premium, o va por su cuenta. Elite Creator y Business lo incluyen.",
+      "subtitle": "Se suma a tu plan o va por su cuenta. Creator y Business ya incluyen Edits Studio Pro.",
       "button": "Conseguir Edits Studio Pro",
       "included": "Incluido en tu plan",
       "monthly_only": "Solo mensual por ahora",
@@ -6277,7 +6273,7 @@
       "replace": "Cambiar por",
       "add_hint": "Se añade en el cursor, en la capa de efectos",
       "duotone": "Duotono",
-      "pro_note": "Duotono, caleidoscopio, destello de luz y VHS vienen con Edits Studio Pro.",
+      "pro_note": "Duotono, caleidoscopio, destello de luz y VHS vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "kaleidoscope": "Caleidoscopio",
       "lightleak": "Destello de luz",
       "vhs": "VHS"
@@ -6297,7 +6293,7 @@
       "glitch": "Glitch",
       "spin": "Giro",
       "zoomblur": "Zoom con desenfoque",
-      "pro_note": "Barrido rápido, glitch, giro y zoom con desenfoque vienen con Edits Studio Pro.",
+      "pro_note": "Barrido rápido, glitch, giro y zoom con desenfoque vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "length": "Duración",
       "apply_all": "Aplicar a todas",
       "cut": "Transición tras el clip {{index}}",
@@ -6378,14 +6374,14 @@
       "by": "Plantilla de @{{username}}",
       "from_frame": "Del Frame del que vienes",
       "pro": "Edits Studio Pro",
-      "pro_note": "Las plantillas marcadas con Edits Studio Pro usan sus efectos, transiciones o curvas: lo necesitan.",
+      "pro_note": "Las plantillas marcadas con Edits Studio Pro usan sus efectos, transiciones o curvas: lo necesitan. Viene con los planes Creator y Business.",
       "unavailable": "La plantilla de ese Frame ya no está disponible."
     },
     "curves": {
       "title": "Curva",
       "open": "Curva hasta el siguiente fotograma clave",
       "hint": "Cómo van los valores de este fotograma clave al siguiente.",
-      "pro_note": "Suave al entrar y salir es gratis. Las demás curvas y una curva propia vienen con Edits Studio Pro.",
+      "pro_note": "Suave al entrar y salir es gratis. Las demás curvas y una curva propia vienen con Edits Studio Pro, incluido en los planes Creator y Business.",
       "no_keyframe": "Lleva el cursor a un fotograma clave del clip elegido.",
       "presets": {
         "smooth": "Suave",
@@ -7038,7 +7034,8 @@
       "open_disputes_hint": "Tienen plazo de respuesta en Stripe",
       "subtitle": "Lo que conviene mirar cada día. Cada cifra abre su sección.",
       "subscriptions": "Suscripciones activas",
-      "subscriptions_by_plan": "Verified {{verified}} · Premium {{premium}} · Elite {{elite}} · Business {{business}}",
+      "subscriptions_by_plan": "Plus {{plus}} · Creator {{creator}} · Business {{business}}",
+      "subscriptions_former": "Ya no se venden {{former}}",
       "recurring_revenue": "Ingresos recurrentes al mes",
       "recurring_revenue_hint": "Suma del precio mensual de las suscripciones activas",
       "open_tickets": "Tickets abiertos",
@@ -7374,7 +7371,7 @@
       "IDENTITY_VERIFICATION_REQUIRED": "Verifica tu identidad para continuar.",
       "CREATOR_ACCOUNT_REQUIRED": "Las herramientas de creador son para perfiles de creador y Business.",
       "BUSINESS_ACCOUNT_REQUIRED": "Estas estadísticas son para perfiles Business.",
-      "PLAN_REQUIRED": "Esto viene con los planes Elite Creator y Business.",
+      "PLAN_REQUIRED": "Esto viene con los planes Creator y Business.",
       "CAPTCHA_FAILED": "No hemos podido comprobar que eres una persona. Inténtalo de nuevo.",
       "CAPTCHA_REQUIRED": "Completa la comprobación de seguridad para continuar.",
       "ACCOUNT_BANNED": "Este perfil está bloqueado.",

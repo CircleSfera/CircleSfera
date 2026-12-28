@@ -127,7 +127,7 @@ export default function CreatorAnalyticsTab() {
         )}
       </CreatorSection>
 
-      {/* Advanced analytics come with the Elite Creator and Business plans */}
+      {/* Advanced analytics come with the Creator and Business plans */}
       {hasElitePlan(verificationLevel) ? (
         <CreatorAnalyticsDashboard />
       ) : (

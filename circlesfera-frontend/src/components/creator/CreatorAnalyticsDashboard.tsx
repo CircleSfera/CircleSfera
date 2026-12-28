@@ -40,7 +40,7 @@ function byLocalHour(utcCounts: number[]): number[] {
   return local;
 }
 
-// What the Elite Creator and Business plans add to Analytics: the report of a
+// What the Creator and Business plans add to Analytics: the report of a
 // period, the hours the posts are looked at, and the best posts.
 export const CreatorAnalyticsDashboard = () => {
   const { t, i18n } = useTranslation();
