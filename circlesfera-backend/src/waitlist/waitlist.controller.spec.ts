@@ -15,6 +15,7 @@ import { createControllerApp } from '../common/testing/http-controller.js';
 import { WaitlistLeave } from '../email/waitlist-leave.js';
 import { WaitlistController } from './waitlist.controller.js';
 import { WaitlistService } from './waitlist.service.js';
+import { WaitlistInviter } from './waitlist-inviter.service.js';
 
 describe('WaitlistController', () => {
   let app: INestApplication;
@@ -23,6 +24,7 @@ describe('WaitlistController', () => {
     leave: vi.fn(),
     invitedEmail: vi.fn(),
   };
+  const inviter = { tellNow: vi.fn() };
   const turnstile = { assertValid: vi.fn() };
   const tokens = new WaitlistLeave({
     get: () => 'a-long-server-secret',
@@ -35,6 +37,7 @@ describe('WaitlistController', () => {
       controllers: [WaitlistController],
       providers: [
         { provide: WaitlistService, useValue: waitlist },
+        { provide: WaitlistInviter, useValue: inviter },
         { provide: TurnstileService, useValue: turnstile },
         { provide: WaitlistLeave, useValue: tokens },
       ],
@@ -59,6 +62,20 @@ describe('WaitlistController', () => {
     expect(res.body).toEqual({});
     expect(turnstile.assertValid.mock.calls[0][0]).toBe('token-1');
     expect(waitlist.join).toHaveBeenCalledWith('ana@example.com', 'es');
+  });
+
+  it('answers the same, and without waiting, whether or not the person is written to', async () => {
+    const ana = { id: 'w-1', email: 'ana@example.com', locale: 'es' };
+    waitlist.join.mockResolvedValueOnce(ana);
+    // An email that is still being sent.
+    inviter.tellNow.mockReturnValueOnce(new Promise(() => undefined));
+    const told = await send({ email: 'ana@example.com' }).expect(204);
+    expect(inviter.tellNow).toHaveBeenCalledExactlyOnceWith(ana);
+
+    waitlist.join.mockResolvedValueOnce(null);
+    const gone = await send({ email: 'eva@example.com' }).expect(204);
+    expect(inviter.tellNow).toHaveBeenCalledTimes(1);
+    expect(gone.text).toBe(told.text);
   });
 
   it('leaves with the token of the link, from its page or in one click of the mail client', async () => {

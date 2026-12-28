@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmailService } from '../email/email.service.js';
 import type { WaitlistInvitation } from '../email/waitlist-leave.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { WaitlistService } from './waitlist.service.js';
@@ -7,17 +6,14 @@ import { WaitlistService } from './waitlist.service.js';
 describe('WaitlistService', () => {
   const findFirst = vi.fn();
   const createMany = vi.fn();
-  const updateMany = vi.fn();
   const $executeRaw = vi.fn();
   const $queryRaw = vi.fn();
-  const sendWaitlistJoinedEmail = vi.fn();
   const service = new WaitlistService(
     {
-      waitlist: { findFirst, createMany, updateMany },
+      waitlist: { findFirst, createMany },
       $executeRaw,
       $queryRaw,
     } as unknown as PrismaService,
-    { sendWaitlistJoinedEmail } as unknown as EmailService,
     {
       verify: (token: unknown) => (token === 'genuine' ? 'hash-1' : null),
     } as unknown as WaitlistInvitation,
@@ -25,68 +21,45 @@ describe('WaitlistService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    findFirst.mockReset();
     findFirst.mockResolvedValue(null);
   });
 
-  it('keeps the email with its language and confirms it in that language', async () => {
-    createMany.mockResolvedValue({ count: 1 });
-    await service.join('ana@example.com', 'en');
+  it('keeps the email with its language and says it is to be invited', async () => {
+    const ana = { id: 'w-1', email: 'ana@example.com', locale: 'en' };
+    findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(ana);
+    expect(await service.join('ana@example.com', 'en')).toEqual(ana);
 
     expect(createMany).toHaveBeenCalledWith({
       data: [{ email: 'ana@example.com', locale: 'en' }],
       skipDuplicates: true,
     });
-    expect(sendWaitlistJoinedEmail).toHaveBeenCalledWith(
-      'ana@example.com',
-      'en',
-    );
   });
 
-  it('leaves an email that is already there as it is, in whatever case', async () => {
-    findFirst.mockResolvedValue({ id: 'w-1', toldOpenAt: null });
-    await service.join('ana@example.com', 'es');
+  it('keeps one that is already there, in whatever case, to be invited again', async () => {
+    const ana = { id: 'w-1', email: 'Ana@example.com', locale: 'en' };
+    findFirst.mockResolvedValue(ana);
+    expect(await service.join('ana@example.com', 'es')).toEqual(ana);
 
-    expect(findFirst).toHaveBeenCalledWith({
+    expect(findFirst).toHaveBeenCalledExactlyOnceWith({
       where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
-      select: { id: true, email: true, toldOpenAt: true },
+      select: { id: true, email: true, locale: true },
     });
     expect(createMany).not.toHaveBeenCalled();
-    expect(updateMany).not.toHaveBeenCalled();
-    expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
   });
 
-  it('tells again, the next time, one who joins after having been told', async () => {
-    const there = {
-      id: 'w-1',
-      email: 'ana@example.com',
-      toldOpenAt: new Date(),
-    };
-    findFirst.mockResolvedValue(there);
-    updateMany.mockResolvedValue({ count: 1 });
-    await service.join('ana@example.com', 'es');
-
-    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: there,
-      data: { toldOpenAt: null },
+  it('writes in the language they ask in to one who has none', async () => {
+    const eva = { id: 'w-2', email: 'eva@example.com', locale: null };
+    findFirst.mockResolvedValue(eva);
+    expect(await service.join('eva@example.com', 'en')).toEqual({
+      ...eva,
+      locale: 'en',
     });
-    expect(createMany).not.toHaveBeenCalled();
-    expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
   });
 
-  it('looks again when the entry changed meanwhile, and joins if it is of another', async () => {
-    findFirst
-      .mockResolvedValueOnce({
-        id: 'w-1',
-        email: 'ana@example.com',
-        toldOpenAt: new Date(),
-      })
-      .mockResolvedValueOnce(null);
-    updateMany.mockResolvedValue({ count: 0 });
-    createMany.mockResolvedValue({ count: 1 });
-    await service.join('ana@example.com', 'es');
-
-    expect(updateMany).toHaveBeenCalledTimes(1);
-    expect(sendWaitlistJoinedEmail).toHaveBeenCalledTimes(1);
+  it('writes to nobody when the entry is gone meanwhile', async () => {
+    expect(await service.join('ana@example.com', 'en')).toBeNull();
+    expect(createMany).toHaveBeenCalledTimes(1);
   });
 
   it('takes off the address of the link, and fails about nothing once it is gone', async () => {
@@ -109,13 +82,5 @@ describe('WaitlistService', () => {
     $queryRaw.mockClear();
     expect(await service.invitedEmail('forged')).toBeNull();
     expect($queryRaw).not.toHaveBeenCalled();
-  });
-
-  it('writes once to an email sent twice at the same moment', async () => {
-    createMany.mockResolvedValue({ count: 0 });
-    await expect(service.join('ana@example.com', 'es')).resolves.toBe(
-      undefined,
-    );
-    expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
   });
 });
