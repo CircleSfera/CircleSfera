@@ -32,13 +32,31 @@ vi.mock('../utils/visitorId', () => ({
   getVisitorId: vi.fn().mockResolvedValue('visitor-1'),
 }));
 // The bot check, passed with a button.
-vi.mock('../components/auth/TurnstileWidget', () => ({
-  default: ({ onToken }: { onToken: (token: string | null) => void }) => (
-    <button type="button" onClick={() => onToken('token-1')}>
-      pass the check
-    </button>
-  ),
-}));
+// Solved once, it stays so until the form draws another.
+vi.mock('../components/auth/TurnstileWidget', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function Check({
+      onToken,
+    }: {
+      onToken: (token: string | null) => void;
+    }) {
+      const [solved, setSolved] = useState(false);
+      return (
+        <button
+          type="button"
+          disabled={solved}
+          onClick={() => {
+            setSolved(true);
+            onToken('token-1');
+          }}
+        >
+          pass the check
+        </button>
+      );
+    },
+  };
+});
 vi.mock('react-hot-toast', () => {
   const t = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: t, toast: t };
@@ -522,6 +540,26 @@ describe('Register', () => {
     });
     afterEach(() => {
       vi.unstubAllEnvs();
+    });
+
+    it('asks for the check again after a refused sign-up, whose answer is spent', async () => {
+      vi.mocked(authApi.register).mockRejectedValueOnce({
+        response: { status: 409 },
+      });
+      const { i18n } = renderWithProviders(<Register />);
+      const check = () =>
+        screen.getByRole('button', { name: 'pass the check' });
+      fireEvent.click(check());
+      fillForm(i18n!, yearsAgo(25));
+
+      await waitFor(() => expect(check()).toBeEnabled());
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n!.t('auth.register.sign_up') }),
+      );
+      expect(toast.error).toHaveBeenLastCalledWith(
+        i18n!.t('auth.captcha_required'),
+      );
+      expect(authApi.register).toHaveBeenCalledTimes(1);
     });
 
     it('does not send the form until the check is passed, and sends its token after', async () => {

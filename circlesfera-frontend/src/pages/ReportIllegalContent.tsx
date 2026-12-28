@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import SEO from '../components/common/SEO';
@@ -11,6 +11,7 @@ import {
 import { Button, Input } from '../components/ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
 import { Textarea } from '../components/ui/Textarea';
+import { useSecurityCheck } from '../hooks/useSecurityCheck';
 import { illegalNoticesApi } from '../services/illegalNotices.service';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
@@ -31,10 +32,7 @@ export default function ReportIllegalContent() {
   const [notifierName, setNotifierName] = useState('');
   const [notifierEmail, setNotifierEmail] = useState('');
   const [goodFaith, setGoodFaith] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const onCaptchaToken = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-  }, []);
+  const securityCheck = useSecurityCheck();
 
   const send = useMutation({
     mutationFn: () =>
@@ -46,8 +44,9 @@ export default function ReportIllegalContent() {
         notifierEmail: notifierEmail.trim() || undefined,
         goodFaith: true,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
-        captchaToken: captchaToken || undefined,
+        captchaToken: securityCheck.token || undefined,
       }),
+    onError: () => securityCheck.renew(),
   });
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -144,7 +143,10 @@ export default function ReportIllegalContent() {
             <span>{t('illegalNotice.good_faith')}</span>
           </label>
 
-          <TurnstileWidget onToken={onCaptchaToken} />
+          <TurnstileWidget
+            key={securityCheck.round}
+            onToken={securityCheck.onToken}
+          />
 
           {send.isError && (
             <p className="text-sm text-brand-secondary" role="alert">

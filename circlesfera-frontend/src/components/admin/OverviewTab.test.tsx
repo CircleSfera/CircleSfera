@@ -29,7 +29,14 @@ describe('OverviewTab', () => {
       data: {
         activeMRR: 79.97,
         totalSubscriptions: 3,
-        tierDistribution: { PREMIUM: 1, ELITE: 1, BUSINESS: 1 },
+        tierDistribution: {
+          PLUS: 1,
+          ELITE: 0,
+          BUSINESS: 1,
+          VERIFIED: 0,
+          PREMIUM: 1,
+          STUDIO_PRO: 0,
+        },
         subscriptionGrowth: 0,
       },
     } as never);
@@ -74,7 +81,9 @@ describe('OverviewTab', () => {
     });
     await waitFor(() => expect(subscriptions).toHaveTextContent('3'));
     expect(subscriptions).toHaveAttribute('href', '/subscriptions');
-    expect(subscriptions).toHaveTextContent('Premium 1 · Elite 1 · Business 1');
+    expect(subscriptions).toHaveTextContent(
+      'Plus 1 · Creator 0 · Business 1 · No longer sold 1',
+    );
 
     expect(
       screen.getByRole('link', { name: /Monthly recurring revenue/ }),

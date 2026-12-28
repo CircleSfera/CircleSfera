@@ -1589,7 +1589,7 @@ export class UsersService {
       }
       // The public profile is cached with what the plans gave before: the
       // badge, and the colour, which can change while the badge stays
-      // (Premium ending on a Profile that keeps a verified badge).
+      // (Plus ending on a Profile that keeps a verified badge).
       await forgetCachedProfiles(this.cacheManager, [profile.username]);
       // The team pauses when the Business plan ends and returns with it.
       await followTeamPlan(this.prisma, profile.id);

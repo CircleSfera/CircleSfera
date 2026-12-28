@@ -1,9 +1,10 @@
 import { ApiErrorCode } from '@circlesfera/shared';
 import { useMutation } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useSecurityCheck } from '../../hooks/useSecurityCheck';
 import {
   type SupportRequest,
   supportApi,
@@ -72,13 +73,7 @@ export function GuestSupportForm() {
   const [category, setCategory] = useState<Category | ''>('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  // A bot check answer is good for one try: after a refusal the check is
-  // drawn again for the next one.
-  const [captchaRound, setCaptchaRound] = useState(0);
-  const onCaptchaToken = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-  }, []);
+  const securityCheck = useSecurityCheck();
 
   const send = useMutation({
     mutationFn: () =>
@@ -88,14 +83,11 @@ export function GuestSupportForm() {
         message: message.trim(),
         category: category || undefined,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
-        captchaToken: captchaToken || undefined,
+        captchaToken: securityCheck.token || undefined,
       }),
     // A bot-check token works once: sent, it is spent whatever the answer,
     // and the check is drawn again for the next request.
-    onSettled: () => {
-      setCaptchaToken(null);
-      setCaptchaRound((round) => round + 1);
-    },
+    onSettled: () => securityCheck.renew(),
   });
 
   const onSubmit = (e: FormEvent) => {
@@ -199,7 +191,10 @@ export function GuestSupportForm() {
       {/* The answer may already be written: offer it before sending */}
       <SuggestedArticles subject={subject} />
 
-      <TurnstileWidget key={captchaRound} onToken={onCaptchaToken} />
+      <TurnstileWidget
+        key={securityCheck.round}
+        onToken={securityCheck.onToken}
+      />
 
       {send.isError && (
         <p className="text-sm text-brand-secondary" role="alert">

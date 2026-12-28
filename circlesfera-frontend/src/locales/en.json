@@ -100,7 +100,7 @@
     "studio": "Studio",
     "creator_studio": "Creator Studio",
     "profile": "Profile",
-    "premium": "Premium",
+    "plans": "Plans",
     "settings": "Settings",
     "log_out": "Log out",
     "explore": "Explore",
@@ -240,7 +240,7 @@
       "colour": {
         "title": "Profile colour",
         "hint": "It shows at the top of your profile, on the main button and on your link. Everyone who visits your profile sees it.",
-        "plan_hint": "The profile colour comes with the Premium, Elite Creator and Business plans.",
+        "plan_hint": "The profile colour comes with the Plus, Creator and Business plans.",
         "options": {
           "default": "CircleSfera purple",
           "blue": "Blue",
@@ -427,9 +427,9 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Comes with Verified, Premium, Elite Creator and Business.",
+      "verified_desc": "Comes with Plus, Creator and Business.",
       "advanced_analytics": "Advanced analytics",
-      "advanced_analytics_desc": "Come with Elite Creator and Business.",
+      "advanced_analytics_desc": "Come with Creator and Business.",
       "status_active": "Active",
       "status_trialing": "Free trial",
       "status_past_due": "Payment overdue: we keep trying and you keep your plan. Check your card in the billing portal.",
@@ -1233,9 +1233,9 @@
     "invitation": {
       "email_hint": "The address you left on the Waitlist.",
       "over_title": "This link no longer works",
-      "over_body": "If you already created your account with it, sign in. If not, join the Waitlist again and we will write to you.",
+      "over_body": "If you already created your account with it, sign in. If not, join the Waitlist again and we will send you another.",
       "failed_title": "We could not open your invitation",
-      "failed_body": "Your place is still saved. Check your connection and try again.",
+      "failed_body": "Check your connection and try again.",
       "retry": "Try again"
     }
   },
@@ -1273,7 +1273,7 @@
         "s5_title": "5. What cannot be advertised",
         "s5_content": "• Illegal products or services.\n• Weapons, ammunition and explosives.\n• Drugs, tobacco, e-cigarettes and related products.\n• Medicines and medical devices.\n• Sexual content or services.\n• Politics, elections and social issues.\n• Gambling and betting.\n• Alcoholic drinks.\n• Crypto-assets and high-risk financial products.\n• Deception: false claims, false offers or urgency, and promises of health, weight loss or income.\n• Spyware or malware.\n• Impersonation, and other people's brands used without the right to.\n• Products or messages aimed at people under 18.\n\nAn ad cannot say or imply that it knows something sensitive about the person who sees it: their health, origin, religion, political ideas, sexuality, trade union membership or financial situation. You cannot use the topics or the countries to deduce it either.\n\nWhen you create each ad you declare whether it is political advertising under Regulation (EU) 2024/900. If it is, we do not show it. We keep your declaration.",
         "s6_title": "6. Where it is seen and how it is identified",
-        "s6_content": "Ads are only shown to people aged 18 or over with a date of birth on their account, and never to profiles with Premium, Elite Creator or Business.\n\nEach ad carries the label \"Ad\", the name of the advertiser, who pays if it is someone else, and an explanation of why it is shown and how to change that.",
+        "s6_content": "Ads are only shown to people aged 18 or over with a date of birth on their account, and never to profiles with Plus, Creator or Business.\n\nEach ad carries the label \"Ad\", the name of the advertiser, who pays if it is someone else, and an explanation of why it is shown and how to change that.",
         "s7_title": "7. Price and budget",
         "s7_content": "A thousand views cost €5, VAT not included. We count a view when at least half of the ad is on screen for one second or more, and at most one per person, ad and day. What is spent is taken off in whole cents: one cent for every two views.\n\nYou choose a daily or a total budget, of between €1 and €1,000 a day on average. A campaign can cost up to €10,000 and each ad set can last up to 90 days. We never spend more than you chose. The dates and the budget of a paid campaign do not change, except to increase the budget with another payment.\n\nWe do not charge for views we detect as false, for example from automated programs. If we detect them later, they go back to your budget or we refund them.",
         "s8_title": "8. Payment, invoices and taxes",
@@ -1381,11 +1381,11 @@
         "s5_title": "5. Moderation, sanctions and appeals",
         "s5_content": "• You can report content or profiles. A person on our team reviews reports.\n• A first minor violation gets a warning with no consequences; later ones get strikes. With 2 active strikes the profile is suspended for 7 days, and with 3 it is banned. Each warning and strike expires after 90 days. Severe violations can lead to an immediate ban.\n• Sanctions apply to the profile that broke the rules, not to your other profiles, except in severe cases (illegal content, evading an earlier ban or an order from an authority).\n• An automated system detects spam activity and can temporarily limit, for up to 72 hours, how many accounts you can follow and how many people you can message while a person reviews it.\n• We always explain the reason for each decision, and you can appeal it from Settings → Appeals.",
         "s6_title": "6. Paid plans",
-        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. Only people aged 18 or over can pay, by the date of birth on their account; if you have verified your identity, the one on your document counts. To buy a plan with a badge, you must first verify your identity with your document and a selfie, through Stripe. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Premium, Elite Creator or Business, the profile sees no promoted content and no ads. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
+        "s6_content": "We offer the Plus, Creator and Business plans, with the features and prices shown in the app. Anyone who already had an earlier plan keeps it, with its price and features, until they cancel it. Only people aged 18 or over can pay, by the date of birth on their account; if you have verified your identity, the one on your document counts. To buy a plan with a badge, you must first verify your identity with your document and a selfie, through Stripe. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Plus, Creator or Business, the profile sees no promoted content and no ads. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
         "s7_title": "7. Payments between users",
         "s7_content": "• CircleSfera does not process payments between users: nobody can buy content from or pay another user through CircleSfera, and CircleSfera takes no fee on anyone's sales.\n• The only payments on CircleSfera are for its own plans and promotions.\n• Stripe, our payment provider, may review how we enforce these rules, to meet its own legal and monitoring obligations. For that we give it read-only access that ends on a set date and records every page it opens.",
         "s8_title": "8. Promotions",
-        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.",
+        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Plus, Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.",
         "s9_title": "9. Suspension and closing your account",
         "s9_content": "You can deactivate or delete your account at any time from Settings; we erase it permanently after 30 days. We can suspend or close profiles or accounts that break these terms, as described in section 5.",
         "s10_title": "10. Liability",
@@ -1398,7 +1398,7 @@
       "next": {
         "s2_content": "You must be at least 16 years old. You are responsible for the security of your account and for what is done with it. An account can have several profiles; each profile must follow these terms.\n\nTeams on a Business profile. The owner of a Business profile on the Business plan can invite up to 5 people to work on it. Each person uses their own account, must have two-step verification on to join, and has a role: an Administrator can publish, answer comments, see the statistics and edit the profile; an Editor can publish, answer comments and see the statistics. What a member publishes is shown as published by the Business profile, and the owner can see which person did what. Only the owner reads direct messages, creates promotions and ad campaigns, manages the plan and the team, and can delete the profile. The owner is responsible for the profile and for what the team does on it. A member's access is paused while the profile is not on the Business plan, and the owner can remove a member at any time.",
         "s7_content": "• CircleSfera does not process payments between users: nobody can buy content from or pay another user through CircleSfera, and CircleSfera takes no fee on anyone's sales.\n• The only payments on CircleSfera are for its own plans, promotions and ad campaigns.\n• Stripe, our payment provider, may review how we enforce these rules, to meet its own legal and monitoring obligations. For that we give it read-only access that ends on a set date and records every page it opens.",
-        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent. The ad campaigns of companies are governed by the Advertising terms."
+        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Plus, Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent. The ad campaigns of companies are governed by the Advertising terms."
       },
       "changes": {
         "s2": "Only the owner reads direct messages, creates promotions and ad campaigns, manages the plan and the team, and can delete the profile.",
@@ -1623,7 +1623,7 @@
           },
           "p3": {
             "title": "For Creator and Business profiles",
-            "body": "Creator Studio comes with them. Advanced analytics come with the Elite Creator and Business plans."
+            "body": "Creator Studio comes with them. Advanced analytics come with the Creator and Business plans."
           }
         }
       }
@@ -2006,7 +2006,7 @@
     },
     "badges": {
       "verified": "Verified",
-      "elite": "Elite creator",
+      "elite": "Creator",
       "business": "Business profile",
       "identity": "Identity verified",
       "bot": "Possibly automated",
@@ -3050,7 +3050,7 @@
       }
     },
     "advanced": {
-      "plan_desc": "The hours people look at your posts, your best posts and the full export come with the Elite Creator and Business plans.",
+      "plan_desc": "The hours people look at your posts, your best posts and the full export come with the Creator and Business plans.",
       "plan_cta": "See plans",
       "title": "Advanced analytics",
       "error": "The advanced analytics could not be loaded.",
@@ -3790,9 +3790,10 @@
       "income_no_days": "No day has been kept yet.",
       "income_error": "The days kept could not be read.",
       "income_retry": "Read again",
-      "tier_verified": "Verified",
-      "tier_premium": "Premium",
-      "tier_elite": "Elite Creator",
+      "tier_plus": "Plus",
+      "tier_creator": "Creator",
+      "tier_verified": "Verified (no longer sold)",
+      "tier_premium": "Premium (no longer sold)",
       "tier_business": "Business",
       "tier_members": "{{count}} members",
       "growth_period": "New subscriptions, last 30 days against the 30 before",
@@ -3816,7 +3817,7 @@
         "PROMOTION_PAYMENT": "Promotion payment",
         "AD_CAMPAIGN_PAYMENT": "Ad campaign payment"
       },
-      "tier_studio_pro": "Edits Studio Pro (add-on)"
+      "tier_studio_pro": "Edits Studio Pro (no longer sold)"
     },
     "appeals": {
       "title": "Appeals",
@@ -4401,6 +4402,22 @@
       "activity_empty_description": "No data available for the selected period",
       "top_engagement": "Profiles with most engagement",
       "rank_engagement": "#{{rank}} · {{value}} interactions",
+      "stays": {
+        "title": "Who stays",
+        "explained": "Of those who created their account each week, how many were here 1, 7 and 30 days later, and how many have a plan now. The aim is that at least 20% are still here after 30 days.",
+        "failed": "It could not be loaded.",
+        "retry": "Read again",
+        "nobody": "There is nobody to count yet. People are counted the day after they create their account.",
+        "week": "Week of",
+        "people": "People",
+        "after1": "1 day",
+        "after7": "7 days",
+        "after30": "30 days",
+        "subscribed": "With a plan",
+        "all": "Total",
+        "too_few_one": "Fewer than {{count}} person",
+        "too_few_other": "Fewer than {{count}} people"
+      },
       "top_empty_title": "No data",
       "top_empty_description": "No user information available",
       "recent_admin_activity": "Recent staff activity",
@@ -4813,8 +4830,8 @@
       "toast_delete_error": "Could not delete the entry",
       "told_on": "Told on {{date}}",
       "opening": {
-        "waiting_one": "{{count}} person does not know yet that they can create their account.",
-        "waiting_other": "{{count}} people do not know yet that they can create their account.",
+        "waiting_one": "{{count}} person does not know yet that they can create their account. They are told on their own, in the morning; you can do it sooner here.",
+        "waiting_other": "{{count}} people do not know yet that they can create their account. Up to 50 are told each morning; you can do it sooner here.",
         "button": "Tell them",
         "confirm_title": "Tell the Waitlist?",
         "confirm_all_one": "An email will be sent to {{count}} person. It cannot be undone.",
@@ -4827,8 +4844,8 @@
         "stopped": "Not everyone could be told. Try again.",
         "error": "They could not be told. Try again.",
         "group": "How many people",
-        "invite_waiting_one": "{{count}} person is waiting for an invitation. They come in before you open sign-ups.",
-        "invite_waiting_other": "{{count}} people are waiting for an invitation. They come in before you open sign-ups.",
+        "invite_waiting_one": "{{count}} person is waiting for an invitation. It is sent on its own, in the morning; you can send it sooner here.",
+        "invite_waiting_other": "{{count}} people are waiting for an invitation. Up to 50 are sent each morning; you can send them sooner here.",
         "invite_button": "Invite",
         "invite_title": "Invite the Waitlist?",
         "invite_note": "Each link creates one account, with the email that person left.",
@@ -4863,7 +4880,7 @@
       "level_basic": "Standard",
       "level_verified": "Verified (blue badge)",
       "level_business": "Business (gold badge)",
-      "level_elite": "Elite creator (red badge)",
+      "level_elite": "Creator (red badge)",
       "level_hint": "Sets the public badge shown on the profile.",
       "account_type_label": "Account type",
       "account_personal": "Personal account",
@@ -5610,6 +5627,33 @@
     },
     "company_verifications": {
       "title": "Company verification",
+      "view_waiting": "Waiting",
+      "view_kept": "Kept",
+      "kept": {
+        "search": "Legal name, domain or username",
+        "search_action": "Search",
+        "search_failed": "The search failed",
+        "none_title": "No kept verification",
+        "none_description": "Approved ones are kept, until 12 months after they end. If the account no longer exists, search by legal name or domain.",
+        "document": "Document {{number}}",
+        "more": "Show more",
+        "account_gone": "The account no longer exists",
+        "approved_on": "Approved on",
+        "ended_on": "Ended on",
+        "deleted_from": "Deleted from",
+        "reason": "Reason to open it",
+        "reason_choose": "Choose a reason",
+        "reasons": {
+          "CLAIM": "Claim or dispute",
+          "AUTHORITY": "An authority or a court asks for it",
+          "IMPERSONATION": "Another company reports impersonation",
+          "OWN_REQUEST": "The company itself asks for it"
+        },
+        "show_number": "Show number",
+        "number_failed": "The number could not be read",
+        "recorded": "Each opening is recorded with its reason.",
+        "no_documents": "It has no documents kept. Each reading is recorded with its reason."
+      },
       "subtitle_one": "{{count}} application waiting, oldest first",
       "subtitle_other": "{{count}} applications waiting, oldest first",
       "load_failed": "The applications could not be loaded",
@@ -5946,7 +5990,7 @@
     "badge": "Pricing",
     "heading": "It’s free.",
     "subtitle": "Posting, talking with your people and watching lives costs nothing. Plans are for those who want more.",
-    "most_popular": "Recommended",
+    "recommended": "Recommended",
     "current_plan": "Your plan",
     "manage_subscription": "Manage subscription",
     "default_description": "Unlock more of CircleSfera.",
@@ -5954,20 +5998,15 @@
     "features": {
       "verified_badge": "Verification badge",
       "priority_support": "Priority support",
-      "no_promoted_content": "No promoted content",
+      "no_promoted_content": "No ads or promotions",
       "profile_colour": "Profile colour",
       "advanced_analytics": "Advanced analytics",
       "team_access": "Team access: up to 5 people",
       "studio_pro": "Edits Studio Pro"
     },
-    "desc_verified": "The verified badge on your profile.",
-    "desc_premium": "The verified badge and priority support.",
-    "desc_elite": "For creator profiles.",
+    "desc_plus": "For any profile.",
+    "desc_creator": "For creator profiles.",
     "desc_business": "For Business profiles.",
-    "button_verified": "Choose Verified",
-    "button_premium": "Choose Premium",
-    "button_elite": "Choose Elite Creator",
-    "button_business": "Choose Business",
     "identity_verified": "Your identity has been verified!",
     "verification_required_title": "Verification Required",
     "verification_required_desc": "Plans with the verified badge need your identity verified first.",
@@ -5990,8 +6029,10 @@
       "manage_title": "You are in charge",
       "manage_desc": "Change or manage your subscription from Settings.",
       "support_title": "Support for everyone",
-      "support_desc": "Any account can write to Support. With Premium, Elite Creator or Business, we answer you first."
+      "support_desc": "Any account can write to Support. With Creator or Business, we answer you first."
     },
+    "other_plan": "This profile already has {{plan}}. You can choose this plan once you cancel it in <settings>Settings</settings> and it ends.",
+    "other_plan_ending": "This profile has {{plan}} until the period paid ends. After that you can choose this plan.",
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
       "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
@@ -6000,7 +6041,7 @@
     "not_in_app": "Not available in the app.",
     "add_on": {
       "heading": "Add-on",
-      "subtitle": "Edits Studio Pro goes beside Verified or Premium, or on its own. Elite Creator and Business include it.",
+      "subtitle": "It goes beside your plan or on its own. Creator and Business already include Edits Studio Pro.",
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
       "monthly_only": "Monthly only for now",
@@ -6277,7 +6318,7 @@
       "replace": "Change to",
       "add_hint": "Added at the playhead, on the effects layer",
       "duotone": "Duotone",
-      "pro_note": "Duotone, kaleidoscope, light leak and VHS come with Edits Studio Pro.",
+      "pro_note": "Duotone, kaleidoscope, light leak and VHS come with Edits Studio Pro, included in the Creator and Business plans.",
       "kaleidoscope": "Kaleidoscope",
       "lightleak": "Light leak",
       "vhs": "VHS"
@@ -6297,7 +6338,7 @@
       "glitch": "Glitch",
       "spin": "Spin",
       "zoomblur": "Zoom blur",
-      "pro_note": "Whip pan, glitch, spin and zoom blur come with Edits Studio Pro.",
+      "pro_note": "Whip pan, glitch, spin and zoom blur come with Edits Studio Pro, included in the Creator and Business plans.",
       "length": "Length",
       "apply_all": "Apply to all",
       "cut": "Transition after clip {{index}}",
@@ -6378,14 +6419,14 @@
       "by": "Template by @{{username}}",
       "from_frame": "From the Frame you came from",
       "pro": "Edits Studio Pro",
-      "pro_note": "Templates marked Edits Studio Pro use its effects, transitions or curves: they need it.",
+      "pro_note": "Templates marked Edits Studio Pro use its effects, transitions or curves: they need it. It comes with the Creator and Business plans.",
       "unavailable": "That Frame’s template is no longer available."
     },
     "curves": {
       "title": "Curve",
       "open": "Curve to the next keyframe",
       "hint": "How the values go from this keyframe to the next.",
-      "pro_note": "Ease in and out is free. The other curves and a curve of your own come with Edits Studio Pro.",
+      "pro_note": "Ease in and out is free. The other curves and a curve of your own come with Edits Studio Pro, included in the Creator and Business plans.",
       "no_keyframe": "Move the playhead onto a keyframe of the chosen clip.",
       "presets": {
         "smooth": "Ease in and out",
@@ -7038,7 +7079,8 @@
       "open_disputes_hint": "They have a deadline to answer in Stripe",
       "subtitle": "What is worth a look every day. Each figure opens its section.",
       "subscriptions": "Active subscriptions",
-      "subscriptions_by_plan": "Verified {{verified}} · Premium {{premium}} · Elite {{elite}} · Business {{business}}",
+      "subscriptions_by_plan": "Plus {{plus}} · Creator {{creator}} · Business {{business}}",
+      "subscriptions_former": "No longer sold {{former}}",
       "recurring_revenue": "Monthly recurring revenue",
       "recurring_revenue_hint": "Sum of the monthly price of the active subscriptions",
       "open_tickets": "Open tickets",
@@ -7374,7 +7416,7 @@
       "IDENTITY_VERIFICATION_REQUIRED": "Verify your identity to continue.",
       "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for creator and Business profiles.",
       "BUSINESS_ACCOUNT_REQUIRED": "Business statistics are for Business profiles.",
-      "PLAN_REQUIRED": "This comes with the Elite Creator and Business plans.",
+      "PLAN_REQUIRED": "This comes with the Creator and Business plans.",
       "CAPTCHA_FAILED": "We couldn't verify you're a person. Try again.",
       "CAPTCHA_REQUIRED": "Complete the security check to continue.",
       "ACCOUNT_BANNED": "This profile is banned.",
@@ -7383,6 +7425,7 @@
       "REPORT_ALREADY_CLAIMED": "Another moderator already took this report.",
       "PASSWORD_RESET_REQUIRED": "For your security, reset your password from the email we sent you.",
       "TWO_FA_REQUIRED": "Enter your two-factor authentication code.",
+      "TWO_FACTOR_CODE_INVALID": "That code isn't right or was already used. Wait for the next one and enter it.",
       "TEST_ACCOUNT_NO_REAL_MONEY": "Test accounts can't make real payments.",
       "STORY_DURATION_TOO_LONG": "This video is too long for a story.",
       "POST_DURATION_TOO_LONG": "This video is too long for a post.",
@@ -7622,22 +7665,22 @@
   "waitlist": {
     "email_label": "Your email",
     "email_placeholder": "you@email.com",
-    "button": "Save my spot",
-    "note": "We only use your email to tell you when you can create your account. You must be 16 or older.",
+    "button": "Get my invitation",
+    "note": "We only use your email to send you your invitation. You must be 16 or older.",
     "privacy": "Privacy Policy",
-    "done_title": "Your spot is saved",
-    "done_body": "We will write to {{email}} when you can create your account.",
+    "done_title": "Check your email",
+    "done_body": "If {{email}} has no account yet, we send it a link to create one, once a day at most. Look in your spam folder too.",
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
     "email_invalid": "Enter a valid email, such as ana@example.com.",
-    "closing": "Sign-ups are not open yet. Leave your email and we will let you know.",
-    "closing_title": "Save your spot.",
+    "closing": "For now, you come in by invitation. Leave your email and we will send you yours.",
+    "closing_title": "Get your invitation.",
     "leave": {
       "title": "Leave the Waitlist",
-      "body": "We will delete your email and will not tell you when you can create your account.",
+      "body": "We will delete your email and your invitation will stop working, unless you join again.",
       "button": "Leave",
       "done_title": "You are no longer on the Waitlist",
-      "done_body": "We will not write to let you know. If you change your mind, you can join again.",
+      "done_body": "We have deleted your email. If you change your mind, you can join again.",
       "error": "It could not be done with this link. Write to legal@circlesfera.com and we will delete your email.",
       "home": "Go to CircleSfera"
     }

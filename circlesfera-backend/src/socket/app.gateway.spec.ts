@@ -194,6 +194,34 @@ describe('AppGateway.addConversationToSocket', () => {
   });
 });
 
+describe('AppGateway.writeStillHere', () => {
+  const gatewayWith = (sockets: SocketWithAuth[], setStillHere: unknown) =>
+    gatewayWithServer(liveServer(...sockets).server, {
+      socketPresenceService: { setStillHere } as never,
+    });
+
+  it('writes who is connected, once each, and nobody not yet known', async () => {
+    const setStillHere = vi.fn().mockResolvedValue(undefined);
+    const unknown = mockSocket('profile-3');
+    unknown.data = undefined as never;
+    // Two connections of the same person.
+    await gatewayWith(
+      [mockSocket('profile-1'), mockSocket('profile-2'), unknown],
+      setStillHere,
+    ).writeStillHere();
+    expect(setStillHere).toHaveBeenCalledExactlyOnceWith(['user-account']);
+  });
+
+  it('writes nothing with nobody connected, and survives a failure', async () => {
+    const setStillHere = vi.fn().mockRejectedValue(new Error('down'));
+    await gatewayWith([], setStillHere).writeStillHere();
+    expect(setStillHere).not.toHaveBeenCalled();
+    await expect(
+      gatewayWith([mockSocket('profile-1')], setStillHere).writeStillHere(),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe('AppGateway connection and presence routing', () => {
   it('authenticates client and joins presence and user rooms on handleConnection', async () => {
     const mockEmit = vi.fn();

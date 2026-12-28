@@ -1470,8 +1470,8 @@ describe('ProfilesService', () => {
     });
 
     it.each([
-      ['Premium', 'VERIFIED', ['verified_badge', 'profile_colour'], 'teal'],
-      ['Elite Creator', 'ELITE', ['verified_badge', 'profile_colour'], 'teal'],
+      ['Plus', 'VERIFIED', ['verified_badge', 'profile_colour'], 'teal'],
+      ['Creator', 'ELITE', ['verified_badge', 'profile_colour'], 'teal'],
       ['Business', 'BUSINESS', ['verified_badge', 'profile_colour'], 'teal'],
       ['Verified', 'VERIFIED', ['verified_badge'], null],
       ['no', 'BASIC', [], null],

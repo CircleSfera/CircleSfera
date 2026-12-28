@@ -84,9 +84,8 @@ const KIND: Record<
   string,
   { badge: string; forAccountType: string | null; addOn: boolean }
 > = {
-  Verified: { badge: 'VERIFIED', forAccountType: null, addOn: false },
-  Premium: { badge: 'VERIFIED', forAccountType: null, addOn: false },
-  'Elite Creator': { badge: 'ELITE', forAccountType: 'CREATOR', addOn: false },
+  Plus: { badge: 'VERIFIED', forAccountType: null, addOn: false },
+  Creator: { badge: 'ELITE', forAccountType: 'CREATOR', addOn: false },
   Business: { badge: 'BUSINESS', forAccountType: 'BUSINESS', addOn: false },
   'Edits Studio Pro': { badge: 'BASIC', forAccountType: null, addOn: true },
 };
@@ -109,8 +108,8 @@ vi.mock('../../hooks/useRegistrationOpen', () => ({
   useRegistrationOpen: () => registration.open,
 }));
 const PLANS = [
-  plan('Premium', 'p-premium', 999, 9990),
-  plan('Elite Creator', 'p-elite', 1999, 19990),
+  plan('Plus', 'p-plus', 399, 3990),
+  plan('Creator', 'p-creator', 1499, 14990),
   plan('Business', 'p-business', 4999),
 ];
 
@@ -140,7 +139,7 @@ describe('Pricing', () => {
         id: 'p1',
         identityVerifiedAt: '2026-01-01',
         verificationLevel: 'NONE',
-        // A creator profile: Premium and Elite Creator are for it.
+        // A creator profile: Plus and Creator are for it.
         accountType: 'CREATOR',
       } as never,
     });
@@ -152,17 +151,14 @@ describe('Pricing', () => {
     });
   });
 
-  it('describes the Premium plan with its own text, not the generic one', async () => {
-    const { i18n } = renderWithProviders(<Pricing />);
+  it('describes each plan with its own text, not the generic one', async () => {
+    renderWithProviders(<Pricing />);
 
-    expect(await screen.findByText('Premium')).toBeInTheDocument();
+    expect(await screen.findByText('For any profile.')).toBeInTheDocument();
+    expect(screen.getByText('For creator profiles.')).toBeInTheDocument();
+    expect(screen.getByText('For Business profiles.')).toBeInTheDocument();
     expect(
-      screen.getByText(i18n!.t('pricingPage.desc_premium')),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
-      }),
+      screen.getByRole('button', { name: 'Choose Plus' }),
     ).toBeInTheDocument();
   });
 
@@ -170,10 +166,10 @@ describe('Pricing', () => {
     sells.value = false;
     const { i18n } = renderWithProviders(<Pricing />);
 
-    expect(await screen.findByText('Premium')).toBeInTheDocument();
+    expect(await screen.findByText('Plus')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
+        name: 'Choose Plus',
       }),
     ).not.toBeInTheDocument();
     expect(
@@ -243,19 +239,19 @@ describe('Pricing', () => {
           accountType,
         } as never,
       });
-    const button = (key: string, t: (k: string) => string) =>
-      screen.getByRole('button', { name: t(`pricingPage.button_${key}`) });
+    const button = (name: string) =>
+      screen.getByRole('button', { name: `Choose ${name}` });
 
-    it('a personal profile can choose Premium; the other two say which profile they are for', async () => {
+    it('a personal profile can choose Plus; the other two say which profile they are for', async () => {
       asProfile('PERSONAL');
       const { i18n } = renderWithProviders(<Pricing />);
       const t = i18n!.t.bind(i18n);
-      await screen.findByText('Premium');
+      await screen.findByText('Plus');
 
-      expect(button('premium', t)).toBeEnabled();
-      expect(button('elite', t)).toBeDisabled();
-      expect(button('business', t)).toBeDisabled();
-      expect(button('elite', t)).toHaveAccessibleDescription(
+      expect(button('Plus')).toBeEnabled();
+      expect(button('Creator')).toBeDisabled();
+      expect(button('Business')).toBeDisabled();
+      expect(button('Creator')).toHaveAccessibleDescription(
         t('pricingPage.for_profile.CREATOR'),
       );
       expect(
@@ -263,14 +259,14 @@ describe('Pricing', () => {
       ).toBeVisible();
     });
 
-    it('a creator profile can choose Elite Creator, not Business', async () => {
+    it('a creator profile can choose Creator, not Business', async () => {
       asProfile('CREATOR');
       const { i18n } = renderWithProviders(<Pricing />);
       const t = i18n!.t.bind(i18n);
-      await screen.findByText('Premium');
+      await screen.findByText('Plus');
 
-      expect(button('elite', t)).toBeEnabled();
-      expect(button('business', t)).toBeDisabled();
+      expect(button('Creator')).toBeEnabled();
+      expect(button('Business')).toBeDisabled();
       expect(
         screen.queryByText(t('pricingPage.for_profile.CREATOR')),
       ).not.toBeInTheDocument();
@@ -278,23 +274,22 @@ describe('Pricing', () => {
 
     it('a visitor sees every plan as available', async () => {
       useAuthStore.setState({ isAuthenticated: false, profile: null });
-      const { i18n } = renderWithProviders(<Pricing />);
-      const t = i18n!.t.bind(i18n);
-      await screen.findByText('Premium');
+      renderWithProviders(<Pricing />);
+      await screen.findByText('Plus');
 
-      for (const key of ['premium', 'elite', 'business']) {
-        expect(button(key, t)).toBeEnabled();
+      for (const name of ['Plus', 'Creator', 'Business']) {
+        expect(button(name)).toBeEnabled();
       }
     });
   });
 
   it('sends a visitor to sign up instead of checkout', async () => {
     useAuthStore.setState({ isAuthenticated: false, profile: null });
-    const { i18n } = renderWithProviders(<Pricing />);
+    renderWithProviders(<Pricing />);
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
+        name: 'Choose Plus',
       }),
     );
 
@@ -307,10 +302,10 @@ describe('Pricing', () => {
     useAuthStore.setState({ isAuthenticated: false, profile: null });
     const { i18n } = renderWithProviders(<Pricing />);
 
-    expect(await screen.findByText('Premium')).toBeInTheDocument();
+    expect(await screen.findByText('Plus')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
+        name: 'Choose Plus',
       }),
     ).not.toBeInTheDocument();
     expect(
@@ -320,9 +315,9 @@ describe('Pricing', () => {
 
   it('says in one line what a plan already has from the one before it', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      { ...plan('Verified', 'p-verified', 499), features: ['verified_badge'] },
+      { ...plan('Plus', 'p-plus', 399), features: ['verified_badge'] },
       {
-        ...plan('Premium', 'p-premium', 999),
+        ...plan('Creator', 'p-creator', 1499),
         features: ['verified_badge', 'priority_support'],
       },
     ]);
@@ -330,7 +325,7 @@ describe('Pricing', () => {
 
     expect(
       await screen.findByText(
-        i18n!.t('pricingPage.everything_in', { plan: 'Verified' }),
+        i18n!.t('pricingPage.everything_in', { plan: 'Plus' }),
       ),
     ).toBeInTheDocument();
     expect(
@@ -464,9 +459,9 @@ describe('Pricing', () => {
 
     it('held, says before paying that a plan including it ends it and refunds its unused part, on those plans only', async () => {
       vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-        { ...plan('Premium', 'p-premium', 999), features: ['verified_badge'] },
+        { ...plan('Plus', 'p-plus', 399), features: ['verified_badge'] },
         {
-          ...plan('Elite Creator', 'p-elite', 1999),
+          ...plan('Creator', 'p-creator', 1499),
           features: ['verified_badge', 'studio_pro'],
         },
         {
@@ -489,15 +484,15 @@ describe('Pricing', () => {
       vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
         url: 'https://checkout.stripe.com/c/3',
       });
-      const { i18n } = renderWithProviders(<Pricing />);
+      renderWithProviders(<Pricing />);
       const said =
         "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.";
 
       const elite = await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_elite'),
+        name: 'Choose Creator',
       });
       await waitFor(() => expect(elite).toHaveAccessibleDescription(said));
-      // Business is for business profiles, not this creator one; Premium
+      // Business is for business profiles, not this creator one; Plus
       // does not include it.
       expect(screen.getAllByText(said)).toHaveLength(1);
 
@@ -505,7 +500,7 @@ describe('Pricing', () => {
       fireEvent.click(elite);
       await waitFor(() =>
         expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
-          'p-elite',
+          'p-creator',
           'MONTHLY',
           { withdrawalConsent: true },
         ),
@@ -515,7 +510,7 @@ describe('Pricing', () => {
     it('not held, says nothing of it on the plans that include it', async () => {
       vi.mocked(paymentsApi.getPlans).mockResolvedValue([
         {
-          ...plan('Elite Creator', 'p-elite', 1999),
+          ...plan('Creator', 'p-creator', 1499),
           features: ['verified_badge', 'studio_pro'],
         },
         {
@@ -534,7 +529,7 @@ describe('Pricing', () => {
     it('is not sold to a Profile whose plan includes it', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
-        subscription: { planName: 'Elite Creator', status: 'ACTIVE' },
+        subscription: { planName: 'Creator', status: 'ACTIVE' },
         studioPro: { includedInPlan: true, subscription: null },
       });
       const { i18n } = renderWithProviders(<Pricing />);
@@ -552,7 +547,7 @@ describe('Pricing', () => {
     it('held beside a plan, is managed in Settings → Subscription instead of a second checkout, never in the portal', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
-        subscription: { planName: 'Premium', status: 'ACTIVE' },
+        subscription: { planName: 'Plus', status: 'ACTIVE' },
         studioPro: {
           includedInPlan: false,
           subscription: { status: 'ACTIVE' },
@@ -584,12 +579,12 @@ describe('Pricing', () => {
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
+        name: 'Choose Plus',
       }),
     );
     await waitFor(() =>
       expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
-        'p-premium',
+        'p-plus',
         'MONTHLY',
         { withdrawalConsent: true },
       ),
@@ -603,12 +598,10 @@ describe('Pricing', () => {
         name: i18n!.t('pricingPage.billing_yearly'),
       }),
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: i18n!.t('pricingPage.button_elite') }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Creator' }));
     await waitFor(() =>
       expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
-        'p-elite',
+        'p-creator',
         'YEARLY',
         { withdrawalConsent: true },
       ),
@@ -631,14 +624,14 @@ describe('Pricing', () => {
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_premium'),
+        name: 'Choose Plus',
       }),
     );
     expect(consentDialog.pending).not.toBeNull();
     // The billing status arrives while the dialog is still open.
     answerStatus({
       hasActiveSubscription: true,
-      subscription: { planName: 'Premium', status: 'ACTIVE' },
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
     });
     expect(
       await screen.findByText(i18n!.t('pricingPage.current_plan')),
@@ -652,7 +645,7 @@ describe('Pricing', () => {
   it('a subscriber to a plan manages it in Settings → Subscription instead of paying again, never in the portal', async () => {
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
-      subscription: { planName: 'Premium', status: 'ACTIVE' },
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
     });
     const { i18n } = renderWithProviders(<Pricing />);
 
@@ -670,62 +663,161 @@ describe('Pricing', () => {
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
-  describe('the Verified plan, below Premium', () => {
-    const FOUR = [plan('Verified', 'p-verified', 499), ...PLANS];
-
-    it('offers Verified with its own text and button', async () => {
-      vi.mocked(paymentsApi.getPlans).mockResolvedValue(FOUR);
-      const { i18n } = renderWithProviders(<Pricing />);
-      const t = i18n!.t.bind(i18n);
-
-      expect(
-        await screen.findByText(t('pricingPage.desc_verified')),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: t('pricingPage.button_verified') }),
-      ).toBeEnabled();
-      expect(
-        screen.getAllByRole('button', {
-          name: t('pricingPage.button_premium'),
-        }),
-      ).toHaveLength(1);
+  it('with a plan held, offers no other, and says when it can be chosen', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
     });
+    renderWithProviders(<Pricing />);
 
-    it('a Premium subscriber sees Premium as theirs, never Verified', async () => {
-      vi.mocked(paymentsApi.getPlans).mockResolvedValue(FOUR);
-      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
-        hasActiveSubscription: true,
-        subscription: { planName: 'Premium', status: 'ACTIVE' },
-      });
+    // Business is for another type of profile, which is said instead.
+    const said = await screen.findByText(/This profile already has Plus\./);
+    expect(said.closest('article')).toHaveTextContent('Creator');
+    expect(
+      within(said).getByRole('link', { name: 'Settings' }),
+    ).toHaveAttribute('href', '/accounts/billing');
+    expect(screen.queryByRole('button', { name: 'Choose Creator' })).toBeNull();
+  });
+
+  it('with a plan cancelled and still running, says the others wait for its end', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Plus',
+        status: 'ACTIVE',
+        cancelAtPeriodEnd: true,
+      },
+    });
+    renderWithProviders(<Pricing />);
+    expect(
+      await screen.findByText(
+        'This profile has Plus until the period paid ends. After that you can choose this plan.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a plan left unpaid is managed, and no other is offered', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+      subscription: { planName: 'Plus', status: 'UNPAID' },
+    });
+    renderWithProviders(<Pricing />);
+    expect(await screen.findByText('Your plan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose Creator' })).toBeNull();
+  });
+
+  it('another plan found held while the consent dialog is open is not charged beside it', async () => {
+    let answerStatus: (status: unknown) => void = () => {};
+    vi.mocked(paymentsApi.getBillingStatus).mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }) as ReturnType<typeof paymentsApi.getBillingStatus>,
+    );
+    consentDialog.open = true;
+    onTestFinished(() => {
+      consentDialog.open = false;
+      consentDialog.pending = null;
+    });
+    renderWithProviders(<Pricing />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose Plus' }));
+    answerStatus({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Creator', status: 'ACTIVE' },
+    });
+    await screen.findByText('Your plan');
+    act(() => consentDialog.pending?.({ withdrawalConsent: true }));
+
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  describe('a verified badge that is not of Plus', () => {
+    const verified = () =>
       useAuthStore.setState({
         profile: {
           id: 'p1',
           identityVerifiedAt: '2026-01-01',
           verificationLevel: 'VERIFIED',
-          accountType: 'CREATOR',
+          accountType: 'PERSONAL',
         } as never,
       });
-      const { i18n } = renderWithProviders(<Pricing />);
-      const t = i18n!.t.bind(i18n);
 
+    it('given by staff, leaves Plus to be bought', async () => {
+      verified();
+      vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
+        url: 'https://checkout.stripe.com/c/4',
+      });
+      renderWithProviders(<Pricing />);
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Choose Plus' }),
+      );
+      await waitFor(() =>
+        expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
+          'p-plus',
+          'MONTHLY',
+          { withdrawalConsent: true },
+        ),
+      );
+      expect(screen.queryByText('Your plan')).not.toBeInTheDocument();
+    });
+
+    it('of a plan no longer sold, marks none of those on sale as the one held', async () => {
+      verified();
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+        hasActiveSubscription: true,
+        subscription: { planName: 'Verified', status: 'ACTIVE' },
+      });
+      renderWithProviders(<Pricing />);
+
+      // One plan at a time: none on sale is offered beside it.
       expect(
-        await screen.findAllByText(t('pricingPage.current_plan')),
-      ).toHaveLength(1);
-      expect(
-        screen.getByRole('button', { name: t('pricingPage.button_verified') }),
+        await screen.findByText(/This profile already has Verified\./),
       ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Choose Plus' })).toBeNull();
+      expect(screen.queryByText('Your plan')).not.toBeInTheDocument();
     });
   });
+
+  it.each([
+    ['PERSONAL', 'Plus'],
+    ['CREATOR', 'Creator'],
+    ['BUSINESS', 'Business'],
+    [null, 'Plus'],
+  ])(
+    'recommends to a %s profile (none, a visitor) the plan %s, and only that one',
+    async (accountType, name) => {
+      useAuthStore.setState({
+        isAuthenticated: accountType !== null,
+        profile: accountType
+          ? ({
+              id: 'p1',
+              identityVerifiedAt: '2026-01-01',
+              verificationLevel: 'NONE',
+              accountType,
+            } as never)
+          : null,
+      });
+      renderWithProviders(<Pricing />);
+
+      const badge = await screen.findByText('Recommended');
+      expect(
+        within(badge.closest('article') as HTMLElement).getByRole('heading', {
+          name,
+        }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it('reports a failed checkout', async () => {
     vi.mocked(paymentsApi.createSubscriptionCheckout).mockRejectedValue(
       Object.assign(new Error('x'), { status: 400, data: {} }),
     );
-    const { i18n } = renderWithProviders(<Pricing />);
+    renderWithProviders(<Pricing />);
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_elite'),
+        name: 'Choose Creator',
       }),
     );
 
@@ -749,23 +841,23 @@ describe('Pricing', () => {
       screen.getByRole('button', { name: i18n!.t('common.try_again') }),
     );
 
-    expect(await screen.findByText('Premium')).toBeInTheDocument();
+    expect(await screen.findByText('Plus')).toBeInTheDocument();
   });
 
   it('writes the prices as currency in the app language and in the plan currency', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      plan('Premium', 'p-premium', 999),
+      plan('Plus', 'p-plus', 399),
       { ...plan('Business', 'p-business', 4999), currency: 'USD' },
     ]);
     renderWithProviders(<Pricing />, { lng: 'es' });
 
-    expect(await screen.findByText(/^9,99\s€$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^3,99\s€$/)).toBeInTheDocument();
     expect(screen.getByText(/^49,99\sUS\$$/)).toBeInTheDocument();
   });
 
   it('shows the yearly price with its saving and keeps a plan without yearly price from being bought yearly', async () => {
     const { i18n } = renderWithProviders(<Pricing />);
-    await screen.findByText('Premium');
+    await screen.findByText('Plus');
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -773,15 +865,15 @@ describe('Pricing', () => {
       }),
     );
 
-    expect(screen.getByText('€99.90')).toBeInTheDocument();
-    // 99.90 a year against 9.99 a month is 17 % less.
+    expect(screen.getByText('€39.90')).toBeInTheDocument();
+    // 39.90 a year against 3.99 a month is 17 % less.
     expect(
       screen.getAllByText(i18n!.t('pricingPage.save_percent', { percent: 17 }))
         .length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByRole('button', {
-        name: i18n!.t('pricingPage.button_business'),
+        name: 'Choose Business',
       }),
     ).toBeDisabled();
 
@@ -790,7 +882,7 @@ describe('Pricing', () => {
         name: i18n!.t('pricingPage.billing_monthly'),
       }),
     );
-    expect(screen.getByText('€9.99')).toBeInTheDocument();
+    expect(screen.getByText('€3.99')).toBeInTheDocument();
   });
 
   it("says under every price, the add-on's included, that taxes are inside it, and how they are shown", async () => {
@@ -828,10 +920,10 @@ describe('Pricing', () => {
 
   it('hides the billing cycle choice when no plan has a yearly price', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      plan('Premium', 'p-premium', 999),
+      plan('Plus', 'p-plus', 399),
     ]);
     const { i18n } = renderWithProviders(<Pricing />);
-    await screen.findByText('Premium');
+    await screen.findByText('Plus');
 
     expect(
       screen.queryByRole('button', {
@@ -867,20 +959,20 @@ describe('Pricing', () => {
 
   it('compares a plan with the largest one it includes, and lists only what it adds', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
-      { ...plan('Verified', 'p-v', 499), features: ['verified_badge'] },
+      { ...plan('Plus', 'p-p', 399), features: ['verified_badge'] },
       {
-        ...plan('Premium', 'p-p', 999),
+        ...plan('Creator', 'p-c', 1499),
         features: ['verified_badge', 'priority_support'],
       },
       {
-        ...plan('Elite Creator', 'p-e', 1999),
+        ...plan('Business', 'p-b', 4999),
         features: ['verified_badge', 'priority_support', 'studio_pro'],
       },
     ]);
     const { i18n } = renderWithProviders(<Pricing />);
 
-    expect(await screen.findByText('Elite Creator')).toBeInTheDocument();
-    for (const included of ['Verified', 'Premium']) {
+    expect(await screen.findByText('Business')).toBeInTheDocument();
+    for (const included of ['Plus', 'Creator']) {
       expect(
         screen.getByText(
           i18n!.t('pricingPage.everything_in', { plan: included }),
@@ -931,7 +1023,7 @@ describe('Pricing', () => {
     // The live plans store their description in Spanish.
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
       {
-        ...plan('Premium', 'p-premium', 999),
+        ...plan('Plus', 'p-plus', 399),
         description:
           'Insignia de verificación, Analíticas avanzadas y Soporte prioritario.',
         features: ['verified_badge', 'advanced_analytics'],
@@ -940,7 +1032,7 @@ describe('Pricing', () => {
     const english = renderWithProviders(<Pricing />);
 
     expect(
-      await screen.findByText(english.i18n!.t('pricingPage.desc_premium')),
+      await screen.findByText(english.i18n!.t('pricingPage.desc_plus')),
     ).toBeInTheDocument();
     expect(screen.getByText('Verification badge')).toBeInTheDocument();
     expect(
@@ -969,11 +1061,11 @@ describe('Pricing', () => {
 
   it('stays on the page when the checkout answers with no address', async () => {
     vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({});
-    const { i18n } = renderWithProviders(<Pricing />);
+    renderWithProviders(<Pricing />);
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: i18n!.t('pricingPage.button_elite'),
+        name: 'Choose Creator',
       }),
     );
 
@@ -1006,7 +1098,7 @@ describe('Pricing', () => {
 
     it('does not check again for a verified account, and tolerates a failed check', async () => {
       const first = renderWithProviders(<Pricing />);
-      await screen.findByText('Premium');
+      await screen.findByText('Plus');
       expect(usersApi.syncIdentitySession).not.toHaveBeenCalled();
       first.unmount();
 
@@ -1018,7 +1110,7 @@ describe('Pricing', () => {
       onTestFinished(() => logged.mockRestore());
       renderWithProviders(<Pricing />);
 
-      expect(await screen.findByText('Premium')).toBeInTheDocument();
+      expect(await screen.findByText('Plus')).toBeInTheDocument();
       expect(usersApi.syncIdentitySession).toHaveBeenCalledTimes(1);
       await waitFor(() =>
         expect(logged).toHaveBeenCalledWith(
@@ -1048,7 +1140,7 @@ describe('Pricing', () => {
     }) {
       fireEvent.click(
         await screen.findByRole('button', {
-          name: i18n.t('pricingPage.button_premium'),
+          name: 'Choose Plus',
         }),
       );
       await waitFor(() => expect(toast).toHaveBeenCalled());

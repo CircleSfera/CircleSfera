@@ -362,7 +362,7 @@ export class PaymentsService {
       SubscriptionStatus.TRIALING,
     ];
     // A plan may be for one type of Profile only, as the catalog says;
-    // Verified and Premium are for any.
+    // Plus is for any.
     const requiredType = plan.forAccountType;
     if (requiredType && profile.accountType !== requiredType) {
       throw AppException.BadRequest(
@@ -1705,7 +1705,7 @@ export class PaymentsService {
     return count > 0;
   }
 
-  // A Profile whose plan includes the Studio's Pro features (Elite Creator,
+  // A Profile whose plan includes the Studio's Pro features (Creator,
   // Business) holds no add-on beside it: when
   // such a plan runs beside the add-on (bought while holding it, or two
   // checkouts at once), the add-on ends at once and the unused part of the

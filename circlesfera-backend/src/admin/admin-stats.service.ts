@@ -264,21 +264,29 @@ export class AdminStatsService {
     // The same rule as the figure kept each day.
     const activeMRR = recurringIncomeCents(rawSubscriptions) / 100;
     const tierCounts: Record<string, number> = {
-      VERIFIED: 0,
-      PREMIUM: 0,
+      PLUS: 0,
+      // Creator, and Elite Creator before it.
       ELITE: 0,
       BUSINESS: 0,
-      // The Edits Studio Pro add-on, held on its own or beside a plan.
+      // No longer sold, and kept by who holds them; Edits Studio Pro was an
+      // add-on, held on its own or beside a plan.
+      VERIFIED: 0,
+      PREMIUM: 0,
       STUDIO_PRO: 0,
     };
 
-    // A plan is told by what it includes, not by its name: the €9.99 plan
-    // was once named Verified, the name the €4.99 plan has now.
+    // A plan is told by what it includes, not by its name: names have moved
+    // from one plan to another.
     rawSubscriptions.forEach((sub) => {
       const features = sub.plan?.features ?? [];
       if (features.includes('team_access')) tierCounts.BUSINESS++;
       else if (features.includes('advanced_analytics')) tierCounts.ELITE++;
       else if (features.includes('priority_support')) tierCounts.PREMIUM++;
+      else if (
+        features.includes('verified_badge') &&
+        features.includes('no_promoted_content')
+      )
+        tierCounts.PLUS++;
       else if (features.includes('verified_badge')) tierCounts.VERIFIED++;
       else if (features.includes('studio_pro')) tierCounts.STUDIO_PRO++;
     });
