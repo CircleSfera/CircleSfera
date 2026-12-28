@@ -26,14 +26,25 @@ import { openFileTab } from './openFileTab';
 export function KeptCompanies() {
   const { t } = useTranslation();
   const [text, setText] = useState('');
+  const [found, setFound] = useState<{
+    wanted: string;
+    items: KeptCompany[];
+    more: boolean;
+  }>();
   const search = useMutation({
-    mutationFn: (wanted: string) =>
-      companyVerificationStaffApi.searchKept(wanted),
+    mutationFn: ({ wanted, after }: { wanted: string; after?: string }) =>
+      companyVerificationStaffApi.searchKept(wanted, after),
+    gcTime: 0,
+    onSuccess: ({ items, more }, { wanted, after }) =>
+      setFound((shown) => ({
+        wanted,
+        items: after ? [...(shown?.items ?? []), ...items] : items,
+        more,
+      })),
     onError: () =>
       adminToast(t('admin.company_verifications.kept.search_failed'), 'error'),
   });
   const wanted = text.trim();
-  const found = search.data;
 
   return (
     <div className="space-y-4">
@@ -41,7 +52,8 @@ export function KeptCompanies() {
         className={FIELD_COLUMN}
         onSubmit={(e) => {
           e.preventDefault();
-          if (wanted.length >= COMPANY_PROOF_SEARCH_MIN) search.mutate(wanted);
+          if (wanted.length >= COMPANY_PROOF_SEARCH_MIN)
+            search.mutate({ wanted });
         }}
       >
         <Input
@@ -56,8 +68,10 @@ export function KeptCompanies() {
           <Button
             type="submit"
             variant="primary"
-            isLoading={search.isPending}
-            disabled={wanted.length < COMPANY_PROOF_SEARCH_MIN}
+            isLoading={search.isPending && !search.variables.after}
+            disabled={
+              search.isPending || wanted.length < COMPANY_PROOF_SEARCH_MIN
+            }
           >
             {t('admin.company_verifications.kept.search_action')}
           </Button>
@@ -80,9 +94,22 @@ export function KeptCompanies() {
         </div>
       ) : null}
       {found?.more ? (
-        <p className="text-center text-xs text-white/60">
-          {t('admin.company_verifications.kept.more')}
-        </p>
+        <div className={BUTTON_ROW}>
+          <Button
+            type="button"
+            variant="secondary"
+            isLoading={search.isPending && Boolean(search.variables.after)}
+            disabled={search.isPending}
+            onClick={() =>
+              search.mutate({
+                wanted: found.wanted,
+                after: found.items.at(-1)?.id,
+              })
+            }
+          >
+            {t('admin.company_verifications.kept.more')}
+          </Button>
+        </div>
       ) : null}
     </div>
   );
@@ -98,6 +125,7 @@ function KeptCard({ company }: { company: KeptCompany }) {
   const readNumber = useMutation({
     mutationFn: (why: CompanyProofReason) =>
       companyVerificationStaffApi.keptNumber(company.id, why),
+    gcTime: 0,
     onError: () =>
       adminToast(t('admin.company_verifications.kept.number_failed'), 'error'),
   });

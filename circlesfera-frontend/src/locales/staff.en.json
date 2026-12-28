@@ -2196,7 +2196,7 @@
         "none_title": "No kept verification",
         "none_description": "Approved ones are kept, until 12 months after they end. If the account no longer exists, search by legal name or domain.",
         "document": "Document {{number}}",
-        "more": "There are more results. Type something more specific.",
+        "more": "Show more",
         "account_gone": "The account no longer exists",
         "approved_on": "Approved on",
         "ended_on": "Ended on",

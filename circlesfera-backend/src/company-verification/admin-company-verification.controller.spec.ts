@@ -160,14 +160,26 @@ describe('AdminCompanyVerificationController', () => {
       .send({ text: ' acme ' })
       .expect(200, { items: [], more: false });
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(kept.search).toHaveBeenCalledWith('acme');
+    expect(kept.search).toHaveBeenCalledWith('acme', undefined);
+    // Those that follow the last one seen.
+    await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: 'acme', after: TEST_UUID })
+      .expect(200);
+    expect(kept.search).toHaveBeenLastCalledWith('acme', TEST_UUID);
+    await request(server)
+      .post(url)
+      .set(ADMIN_BEARER)
+      .send({ text: 'acme', after: 'app-1' })
+      .expect(400);
     await request(server)
       .post(url)
       .set(ADMIN_BEARER)
       .send({ text: ' ac ' })
       .expect(400);
     await request(server).post(url).send({ text: 'acme' }).expect(401);
-    expect(kept.search).toHaveBeenCalledTimes(1);
+    expect(kept.search).toHaveBeenCalledTimes(2);
   });
 
   it('opens the number or a document of a kept one only with a known reason', async () => {
