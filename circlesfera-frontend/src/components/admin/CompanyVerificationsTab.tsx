@@ -27,8 +27,9 @@ const REASONS: CompanyRejectionReason[] = [
 ];
 const NOTE_MAX = 500;
 
-// The company verifications waiting for staff, oldest first. A decision
-// deletes the documents; the person is told in the app and by email.
+// The company verifications waiting for staff, oldest first. A rejection
+// deletes the documents and an approval keeps them; the person is told in the
+// app and by email.
 export default function CompanyVerificationsTab() {
   const { t } = useTranslation();
   const { data, isLoading, isError, isFetching, refetch } = useQuery({

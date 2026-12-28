@@ -388,7 +388,7 @@ describe('CompanyVerificationsTab', () => {
     );
   });
 
-  it('approves, and says the documents were deleted', async () => {
+  it('approves, and says the documents are kept', async () => {
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     fireEvent.click(
       await screen.findByRole('button', {

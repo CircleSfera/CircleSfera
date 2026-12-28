@@ -16,6 +16,7 @@ import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { numbersForStaff, openNumbers } from './company-numbers.js';
+import { COMPANY_DOCUMENTS_KEPT_FROM } from './company-retention.js';
 import type { DecideCompanyDto } from './dto/decide-company.dto.js';
 
 const QUEUE_PAGE = 50;
@@ -66,8 +67,9 @@ const STAFF_SELECT = {
   },
 } satisfies Prisma.CompanyVerificationSelect;
 
-// Staff decide on company verifications in the Backoffice. A decision
-// deletes the documents; only the outcome is kept.
+// Staff decide on company verifications in the Backoffice. A rejection deletes
+// the documents; an approval keeps them, as the proof of the verification,
+// and nobody opens them from here once it is decided.
 @Injectable()
 export class CompanyVerificationReviewService {
   private readonly logger = new Logger(CompanyVerificationReviewService.name);
@@ -102,7 +104,7 @@ export class CompanyVerificationReviewService {
         'Only a sole trader is matched against the identity',
       );
     }
-    const sessionId = application.profile.user?.stripeIdentitySessionId;
+    const sessionId = application.profile?.user?.stripeIdentitySessionId;
     let name: { firstName: string; lastName: string } | null = null;
     if (sessionId) {
       const session = await this.stripe
@@ -222,18 +224,20 @@ export class CompanyVerificationReviewService {
     };
   }
 
-  // Approves or rejects a waiting application. The documents are deleted
-  // in the same step; an approval takes the place of an earlier one.
+  // Approves or rejects a waiting application. The documents of a rejected
+  // one are deleted in the same step; an approval takes the place of an
+  // earlier one, which ends there.
   async decide(adminId: string, id: string, dto: DecideCompanyDto) {
     const status = dto.approve
       ? CompanyVerificationStatus.APPROVED
       : CompanyVerificationStatus.REJECTED;
+    const now = new Date();
     const decided = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.companyVerification.updateMany({
         where: { id, status: CompanyVerificationStatus.PENDING },
         data: {
           status,
-          decidedAt: new Date(),
+          decidedAt: now,
           decidedById: adminId,
           rejectionReason: dto.approve ? null : (dto.reason ?? 'OTHER'),
           rejectionNote: dto.approve ? null : dto.note || null,
@@ -248,25 +252,32 @@ export class CompanyVerificationReviewService {
         );
       }
       await tx.companyVerificationDocument.deleteMany({
-        where: { verificationId: id },
-      });
-      const application = await tx.companyVerification.findUniqueOrThrow({
-        where: { id },
-        select: {
-          profileId: true,
-          rejectionReason: true,
-          rejectionNote: true,
-          profile: { select: { user: { select: { email: true } } } },
+        where: {
+          verificationId: id,
+          ...(dto.approve && {
+            createdAt: { lt: COMPANY_DOCUMENTS_KEPT_FROM },
+          }),
         },
       });
+      const { profileId, ...outcome } =
+        await tx.companyVerification.findUniqueOrThrow({
+          where: { id },
+          select: {
+            profileId: true,
+            rejectionReason: true,
+            rejectionNote: true,
+          },
+        });
+      // The account was erased meanwhile: there is nobody to decide on.
+      if (!profileId) throw this.notFound();
       if (dto.approve) {
         await tx.companyVerification.updateMany({
           where: {
-            profileId: application.profileId,
+            profileId,
             status: CompanyVerificationStatus.APPROVED,
             id: { not: id },
           },
-          data: { status: CompanyVerificationStatus.REPLACED },
+          data: { status: CompanyVerificationStatus.REPLACED, endedAt: now },
         });
       }
       await tx.adminAuditLog.create({
@@ -279,10 +290,10 @@ export class CompanyVerificationReviewService {
           targetId: id,
           details: dto.approve
             ? 'Approved'
-            : `Rejected: ${application.rejectionReason}`,
+            : `Rejected: ${outcome.rejectionReason}`,
         },
       });
-      return application;
+      return { profileId, ...outcome };
     });
 
     // The decision stands once committed: telling the person is best

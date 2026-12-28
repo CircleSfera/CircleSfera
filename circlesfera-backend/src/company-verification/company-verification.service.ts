@@ -394,8 +394,9 @@ export class CompanyVerificationService {
     return this.status(userId, profileId);
   }
 
-  // Keeps a document, encrypted, until staff decide. PDF, JPG or PNG, told
-  // by its content, not by its name.
+  // Keeps a document, encrypted: until staff decide, or with the
+  // verification when they approve it. PDF, JPG or PNG, told by its content,
+  // not by its name.
   async addDocument(
     userId: string,
     profileId: string,

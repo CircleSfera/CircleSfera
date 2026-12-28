@@ -309,7 +309,7 @@ describe('CompanyVerificationReviewService', () => {
     ).rejects.toMatchObject({ errorCode: 'COMPANY_VERIFICATION_NOT_FOUND' });
   });
 
-  it('approves a waiting application, deletes its documents, replaces an earlier approval and tells the person', async () => {
+  it('approves a waiting application, ends an earlier approval and tells the person', async () => {
     await service.decide('admin-1', 'app-1', { approve: true });
 
     const decision = prisma.companyVerification.updateMany.mock.calls[0][0];
@@ -320,16 +320,13 @@ describe('CompanyVerificationReviewService', () => {
       rejectionReason: null,
       rejectionNote: null,
     });
-    expect(prisma.companyVerificationDocument.deleteMany).toHaveBeenCalledWith({
-      where: { verificationId: 'app-1' },
-    });
     expect(prisma.companyVerification.updateMany.mock.calls[1][0]).toEqual({
       where: {
         profileId: 'prof-1',
         status: 'APPROVED',
         id: { not: 'app-1' },
       },
-      data: { status: 'REPLACED' },
+      data: { status: 'REPLACED', endedAt: decision.data.decidedAt },
     });
     expect(prisma.adminAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -350,6 +347,33 @@ describe('CompanyVerificationReviewService', () => {
     );
   });
 
+  it('keeps the documents of an approved application, except those uploaded while the form said they would be deleted', async () => {
+    await service.decide('admin-1', 'app-1', { approve: true });
+    expect(prisma.companyVerificationDocument.deleteMany.mock.calls).toEqual([
+      [
+        {
+          where: {
+            verificationId: 'app-1',
+            createdAt: { lt: new Date('2026-12-30T00:00:00.000Z') },
+          },
+        },
+      ],
+    ]);
+  });
+
+  it('decides nothing on an application whose account was erased meanwhile', async () => {
+    prisma.companyVerification.findUniqueOrThrow.mockResolvedValueOnce({
+      profileId: null,
+      rejectionReason: null,
+      rejectionNote: null,
+    });
+    await expect(
+      service.decide('admin-1', 'app-1', { approve: true }),
+    ).rejects.toMatchObject({ errorCode: 'COMPANY_VERIFICATION_NOT_FOUND' });
+    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
   it('rejects with a reason and a note the person reads, and replaces nothing', async () => {
     await service.decide('admin-1', 'app-1', {
       approve: false,
@@ -364,7 +388,10 @@ describe('CompanyVerificationReviewService', () => {
       rejectionNote: 'The CIF ends in 4.',
     });
     expect(prisma.companyVerification.updateMany).toHaveBeenCalledTimes(1);
-    expect(prisma.companyVerificationDocument.deleteMany).toHaveBeenCalled();
+    // Every document of it goes, whenever it was uploaded.
+    expect(prisma.companyVerificationDocument.deleteMany).toHaveBeenCalledWith({
+      where: { verificationId: 'app-1' },
+    });
     expect(events.emit.mock.calls[0][1].notice).toEqual({
       key: 'company_rejected',
       reason: 'DETAILS_DO_NOT_MATCH',

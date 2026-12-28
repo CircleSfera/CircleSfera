@@ -16,9 +16,10 @@ export const SENT_POST_TASK_RETENTION_DAYS = 7;
 // Paid promotions whose owner erased the account, once settled: a refund can
 // still fail during this time, and then it is owed again.
 export const SETTLED_PROMOTION_RETENTION_DAYS = 90;
-// Company verification, as the Privacy Policy says: a draft, with its documents, 30 days after it last changed;
-// a rejected or withdrawn application 12 months after its decision or
-// withdrawal (its documents went then). Approved and replaced ones are kept.
+// Company verification, as the Privacy Policy says: a draft, with its
+// documents, 30 days after it last changed; a rejected or withdrawn
+// application 12 months after its decision or withdrawal (its documents went
+// then); an approved one, with its documents, 12 months after it ends.
 export const COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS = 30;
 export const COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS = 12;
 
