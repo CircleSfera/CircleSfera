@@ -338,7 +338,9 @@ describe('Who sees a post (e2e)', () => {
         const [recorded] = await tx.outboxEvent.findMany({
           where: { payload: { path: ['postId'], equals: later } },
         });
-        expect(recorded?.payload).toMatchObject({ invitedId: viewer });
+        expect(recorded?.payload).toMatchObject({
+          invitedAt: expect.any(String),
+        });
         throw undo;
       }),
     ).rejects.toBe(undo);
@@ -346,5 +348,27 @@ describe('Who sees a post (e2e)', () => {
     const now = await post('invited, now', openAuthor.id);
     await collaborators.invite(now, invited.username);
     expect(told()).toBe(1);
+
+    // Invited while it is being published: the invitation waits, and tells.
+    const meanwhile = await post('invited, meanwhile', openAuthor.id, {
+      scheduled: true,
+    });
+    let done = false;
+    let invitation: Promise<unknown> = Promise.resolve();
+    await prisma.$transaction(async (tx) => {
+      await tx.post.update({
+        where: { id: meanwhile },
+        data: { scheduledStatus: 'PUBLISHED' },
+      });
+      invitation = collaborators
+        .invite(meanwhile, invited.username)
+        .finally(() => {
+          done = true;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(done).toBe(false);
+    });
+    await invitation;
+    expect(told()).toBe(2);
   });
 });

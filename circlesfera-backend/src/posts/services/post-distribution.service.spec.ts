@@ -339,8 +339,8 @@ describe('PostDistributionService', () => {
   it.each([
     [
       'who was invited to it by then',
-      { profileId: 'ana' },
-      { invitedId: 'ana' },
+      { invitedAt: new Date('2026-05-01T10:00:00.000Z') },
+      { invitedAt: '2026-05-01T10:00:00.000Z' },
     ],
     ['nobody when nobody was', null, {}],
   ])(
@@ -354,7 +354,7 @@ describe('PostDistributionService', () => {
       );
       expect(findUnique).toHaveBeenCalledWith({
         where: { postId: 'post-1', status: 'PENDING' },
-        select: { profileId: true },
+        select: { invitedAt: true },
       });
       expect(mockOutbox.enqueue.mock.lastCall?.[1].payload).toEqual({
         postId: 'post-1',
@@ -378,10 +378,16 @@ describe('PostDistributionService', () => {
     await service.dispatchPostPublished(post);
     expect(mockEventEmitter.emit).not.toHaveBeenCalled();
 
-    await service.dispatchPostPublished(post, { invitedId: 'ana' });
+    await service.dispatchPostPublished(post, {
+      invitedAt: '2026-05-01T10:00:00.000Z',
+    });
     expect(mockPrisma.postCollaborator.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { postId: 'post-9', profileId: 'ana', status: 'PENDING' },
+        where: {
+          postId: 'post-9',
+          invitedAt: new Date('2026-05-01T10:00:00.000Z'),
+          status: 'PENDING',
+        },
       }),
     );
     expect(mockEventEmitter.emit).toHaveBeenCalledWith('notification.create', {
