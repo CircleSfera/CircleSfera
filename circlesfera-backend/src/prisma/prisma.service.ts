@@ -60,13 +60,20 @@ export const PARTICIPANT_PRIVATE_OMIT = {
 // needs it selects it by name.
 export const POST_INTERNAL_OMIT = {
   topic: true,
+  moderationNote: true,
 } as const;
+
+// Why moderation acted on content, as staff or the automatic check wrote it:
+// for staff only, who read it by name.
+export const MODERATION_NOTE_OMIT = { moderationNote: true } as const;
 
 export const CLIENT_OMIT = {
   user: USER_SECRET_OMIT,
   signIn: SIGN_IN_SECRET_OMIT,
   participant: PARTICIPANT_PRIVATE_OMIT,
   post: POST_INTERNAL_OMIT,
+  story: MODERATION_NOTE_OMIT,
+  comment: MODERATION_NOTE_OMIT,
 } as const;
 
 @Injectable()

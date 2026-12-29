@@ -1,5 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
-import { Visibility } from '@prisma/client';
+import {
+  type ModerationStatus,
+  type ScheduledPostStatus,
+  Visibility,
+} from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { isBlockedEitherWay } from './block.policy.js';
 import { isGone } from './removed-content.policy.js';
@@ -8,6 +12,16 @@ type PrismaReader = Pick<
   PrismaService,
   'story' | 'follow' | 'closeFriend' | 'block'
 >;
+
+/** What decides who sees a story. */
+export interface StoryAudience {
+  profileId: string;
+  isCloseFriendsOnly: boolean;
+  moderationStatus?: ModerationStatus | null;
+  scheduledStatus?: ScheduledPostStatus | null;
+  deletedAt?: Date | null;
+  profile?: { privacyLevel?: Visibility } | null;
+}
 
 /**
  * Viewing, reacting to, answering or sharing a story requires the same access
@@ -33,14 +47,23 @@ export async function assertCanAccessStory(
       profile: { select: { privacyLevel: true } },
     },
   });
+  if (!story || !(await canSeeStory(prisma, story, viewerProfileId))) {
+    throw new NotFoundException('Story not found');
+  }
+  return { profileId: story.profileId, expiresAt: story.expiresAt };
+}
+
+/** Whether a Profile may see a story already read: the rule of all of them. */
+export async function canSeeStory(
+  prisma: Omit<PrismaReader, 'story'>,
+  story: StoryAudience,
+  viewerProfileId: string,
+): Promise<boolean> {
   // A story removed by moderation is kept for six months, and one its author
   // deleted waits in their Recently deleted: both are shown to nobody here,
   // the author included.
-  if (!story || isGone(story)) {
-    throw new NotFoundException('Story not found');
-  }
-  const result = { profileId: story.profileId, expiresAt: story.expiresAt };
-  if (story.profileId === viewerProfileId) return result;
+  if (isGone(story)) return false;
+  if (story.profileId === viewerProfileId) return true;
 
   // Hidden by moderation, or still to be published: its author's only.
   if (
@@ -48,7 +71,7 @@ export async function assertCanAccessStory(
     story.scheduledStatus === 'SCHEDULED' ||
     story.scheduledStatus === 'CANCELLED'
   ) {
-    throw new NotFoundException('Story not found');
+    return false;
   }
 
   if (
@@ -58,10 +81,10 @@ export async function assertCanAccessStory(
       story.profileId,
     )
   ) {
-    throw new NotFoundException('Story not found');
+    return false;
   }
 
-  if (story.profile.privacyLevel === Visibility.PRIVATE) {
+  if (story.profile?.privacyLevel === Visibility.PRIVATE) {
     const follow = await prisma.follow.findUnique({
       where: {
         followerId_followingId: {
@@ -71,9 +94,7 @@ export async function assertCanAccessStory(
       },
       select: { status: true },
     });
-    if (follow?.status !== 'ACCEPTED') {
-      throw new NotFoundException('Story not found');
-    }
+    if (follow?.status !== 'ACCEPTED') return false;
   }
 
   if (story.isCloseFriendsOnly) {
@@ -86,7 +107,7 @@ export async function assertCanAccessStory(
       },
       select: { id: true },
     });
-    if (!closeFriend) throw new NotFoundException('Story not found');
+    if (!closeFriend) return false;
   }
-  return result;
+  return true;
 }

@@ -877,6 +877,9 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         },
         editProject: { findMany: vi.fn().mockResolvedValue([]) },
         liveStream: { findMany: vi.fn().mockResolvedValue([]) },
+        // Nobody has blocked anybody, and nobody is a test account.
+        block: { findFirst: vi.fn().mockResolvedValue(null) },
+        user: { findMany: vi.fn().mockResolvedValue([]) },
         follow: {
           findFirst: vi.fn(),
           findUnique: vi.fn(),

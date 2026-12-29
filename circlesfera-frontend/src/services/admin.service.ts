@@ -280,7 +280,6 @@ export interface AdminPost {
       }[]
     | null;
   moderationStatus: 'VISIBLE' | 'FLAGGED' | 'HIDDEN' | 'REMOVED';
-  moderationNote?: string | null;
   user?: {
     profile: {
       username: string;
@@ -455,7 +454,6 @@ export interface AdminComment {
   } | null;
   post?: { id: string; caption: string | null } | null;
   moderationStatus: 'VISIBLE' | 'FLAGGED' | 'HIDDEN' | 'REMOVED';
-  moderationNote?: string | null;
 }
 
 export interface AdminStory {
@@ -474,7 +472,6 @@ export interface AdminStory {
   } | null;
   _count?: { views: number; reactions: number };
   moderationStatus: 'VISIBLE' | 'FLAGGED' | 'HIDDEN' | 'REMOVED';
-  moderationNote?: string | null;
 }
 
 export interface AdminUserStrike {

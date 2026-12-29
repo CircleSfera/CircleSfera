@@ -1038,6 +1038,220 @@ describe('MediaAuthService', () => {
     });
   });
 
+  describe('What moderation holds, and the stories staff see', () => {
+    const content = async (what: string) => what === 'content';
+    const live = async (what: string) => what === 'live';
+    const asked = (
+      viewer: string | null,
+      isStaff?: (what: string) => Promise<boolean>,
+    ) =>
+      service.isAccessAllowed(
+        '/uploads/x.jpg',
+        viewer && `${viewer}-u`,
+        viewer,
+        isStaff,
+      );
+    const story = (over = {}) =>
+      mockPrismaService.story.findMany.mockResolvedValue([
+        {
+          id: 'story-1',
+          profileId: 'author',
+          isCloseFriendsOnly: false,
+          moderationStatus: 'VISIBLE',
+          scheduledStatus: 'PUBLISHED',
+          profile: { privacyLevel: 'PUBLIC' },
+          ...over,
+        },
+      ]);
+
+    beforeEach(() => {
+      mockPrismaService.report.findFirst.mockReset().mockResolvedValue(null);
+      mockPrismaService.block.findFirst.mockReset().mockResolvedValue(null);
+      mockPrismaService.closeFriend.findUnique.mockReset();
+      mockPrismaService.follow.findUnique.mockReset();
+    });
+
+    it('keeps a hidden story, post or comment to its author and staff who moderate content', async () => {
+      const post = {
+        profileId: 'author',
+        visibility: 'PUBLIC',
+        moderationStatus: 'HIDDEN',
+        profile: { privacyLevel: 'PUBLIC' },
+      };
+      const sees = async () => [
+        await asked('viewer'),
+        await asked('author'),
+        await asked(null, live),
+        await asked(null, content),
+      ];
+      story({ moderationStatus: 'HIDDEN' });
+      expect(await sees()).toEqual([false, true, false, true]);
+
+      mockPrismaService.story.findMany.mockResolvedValue([]);
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        { postId: 'p', post },
+      ]);
+      expect(await sees()).toEqual([false, true, false, true]);
+
+      mockPrismaService.postMedia.findMany.mockResolvedValue([]);
+      mockPrismaService.comment.findMany.mockResolvedValue([
+        {
+          postId: 'p',
+          profileId: 'author',
+          moderationStatus: 'HIDDEN',
+          parent: null,
+          post: { ...post, profileId: 'other', moderationStatus: 'VISIBLE' },
+        },
+      ]);
+      expect(await sees()).toEqual([false, true, false, true]);
+    });
+
+    it.each(['hiddenByWords', 'awaitingApproval'])(
+      "keeps a comment the post's author keeps back (%s) to its writer, that author and staff",
+      async (flag) => {
+        const comment = (over: object) =>
+          mockPrismaService.comment.findMany.mockResolvedValue([
+            {
+              id: 'c-1',
+              postId: 'p',
+              profileId: 'writer',
+              moderationStatus: 'VISIBLE',
+              parent: null,
+              post: {
+                profileId: 'author',
+                visibility: 'PUBLIC',
+                moderationStatus: 'VISIBLE',
+                profile: { privacyLevel: 'PUBLIC' },
+              },
+              ...over,
+            },
+          ]);
+        const sees = async () => [
+          await asked('viewer'),
+          await asked('writer'),
+          await asked('author'),
+          await asked('answered'),
+          await asked(null, live),
+          await asked(null, content),
+        ];
+        comment({ [flag]: true });
+        expect(await sees()).toEqual([false, true, true, false, false, true]);
+
+        // A reply under one, shown to the one it answers too.
+        const parent = {
+          profileId: 'answered',
+          moderationStatus: 'VISIBLE',
+          [flag]: true,
+        };
+        comment({ parent });
+        expect(await sees()).toEqual([false, true, true, true, false, true]);
+        comment({ parent, [flag]: true });
+        expect(await sees()).toEqual([false, true, true, false, false, true]);
+
+        comment({});
+        expect(await asked('viewer')).toBe(true);
+        expect(
+          mockPrismaService.comment.findMany.mock.lastCall?.[0].select,
+        ).toMatchObject({ [flag]: true, parent: { select: { [flag]: true } } });
+      },
+    );
+
+    it('keeps a reply under a hidden comment to its author, and shows staff the files of a comment they judge', async () => {
+      const comment = (over = {}) =>
+        mockPrismaService.comment.findMany.mockResolvedValue([
+          {
+            id: 'c-1',
+            postId: 'p',
+            profileId: 'author',
+            moderationStatus: 'VISIBLE',
+            parent: null,
+            post: {
+              profileId: 'other',
+              visibility: 'PUBLIC',
+              moderationStatus: 'VISIBLE',
+              profile: { privacyLevel: 'PUBLIC' },
+            },
+            ...over,
+          },
+        ]);
+      comment({ parent: { moderationStatus: 'HIDDEN' } });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('author')).toBe(true);
+      expect(await asked(null, content)).toBe(true);
+
+      const post = {
+        profileId: 'other',
+        visibility: 'PUBLIC',
+        profile: { privacyLevel: 'PRIVATE' },
+      };
+      comment({ post: { ...post, moderationStatus: 'HIDDEN' } });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked(null, content)).toBe(true);
+
+      comment({ post: { ...post, moderationStatus: 'VISIBLE' } });
+      expect(await asked(null, content)).toBe(false);
+      mockPrismaService.report.findFirst.mockResolvedValueOnce({ id: 'r' });
+      expect(await asked(null, content)).toBe(true);
+      expect(
+        mockPrismaService.report.findFirst.mock.lastCall?.[0].where,
+      ).toMatchObject({ targetType: 'COMMENT', targetId: 'c-1' });
+    });
+
+    it('keeps a public post from whoever is blocked', async () => {
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        {
+          postId: 'p',
+          post: {
+            profileId: 'author',
+            visibility: 'PUBLIC',
+            moderationStatus: 'VISIBLE',
+            profile: { privacyLevel: 'PUBLIC' },
+          },
+        },
+      ]);
+      mockPrismaService.block.findFirst.mockResolvedValue({ id: 'b' });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('author')).toBe(true);
+      mockPrismaService.block.findFirst.mockResolvedValue(null);
+      expect(await asked('viewer')).toBe(true);
+    });
+
+    it('keeps a story from whoever is blocked, and from a close friend who no longer follows a private account', async () => {
+      story();
+      mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('viewer')).toBe(true);
+
+      story({ isCloseFriendsOnly: true, profile: { privacyLevel: 'PRIVATE' } });
+      mockPrismaService.closeFriend.findUnique.mockResolvedValue({ id: 'cf' });
+      mockPrismaService.follow.findUnique.mockResolvedValue(null);
+      expect(await asked('viewer')).toBe(false);
+      mockPrismaService.follow.findUnique.mockResolvedValue({
+        status: 'ACCEPTED',
+      });
+      expect(await asked('viewer')).toBe(true);
+    });
+
+    it('shows staff who moderate content a story for everyone, one flagged for them and one reported', async () => {
+      story();
+      expect(await asked(null, content)).toBe(true);
+      expect(await asked(null, live)).toBe(false);
+
+      story({ isCloseFriendsOnly: true });
+      expect(await asked(null, content)).toBe(false);
+      mockPrismaService.report.findFirst.mockResolvedValueOnce({ id: 'r' });
+      expect(await asked(null, content)).toBe(true);
+      expect(
+        mockPrismaService.report.findFirst.mock.lastCall?.[0].where,
+      ).toMatchObject({ targetType: 'STORY', targetId: 'story-1' });
+
+      story({ isCloseFriendsOnly: true, moderationStatus: 'FLAGGED' });
+      expect(await asked(null, content)).toBe(true);
+      story({ scheduledStatus: 'SCHEDULED' });
+      expect(await asked(null, content)).toBe(false);
+    });
+  });
+
   // A report of what a private account shows its followers is judged by staff
   // who can see it, and only while it is open.
   describe('Reported posts', () => {

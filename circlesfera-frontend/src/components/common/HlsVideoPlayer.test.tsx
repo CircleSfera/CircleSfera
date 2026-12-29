@@ -524,7 +524,13 @@ describe('HlsVideoPlayer in the native apps', () => {
     const stop = grantStoredMedia();
     try {
       vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'Date'],
+        toFake: [
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'Date',
+        ],
       });
       grants.askGrant.mockResolvedValue({ grant: null, refused: false });
       // A replay gives its playlist as both addresses.
@@ -555,7 +561,13 @@ describe('HlsVideoPlayer in the native apps', () => {
     const stop = grantStoredMedia();
     try {
       vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'Date'],
+        toFake: [
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'Date',
+        ],
         shouldAdvanceTime: true,
       });
       const { stream, fail } = await playStream();

@@ -72,7 +72,11 @@ describe('StoryArchiveErasureService', () => {
     // Recently deleted and moderation keep theirs on their own terms.
     expect(sql).toContain('s."deletedAt" IS NULL');
     expect(sql).toContain(`s."moderationStatus" <> 'REMOVED'`);
+    // One still to be published has not been shown at all.
+    expect(sql).toContain(`s."scheduledStatus" <> 'SCHEDULED'`);
+    // Only a highlight of its own Profile keeps it.
     expect(sql).toContain('"highlight_stories"');
+    expect(sql).toContain('h."profileId" = s."profileId"');
     expect(prisma.$queryRaw.mock.calls[0][1]).toBe(now);
     expect(tx.story.delete).not.toHaveBeenCalled();
   });
@@ -90,8 +94,9 @@ describe('StoryArchiveErasureService', () => {
     expect(held).toContain('FOR UPDATE OF s FOR SHARE OF p');
     expect(held).toContain('p."saveStoriesToArchive" = false');
     expect(held).toContain('s."expiresAt" > p."storyArchiveOffAt"');
+    expect(held).toContain(`s."scheduledStatus" <> 'SCHEDULED'`);
     expect(tx.highlightStory.count).toHaveBeenCalledWith({
-      where: { storyId: 's-1' },
+      where: { storyId: 's-1', highlight: { profileId: 'author' } },
     });
     expect(uploads.deleteFilesOfErasedContent).toHaveBeenCalledWith(
       'author',

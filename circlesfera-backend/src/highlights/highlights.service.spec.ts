@@ -31,6 +31,12 @@ describe('HighlightsService', () => {
         user: {},
       }),
     },
+    // Every story named is the sending Profile's own unless a test says so.
+    story: {
+      findMany: vi.fn(async ({ where }) =>
+        where.id.in.map((id: string) => ({ id })),
+      ),
+    },
     follow: { findUnique: vi.fn().mockResolvedValue(null) },
     closeFriend: { findUnique: vi.fn().mockResolvedValue(null) },
   };
@@ -71,6 +77,32 @@ describe('HighlightsService', () => {
       expect(mockPrismaService.highlight.create).not.toHaveBeenCalled();
     });
 
+    it("takes the Profile's own stories only, each once", async () => {
+      mockPrismaService.story.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.create('user-1', { title: 't', storyIds: ['own', 'other'] }),
+      ).rejects.toMatchObject({ errorCode: 'STORY_NOT_FOUND' });
+      expect(mockPrismaService.highlight.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.story.findMany).toHaveBeenLastCalledWith({
+        where: {
+          id: { in: ['own', 'other'] },
+          profileId: 'user-1',
+          moderationStatus: { not: 'REMOVED' },
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      mockPrismaService.story.findMany.mockResolvedValueOnce([{ id: 'own' }]);
+      await service.create('user-1', {
+        title: 't',
+        storyIds: ['own', 'other', 'own'],
+      });
+      expect(
+        mockPrismaService.highlight.create.mock.lastCall?.[0].data.stories,
+      ).toEqual({ create: [{ story: { connect: { id: 'own' } } }] });
+    });
+
     it('should create a story highlight', async () => {
       const dto = {
         title: 'Summer 2026',
@@ -100,6 +132,27 @@ describe('HighlightsService', () => {
       ],
     };
 
+    it("shows the Profile's own stories, and those hidden or to be published to it only", async () => {
+      mockPrismaService.highlight.findMany.mockResolvedValue([]);
+      const asked = async (viewer: string) => {
+        await service.findAll('owner', viewer);
+        return mockPrismaService.highlight.findMany.mock.lastCall?.[0].include
+          .stories.where.story;
+      };
+
+      expect(await asked('viewer')).toEqual({
+        profileId: 'owner',
+        deletedAt: null,
+        moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+        scheduledStatus: 'PUBLISHED',
+      });
+      expect(await asked('owner')).toEqual({
+        profileId: 'owner',
+        deletedAt: null,
+        moderationStatus: { not: 'REMOVED' },
+      });
+    });
+
     it('should return user highlights', async () => {
       mockPrismaService.highlight.findMany.mockResolvedValue([highlight]);
 
@@ -121,6 +174,19 @@ describe('HighlightsService', () => {
 
       const [asOwner] = await service.findAll('owner', 'owner');
       expect(asOwner.stories).toHaveLength(2);
+    });
+
+    it('leaves out for others a highlight with no story for them, and keeps it for its owner', async () => {
+      mockPrismaService.highlight.findMany.mockResolvedValue([
+        { id: 'hl-empty', stories: [] },
+        { id: 'hl-cf', stories: [highlight.stories[1]] },
+        highlight,
+      ]);
+      const ids = async (viewer: string) =>
+        (await service.findAll('owner', viewer)).map((h) => h.id);
+
+      expect(await ids('viewer')).toEqual(['hl-1']);
+      expect(await ids('owner')).toEqual(['hl-empty', 'hl-cf', 'hl-1']);
     });
 
     it('returns nothing across a block, in either direction', async () => {
@@ -154,11 +220,32 @@ describe('HighlightsService', () => {
         id: 'hl-1',
         title: 'Travel',
         profileId: 'owner',
-        stories: [],
+        stories: [{ story: { id: 's-public', isCloseFriendsOnly: false } }],
       });
 
       const result = await service.findOne('hl-1', 'viewer');
       expect(result).toHaveProperty('id', 'hl-1');
+    });
+
+    it('answers NotFound to others for a highlight with no story for them, and shows it to its owner', async () => {
+      mockPrismaService.highlight.findUnique.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'owner',
+        stories: [{ story: { id: 's-cf', isCloseFriendsOnly: true } }],
+      });
+      await expect(service.findOne('hl-1', 'viewer')).rejects.toMatchObject({
+        errorCode: 'HIGHLIGHT_NOT_FOUND',
+      });
+
+      mockPrismaService.highlight.findUnique.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'owner',
+        stories: [],
+      });
+      await expect(service.findOne('hl-1', 'owner')).resolves.toHaveProperty(
+        'stories',
+        [],
+      );
     });
 
     it('shows close-friends stories only to the owner and close friends', async () => {
@@ -182,6 +269,26 @@ describe('HighlightsService', () => {
       });
       const asCloseFriend = await service.findOne('hl-1', 'viewer');
       expect(asCloseFriend.stories).toHaveLength(2);
+    });
+
+    it("shows the Profile's own stories, and those hidden or to be published to it only", async () => {
+      mockPrismaService.highlight.findUnique.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'owner',
+        stories: [{ story: { id: 's-public', isCloseFriendsOnly: false } }],
+      });
+      const asked = async (viewer: string) => {
+        await service.findOne('hl-1', viewer);
+        return mockPrismaService.highlight.findUnique.mock.lastCall?.[0].include
+          .stories.where.story;
+      };
+
+      expect(await asked('viewer')).toMatchObject({
+        profileId: 'owner',
+        moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+        scheduledStatus: 'PUBLISHED',
+      });
+      expect(await asked('owner')).not.toHaveProperty('scheduledStatus');
     });
 
     it('answers NotFound to a blocked viewer, never Forbidden', async () => {
@@ -226,6 +333,32 @@ describe('HighlightsService', () => {
       ).rejects.toThrow(AppException);
     });
 
+    it('can be left with no stories', async () => {
+      mockPrismaService.highlight.findFirst.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'user-1',
+      });
+
+      await service.update('hl-1', 'user-1', { storyIds: [] });
+
+      expect(
+        mockPrismaService.highlight.update.mock.lastCall?.[0].data.stories,
+      ).toEqual({ deleteMany: {}, create: [] });
+    });
+
+    it("refuses another Profile's story", async () => {
+      mockPrismaService.highlight.findFirst.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'user-1',
+      });
+      mockPrismaService.story.findMany.mockResolvedValueOnce([]);
+
+      await expect(
+        service.update('hl-1', 'user-1', { storyIds: ['other'] }),
+      ).rejects.toMatchObject({ errorCode: 'STORY_NOT_FOUND' });
+      expect(mockPrismaService.highlight.update).not.toHaveBeenCalled();
+    });
+
     it('should update highlight with new stories when storyIds provided', async () => {
       mockPrismaService.highlight.findFirst.mockResolvedValue({
         id: 'hl-1',
@@ -259,7 +392,11 @@ describe('HighlightsService', () => {
         include: {
           stories: {
             where: {
-              story: { moderationStatus: { not: 'REMOVED' }, deletedAt: null },
+              story: {
+                moderationStatus: { not: 'REMOVED' },
+                deletedAt: null,
+                profileId: 'user-1',
+              },
             },
             include: {
               story: true,
@@ -293,7 +430,11 @@ describe('HighlightsService', () => {
         include: {
           stories: {
             where: {
-              story: { moderationStatus: { not: 'REMOVED' }, deletedAt: null },
+              story: {
+                moderationStatus: { not: 'REMOVED' },
+                deletedAt: null,
+                profileId: 'user-1',
+              },
             },
             include: {
               story: true,

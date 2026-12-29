@@ -816,7 +816,10 @@ describe('StoryStickersService', () => {
           kind: 'COUNTDOWN',
           endsAt: { lte: now },
           announcedAt: null,
-          story: { deletedAt: null },
+          story: {
+            deletedAt: null,
+            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+          },
         });
         expect(prisma.storySticker.updateMany).toHaveBeenCalledWith({
           where: { id: 'st-1', announcedAt: null },

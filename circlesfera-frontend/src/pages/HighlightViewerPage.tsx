@@ -103,27 +103,27 @@ export default function HighlightViewerPage() {
     );
   }
 
-  if (!highlight?.stories) {
-    return (
-      <div className="fixed inset-0 bg-black flex items-center justify-center text-white">
-        <div className="text-center">
-          <h2 className="text-xl font-bold mb-4">
-            {t('story.highlight_not_found')}
-          </h2>
-          <Button
-            variant="secondary"
-            type="button"
-            onClick={() => navigate(-1)}
-          >
-            {t('story.go_back')}
-          </Button>
-        </div>
+  const nothingToPlay = (message: string) => (
+    <div className="fixed inset-0 z-55 bg-black flex items-center justify-center text-white">
+      <div className="text-center">
+        <h2 className="text-xl font-bold mb-4">{message}</h2>
+        <Button variant="secondary" type="button" onClick={() => navigate(-1)}>
+          {t('story.go_back')}
+        </Button>
       </div>
-    );
+    </div>
+  );
+
+  if (!highlight?.stories) {
+    return nothingToPlay(t('story.highlight_not_found'));
   }
 
   return (
     <>
+      {/* It would cover the window its stories are chosen in. */}
+      {stories.length === 0 &&
+        !isManageOpen &&
+        nothingToPlay(t('story.highlight_empty'))}
       {isOwner && (
         <div className="fixed top-4 right-4 z-60 flex items-center gap-2">
           {editingTitle ? (

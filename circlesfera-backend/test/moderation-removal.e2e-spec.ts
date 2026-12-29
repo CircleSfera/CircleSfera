@@ -108,6 +108,7 @@ describe('Content removed by moderation (e2e)', () => {
     // The row and its media are kept, marked removed with when and why.
     const kept = await prisma.post.findUniqueOrThrow({
       where: { id: post.id },
+      omit: { moderationNote: false },
       include: { media: true },
     });
     expect(kept.moderationStatus).toBe('REMOVED');
