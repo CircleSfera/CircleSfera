@@ -72,13 +72,32 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 // Stands in for the security check: the button plays the solved challenge.
-vi.mock('../components/auth/TurnstileWidget', () => ({
-  default: ({ onToken }: { onToken: (token: string | null) => void }) => (
-    <button type="button" onClick={() => onToken('captcha-token')}>
-      solve security check
-    </button>
-  ),
-}));
+// Solved once, it stays so until the form draws another.
+const answer = vi.hoisted(() => ({ token: 'captcha-token' }));
+vi.mock('../components/auth/TurnstileWidget', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function Check({
+      onToken,
+    }: {
+      onToken: (token: string | null) => void;
+    }) {
+      const [solved, setSolved] = useState(false);
+      return (
+        <button
+          type="button"
+          disabled={solved}
+          onClick={() => {
+            setSolved(true);
+            onToken(answer.token);
+          }}
+        >
+          solve security check
+        </button>
+      );
+    },
+  };
+});
 
 it('offers the Waitlist instead of an account while none can be created', () => {
   registration.open = false;
@@ -588,6 +607,112 @@ describe('Login Page Integration', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('asks for the check again after a refused try, whose answer is spent', async () => {
+      vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'site-key');
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: { status: 401, data: { errorCode: 'HTTP_EXCEPTION' } },
+      });
+      const { i18n } = renderWithProviders(<Login />);
+      const check = () =>
+        screen.getByRole('button', { name: 'solve security check' });
+      fireEvent.click(check());
+      fillAndSubmit(i18n!);
+      await screen.findByText(i18n!.t('auth.login.default_error'));
+
+      fireEvent.click(screen.getByTestId('login-submit-button'));
+      expect(
+        screen.getByText(i18n!.t('auth.captcha_required')),
+      ).toBeInTheDocument();
+      expect(authApi.login).toHaveBeenCalledTimes(1);
+
+      expect(check()).toBeEnabled();
+      fireEvent.click(check());
+      fireEvent.click(screen.getByTestId('login-submit-button'));
+      await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(2));
+      expect(authApi.login).toHaveBeenLastCalledWith(
+        expect.objectContaining({ captchaToken: 'captcha-token' }),
+      );
+    });
+
+    it('sends the code of the second step with a check of its own, once both are there', async () => {
+      vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'site-key');
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: { data: { message: '2FA_REQUIRED' } },
+      });
+      const { i18n } = renderWithProviders(<Login />);
+      const check = () =>
+        screen.getByRole('button', { name: 'solve security check' });
+      fireEvent.click(check());
+      fillAndSubmit(i18n!);
+
+      fireEvent.change(
+        await screen.findByLabelText(i18n!.t('auth.login.2fa_code')),
+        { target: { value: '123456' } },
+      );
+      expect(authApi.login).toHaveBeenCalledTimes(1);
+      // The person is told what the code waits for.
+      expect(
+        screen.getByText(i18n!.t('auth.captcha_required')),
+      ).toBeInTheDocument();
+
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: {
+          status: 400,
+          data: { errorCode: 'HTTP_EXCEPTION', message: 'CAPTCHA_FAILED' },
+        },
+      });
+      fireEvent.click(check());
+      await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(2));
+      expect(authApi.login).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          twoFactorCode: '123456',
+          captchaToken: 'captcha-token',
+        }),
+      );
+      // A refused check is not told as a wrong password, and another is drawn.
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        i18n!.t('errors.codes.CAPTCHA_FAILED'),
+      );
+      expect(check()).toBeEnabled();
+    });
+
+    it('asks for the check again when going back from the code, whose answer is not kept', async () => {
+      vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'site-key');
+      onTestFinished(() => {
+        answer.token = 'captcha-token';
+      });
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: { data: { message: '2FA_REQUIRED' } },
+      });
+      const { i18n } = renderWithProviders(<Login />);
+      const check = () =>
+        screen.getByRole('button', { name: 'solve security check' });
+      fireEvent.click(check());
+      fillAndSubmit(i18n!);
+      await screen.findByLabelText(i18n!.t('auth.login.2fa_code'));
+
+      answer.token = 'answer-of-the-code-step';
+      fireEvent.click(check());
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: i18n!.t('auth.login.back_to_login'),
+        }),
+      );
+      fireEvent.click(await screen.findByTestId('login-submit-button'));
+      expect(
+        screen.getByText(i18n!.t('auth.captcha_required')),
+      ).toBeInTheDocument();
+      expect(authApi.login).toHaveBeenCalledTimes(1);
+
+      answer.token = 'answer-of-the-form';
+      fireEvent.click(check());
+      fireEvent.click(screen.getByTestId('login-submit-button'));
+      await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(2));
+      expect(authApi.login).toHaveBeenLastCalledWith(
+        expect.objectContaining({ captchaToken: 'answer-of-the-form' }),
+      );
+    });
+
     it('refuses to sign in on a production build that has no security check', () => {
       vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '');
       vi.stubEnv('PROD', true);
@@ -632,6 +757,80 @@ describe('Login Page Integration', () => {
       await waitFor(() =>
         expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
       );
+    });
+
+    it('stays in the step after a wrong code, says so and takes another', async () => {
+      const { i18n } = renderWithProviders(<Login />);
+      const codeInput = await reachCodeStep(i18n!);
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: {
+          status: 401,
+          data: { errorCode: 'TWO_FACTOR_CODE_INVALID' },
+        },
+      });
+
+      fireEvent.change(codeInput, { target: { value: '111111' } });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        i18n!.t('errors.codes.TWO_FACTOR_CODE_INVALID'),
+      );
+      expect(codeInput).toBeInTheDocument();
+      expect(codeInput).toHaveValue('');
+      expect(authApi.login).toHaveBeenCalledTimes(2);
+
+      // Enter in the box sends nothing more.
+      fireEvent.submit(codeInput.closest('form') as HTMLFormElement);
+      expect(authApi.login).toHaveBeenCalledTimes(2);
+
+      fireEvent.change(codeInput, { target: { value: '222222' } });
+      await waitFor(() =>
+        expect(authApi.login).toHaveBeenLastCalledWith(
+          expect.objectContaining({ twoFactorCode: '222222' }),
+        ),
+      );
+    });
+
+    it('goes back to the form when the account turns out to be suspended', async () => {
+      const { i18n } = renderWithProviders(<Login />);
+      const codeInput = await reachCodeStep(i18n!);
+      vi.mocked(authApi.login).mockRejectedValueOnce({
+        response: { status: 401, data: { errorCode: 'ACCOUNT_SUSPENDED' } },
+      });
+
+      fireEvent.change(codeInput, { target: { value: '123456' } });
+
+      await waitFor(() =>
+        expect(
+          screen.queryByLabelText(i18n!.t('auth.login.2fa_code')),
+        ).not.toBeInTheDocument(),
+      );
+      expect(screen.getByText(/temporarily suspended/)).toBeInTheDocument();
+    });
+
+    it('cannot be left while a code is being checked', async () => {
+      const { i18n } = renderWithProviders(<Login />);
+      const codeInput = await reachCodeStep(i18n!);
+      let refuse: (reason: unknown) => void = () => {};
+      vi.mocked(authApi.login).mockReturnValueOnce(
+        new Promise<never>((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      const back = () =>
+        screen.getByRole('button', {
+          name: i18n!.t('auth.login.back_to_login'),
+        });
+
+      fireEvent.change(codeInput, { target: { value: '123456' } });
+      await waitFor(() => expect(back()).toBeDisabled());
+
+      refuse({
+        response: {
+          status: 401,
+          data: { errorCode: 'TWO_FACTOR_CODE_INVALID' },
+        },
+      });
+      await waitFor(() => expect(back()).toBeEnabled());
     });
 
     it('returns to the sign-in form from the code step', async () => {

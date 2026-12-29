@@ -40,15 +40,15 @@ describe('WaitlistForm', () => {
     vi.clearAllMocks();
   });
 
-  it('leaves the email with the language of the app and says the spot is saved', async () => {
+  it('leaves the email with the language of the app and says to look at the mailbox', async () => {
     join.mockResolvedValue({} as never);
     renderWithProviders(<WaitlistForm />, { lng: 'es' });
 
     type('Tu email', ' ana@example.com ');
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar mi sitio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir invitación' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Tu sitio está guardadoTe escribiremos a ana@example.com',
+      'Mira tu correoSi ana@example.com aún no tiene cuenta, te enviamos un enlace',
     );
     expect(join).toHaveBeenCalledWith({
       email: 'ana@example.com',
@@ -66,7 +66,7 @@ describe('WaitlistForm', () => {
     );
     renderWithProviders(<WaitlistForm />);
     type('Your email', 'ana@example.com');
-    fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get my invitation' }));
     await waitFor(() => expect(join).toHaveBeenCalled());
     type('Your email', 'bea@example.com');
     answer({});
@@ -88,7 +88,7 @@ describe('WaitlistForm', () => {
   it('asks for a valid email before anything is sent', () => {
     renderWithProviders(<WaitlistForm />);
     type('Your email', 'ana@example');
-    fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get my invitation' }));
     expect(toast.error).toHaveBeenCalledWith(
       'Enter a valid email, such as ana@example.com.',
     );
@@ -100,7 +100,7 @@ describe('WaitlistForm', () => {
     renderWithProviders(<WaitlistForm />);
 
     type('Your email', 'ana@example.com');
-    fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get my invitation' }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -137,7 +137,9 @@ describe('WaitlistForm with the bot check on', () => {
     const { toast: shown } = await import('react-hot-toast');
     renderWithProviders(<Checked />);
     const send = () =>
-      fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Get my invitation' }),
+      );
 
     type('Your email', 'ana@example.com');
     send();

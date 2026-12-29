@@ -42,6 +42,7 @@ import { planFeatureLabel } from '../../utils/planFeatures';
 import {
   isAddOnPlan,
   planFitsProfile,
+  planOfLevel,
   studioProState,
 } from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
@@ -82,15 +83,6 @@ function PricingQuestions() {
     </div>
   );
 }
-
-// The plan a Profile's level stands for, when no subscription says which:
-// a level given by staff. The Verified and Premium plans both give the
-// VERIFIED level, which is the badge, so it stands for Verified.
-const planOfLevel: Record<string, string> = {
-  VERIFIED: 'Verified',
-  ELITE: 'Elite Creator',
-  BUSINESS: 'Business',
-};
 
 // Whether a plan has a yearly price on sale.
 function sellsYearly(plan: PlatformPlanDto): boolean {
@@ -148,19 +140,9 @@ export default function Pricing() {
   );
 
   const planDescriptions: Record<string, string> = {
-    Verified: t('pricingPage.desc_verified'),
-    Premium: t('pricingPage.desc_premium'),
-    'Elite Creator': t('pricingPage.desc_elite'),
-    Elite: t('pricingPage.desc_elite'),
+    Plus: t('pricingPage.desc_plus'),
+    Creator: t('pricingPage.desc_creator'),
     Business: t('pricingPage.desc_business'),
-  };
-
-  const planButtonText: Record<string, string> = {
-    Verified: t('pricingPage.button_verified'),
-    Premium: t('pricingPage.button_premium'),
-    'Elite Creator': t('pricingPage.button_elite'),
-    Elite: t('pricingPage.button_elite'),
-    Business: t('pricingPage.button_business'),
   };
 
   useEffect(() => {
@@ -202,12 +184,13 @@ export default function Pricing() {
     if (isAddOnPlan(plan)) {
       return studioProState(billingStatus) === 'held';
     }
-    const name = plan.name.toLowerCase();
     if (billingStatus?.hasActiveSubscription) {
-      return billingStatus.subscription?.planName?.toLowerCase() === name;
+      return (
+        billingStatus.subscription?.planName?.toLowerCase() ===
+        plan.name.toLowerCase()
+      );
     }
-    const level = currentUser?.verificationLevel;
-    return !!level && planOfLevel[level]?.toLowerCase() === name;
+    return planOfLevel(currentUser?.verificationLevel, plans)?.id === plan.id;
   };
 
   const isPlanActiveRef = useRef(isPlanActive);
@@ -268,8 +251,18 @@ export default function Pricing() {
     });
   };
 
-  // Edits Studio Pro is shown apart, under the plans, as an add-on.
+  // An add-on on sale is shown apart, under the plans.
   const tierPlans = plans?.filter((plan) => !isAddOnPlan(plan));
+  // The plan recommended is the one made for this type of profile; for a
+  // personal one and for a visitor, the first that any profile can have.
+  const recommended =
+    (isAuthenticated &&
+      tierPlans?.find(
+        (plan) =>
+          !!plan.forAccountType &&
+          plan.forAccountType === currentUser?.accountType,
+      )) ||
+    tierPlans?.find((plan) => !plan.forAccountType);
   const addOn = plans?.find((plan) => isAddOnPlan(plan));
   const addOnState = studioProState(billingStatus);
   // The add-on follows the cycle chosen when it has a yearly price; without
@@ -328,14 +321,10 @@ export default function Pricing() {
             message={t('pricingPage.subtitle')}
           />
         ) : (
-          <div
-            // Signed in, the menu at the side leaves less room for the four.
-            className={`mx-auto grid w-fit max-w-full grid-cols-[19rem] gap-5 md:grid-cols-[19rem_19rem] ${isAuthenticated ? '2xl:grid-cols-[repeat(4,15rem)]' : 'xl:grid-cols-[repeat(4,15rem)]'}`}
-          >
-            {tierPlans.map((plan, index) => {
-              const isPopular =
-                plan.name.toLowerCase().includes('elite') ||
-                index === Math.floor(tierPlans.length / 2);
+          // As many side by side as there is room for, the last row centred.
+          <div className="flex flex-wrap justify-center gap-5">
+            {tierPlans.map((plan) => {
+              const isRecommended = plan.id === recommended?.id;
               const isActive = isPlanActive(plan);
               const monthlyCents = plan.priceCents ?? 0;
               const yearlyCents = plan.yearlyPriceCents ?? 0;
@@ -359,9 +348,6 @@ export default function Pricing() {
                 planDescriptions[plan.name] ||
                 plan.description ||
                 t('pricingPage.default_description');
-              const buttonText =
-                planButtonText[plan.name] ||
-                t('pricingPage.default_button', { plan: plan.name });
               // A plan belongs to one profile, and each plan is for one type
               // of profile. A visitor sees every plan as available.
               const notForThisProfile =
@@ -383,15 +369,15 @@ export default function Pricing() {
               return (
                 <article
                   key={plan.id}
-                  className={`relative flex flex-col rounded-2xl border p-6 ${
-                    isPopular
+                  className={`relative flex w-76 max-w-full flex-col rounded-2xl border p-6 ${
+                    isRecommended
                       ? 'border-brand-primary/60 bg-brand-primary/10 shadow-[0_0_48px_-12px_rgba(var(--brand-primary-rgb),0.6)]'
                       : 'glass-panel'
                   }`}
                 >
-                  {isPopular && (
+                  {isRecommended && (
                     <span className="absolute -top-3 left-6 rounded-full bg-brand-primary px-3 py-1 text-xs font-bold text-white">
-                      {t('pricingPage.most_popular')}
+                      {t('pricingPage.recommended')}
                     </span>
                   )}
 
@@ -405,7 +391,7 @@ export default function Pricing() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-white/60 md:min-h-12">
+                  <p className="mt-2 text-sm leading-relaxed text-white/60">
                     {description}
                   </p>
                   <p className="mt-5 flex flex-wrap items-baseline gap-x-1.5 gap-y-2">
@@ -458,7 +444,7 @@ export default function Pricing() {
                     </p>
                   ) : (
                     <MarketingCTA
-                      variant={isPopular ? 'primary' : 'secondary'}
+                      variant={isRecommended ? 'primary' : 'secondary'}
                       className={`mt-6 self-center ${BUTTON_FIT}`}
                       disabled={
                         loadingPlanId !== null ||
@@ -479,7 +465,7 @@ export default function Pricing() {
                       ) : isActive ? (
                         t('pricingPage.manage_subscription')
                       ) : (
-                        buttonText
+                        t('pricingPage.default_button', { plan: plan.name })
                       )}
                     </MarketingCTA>
                   )}

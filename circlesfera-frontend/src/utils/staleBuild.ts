@@ -25,6 +25,20 @@ export function reloadOnceForStaleBuild(
   return true;
 }
 
+/**
+ * Whether the error is of a piece of the app that could not be downloaded, as
+ * each browser words it. React keeps that failure: only loading the page
+ * again asks for the piece once more.
+ */
+export function isFailedDownload(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /dynamically imported module|importing a module script failed|unable to preload css/i.test(
+      error.message,
+    )
+  );
+}
+
 export function watchForStaleBuild(target: Window = window): void {
   target.addEventListener('vite:preloadError', (event) => {
     if (reloadOnceForStaleBuild()) event.preventDefault();

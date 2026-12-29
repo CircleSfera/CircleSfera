@@ -14,13 +14,28 @@ export type ProfileAccountKind = 'PERSONAL' | 'CREATOR' | 'BUSINESS';
 type PlanKind = {
   forAccountType?: ProfileAccountKind | null;
   addOn?: boolean;
+  badge?: string;
 };
 
 /**
+ * The plan on sale a profile's level stands for when no subscription says
+ * which: a level given by staff. The verified badge alone stands for none:
+ * it is given without what Plus adds to it, and taking it for Plus would
+ * leave the profile unable to buy it.
+ */
+export function planOfLevel<T extends PlanKind>(
+  level: string | null | undefined,
+  plans: T[] | undefined,
+): T | undefined {
+  if (!hasElitePlan(level)) return undefined;
+  return plans?.find((plan) => !isAddOnPlan(plan) && plan.badge === level);
+}
+
+/**
  * Whether a profile of that type can buy the plan: a plan for one type of
- * profile (Elite Creator for creators, Business for businesses) only for
- * it, the others for any. The server refuses the others at checkout; the
- * pricing page says so beforehand.
+ * profile (Creator for creators, Business for businesses) only for it, the
+ * others for any. The server refuses the others at checkout; the pricing
+ * page says so beforehand.
  */
 export function planFitsProfile(
   plan: PlanKind,
@@ -30,8 +45,8 @@ export function planFitsProfile(
 }
 
 /**
- * Edits Studio Pro is an add-on, held beside the Verified or Premium plan;
- * Elite Creator and Business include it.
+ * An add-on is held beside a plan or on its own. Edits Studio Pro was sold
+ * as one, and who holds it keeps it; Creator and Business include it.
  */
 export function isAddOnPlan(plan: PlanKind | null | undefined): boolean {
   return plan?.addOn === true;

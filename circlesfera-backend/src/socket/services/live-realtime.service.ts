@@ -36,7 +36,7 @@ export class LiveRealtimeService {
   }
 
   /**
-   * Whether this Profile is on the Elite Creator or Business plan, which is
+   * Whether this Profile is on the Creator or Business plan, which is
    * what the plan reactions of a broadcast need.
    */
   async hasElitePlan(profileId: string): Promise<boolean> {

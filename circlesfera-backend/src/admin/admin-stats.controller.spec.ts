@@ -20,6 +20,7 @@ import {
 import { AdminStatsController } from './admin-stats.controller.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { RecurringIncomeService } from './recurring-income.service.js';
+import { WhoStaysService } from './who-stays.service.js';
 
 describe('AdminStatsController', () => {
   let app: INestApplication;
@@ -36,6 +37,7 @@ describe('AdminStatsController', () => {
   };
 
   const recurringIncome = { history: vi.fn() };
+  const whoStays = { results: vi.fn() };
 
   beforeAll(async () => {
     app = await createControllerApp({
@@ -43,6 +45,7 @@ describe('AdminStatsController', () => {
       providers: [
         { provide: AdminStatsService, useValue: mockService },
         { provide: RecurringIncomeService, useValue: recurringIncome },
+        { provide: WhoStaysService, useValue: whoStays },
       ],
       guards: [
         { guard: AdminJwtAuthGuard, mode: 'admin' },
@@ -89,6 +92,11 @@ describe('AdminStatsController', () => {
       .get('/api/v1/admin/stats/top-users')
       .set(ADMIN_BEARER)
       .expect(200);
+    whoStays.results.mockResolvedValue({ weeks: [] });
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/stats/who-stays')
+      .set(ADMIN_BEARER)
+      .expect(200, { weeks: [] });
     await request(app.getHttpServer())
       .get('/api/v1/admin/analytics/monetization')
       .set(ADMIN_BEARER)

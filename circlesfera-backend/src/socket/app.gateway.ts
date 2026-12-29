@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
+import { Cron } from '@nestjs/schedule';
 import {
   ConnectedSocket,
   MessageBody,
@@ -268,6 +269,27 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
     } finally {
       ready();
+    }
+  }
+
+  // Just before the day ends, so that who has been connected all day is known
+  // to have been here. Each server writes those connected to it.
+  @Cron('55 23 * * *', { timeZone: 'UTC' })
+  async writeStillHere(): Promise<void> {
+    const userIds = new Set<string>();
+    for (const client of this.connectedSockets()) {
+      const user = client.data?.user;
+      if (user) userIds.add(user.sub);
+    }
+    if (userIds.size === 0) return;
+    try {
+      await this.socketPresenceService.setStillHere([...userIds]);
+    } catch (error) {
+      this.logger.warn(
+        `Who is still connected was not written: ${
+          error instanceof Error ? error.message : 'Unknown'
+        }`,
+      );
     }
   }
 

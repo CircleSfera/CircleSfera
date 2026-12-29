@@ -18,6 +18,7 @@ import { ProfileStrikesModule } from '../strikes/profile-strikes.module.js';
 import { StripeModule } from '../stripe/stripe.module.js';
 import { TrustModule } from '../trust/trust.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { WaitlistModule } from '../waitlist/waitlist.module.js';
 import { AdminService } from './admin.service.js';
 import { AdminContentController } from './admin-content.controller.js';
 import { AdminDisputesController } from './admin-disputes.controller.js';
@@ -65,6 +66,7 @@ import { GetPromotionsQuery } from './use-cases/content/queries/get-promotions.q
 import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.js';
 import { WaitlistOpeningController } from './waitlist-opening.controller.js';
 import { WaitlistOpeningService } from './waitlist-opening.service.js';
+import { WhoStaysService } from './who-stays.service.js';
 
 @Module({
   imports: [
@@ -82,6 +84,7 @@ import { WaitlistOpeningService } from './waitlist-opening.service.js';
     PaymentsModule,
     StripeModule,
     LiveRecordingModule,
+    WaitlistModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.AI_PROCESSING),
       getRegisterQueueOptions(QUEUE_NAMES.ANALYTICS_PROCESSING),
@@ -118,6 +121,7 @@ import { WaitlistOpeningService } from './waitlist-opening.service.js';
     AdminRiskCasesService,
     AdminStatsService,
     RecurringIncomeService,
+    WhoStaysService,
     WaitlistOpeningService,
     // Content Use Cases & Queries
     DeleteCommentUseCase,

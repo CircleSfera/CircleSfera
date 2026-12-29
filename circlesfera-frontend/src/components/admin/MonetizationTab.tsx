@@ -115,49 +115,43 @@ export default function MonetizationTab() {
     );
   }
 
-  const distribution = analytics?.tierDistribution || {
-    VERIFIED: 0,
-    PREMIUM: 0,
-    ELITE: 0,
-    BUSINESS: 0,
-    STUDIO_PRO: 0,
-  };
-  const verifiedCount = distribution.VERIFIED ?? 0;
-  const studioProCount = distribution.STUDIO_PRO ?? 0;
-  const total =
-    verifiedCount +
-      distribution.PREMIUM +
-      distribution.ELITE +
-      distribution.BUSINESS +
-      studioProCount || 1;
-
+  const distribution = analytics?.tierDistribution;
   const tiers = [
     {
-      label: t('admin.monetization.tier_verified'),
-      count: verifiedCount,
-      color: 'bg-sky-300',
+      label: t('admin.monetization.tier_plus'),
+      count: distribution?.PLUS ?? 0,
+      color: 'bg-cyan-400',
     },
     {
-      label: t('admin.monetization.tier_premium'),
-      count: distribution.PREMIUM,
-      color: 'bg-blue-400',
-    },
-    {
-      label: t('admin.monetization.tier_elite'),
-      count: distribution.ELITE,
+      label: t('admin.monetization.tier_creator'),
+      count: distribution?.ELITE ?? 0,
       color: 'bg-red-500',
     },
     {
       label: t('admin.monetization.tier_business'),
-      count: distribution.BUSINESS,
+      count: distribution?.BUSINESS ?? 0,
       color: 'bg-yellow-400',
     },
-    {
-      label: t('admin.monetization.tier_studio_pro'),
-      count: studioProCount,
-      color: 'bg-violet-400',
-    },
+    // No longer sold: shown while someone still holds them.
+    ...[
+      {
+        label: t('admin.monetization.tier_verified'),
+        count: distribution?.VERIFIED ?? 0,
+        color: 'bg-sky-300',
+      },
+      {
+        label: t('admin.monetization.tier_premium'),
+        count: distribution?.PREMIUM ?? 0,
+        color: 'bg-blue-400',
+      },
+      {
+        label: t('admin.monetization.tier_studio_pro'),
+        count: distribution?.STUDIO_PRO ?? 0,
+        color: 'bg-violet-400',
+      },
+    ].filter((tier) => tier.count > 0),
   ];
+  const total = tiers.reduce((sum, tier) => sum + tier.count, 0) || 1;
 
   const formatAmount = (tx: AdminTransaction) =>
     formatCents(tx.amount, i18n.language, tx.currency);

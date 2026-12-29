@@ -114,6 +114,12 @@ const cases: Case[] = [
     ['admin/stats/activity-chart', q({ days: 30 })],
   ],
   [
+    'getWhoStays',
+    () => adminApi.getWhoStays(),
+    'get',
+    ['admin/stats/who-stays'],
+  ],
+  [
     'getTopUsers',
     () => adminApi.getTopUsers(),
     'get',
