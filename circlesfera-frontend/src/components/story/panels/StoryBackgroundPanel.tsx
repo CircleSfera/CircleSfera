@@ -37,7 +37,7 @@ export default function StoryBackgroundPanel({
 }: StoryBackgroundPanelProps) {
   const { t } = useTranslation();
 
-  const option = (style: string, number: number, locked = false) => (
+  const option = (style: string, label: string, locked = false) => (
     <button
       type="button"
       key={style}
@@ -55,7 +55,7 @@ export default function StoryBackgroundPanel({
           ? { backgroundImage: style }
           : { backgroundColor: style }),
       }}
-      aria-label={t('createPost.storyComposer.background_option', { number })}
+      aria-label={label}
       aria-pressed={bgStyle === style}
     >
       {locked ? (
@@ -84,7 +84,14 @@ export default function StoryBackgroundPanel({
         </Button>
       </div>
       <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
-        {GRADIENTS.map((style, index) => option(style, index + 1))}
+        {GRADIENTS.map((style, index) =>
+          option(
+            style,
+            t('createPost.storyComposer.background_option', {
+              number: index + 1,
+            }),
+          ),
+        )}
       </div>
       {plus ? (
         <div className="space-y-2" data-testid="plus-backgrounds">
@@ -93,7 +100,13 @@ export default function StoryBackgroundPanel({
           </span>
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
             {PLUS_BACKGROUNDS.map((style, index) =>
-              option(style, GRADIENTS.length + index + 1, !plus.has),
+              option(
+                style,
+                t('createPost.storyComposer.plus_background', {
+                  number: index + 1,
+                }),
+                !plus.has,
+              ),
             )}
           </div>
           {plus.known && !plus.has ? (

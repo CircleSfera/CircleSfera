@@ -4,16 +4,23 @@ import type {
   Story,
   UserWithProfile,
 } from '../types';
+import { isCachedAnswer } from '../utils/cachedAnswer';
 import { apiClient } from './api';
 import type { KeysetPage } from './follows.service';
 
 export const storiesApi = {
   create: (data: CreateStoryDto) => apiClient.post<Story>('stories', data),
 
-  /** Whether the Profile in use has Stories Plus. */
+  /**
+   * Whether the Profile in use has Stories Plus. An older answer kept by the
+   * service worker says nothing: the plan may have changed since.
+   */
   getPlus: async (): Promise<{ plus: boolean }> => {
-    const { data } = await apiClient.get<{ plus: boolean }>('stories/plus');
-    return data;
+    const answer = await apiClient.get<{ plus: boolean }>('stories/plus');
+    if (isCachedAnswer(answer)) {
+      throw new Error('Whether there is a plan is not known now');
+    }
+    return answer.data;
   },
 
   getAll: () => apiClient.get('stories'),

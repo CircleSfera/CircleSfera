@@ -159,9 +159,11 @@ describe('the backgrounds of a story', () => {
     for (const button of extra) expect(button).toBeDisabled();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
 
-    const free = screen
-      .getAllByRole('button', { name: /^Fondo \d+/ })
-      .filter((button) => !extra.includes(button));
+    expect(extra[2]).toHaveAccessibleName('Fondo de Historias Plus 3');
+    // Each background has a name of its own, and none begins with another's.
+    expect(screen.getByRole('button', { name: 'Fondo 3' })).toBeInTheDocument();
+
+    const free = screen.getAllByRole('button', { name: /^Fondo \d+$/ });
     expect(free).toHaveLength(GRADIENTS.length);
     fireEvent.click(free[0]);
     expect(onSelectGradient).toHaveBeenCalledWith(GRADIENTS[0]);

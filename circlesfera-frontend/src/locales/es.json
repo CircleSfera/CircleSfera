@@ -2418,6 +2418,7 @@
       "length_hours": "{{hours}} horas",
       "plus_title": "Historias Plus",
       "plus_note": "Historias Plus viene con los planes Plus, Creator y Business.",
+      "plus_background": "Fondo de Historias Plus {{number}}",
       "plus_font": "{{font}}, con Historias Plus",
       "stickers_search": "Buscar stickers",
       "stickers_interactive": "Interactivos",

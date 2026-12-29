@@ -2418,6 +2418,7 @@
       "length_hours": "{{hours}} hours",
       "plus_title": "Stories Plus",
       "plus_note": "Stories Plus comes with the Plus, Creator and Business plans.",
+      "plus_background": "Stories Plus background {{number}}",
       "plus_font": "{{font}}, with Stories Plus",
       "stickers_search": "Search stickers",
       "stickers_interactive": "Interactive",
