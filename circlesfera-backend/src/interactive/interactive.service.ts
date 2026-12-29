@@ -1,12 +1,12 @@
 import { ErrorCode } from '@circlesfera/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AppException } from '../common/errors/app.exception.js';
-import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import {
   LISTED_POST,
   NOT_REMOVED,
 } from '../common/policies/removed-content.policy.js';
+import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreatePollDto } from './dto/create-poll.dto.js';
 import type { CreateQnaBoxDto } from './dto/create-qna.dto.js';
@@ -309,7 +309,7 @@ export class InteractiveService {
 
   // Cast or change a user vote in a poll.
   async votePoll(profileId: string, pollId: string, optionIndex: number) {
-    const sticker = await this.storySticker(pollId, 'POLL');
+    const sticker = await this.storySticker(pollId, 'POLL', profileId);
     if (sticker) {
       const options = stickerOptions(sticker.settings);
       if (optionIndex < 0 || optionIndex >= options.length) {
@@ -345,6 +345,7 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(poll.postId, profileId, 'Poll not found');
     // Upsert vote (allow changing vote)
     await this.prisma.pollVote.upsert({
       where: {
@@ -365,20 +366,8 @@ export class InteractiveService {
 
   // Get poll details with vote count and breakdown.
   async getPoll(pollId: string, profileId: string) {
-    const sticker = await this.storySticker(pollId, 'POLL');
+    const sticker = await this.storySticker(pollId, 'POLL', profileId);
     if (sticker) {
-      if (
-        await isBlockedEitherWay(
-          this.prisma,
-          profileId,
-          sticker.story.profileId,
-        )
-      ) {
-        throw AppException.NotFound(
-          ErrorCode.INTERACTIVE_NOT_FOUND,
-          'Poll not found',
-        );
-      }
       const options = stickerOptions(sticker.settings);
       const votes = await this.prisma.storyStickerResponse.findMany({
         where: { stickerId: pollId, voteKey: pollId },
@@ -407,14 +396,13 @@ export class InteractiveService {
       include: { votes: true },
     });
 
-    // A poll is only as visible as the post it belongs to.
-    if (!poll?.postId) {
+    if (!poll) {
       throw AppException.NotFound(
         ErrorCode.INTERACTIVE_NOT_FOUND,
         'Poll not found',
       );
     }
-    await assertCanAccessPost(this.prisma, poll.postId, profileId);
+    await this.assertPostOpen(poll.postId, profileId, 'Poll not found');
 
     return pollShape({ ...poll, storyId: null }, poll.votes, profileId);
   }
@@ -428,7 +416,7 @@ export class InteractiveService {
       );
     }
 
-    const sticker = await this.storySticker(qnaBoxId, 'QUESTION');
+    const sticker = await this.storySticker(qnaBoxId, 'QUESTION', profileId);
     if (sticker) {
       const answer = await this.prisma.storyStickerResponse.create({
         data: {
@@ -456,6 +444,7 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(qnaBox.postId, profileId, 'Q&A box not found');
     const answer = await this.prisma.qnaAnswer.create({
       data: {
         qnaBoxId,
@@ -476,7 +465,11 @@ export class InteractiveService {
   // that owns the post or story it sits on. People answer a creator, not
   // each other: the answers and who gave them go to nobody else.
   async getQnaBox(qnaBoxId: string, viewerProfileId: string) {
-    const sticker = await this.storySticker(qnaBoxId, 'QUESTION');
+    const sticker = await this.storySticker(
+      qnaBoxId,
+      'QUESTION',
+      viewerProfileId,
+    );
     if (sticker) {
       const prompt = String(
         (sticker.settings as Record<string, unknown>).prompt ?? '',
@@ -505,6 +498,7 @@ export class InteractiveService {
       select: {
         id: true,
         prompt: true,
+        postId: true,
         post: { select: { profileId: true } },
       },
     });
@@ -516,6 +510,11 @@ export class InteractiveService {
       );
     }
 
+    await this.assertPostOpen(
+      qnaBox.postId,
+      viewerProfileId,
+      'Q&A box not found',
+    );
     const ownerProfileId = qnaBox.post?.profileId;
     const isOwner = viewerProfileId === ownerProfileId;
     if (!isOwner) {
@@ -543,9 +542,28 @@ export class InteractiveService {
     };
   }
 
-  /** A story's sticker of a kind by its id, the way the old routes reach it. */
-  private storySticker(id: string, kind: 'POLL' | 'QUESTION') {
-    return this.prisma.storySticker.findFirst({
+  /** A poll or question is only as visible as the post it belongs to. */
+  private async assertPostOpen(
+    postId: string | null,
+    profileId: string,
+    missing: string,
+  ): Promise<void> {
+    if (!postId) {
+      throw AppException.NotFound(ErrorCode.INTERACTIVE_NOT_FOUND, missing);
+    }
+    await assertCanAccessPost(this.prisma, postId, profileId);
+  }
+
+  /**
+   * A story's sticker of a kind by its id, the way the old routes reach it,
+   * for whoever may see the story.
+   */
+  private async storySticker(
+    id: string,
+    kind: 'POLL' | 'QUESTION',
+    profileId: string,
+  ) {
+    const sticker = await this.prisma.storySticker.findFirst({
       // A story moderation removed is shown to nobody, its stickers neither.
       where: { id, kind, story: NOT_REMOVED },
       select: {
@@ -555,5 +573,18 @@ export class InteractiveService {
         story: { select: { profileId: true } },
       },
     });
+    if (sticker) {
+      await assertCanAccessStory(this.prisma, sticker.storyId, profileId).catch(
+        (error: unknown) => {
+          // Told as a sticker that is not there: the app words that.
+          if (!(error instanceof NotFoundException)) throw error;
+          throw AppException.NotFound(
+            ErrorCode.INTERACTIVE_NOT_FOUND,
+            kind === 'POLL' ? 'Poll not found' : 'Q&A box not found',
+          );
+        },
+      );
+    }
+    return sticker;
   }
 }

@@ -15,11 +15,13 @@ describe('FeedInboxService', () => {
     post: {
       findMany: vi.fn(),
     },
+    $queryRaw: vi.fn().mockResolvedValue([{ mark: 'those-followed' }]),
   };
 
   const mockPipeline = {
     zadd: vi.fn().mockReturnThis(),
     zremrangebyrank: vi.fn().mockReturnThis(),
+    set: vi.fn().mockReturnThis(),
     exec: vi.fn().mockResolvedValue([]),
   };
 
@@ -27,7 +29,7 @@ describe('FeedInboxService', () => {
     pipeline: vi.fn(() => mockPipeline),
     zrevrange: vi.fn(),
     zcard: vi.fn(),
-    zrem: vi.fn().mockResolvedValue(1),
+    get: vi.fn(),
     llen: vi.fn(),
     del: vi.fn().mockResolvedValue(1),
     disconnect: vi.fn(),
@@ -178,6 +180,7 @@ describe('FeedInboxService', () => {
 
       expect(mockRedisClient.del).toHaveBeenCalledWith(
         'user:profile-123:inbox',
+        'user:profile-123:inbox:of',
       );
     });
 
@@ -189,70 +192,27 @@ describe('FeedInboxService', () => {
     });
   });
 
-  describe('removePostsFromInbox (Stale Post Eviction)', () => {
-    it('should evict specific post IDs from user inbox', async () => {
-      await service.removePostsFromInbox('profile-1', [
-        'post-deleted-1',
-        'post-deleted-2',
-      ]);
-
-      expect(mockRedisClient.zrem).toHaveBeenCalledWith(
-        'user:profile-1:inbox',
-        'post-deleted-1',
-        'post-deleted-2',
-      );
-    });
-
-    it('should do nothing if postIds is empty', async () => {
-      await service.removePostsFromInbox('profile-1', []);
-
-      expect(mockRedisClient.zrem).not.toHaveBeenCalled();
-    });
-
-    it('catches and logs error when zrem fails', async () => {
-      mockRedisClient.zrem.mockRejectedValueOnce(new Error('zrem failed'));
-      await expect(
-        service.removePostsFromInbox('profile-1', ['p-1']),
-      ).resolves.not.toThrow();
-    });
-  });
-
   describe('rebuildInbox (Rebuild Semantics)', () => {
-    it('should return 0 if user follows no profiles', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([]);
+    const canonical = { profileId: { in: ['creator-A', 'creator-B'] } };
+    const where = async () => canonical;
 
-      const count = await service.rebuildInbox('profile-1');
-
-      expect(count).toBe(0);
-      expect(mockRedisClient.del).toHaveBeenCalledWith('user:profile-1:inbox');
-      expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
-    });
-
-    it('returns 0 when followed profiles have no recent posts', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([
-        { followingId: 'creator-A' },
-      ]);
+    it('returns 0 when there is nothing to show', async () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
 
-      const count = await service.rebuildInbox('viewer-empty');
+      const count = await service.rebuildInbox('viewer-empty', where);
       expect(count).toBe(0);
     });
 
     it('catches error and returns 0 when rebuild throws', async () => {
-      mockPrismaService.follow.findMany.mockRejectedValueOnce(
+      mockPrismaService.post.findMany.mockRejectedValueOnce(
         new Error('DB crash'),
       );
 
-      const count = await service.rebuildInbox('viewer-err');
+      const count = await service.rebuildInbox('viewer-err', where);
       expect(count).toBe(0);
     });
 
     it('should query canonical DB posts from followed profiles and populate Redis ZSET', async () => {
-      mockPrismaService.follow.findMany.mockResolvedValueOnce([
-        { followingId: 'creator-A' },
-        { followingId: 'creator-B' },
-      ]);
-
       const now = new Date();
       const earlier = new Date(now.getTime() - 60000);
       mockPrismaService.post.findMany.mockResolvedValueOnce([
@@ -260,33 +220,24 @@ describe('FeedInboxService', () => {
         { id: 'post-2', createdAt: earlier },
       ]);
 
-      const count = await service.rebuildInbox('viewer-1');
+      const count = await service.rebuildInbox('viewer-1', where);
 
       expect(count).toBe(2);
       // 1. Invalidates existing inbox
-      expect(mockRedisClient.del).toHaveBeenCalledWith('user:viewer-1:inbox');
+      expect(mockRedisClient.del).toHaveBeenCalledWith(
+        'user:viewer-1:inbox',
+        'user:viewer-1:inbox:of',
+      );
 
-      // 2. Queries follows
-      expect(mockPrismaService.follow.findMany).toHaveBeenCalledWith({
-        where: { followerId: 'viewer-1', status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-
-      // 3. Queries canonical published posts
+      // 2. Queries the posts it was asked for
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith({
-        where: {
-          profileId: { in: ['creator-A', 'creator-B'] },
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-        },
+        where: canonical,
         select: { id: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: 1000,
       });
 
-      // 4. Pipelined zadd
+      // 3. Pipelined zadd
       expect(mockPipeline.zadd).toHaveBeenCalledWith(
         'user:viewer-1:inbox',
         now.getTime(),
@@ -298,6 +249,54 @@ describe('FeedInboxService', () => {
         'post-2',
       );
       expect(mockPipeline.exec).toHaveBeenCalledOnce();
+      // 4. Notes whose posts it was made of
+      expect(mockPipeline.set).toHaveBeenCalledWith(
+        'user:viewer-1:inbox:of',
+        'those-followed',
+      );
+    });
+
+    it('notes whom the Profile follows before reading their posts', async () => {
+      const steps: string[] = [];
+      mockPrismaService.$queryRaw.mockImplementationOnce(async () => {
+        steps.push('follows');
+        return [{ mark: null }];
+      });
+      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+
+      await service.rebuildInbox('viewer-1', async () => {
+        steps.push('posts');
+        return canonical;
+      });
+
+      expect(steps).toEqual(['follows', 'posts']);
+      // One that follows nobody has its inbox made too, empty.
+      expect(mockPipeline.set).toHaveBeenCalledWith(
+        'user:viewer-1:inbox:of',
+        'none',
+      );
+    });
+  });
+
+  describe('isOfThoseFollowed', () => {
+    it.each([
+      ['those-followed', true],
+      ['those-followed-before', false],
+      [null, false],
+    ])(
+      'compares what it was made of (%s) with whom it follows now',
+      async (madeFor, expected) => {
+        mockRedisClient.get.mockResolvedValueOnce(madeFor);
+        expect(await service.isOfThoseFollowed('viewer-1')).toBe(expected);
+        expect(mockRedisClient.get).toHaveBeenCalledWith(
+          'user:viewer-1:inbox:of',
+        );
+      },
+    );
+
+    it('has nothing made again while Redis fails', async () => {
+      mockRedisClient.get.mockRejectedValueOnce(new Error('down'));
+      expect(await service.isOfThoseFollowed('viewer-1')).toBe(true);
     });
   });
 
@@ -313,9 +312,11 @@ describe('FeedInboxService', () => {
 
       expect(mockRedisClient.del).toHaveBeenCalledWith(
         'user:profile-main:inbox',
+        'user:profile-main:inbox:of',
       );
       expect(mockRedisClient.del).toHaveBeenCalledWith(
         'user:profile-secondary:inbox',
+        'user:profile-secondary:inbox:of',
       );
     });
 

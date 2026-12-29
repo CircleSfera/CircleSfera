@@ -68,6 +68,7 @@ describe('PostTagsService', () => {
             moderationStatus: { not: 'REMOVED' },
             deletedAt: null,
             archivedAt: null,
+            scheduledStatus: 'PUBLISHED',
             profileId: { notIn: ['bad'] },
           },
         },

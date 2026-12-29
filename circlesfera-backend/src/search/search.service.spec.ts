@@ -3,9 +3,20 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { stillSuggested } from '../common/policies/set-aside.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UserHardDeletedEvent } from '../users/events/user-hard-deleted.event.js';
 import { SearchService } from './search.service.js';
+
+// What was kept is all still suggested, unless a test says otherwise.
+vi.mock('../common/policies/set-aside.policy.js', async (original) => ({
+  ...(await original<
+    typeof import('../common/policies/set-aside.policy.js')
+  >()),
+  stillSuggested: vi.fn(
+    async (_db: unknown, _viewer: string, ids: string[]) => new Set(ids),
+  ),
+}));
 
 describe('SearchService', () => {
   let service: SearchService;
@@ -70,6 +81,18 @@ describe('SearchService', () => {
   });
 
   describe('semanticSearchPosts', () => {
+    it('finds only published posts, signed in or not', async () => {
+      for (const viewer of [undefined, 'viewer-1']) {
+        mockCacheManager.get.mockResolvedValueOnce(null);
+        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+        await service.semanticSearchPosts('quiet beaches', 10, viewer);
+        const [strings] = mockPrismaService.$queryRaw.mock.calls.at(-1) ?? [[]];
+        expect((strings as string[]).join('?')).toContain(
+          `p."scheduledStatus" = 'PUBLISHED'`,
+        );
+      }
+    });
+
     it('returns empty array when query is too short', async () => {
       expect(await service.semanticSearchPosts('ab')).toEqual([]);
     });
@@ -631,6 +654,17 @@ describe('SearchService', () => {
       ]);
     });
 
+    it('leaves out what the viewer set aside', async () => {
+      mockCacheManager.get.mockResolvedValueOnce([
+        { id: 'hidden', contentRating: 'GENERAL', profileId: 'a' },
+        { id: 'other', contentRating: 'GENERAL', profileId: 'a' },
+      ]);
+      vi.mocked(stillSuggested).mockResolvedValueOnce(new Set(['other']));
+
+      const res = await service.getTrending(5, 'viewer');
+      expect(res.map((p) => p.id)).toEqual(['other']);
+    });
+
     it('returns empty array if no trending posts in window', async () => {
       mockCacheManager.get.mockResolvedValueOnce(null);
       mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
@@ -681,6 +715,7 @@ describe('SearchService', () => {
       const sql = (strings as string[]).join('?');
       // Regression: the query used to read the non-existent "Comment" table.
       expect(sql).toContain('FROM comments c');
+      expect(sql).toContain(`p."scheduledStatus" = 'PUBLISHED'`);
       expect(sql).not.toContain('"Comment"');
       expect(sql).toContain(`p."moderationStatus" = 'VISIBLE'`);
       expect(sql).toContain(`pr."privacyLevel" = 'PUBLIC'`);
@@ -714,6 +749,7 @@ describe('SearchService', () => {
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            scheduledStatus: 'PUBLISHED',
             profile: expect.objectContaining({
               user: expect.objectContaining({
                 deactivatedAt: null,
@@ -797,6 +833,14 @@ describe('SearchService', () => {
       const [args] = mockPrismaService.hashtag.findMany.mock.calls.at(-1) ?? [];
       expect(args.where.tag).toEqual({ contains: 'ma', mode: 'insensitive' });
       expect(args.where.isHidden).toBe(false);
+      // Used on a published post anyone could find, or on the viewer's own.
+      const [{ OR }] = args.where.posts.some.post.AND;
+      expect(OR[0]).toMatchObject({
+        visibility: 'PUBLIC',
+        scheduledStatus: 'PUBLISHED',
+        profile: { privacyLevel: 'PUBLIC' },
+      });
+      expect(OR[1]).toMatchObject({ profileId: 'viewer-1' });
       expect(args.orderBy).toEqual({ postCount: 'desc' });
     });
   });

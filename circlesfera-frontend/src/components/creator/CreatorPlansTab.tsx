@@ -20,12 +20,14 @@ import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
 import {
+  heldPlan,
   isAddOnPlan,
   planFitsProfile,
   planOfLevel,
   studioProState,
 } from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
+import { OtherPlanHeld } from '../payments/OtherPlanHeld';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
@@ -41,6 +43,7 @@ interface BillingStatus {
   subscription?: {
     planName?: string;
     status?: string;
+    cancelAtPeriodEnd?: boolean;
   };
   studioPro?: {
     includedInPlan?: boolean;
@@ -104,17 +107,13 @@ export default function CreatorPlansTab({ onToast }: Props) {
     return <Zap className="text-brand-primary-text" size={20} />;
   };
 
+  const held = heldPlan(billingStatus);
   // The plan of the subscription when there is one; otherwise the plan the
   // level stands for.
   const isTierActive = (plan: PlatformPlanDto) => {
     // The add-on is held beside the plan, never as it.
     if (isAddOnPlan(plan)) return studioProState(billingStatus) === 'held';
-    if (billingStatus?.hasActiveSubscription) {
-      return (
-        billingStatus.subscription?.planName?.toLowerCase() ===
-        plan.name.toLowerCase()
-      );
-    }
+    if (held) return held.planName.toLowerCase() === plan.name.toLowerCase();
     return planOfLevel(currentLevel, plans)?.id === plan.id;
   };
 
@@ -159,10 +158,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
             <Button
               variant="primary"
               onClick={() => {
-                if (
-                  !billingStatus?.hasActiveSubscription &&
-                  currentLevel === 'BASIC'
-                ) {
+                if (!held && currentLevel === 'BASIC') {
                   onToast(t('creator.plans.select_plan_start'), 'success');
                 } else {
                   navigate('/accounts/billing');
@@ -187,6 +183,9 @@ export default function CreatorPlansTab({ onToast }: Props) {
             // server would refuse.
             const notForThisProfile =
               !active && !planFitsProfile(plan, profile?.accountType);
+            // One plan at a time: with one held, no other can be bought.
+            const anotherHeld =
+              !!held && !active && !notForThisProfile && !isAddOnPlan(plan);
             return (
               <div
                 key={plan.id}
@@ -254,6 +253,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                     held, with its unused part refunded: said before paying. */}
                 {!active &&
                   !notForThisProfile &&
+                  !anotherHeld &&
                   !isAddOnPlan(plan) &&
                   studioProState(billingStatus) === 'held' &&
                   plan.features.includes('studio_pro') && (
@@ -277,21 +277,26 @@ export default function CreatorPlansTab({ onToast }: Props) {
                       {t('pricingPage.not_in_app')}
                     </p>
                   )}
-                {!active && !included && !notForThisProfile && sellsInApp() && (
-                  <Button
-                    variant="secondary"
-                    disabled={checkoutMutation.isPending}
-                    isLoading={checkoutMutation.isPending}
-                    onClick={() =>
-                      consent.ask((given) =>
-                        checkoutMutation.mutate({ planId: plan.id, given }),
-                      )
-                    }
-                    className="button-alone"
-                  >
-                    {t('creator.plans.upgrade_now')}
-                  </Button>
-                )}
+                {anotherHeld && sellsInApp() && <OtherPlanHeld held={held} />}
+                {!active &&
+                  !included &&
+                  !notForThisProfile &&
+                  !anotherHeld &&
+                  sellsInApp() && (
+                    <Button
+                      variant="secondary"
+                      disabled={checkoutMutation.isPending}
+                      isLoading={checkoutMutation.isPending}
+                      onClick={() =>
+                        consent.ask((given) =>
+                          checkoutMutation.mutate({ planId: plan.id, given }),
+                        )
+                      }
+                      className="button-alone"
+                    >
+                      {t('creator.plans.upgrade_now')}
+                    </Button>
+                  )}
               </div>
             );
           })}

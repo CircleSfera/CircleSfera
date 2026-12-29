@@ -51,6 +51,8 @@ describe('PostsService', () => {
     },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
+    // No word muted unless a test says so.
+    feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
     // No ad shows the post unless a test says so.
     ad: { findMany: vi.fn().mockResolvedValue([]) },
     // No comment unless a test says so.
@@ -1137,6 +1139,79 @@ describe('PostsService', () => {
       );
     });
 
+    it('leaves what the viewer set aside out of Explore and Frames, and in a hashtag', async () => {
+      const read = async (list: () => Promise<unknown>) => {
+        mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+        mockPrismaService.post.count.mockResolvedValueOnce(0);
+        await list();
+        return [mockPrismaService.post.findMany, mockPrismaService.post.count]
+          .map((query) => query.mock.calls.at(-1)?.[0].where)
+          .map((where) => where.OR[0]);
+      };
+      const page = { page: 1, limit: 10 };
+      const setAside = {
+        AND: [
+          {
+            OR: [
+              { profileId: 'viewer-1' },
+              expect.objectContaining({
+                hiddenByUsers: { none: { profileId: 'viewer-1' } },
+              }),
+            ],
+          },
+        ],
+      };
+
+      for (const list of [
+        () => service.findAll(page, 'trending', 'viewer-1'),
+        () => service.findAll(page, 'latest', 'viewer-1'),
+        () => service.getFramesFeed(page, 'viewer-1'),
+      ]) {
+        const [listed, counted] = await read(list);
+        expect(listed).toMatchObject(setAside);
+        expect(counted).toMatchObject(setAside);
+      }
+      const [byTag] = await read(() =>
+        service.getByTag('sea', page, 'viewer-1'),
+      );
+      expect(byTag).not.toHaveProperty('AND');
+    });
+
+    it('lists of others only what is published, here and on a Profile', async () => {
+      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      await service.findAll({ page: 1, limit: 10 }, 'latest', 'viewer-1');
+      const [others] =
+        mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where.OR ?? [];
+      expect(others).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+
+      const onProfile = (viewer: string) =>
+        (
+          service as unknown as {
+            getUserProfileVisibilityFilter(
+              author: string,
+              viewer: string,
+              content: object,
+            ): Promise<object>;
+          }
+        ).getUserProfileVisibilityFilter('author-1', viewer, {
+          allowMature: false,
+          blurSensitiveContent: true,
+        });
+      const visited = (await onProfile('viewer-1')) as any;
+      expect(visited).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+      // A post it co-authors follows its author's audience, not its own.
+      const own = (await onProfile('author-1')) as any;
+      expect(own).not.toHaveProperty('scheduledStatus');
+      for (const [where, viewer] of [
+        [visited, 'viewer-1'],
+        [own, 'author-1'],
+      ]) {
+        expect(where.OR[0]).toEqual({ profileId: viewer });
+        expect(where.OR[1]).toMatchObject({ scheduledStatus: 'PUBLISHED' });
+      }
+    });
+
     it('sorts by latest when no sort is given', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([]);
       mockPrismaService.post.count.mockResolvedValue(0);
@@ -1683,6 +1758,7 @@ describe('PostsService', () => {
           update: vi.fn(async ({ data }) => ({ id: 'post-1', ...data })),
         },
         postCollaborator: { count: vi.fn().mockResolvedValue(0) },
+        user: { findMany: vi.fn().mockResolvedValue([]) },
         $queryRaw: vi.fn().mockResolvedValue([]),
       };
       (mockPrismaService as any).$transaction = vi.fn((cb: any) => cb(tx));
@@ -1717,6 +1793,13 @@ describe('PostsService', () => {
           profileId: 'author-1',
           status: 'ACCEPTED',
           pinnedAt: { not: null },
+          // One its author closed to it is not on its profile.
+          post: {
+            AND: [
+              expect.objectContaining({ archivedAt: null }),
+              { OR: [{ profileId: 'author-1' }, expect.any(Object)] },
+            ],
+          },
         }),
       });
       expect(tx.post.update).not.toHaveBeenCalled();
@@ -1800,7 +1883,9 @@ describe('PostsService', () => {
         { pinnedToProfileAt: 'desc' },
         { id: 'desc' },
       ]);
-      expect(restQuery.where.AND[1]).toEqual({ NOT: pinsQuery.where.AND[0] });
+      expect(restQuery.where.AND[1]).toEqual({
+        id: { notIn: ['pin-b', 'pin-a'] },
+      });
       expect(restQuery.orderBy).toEqual([
         { createdAt: 'desc' },
         { id: 'desc' },
@@ -1882,6 +1967,35 @@ describe('PostsService', () => {
         // Pinned by its author on the author's profile, not here.
         ['co-not-pinned', null],
       ]);
+    });
+
+    it('leaves a pin beyond those shown first among the rest', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        id: 'user-1',
+        username: 'user',
+        privacyLevel: Visibility.PUBLIC,
+      });
+      const pins = Array.from({ length: PROFILE_PINS_MAX + 1 }, (_, i) => ({
+        id: `pin-${i}`,
+        profileId: 'user-1',
+        pinnedToProfileAt: new Date(Date.UTC(2026, 10, 20 - i)),
+      }));
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce(pins)
+        .mockResolvedValueOnce([]);
+      mockPrismaService.post.count.mockResolvedValueOnce(pins.length);
+
+      await service.findByUser(
+        'user',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
+
+      const restQuery = mockPrismaService.post.findMany.mock.lastCall?.[0];
+      expect(restQuery.where.AND[1]).toEqual({
+        id: { notIn: pins.slice(0, PROFILE_PINS_MAX).map(({ id }) => id) },
+      });
     });
 
     it('starts a later page after the pins', async () => {

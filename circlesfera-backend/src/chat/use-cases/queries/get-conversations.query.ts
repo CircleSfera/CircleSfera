@@ -6,6 +6,7 @@ import {
   decodeKeysetCursor,
   encodeKeysetCursor,
 } from '../../../common/pagination/keyset.util.js';
+import { openPostIds } from '../../../common/policies/post-access.policy.js';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
 import { restrictersOf } from '../../../common/policies/restrict.policy.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
@@ -144,7 +145,7 @@ export class GetConversationsQuery {
     });
 
     const shown = await this.withUnavailable(profileId, conversations);
-    const readable = shown.map((conv) => this.withReadablePreview(conv));
+    const readable = await this.withReadablePreviews(profileId, shown);
     return pinnedFirst(await this.withOwnSettings(profileId, readable));
   }
 
@@ -212,7 +213,7 @@ export class GetConversationsQuery {
     const items = rows.slice(0, take);
     const last = items.at(-1);
     const shown = await this.withUnavailable(profileId, [...pinned, ...items]);
-    const readable = shown.map((conv) => this.withReadablePreview(conv));
+    const readable = await this.withReadablePreviews(profileId, shown);
     return {
       items: pinnedFirst(await this.withOwnSettings(profileId, readable)),
       nextCursor:
@@ -244,9 +245,10 @@ export class GetConversationsQuery {
     }
 
     const [shown] = await this.withUnavailable(profileId, [conv]);
-    const [own] = await this.withOwnSettings(profileId, [
-      this.withReadablePreview(shown),
-    ]);
+    const [own] = await this.withOwnSettings(
+      profileId,
+      await this.withReadablePreviews(profileId, [shown]),
+    );
     return own;
   }
 
@@ -314,15 +316,43 @@ export class GetConversationsQuery {
   // deleted one shows no file, whatever its row may still name. A post it
   // shares that moderation removed is kept for its appeal and shown to
   // nobody, and one its author deleted is in their Recently deleted: the
-  // message stays, without the post.
+  // message stays, without the post. So does one whose post its reader may no
+  // longer open.
+  private async withReadablePreviews<
+    T extends {
+      messages: {
+        content: string | null;
+        post?: {
+          id: string;
+          moderationStatus: string;
+          deletedAt: Date | null;
+        } | null;
+      }[];
+    },
+  >(viewerProfileId: string, conversations: T[]): Promise<T[]> {
+    const open = await openPostIds(
+      this.prisma,
+      viewerProfileId,
+      conversations.flatMap((conv) => {
+        const post = conv.messages?.[0]?.post;
+        return post ? [post.id] : [];
+      }),
+    );
+    return conversations.map((conv) => this.withReadablePreview(conv, open));
+  }
+
   private withReadablePreview<
     T extends {
       messages: {
         content: string | null;
-        post?: { moderationStatus: string; deletedAt: Date | null } | null;
+        post?: {
+          id: string;
+          moderationStatus: string;
+          deletedAt: Date | null;
+        } | null;
       }[];
     },
-  >(conv: T): T {
+  >(conv: T, open: Set<string>): T {
     const lastMsg = conv.messages?.[0] as
       | (T['messages'][number] & {
           isDeleted?: boolean;
@@ -343,7 +373,10 @@ export class GetConversationsQuery {
       lastMsg.mediaType = null;
       lastMsg.voiceUrl = null;
     }
-    if (lastMsg?.post && isUnlisted(lastMsg.post)) {
+    if (
+      lastMsg?.post &&
+      (isUnlisted(lastMsg.post) || !open.has(lastMsg.post.id))
+    ) {
       (lastMsg as { post: unknown }).post = null;
     }
     return conv;

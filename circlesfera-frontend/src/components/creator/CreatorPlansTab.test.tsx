@@ -119,6 +119,29 @@ describe('CreatorPlansTab', () => {
     ).toHaveLength(1);
   });
 
+  it('with a plan held, offers no other, and says when it can be chosen', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      plan('Plus', 'plan-1', 399),
+      plan('Creator', 'plan-2', 1499),
+      plan('Business', 'plan-3', 4999),
+    ] as never);
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Plus', status: 'ACTIVE' },
+    });
+    const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
+
+    // Once: Business is for another type of profile, which is said instead.
+    expect(
+      await screen.findByText(/This profile already has Plus\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('creator.plans.upgrade_now'),
+      }),
+    ).toBeNull();
+  });
+
   it('renders the plan chrome from the catalog, not Spanish fallbacks', async () => {
     const { i18n } = renderWithProviders(<CreatorPlansTab onToast={onToast} />);
 

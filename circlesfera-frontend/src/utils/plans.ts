@@ -52,6 +52,27 @@ export function isAddOnPlan(plan: PlanKind | null | undefined): boolean {
   return plan?.addOn === true;
 }
 
+export type HeldPlan = { planName: string; cancelAtPeriodEnd?: boolean };
+
+/**
+ * The plan the Profile in use has, from its billing status: also one whose
+ * renewal failed, which is paid or cancelled, never replaced by another.
+ */
+export function heldPlan(
+  billing:
+    | {
+        subscription?: {
+          planName?: string;
+          cancelAtPeriodEnd?: boolean;
+        } | null;
+      }
+    | null
+    | undefined,
+): HeldPlan | undefined {
+  const { planName, cancelAtPeriodEnd } = billing?.subscription ?? {};
+  return planName ? { planName, cancelAtPeriodEnd } : undefined;
+}
+
 type StudioProBilling = {
   studioPro?: {
     includedInPlan?: boolean;

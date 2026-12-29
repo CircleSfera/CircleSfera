@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import type { Prisma } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -82,6 +83,36 @@ export class FeedInboxService {
     }
   }
 
+  // Whether the inbox was made for the Profiles this one follows now. One that
+  // was not lacks the earlier posts of those followed since, and one that only
+  // received new posts was never made. Made is said when Redis fails: there is
+  // nothing to make then.
+  async isOfThoseFollowed(profileId: string): Promise<boolean> {
+    try {
+      const [madeFor, now] = await Promise.all([
+        this.redisClient.get(`user:${profileId}:inbox:of`),
+        this.followedMark(profileId),
+      ]);
+      return madeFor === now;
+    } catch (error) {
+      this.logger.error(
+        `Error checking whose posts are in the inbox of ${profileId}: ${error}`,
+      );
+      return true;
+    }
+  }
+
+  // Names the follows of this Profile: it changes with any of them, also when
+  // it follows again someone it had stopped following, whose posts of the time
+  // between never reached the inbox.
+  private async followedMark(profileId: string): Promise<string> {
+    const [row] = await this.prisma.$queryRaw<{ mark: string | null }[]>`
+      SELECT md5(string_agg(id, ',' ORDER BY id)) AS mark
+      FROM "follows"
+      WHERE "followerId" = ${profileId} AND "status" = 'ACCEPTED'`;
+    return row?.mark ?? 'none';
+  }
+
   // Smart Fan-out strategy:
   // Standard creators (< 5000 followers) get fan-out on write (push to all followers).
   // Celebrity creators (>= 5000 followers) skip write fanout to avoid thundering herd.
@@ -106,7 +137,7 @@ export class FeedInboxService {
   async invalidateUserFeedCache(profileId: string): Promise<void> {
     try {
       const key = `user:${profileId}:inbox`;
-      await this.redisClient.del(key);
+      await this.redisClient.del(key, `${key}:of`);
       this.logger.debug(`Invalidated feed inbox cache for user ${profileId}`);
     } catch (error) {
       this.logger.error(
@@ -130,65 +161,35 @@ export class FeedInboxService {
     }
   }
 
-  // Evicts specific post IDs from a user's inbox (e.g. upon post deletion or stale eviction).
-  async removePostsFromInbox(
-    profileId: string,
-    postIds: string[],
-  ): Promise<void> {
-    if (postIds.length === 0) return;
-
-    try {
-      const key = `user:${profileId}:inbox`;
-      await this.redisClient.zrem(key, ...postIds);
-      this.logger.debug(
-        `Pruned ${postIds.length} posts from inbox for profile ${profileId}.`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Error pruning posts from inbox for profile ${profileId}: ${error}`,
-      );
-    }
-  }
-
   // Reconstructs the user's feed inbox from canonical database state.
-  // Fetches recent published posts from accepted followed profiles
-  // and repopulates the Redis Sorted Set.
-  async rebuildInbox(profileId: string): Promise<number> {
+  // Fetches the most recent posts `where` names, the ones the feed may show
+  // the Profile, and repopulates the Redis Sorted Set.
+  async rebuildInbox(
+    profileId: string,
+    where: () => Promise<Prisma.PostWhereInput>,
+  ): Promise<number> {
     try {
       // 1. Purge existing derived state
       await this.invalidateUserFeedCache(profileId);
 
-      // 2. Query canonical follow relationships
-      const follows = await this.prisma.follow.findMany({
-        where: { followerId: profileId, status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-
-      const followingIds = follows.map((f) => f.followingId);
-      if (followingIds.length === 0) return 0;
-
-      // 3. Query canonical posts from followed profiles
+      // 2. Query the posts the feed shows this Profile, newest first. Whom it
+      // follows is noted before they are read, so that someone followed
+      // meanwhile has it made again.
+      const madeFor = await this.followedMark(profileId);
       const recentPosts = await this.prisma.post.findMany({
-        where: {
-          profileId: { in: followingIds },
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-        },
+        where: await where(),
         select: { id: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: this.INBOX_LIMIT,
       });
 
-      if (recentPosts.length === 0) return 0;
-
-      // 4. Repopulate Redis ZSET in pipeline
+      // 3. Repopulate Redis ZSET in pipeline
       const key = `user:${profileId}:inbox`;
       const pipeline = this.redisClient.pipeline();
       for (const post of recentPosts) {
         pipeline.zadd(key, post.createdAt.getTime(), post.id);
       }
+      pipeline.set(`${key}:of`, madeFor);
       await pipeline.exec();
 
       this.logger.debug(

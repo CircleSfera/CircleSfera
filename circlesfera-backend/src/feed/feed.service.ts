@@ -1,6 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { AIService } from '../ai/ai.service.js';
 import {
@@ -14,11 +14,16 @@ import {
   PaginationDto,
 } from '../common/dto/pagination.dto.js';
 import { getBlockedProfileIds } from '../common/policies/block.policy.js';
+import { accessiblePostsWhere } from '../common/policies/post-access.policy.js';
 import { withLikeCountAsSeenBy } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
+import {
+  notSetAsideWhere,
+  setAsideMark,
+} from '../common/policies/set-aside.policy.js';
 import {
   isTestViewerProfile,
   viewerAudienceWhere,
@@ -39,6 +44,42 @@ import { PaidPostsService } from './paid-posts.service.js';
 // The part of a cached feed's key that what its viewer asked for changes.
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
+
+// The database refuses a number too small to hold, and with it the whole
+// ranking: past this exponent a value counts as good as nothing.
+const LARGEST_EXPONENT = 600;
+
+// How recent a post is, from 1 down to almost 0, falling day by day.
+const freshness = (asOf: Date) => Prisma.sql`
+  EXP(-LEAST(EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0, ${LARGEST_EXPONENT}::int))`;
+
+// How popular a post is, from 0 to almost 1.
+const POPULARITY = Prisma.sql`
+  (1.0 - EXP(-LEAST(COALESCE(p."performanceScore", 0) / 100.0, ${LARGEST_EXPONENT}::int)))`;
+
+// The posts (as `p`) of others the viewer may be recommended, as SQL: no post
+// accessiblePostsWhere leaves out for its audience. Whom the viewer has as close friend says nothing of
+// whom they follow: it only moves a post up.
+const mayBeSeenBy = (viewerId: string) => Prisma.sql`
+  p."scheduledStatus" = 'PUBLISHED'
+  AND (
+    (
+      p.visibility = 'PUBLIC'
+      AND EXISTS (
+        SELECT 1 FROM "profiles" author
+        WHERE author.id = p."profileId" AND author."privacyLevel" = 'PUBLIC'
+      )
+    )
+    OR (
+      p.visibility IN ('PUBLIC', 'FOLLOWERS')
+      AND EXISTS (
+        SELECT 1 FROM "follows" f
+        WHERE f."followerId" = ${viewerId}
+          AND f."followingId" = p."profileId"
+          AND f."status" = 'ACCEPTED'
+      )
+    )
+  )`;
 
 @Injectable()
 export class FeedService {
@@ -159,12 +200,14 @@ export class FeedService {
     // Only fold asOf into the cache key once the client is continuing a
     // specific session (page > 1) -- page 1 keeps a TTL-shared key without
     // it, so unrelated users hitting page 1 around the same time still
-    // share a cache entry. The key's version (v4) keeps out any feed cached
-    // under an older version, which brings its own promoted posts.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    // share a cache entry. The key's version (v5) keeps out any feed cached
+    // under an older version, which followed other rules.
+    // What the viewer set aside is in the key too: every page is made again
+    // once they add something or take it back, so none repeats or lacks a post.
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, profileId)}`;
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
+      ? `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v5:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
@@ -230,7 +273,7 @@ export class FeedService {
             -- ranking basis doesn't drift between pages of one scroll
             -- session -- a post created after asOf can't be inserted into
             -- an already-fetched page.
-            EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS time_decay,
+            ${freshness(asOf)} AS time_decay,
 
             -- Relationship Weight
             COALESCE(rel.weight, 1.0) AS social_weight,
@@ -239,14 +282,14 @@ export class FeedService {
             (
               ((1 - (pe.vector <=> ${targetVectorStr}::vector)) * 0.4) +
               (COALESCE(rel.weight, 1.0) * 0.3) +
-              ((1.0 - EXP(-COALESCE(p."performanceScore", 0) / 100.0)) * 0.3)
-            ) * EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS final_score
+              (${POPULARITY} * 0.3)
+            ) * ${freshness(asOf)} AS final_score
             
           FROM "posts" p
           JOIN "post_embeddings" pe ON p.id = pe."postId"
           LEFT JOIN relationships rel ON p."profileId" = rel."followingId"
           
-          WHERE (p.visibility = 'PUBLIC' OR (p.visibility = 'FOLLOWERS' AND rel.weight IS NOT NULL))
+          WHERE ${mayBeSeenBy(profileId)}
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
@@ -269,7 +312,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -291,7 +334,7 @@ export class FeedService {
           SELECT 
             p.id,
             -- Time Decay: frozen asOf snapshot, see comment above
-            EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS time_decay,
+            ${freshness(asOf)} AS time_decay,
 
             -- Relationship Weight
             COALESCE(rel.weight, 1.0) AS social_weight,
@@ -299,13 +342,13 @@ export class FeedService {
             -- Final Hybrid Score Calculation (Without AI)
             (
               (COALESCE(rel.weight, 1.0) * 0.5) +
-              ((1.0 - EXP(-COALESCE(p."performanceScore", 0) / 100.0)) * 0.5)
-            ) * EXP(-EXTRACT(EPOCH FROM (${asOf}::timestamptz - p."createdAt")) / 86400.0) AS final_score
+              (${POPULARITY} * 0.5)
+            ) * ${freshness(asOf)} AS final_score
             
           FROM "posts" p
           LEFT JOIN relationships rel ON p."profileId" = rel."followingId"
           
-          WHERE (p.visibility = 'PUBLIC' OR (p.visibility = 'FOLLOWERS' AND rel.weight IS NOT NULL))
+          WHERE ${mayBeSeenBy(profileId)}
             AND p."moderationStatus" = 'VISIBLE'
             AND p."deletedAt" IS NULL
             AND p."archivedAt" IS NULL
@@ -327,7 +370,7 @@ export class FeedService {
             AND (${viewerSettings.allowMature} OR p."contentRating" = 'GENERAL')
             AND p."createdAt" <= ${asOf}::timestamptz
 
-          ORDER BY final_score DESC
+          ORDER BY final_score DESC, p."createdAt" DESC, p.id
           LIMIT ${limit}
           OFFSET ${skip}
         `;
@@ -443,11 +486,6 @@ export class FeedService {
       ...prefs.hiddenAuthorIds,
     ]);
     mutedIds.delete(profileId);
-    const muted = [...mutedIds];
-    // A post whose author the viewer muted or hid stays out, even when
-    // someone it follows co-authors it.
-    const authorFilter =
-      muted.length > 0 ? { profileId: { notIn: muted } } : {};
     const preferenceFilter =
       prefs.hiddenPostIds.length > 0
         ? { id: { notIn: prefs.hiddenPostIds } }
@@ -456,36 +494,132 @@ export class FeedService {
       prefs.mutedKeywords.length > 0
         ? list.filter((p) => {
             const caption = (p.caption || '').toLowerCase();
-            return !prefs.mutedKeywords.some((kw) => caption.includes(kw));
+            return (
+              p.profileId === profileId ||
+              !prefs.mutedKeywords.some((kw) => caption.includes(kw))
+            );
           })
         : list;
 
+    // What the feed may show, read from the inbox or not: the inbox keeps a
+    // post after the viewer stops following its author, or its author closes
+    // it.
+    const shown: Prisma.PostWhereInput = {
+      profile: await viewerAudienceWhere(this.prisma, profileId),
+      moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+      deletedAt: null,
+      archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
+    };
+    const mayShow: Prisma.PostWhereInput[] = [
+      // Mature posts only for who allows them; their own always.
+      { OR: [matureWhere(viewerSettings), { profileId }] },
+      await accessiblePostsWhere(this.prisma, profileId),
+    ];
+
     // 1. Try to read from Redis Inbox (Fast Path)
-    const inboxPostIds = await this.feedInbox.getInbox(profileId, skip, limit);
-
-    if (inboxPostIds !== null && inboxPostIds.length > 0) {
-      this.logger.debug(
-        `Fetching ${inboxPostIds.length} posts from Redis inbox for user ${profileId}`,
-      );
-
-      const rawPosts = await this.prisma.post.findMany({
+    const followedByViewer: Prisma.ProfileWhereInput = {
+      followers: { some: { followerId: profileId, status: 'ACCEPTED' } },
+    };
+    const readInbox = async () => {
+      const ids = await this.feedInbox.getInbox(profileId, skip, limit);
+      if (!ids?.length) return { ids, posts: [] };
+      const found = await this.prisma.post.findMany({
         where: {
-          id: { in: inboxPostIds },
-          profile: await viewerAudienceWhere(this.prisma, profileId),
-          moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-          deletedAt: null,
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-          // Mature posts only for who allows them; their own always.
-          AND: [{ OR: [matureWhere(viewerSettings), { profileId }] }],
+          ...shown,
+          id: { in: ids },
+          AND: [
+            ...mayShow,
+            {
+              OR: [
+                { profileId },
+                { profile: followedByViewer },
+                {
+                  collaborator: {
+                    status: 'ACCEPTED',
+                    OR: [{ profileId }, { profile: followedByViewer }],
+                  },
+                },
+              ],
+            },
+          ],
         },
         include: this.postHydrationInclude(profileId),
       });
+      return { ids, posts: found };
+    };
+    let { ids: inboxPostIds, posts: rawPosts } = await readInbox();
+    // Its own posts, those of the Profiles it follows, and those they accepted
+    // to author too; without those of some authors, whoever co-authors them.
+    const authoredBy = async (
+      without: Set<string>,
+    ): Promise<Prisma.PostWhereInput> => {
+      const follows = await this.prisma.follow.findMany({
+        where: { followerId: profileId, status: 'ACCEPTED' },
+        select: { followingId: true },
+      });
+      const ids = [...follows.map((f) => f.followingId), profileId].filter(
+        (id) => !without.has(id),
+      );
+      return {
+        OR: [
+          { profileId: { in: ids } },
+          {
+            collaborator: { status: 'ACCEPTED', profileId: { in: ids } },
+            ...(without.size > 0 ? { profileId: { notIn: [...without] } } : {}),
+          },
+        ],
+      };
+    };
+    const rebuildInbox = () =>
+      this.feedInbox.rebuildInbox(profileId, async () => ({
+        ...shown,
+        AND: [...mayShow, await authoredBy(new Set())],
+      }));
+    // It holds what may no longer be shown, or was not made for those followed
+    // now: it is made again and read once more, so the page comes full and the
+    // next ones follow it. Not on a later page, which would start further on
+    // in what is left and skip posts: that one comes shorter.
+    const isOld =
+      page === 1 &&
+      inboxPostIds !== null &&
+      (rawPosts.length < inboxPostIds.length ||
+        !(await this.feedInbox.isOfThoseFollowed(profileId)));
+    if (isOld) {
+      await rebuildInbox();
+      ({ ids: inboxPostIds, posts: rawPosts } = await readInbox());
+    }
+
+    if (inboxPostIds !== null && inboxPostIds.length > 0) {
+      this.logger.debug(
+        `Fetched ${inboxPostIds.length} posts from Redis inbox for user ${profileId}`,
+      );
 
       // Maintain Redis order (chronological by push time). The viewer's
       // filters apply here, after the read, so a post kept out only by a
       // mute comes back when the mute ends: it stays in the inbox.
       const hiddenPostIds = new Set(prefs.hiddenPostIds);
+      // One there only for a co-author the viewer muted is kept out too.
+      const byMutedCoAuthor = rawPosts.filter(
+        ({ collaborator }) =>
+          collaborator?.status === 'ACCEPTED' &&
+          mutedIds.has(collaborator.profile.id),
+      );
+      const followedAuthors = new Set([profileId]);
+      if (byMutedCoAuthor.length > 0) {
+        const follows = await this.prisma.follow.findMany({
+          where: {
+            followerId: profileId,
+            status: 'ACCEPTED',
+            followingId: { in: byMutedCoAuthor.map((p) => p.profileId) },
+          },
+          select: { followingId: true },
+        });
+        for (const { followingId } of follows) followedAuthors.add(followingId);
+      }
+      for (const post of byMutedCoAuthor) {
+        if (!followedAuthors.has(post.profileId)) hiddenPostIds.add(post.id);
+      }
       posts = withoutMutedWords(
         inboxPostIds
           .map((id) => rawPosts.find((p) => p.id === id))
@@ -496,21 +630,6 @@ export class FeedService {
               !hiddenPostIds.has(p.id),
           ),
       );
-
-      // Prune stale or deleted post IDs from Redis inbox
-      if (rawPosts.length < inboxPostIds.length) {
-        const foundIds = new Set(rawPosts.map((p) => p.id));
-        const staleIds = inboxPostIds.filter((id) => !foundIds.has(id));
-        if (staleIds.length > 0) {
-          this.feedInbox
-            .removePostsFromInbox(profileId, staleIds)
-            .catch((err) => {
-              this.logger.warn(
-                `Failed to prune stale posts from inbox for ${profileId}: ${err}`,
-              );
-            });
-        }
-      }
 
       total = (await this.feedInbox.getInboxCount(profileId)) ?? posts.length;
     } else {
@@ -527,8 +646,8 @@ export class FeedService {
         );
 
         // Trigger background rebuild of Redis inbox if empty on initial page
-        if (page === 1) {
-          this.feedInbox.rebuildInbox(profileId).catch((err) => {
+        if (page === 1 && !isOld) {
+          rebuildInbox().catch((err) => {
             this.logger.warn(
               `Background inbox rebuild failed for ${profileId}: ${err}`,
             );
@@ -536,70 +655,23 @@ export class FeedService {
         }
       }
 
-      const following = await this.prisma.follow.findMany({
-        where: { followerId: profileId, status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-      const followingIds = following
-        .map((f) => f.followingId)
-        .filter((id) => !mutedIds.has(id));
-
-      followingIds.push(profileId); // Include own posts
-
-      // Posts of those it follows, and those they accepted to author too,
-      // unless the viewer muted or hid that post's author.
-      const followedAuthors = {
-        OR: [
-          { profileId: { in: followingIds } },
-          {
-            collaborator: {
-              status: 'ACCEPTED' as const,
-              profileId: { in: followingIds },
-            },
-            ...authorFilter,
-          },
-        ],
+      // Without those the viewer muted or hid, as author or co-author.
+      const where: Prisma.PostWhereInput = {
+        ...shown,
+        type: 'POST',
+        ...preferenceFilter,
+        AND: [...mayShow, await authoredBy(mutedIds)],
       };
 
       const [fallbackPosts, fallbackTotal] = await Promise.all([
         this.prisma.post.findMany({
-          where: {
-            profile: await viewerAudienceWhere(this.prisma, profileId),
-            type: 'POST',
-            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-            deletedAt: null,
-            archivedAt: null,
-            scheduledStatus: 'PUBLISHED',
-            ...preferenceFilter,
-            AND: [
-              { OR: [matureWhere(viewerSettings), { profileId }] },
-              followedAuthors,
-            ],
-            OR: [
-              { visibility: Visibility.PUBLIC },
-              { visibility: Visibility.FOLLOWERS },
-              { profileId },
-            ],
-          },
+          where,
           skip,
           take: limit,
           orderBy: { createdAt: 'desc' },
           include: this.postHydrationInclude(profileId),
         }),
-        this.prisma.post.count({
-          where: {
-            type: 'POST',
-            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-            deletedAt: null,
-            archivedAt: null,
-            scheduledStatus: 'PUBLISHED',
-            ...preferenceFilter,
-            AND: [
-              { OR: [matureWhere(viewerSettings), { profileId }] },
-              followedAuthors,
-            ],
-          },
-        }),
+        this.prisma.post.count({ where }),
       ]);
 
       posts = withoutMutedWords(fallbackPosts);
@@ -687,7 +759,10 @@ export class FeedService {
       ...(prefs.hiddenPostIds.length > 0
         ? { id: { notIn: prefs.hiddenPostIds } }
         : {}),
-      AND: [matureWhere(viewerSettings)],
+      AND: [
+        matureWhere(viewerSettings),
+        await accessiblePostsWhere(this.prisma, profileId),
+      ],
       visibility: { in: [Visibility.PUBLIC, Visibility.FOLLOWERS] },
     };
 
@@ -769,28 +844,19 @@ export class FeedService {
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
     // The key's version (v4) keeps out any feed cached under an older
     // version, which brings its own promoted posts.
-    const viewerKey = viewerCacheKey(viewerSettings);
+    const viewerKey = `${viewerCacheKey(viewerSettings)}:${await setAsideMark(this.prisma, currentProfileId)}`;
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
     if (cachedFeed) {
       return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
     }
 
-    const mutes = await this.prisma.mute.findMany({
-      where: {
-        muterId: currentProfileId,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-      select: { mutedId: true },
-    });
-    const mutedIds = mutes.map((m) => m.mutedId);
-
-    // Same exclusions as the ranked feed: muted and blocked authors, and
-    // posts from private accounts.
-    const excludedIds = [
-      ...mutedIds,
-      ...(await getBlockedProfileIds(this.prisma, currentProfileId)),
-    ];
+    // Same exclusions as the ranked feed: what the viewer set aside, blocked
+    // authors, and posts from private accounts.
+    const blockedIds = await getBlockedProfileIds(
+      this.prisma,
+      currentProfileId,
+    );
 
     const where = {
       visibility: Visibility.PUBLIC,
@@ -807,7 +873,8 @@ export class FeedService {
           ),
         },
       },
-      ...(excludedIds.length > 0 ? { profileId: { notIn: excludedIds } } : {}),
+      ...(blockedIds.length > 0 ? { profileId: { notIn: blockedIds } } : {}),
+      AND: [await notSetAsideWhere(this.prisma, currentProfileId)],
       ...(viewerSettings.allowMature
         ? {}
         : { contentRating: 'GENERAL' as const }),

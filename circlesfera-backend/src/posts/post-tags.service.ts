@@ -35,6 +35,7 @@ export class PostTagsService {
         status,
         post: {
           ...LISTED_POST,
+          scheduledStatus: 'PUBLISHED',
           ...(blocked.length > 0 && { profileId: { notIn: blocked } }),
         },
       },

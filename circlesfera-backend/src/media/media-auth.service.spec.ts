@@ -527,7 +527,7 @@ describe('MediaAuthService', () => {
       ).toBe(false);
     });
 
-    it('checks close-friend relationship for private posts and handles fallback deny', async () => {
+    it('gives the files of a private post to its author only, close friends included', async () => {
       mockPrismaService.postMedia.findMany.mockResolvedValue([
         {
           postId: 'post-cf',
@@ -538,18 +538,17 @@ describe('MediaAuthService', () => {
         },
       ]);
 
-      mockPrismaService.closeFriend.findFirst.mockResolvedValueOnce({
-        id: 'cf-1',
-      });
       expect(
         await service.isAccessAllowed(
           '/uploads/posts/cf.jpg',
-          'friend-user',
-          'friend-profile',
+          'author-user',
+          'author-1',
         ),
       ).toBe(true);
 
-      mockPrismaService.closeFriend.findFirst.mockResolvedValueOnce(null);
+      mockPrismaService.closeFriend.findFirst.mockResolvedValueOnce({
+        id: 'cf-1',
+      });
       expect(
         await service.isAccessAllowed(
           '/uploads/posts/cf.jpg',
@@ -1289,57 +1288,74 @@ describe('MediaAuthService', () => {
       }
     });
 
-    it('gives a file of an archived post or frame, or of a comment on one, to its author only', async () => {
-      const archivedPost = {
-        ...publicPost('VISIBLE'),
-        deletedAt: null,
-        archivedAt: new Date(),
-      };
-      await service.isAccessAllowed('/uploads/x.jpg', null, null, notStaff);
-      expect(
-        mockPrismaService.postMedia.findMany.mock.calls[0][0].select.post.select
-          .archivedAt,
-      ).toBe(true);
-      const cases = [
-        () =>
-          mockPrismaService.postMedia.findMany.mockResolvedValueOnce([
-            { postId: 'post-1', post: archivedPost },
-          ]),
-        () =>
-          mockPrismaService.comment.findMany.mockResolvedValueOnce([
-            {
-              postId: 'post-1',
-              moderationStatus: 'VISIBLE',
-              post: archivedPost,
-            },
-          ]),
-      ];
-      for (const match of cases) {
-        for (const [user, profile] of [
-          ['viewer-u', 'viewer-1'],
-          [null, null],
-        ]) {
+    it.each([
+      ['an archived post or frame', { archivedAt: new Date() }, false],
+      ['one scheduled for later', { scheduledStatus: 'SCHEDULED' }, true],
+    ])(
+      'gives a file of %s, or of a comment on one, to its author only',
+      async (_what, state, staffMay) => {
+        const archivedPost = {
+          ...publicPost('VISIBLE'),
+          deletedAt: null,
+          archivedAt: null,
+          ...state,
+        };
+        await service.isAccessAllowed('/uploads/x.jpg', null, null, notStaff);
+        expect(
+          mockPrismaService.postMedia.findMany.mock.calls[0][0].select.post
+            .select.archivedAt,
+        ).toBe(true);
+        const cases = [
+          () =>
+            mockPrismaService.postMedia.findMany.mockResolvedValueOnce([
+              { postId: 'post-1', post: archivedPost },
+            ]),
+          () =>
+            mockPrismaService.comment.findMany.mockResolvedValueOnce([
+              {
+                postId: 'post-1',
+                moderationStatus: 'VISIBLE',
+                post: archivedPost,
+              },
+            ]),
+        ];
+        for (const match of cases) {
+          for (const [user, profile] of [
+            ['viewer-u', 'viewer-1'],
+            [null, null],
+          ]) {
+            match();
+            expect(
+              await service.isAccessAllowed(
+                '/uploads/x.jpg',
+                user,
+                profile,
+                notStaff,
+              ),
+            ).toBe(false);
+          }
+          // Staff who moderate content may have to judge a scheduled one.
           match();
           expect(
             await service.isAccessAllowed(
               '/uploads/x.jpg',
-              user,
-              profile,
+              'viewer-u',
+              'viewer-1',
               staff,
             ),
-          ).toBe(false);
+          ).toBe(staffMay);
+          match();
+          expect(
+            await service.isAccessAllowed(
+              '/uploads/x.jpg',
+              'author-u',
+              'author-1',
+              notStaff,
+            ),
+          ).toBe(true);
         }
-        match();
-        expect(
-          await service.isAccessAllowed(
-            '/uploads/x.jpg',
-            'author-u',
-            'author-1',
-            notStaff,
-          ),
-        ).toBe(true);
-      }
-    });
+      },
+    );
 
     it("still checks the other rows naming a file of the author's deleted post", async () => {
       mockPrismaService.postMedia.findMany.mockResolvedValueOnce([

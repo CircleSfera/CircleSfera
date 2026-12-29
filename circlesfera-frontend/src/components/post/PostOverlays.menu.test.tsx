@@ -7,7 +7,12 @@ import { api, archiveApi } from '../../services';
 import { placementsApi } from '../../services/placements.service';
 import { renderWithProviders } from '../../test/test-utils';
 import type { Post } from '../../types';
+import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import PostOverlays from './PostOverlays';
+
+vi.mock('../../utils/suggestedPosts', () => ({
+  refreshSuggestedPosts: vi.fn(),
+}));
 
 vi.mock('../../services', () => ({
   api: { post: vi.fn() },
@@ -334,6 +339,18 @@ describe('PostOverlays', () => {
         expect(toast.error).toHaveBeenCalledWith('Could not hide post'),
       );
     });
+
+    it.each(['onHidePost', 'onHideAuthor'])(
+      'reads again the lists that suggest posts after %s',
+      async (name) => {
+        vi.mocked(api.post).mockResolvedValue({} as never);
+        show();
+        press(name);
+        await waitFor(() =>
+          expect(refreshSuggestedPosts).toHaveBeenCalledTimes(1),
+        );
+      },
+    );
 
     it('hides what the author pays for, of a post that is paid for', async () => {
       vi.mocked(placementsApi.hide).mockResolvedValue({} as never);

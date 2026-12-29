@@ -1,7 +1,11 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import {
+  type Prisma,
+  type ScheduledPostStatus,
+  Visibility,
+} from '@prisma/client';
 import { isBlockedEitherWay, visibleToViewerWhere } from './block.policy.js';
-import { isGone } from './removed-content.policy.js';
+import { isGone, LISTED_POST } from './removed-content.policy.js';
 
 type PostAccessReader = Pick<
   Prisma.TransactionClient,
@@ -15,6 +19,7 @@ export type AccessiblePost = {
   moderationStatus: string;
   deletedAt: Date | null;
   archivedAt?: Date | null;
+  scheduledStatus?: ScheduledPostStatus;
   turnOffComments: boolean;
   hideLikes?: boolean;
   profile?: { privacyLevel?: Visibility } | null;
@@ -26,8 +31,8 @@ export type AccessiblePost = {
 // privacy and audience restrictions answer Forbidden, as the detail endpoint
 // always has. The author has access to their own post unless moderation
 // removed it or they deleted it (it is then only in their Recently deleted,
-// which reads it on its own). A post its author archived is theirs only: they
-// open it from their archive, and anyone else is answered NotFound. Accepts a
+// which reads it on its own). A post its author archived, or scheduled for
+// later, is theirs only: anyone else is answered NotFound. Accepts a
 // post id, or a post the caller already loaded with these fields (avoids a
 // second query on the detail endpoint).
 export async function assertCanAccessPost(
@@ -49,6 +54,7 @@ export async function assertCanAccessPost(
 
   if (
     post.archivedAt ||
+    post.scheduledStatus === 'SCHEDULED' ||
     post.moderationStatus === 'HIDDEN' ||
     (await isBlockedEitherWay(db, viewerProfileId, post.profileId))
   ) {
@@ -96,11 +102,31 @@ function loadPost(
       moderationStatus: true,
       deletedAt: true,
       archivedAt: true,
+      scheduledStatus: true,
       turnOffComments: true,
       hideLikes: true,
       profile: { select: { privacyLevel: true } },
     },
   });
+}
+
+// Which of these posts the viewer may open now, for a list that already read
+// them (posts shared in a conversation).
+export async function openPostIds(
+  db: Parameters<typeof visibleToViewerWhere>[0] &
+    Pick<PostAccessReader, 'post'>,
+  viewerProfileId: string,
+  postIds: string[],
+): Promise<Set<string>> {
+  if (postIds.length === 0) return new Set();
+  const open = await db.post.findMany({
+    where: {
+      id: { in: [...new Set(postIds)] },
+      AND: [LISTED_POST, await accessiblePostsWhere(db, viewerProfileId)],
+    },
+    select: { id: true },
+  });
+  return new Set(open.map(({ id }) => id));
 }
 
 // The same rule as assertCanAccessPost, as a filter on many posts at once, for
@@ -121,6 +147,7 @@ export async function accessiblePostsWhere(
       { profileId: viewerProfileId },
       {
         archivedAt: null,
+        scheduledStatus: 'PUBLISHED',
         moderationStatus: { not: 'HIDDEN' },
         profile: {
           AND: [

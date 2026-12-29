@@ -1086,7 +1086,7 @@ describe('MaintenanceService', () => {
       expect(mockPostDistribution.recordPublished).toHaveBeenCalledWith(
         mockPrismaService,
         'post-1',
-        { moderationUnchecked: true },
+        { moderationUnchecked: true, wasScheduled: true },
       );
       expect(mockPostDistribution.sendRecorded).toHaveBeenCalledTimes(1);
       expect(mockPrismaService.story.updateMany).toHaveBeenCalledWith({

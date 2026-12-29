@@ -255,6 +255,7 @@ describe('StoryStickersService', () => {
         id: 'post-1',
         deletedAt: null,
         archivedAt: null,
+        scheduledStatus: 'PUBLISHED',
         moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
         visibility: 'PUBLIC',
         profile: expect.objectContaining({

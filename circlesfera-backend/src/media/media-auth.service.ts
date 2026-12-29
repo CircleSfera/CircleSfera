@@ -1,6 +1,11 @@
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
-import { FollowStatus, ReportStatus, Visibility } from '@prisma/client';
+import {
+  FollowStatus,
+  ReportStatus,
+  type ScheduledPostStatus,
+  Visibility,
+} from '@prisma/client';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
@@ -60,7 +65,7 @@ interface MessageAccess {
  * │ Post author == viewer   │ Yes                                          │
  * │ Private account's post  │ Only if viewer follows the author            │
  * │ Post is FOLLOWERS-only  │ Only if viewer follows the author            │
- * │ Post is PRIVATE (CF)    │ Only if viewer is in author's Close Friends  │
+ * │ Post is PRIVATE         │ No: its author only                          │
  * └─────────────────────────┴───────────────────────────────────────────────┘
  *
  * Story: author always allowed;
@@ -87,7 +92,8 @@ interface MessageAccess {
  * moderate content only (`isStaff`), and a comment's go with its post.
  *
  * A post or story its author deleted waits in their Recently deleted, and a
- * post they archived is in their archive: its files are its author's only,
+ * post they archived is in their archive, and one scheduled for later waits
+ * for its hour: its files are its author's only,
  * and so are those of the comments on such a post.
 
  * Reported and not settled yet: staff who moderate content see the files of a
@@ -105,6 +111,7 @@ const POST_ACCESS_SELECT = {
   moderationStatus: true,
   deletedAt: true,
   archivedAt: true,
+  scheduledStatus: true,
   profile: { select: { privacyLevel: true } },
 } as const;
 
@@ -449,12 +456,22 @@ export class MediaAuthService {
 
     // A file of a post or story its author deleted: theirs only, while it
     // waits in their Recently deleted; a post they archived likewise, while
-    // it is in their archive. The other rows naming the file are still
-    // checked.
+    // it is in their archive, and one scheduled for later until it is
+    // published. The other rows naming the file are still checked.
+    // Staff who moderate content still see one scheduled for later: the
+    // automatic checks may ask them to look at it.
+    const staffSeeScheduled =
+      [...postMedia, ...comment].some(
+        (item) => item.post.scheduledStatus === 'SCHEDULED',
+      ) && (await isStaff('content'));
     const ownersOnly = (post: {
       deletedAt: Date | null;
       archivedAt: Date | null;
-    }) => !!post.deletedAt || !!post.archivedAt;
+      scheduledStatus: ScheduledPostStatus;
+    }) =>
+      !!post.deletedAt ||
+      !!post.archivedAt ||
+      (post.scheduledStatus === 'SCHEDULED' && !staffSeeScheduled);
     const deletedPostMedia = postMedia.filter((media) =>
       ownersOnly(media.post),
     );
@@ -667,14 +684,7 @@ export class MediaAuthService {
       return !!follow;
     }
 
-    if (post.visibility === Visibility.PRIVATE) {
-      const closeFriend = await this.prisma.closeFriend.findFirst({
-        where: { profileId: post.profileId, friendId: viewerProfileId },
-        select: { id: true },
-      });
-      return !!closeFriend;
-    }
-
+    // Its author only, as its page.
     return false;
   }
 

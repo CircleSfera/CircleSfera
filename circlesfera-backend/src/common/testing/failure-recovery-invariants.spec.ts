@@ -481,6 +481,7 @@ describe('Failure Injection & Recovery Invariants', () => {
         getInbox: vi.fn(),
         getInboxCount: vi.fn(),
         rebuildInbox: vi.fn().mockResolvedValue(undefined),
+        isOfThoseFollowed: vi.fn().mockResolvedValue(true),
       } as unknown as FeedInboxService;
 
       const mockFeedPreferences = {
@@ -532,7 +533,10 @@ describe('Failure Injection & Recovery Invariants', () => {
         limit: 10,
       });
 
-      expect(mockFeedInbox.rebuildInbox).toHaveBeenCalledWith('profile-reader');
+      expect(mockFeedInbox.rebuildInbox).toHaveBeenCalledWith(
+        'profile-reader',
+        expect.any(Function),
+      );
     });
 
     it('safely defaults total to returned posts length when getInboxCount returns null due to Redis failure', async () => {

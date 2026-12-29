@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Visibility } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { assertCanAccessPost } from './post-access.policy.js';
@@ -28,6 +28,16 @@ describe('assertCanAccessPost with no viewer', () => {
       post,
     );
     expect(db.follow.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('closes a post scheduled for later to everyone but its author', async () => {
+    const scheduled = { ...post, scheduledStatus: 'SCHEDULED' as const };
+    await expect(
+      assertCanAccessPost(reader() as never, scheduled, null),
+    ).rejects.toThrow(new NotFoundException('Post not found'));
+    await expect(
+      assertCanAccessPost(reader() as never, scheduled, 'author'),
+    ).resolves.toBe(scheduled);
   });
 
   it('closes a post of a private account, without reading any follow', async () => {

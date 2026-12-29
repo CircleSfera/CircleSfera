@@ -44,15 +44,16 @@ export const DERIVED_STORES = {
   REDIS_FEED_INBOX: {
     name: 'Redis Feed Inbox',
     owner: 'FeedInboxService',
-    storageMedium: 'Redis Sorted Set (user:{profileId}:inbox)',
+    storageMedium:
+      'Redis Sorted Set (user:{profileId}:inbox) and whose posts it was made of (user:{profileId}:inbox:of)',
     canonicalSource: 'posts (PUBLISHED) + follows (ACCEPTED)',
     deletionTrigger:
       'USER_HARD_DELETED_EVENT or post deletion or profile delete',
     deletionMethod:
-      'FeedInboxService.invalidateUserFeedCache (DEL) & removePostsFromInbox (ZREM)',
+      'FeedInboxService.invalidateUserFeedCache (DEL), and rebuilt when a read finds in it a post that may no longer be shown, or that it was made for others than those followed now',
     rebuildSource:
-      'posts where profileId IN (followingIds) ORDER BY createdAt DESC LIMIT 1000',
-    rebuildMethod: 'FeedInboxService.rebuildInbox(profileId)',
+      'the posts Following may show the Profile ORDER BY createdAt DESC LIMIT 1000',
+    rebuildMethod: 'FeedInboxService.rebuildInbox(profileId, where)',
     maxRetentionWindow: 'Capacity capped at 1000 items; evicted on user delete',
     isRebuildable: true,
   },

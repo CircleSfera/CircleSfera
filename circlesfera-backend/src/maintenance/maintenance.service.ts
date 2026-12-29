@@ -567,6 +567,7 @@ export class MaintenanceService {
             // known by now: it is asked until it does.
             await this.postDistribution.recordPublished(tx, p.id, {
               moderationUnchecked: true,
+              wasScheduled: true,
             });
           })
           .catch((e) => this.logger.warn(`Could not publish post ${p.id}`, e));

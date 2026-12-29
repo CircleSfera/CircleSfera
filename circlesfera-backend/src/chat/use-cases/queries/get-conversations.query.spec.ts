@@ -45,6 +45,8 @@ describe('GetConversationsQuery', () => {
       findFirst?: ReturnType<typeof vi.fn>;
     };
     block: { findMany: ReturnType<typeof vi.fn> };
+    user: { findMany: ReturnType<typeof vi.fn> };
+    post: { findMany: ReturnType<typeof vi.fn> };
     participant: { findMany: ReturnType<typeof vi.fn> };
     restriction: { findMany: ReturnType<typeof vi.fn> };
   };
@@ -58,6 +60,13 @@ describe('GetConversationsQuery', () => {
         findMany: vi.fn(),
       },
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      // Every shared post may be opened, unless a test says otherwise.
+      post: {
+        findMany: vi.fn(async ({ where }) =>
+          where.id.in.map((id: string) => ({ id })),
+        ),
+      },
       // The viewer's own rows: nothing muted or pinned unless a test says so.
       participant: { findMany: vi.fn().mockResolvedValue([]) },
       restriction: { findMany: vi.fn().mockResolvedValue([]) },
@@ -195,6 +204,26 @@ describe('GetConversationsQuery', () => {
       id: 'post-2',
       moderationStatus: 'VISIBLE',
     });
+  });
+
+  it('shows the latest message without a shared post its reader may no longer open', async () => {
+    mockPrisma.conversation.findMany.mockResolvedValue([
+      {
+        id: 'conv-1',
+        messages: [
+          {
+            id: 'msg-1',
+            content: null,
+            post: { id: 'post-closed', moderationStatus: 'VISIBLE' },
+          },
+        ],
+      },
+    ]);
+    mockPrisma.post.findMany.mockResolvedValue([]);
+
+    const [conversation] = await query.execute('prof-1');
+
+    expect(conversation.messages[0].post).toBeNull();
   });
 
   it('keeps the requests with a hidden word in their own list, out of Requests', async () => {

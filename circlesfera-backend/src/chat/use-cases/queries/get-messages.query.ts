@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MediaStatus, Message, Participant, Prisma } from '@prisma/client';
+import { openPostIds } from '../../../common/policies/post-access.policy.js';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../../../common/selects/public-profile.select.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
@@ -112,6 +113,15 @@ export class GetMessagesQuery {
         ...(m.reactions ?? []).map((r: any) => r.profileId),
       ]),
     );
+    // A shared post its reader may no longer open (its author closed it, or
+    // they stopped following a private Profile) shows as unavailable too.
+    const open = profileId
+      ? await openPostIds(
+          this.prisma,
+          profileId,
+          (messages as any[]).flatMap((m: any) => (m.post ? [m.post.id] : [])),
+        )
+      : null;
     const shown = (messages as any[]).map((input: any) => {
       const m = maskMessage(input, blocked, profileId);
       if (m.content) {
@@ -132,7 +142,9 @@ export class GetMessagesQuery {
       // shown to nobody, one its author deleted is in their Recently
       // deleted, and one they archived is in their archive: the message
       // stays, without the post (shown as unavailable).
-      if (m.post && isUnlisted(m.post)) m.post = null;
+      if (m.post && (isUnlisted(m.post) || open?.has(m.post.id) === false)) {
+        m.post = null;
+      }
 
       // A reply quotes its original: a deleted original shows no file
       // either.

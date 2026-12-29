@@ -21,6 +21,7 @@ import {
   SignupCTA,
 } from '../../components/marketing';
 import { SECTION_TITLE } from '../../components/marketing/titles';
+import { OtherPlanHeld } from '../../components/payments/OtherPlanHeld';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
@@ -40,6 +41,7 @@ import { logger } from '../../utils/logger';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
 import {
+  heldPlan,
   isAddOnPlan,
   planFitsProfile,
   planOfLevel,
@@ -177,6 +179,7 @@ export default function Pricing() {
     retry: false,
   });
 
+  const held = heldPlan(billingStatus);
   // The plan of the subscription when there is one; otherwise the plan the
   // Profile's level stands for.
   const isPlanActive = (plan: PlatformPlanDto) => {
@@ -184,17 +187,18 @@ export default function Pricing() {
     if (isAddOnPlan(plan)) {
       return studioProState(billingStatus) === 'held';
     }
-    if (billingStatus?.hasActiveSubscription) {
-      return (
-        billingStatus.subscription?.planName?.toLowerCase() ===
-        plan.name.toLowerCase()
-      );
-    }
+    if (held) return held.planName.toLowerCase() === plan.name.toLowerCase();
     return planOfLevel(currentUser?.verificationLevel, plans)?.id === plan.id;
   };
 
-  const isPlanActiveRef = useRef(isPlanActive);
-  isPlanActiveRef.current = isPlanActive;
+  // One plan at a time: with one held, no other can be bought.
+  const isAnotherHeld = (plan: PlatformPlanDto) =>
+    !!held && !isAddOnPlan(plan) && !isPlanActive(plan);
+
+  const cannotBuy = (plan: PlatformPlanDto) =>
+    isPlanActive(plan) || isAnotherHeld(plan);
+  const cannotBuyRef = useRef(cannotBuy);
+  cannotBuyRef.current = cannotBuy;
 
   // Before paying for a plan: the consent to start at once and the
   // acknowledgement of losing the withdrawal right.
@@ -242,7 +246,7 @@ export default function Pricing() {
     consent.ask((given) => {
       // The billing status may have arrived while the dialog was open: a
       // plan held by then is managed, not bought a second time.
-      if (isPlanActiveRef.current(plan)) {
+      if (cannotBuyRef.current(plan)) {
         navigate(MANAGE_PLAN_PATH);
         return;
       }
@@ -354,12 +358,14 @@ export default function Pricing() {
                 isAuthenticated &&
                 !isActive &&
                 !planFitsProfile(plan, currentUser?.accountType);
+              const anotherHeld = !notForThisProfile && isAnotherHeld(plan);
               // A plan that includes Edits Studio Pro, chosen while the
               // add-on is held: the add-on then ends and its unused part is
               // refunded. Said before paying.
               const endsAddOn =
                 !isActive &&
                 !notForThisProfile &&
+                !anotherHeld &&
                 addOnState === 'held' &&
                 (plan.features ?? []).includes('studio_pro');
 
@@ -442,6 +448,8 @@ export default function Pricing() {
                     <p className="mt-6 text-center text-sm text-white/60">
                       {t('pricingPage.not_in_app')}
                     </p>
+                  ) : anotherHeld && held ? (
+                    <OtherPlanHeld held={held} className="mt-6 text-center" />
                   ) : (
                     <MarketingCTA
                       variant={isRecommended ? 'primary' : 'secondary'}

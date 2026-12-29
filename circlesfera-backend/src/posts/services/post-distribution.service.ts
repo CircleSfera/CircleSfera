@@ -41,6 +41,10 @@ export interface DistributionOptions {
   // check in the background keeps trying for longer, until the service is
   // back.
   moderationUnchecked?: boolean;
+  // When its author invited someone to it as co-author while it waited for
+  // its hour: that invitation is told now, and no later one, which told
+  // itself.
+  invitedAt?: string;
   // Nobody is told of it: it is not shown at the moment.
   untold?: boolean;
 }
@@ -64,6 +68,7 @@ export const POST_PUBLISHED_JOB = 'post-published';
 export interface PostPublishedJob {
   postId: string;
   moderationUnchecked: boolean;
+  invitedAt?: string;
 }
 
 @Injectable()
@@ -83,14 +88,26 @@ export class PostDistributionService {
   async recordPublished(
     tx: Prisma.TransactionClient,
     postId: string,
-    { moderationUnchecked = false } = {},
+    {
+      moderationUnchecked = false,
+      wasScheduled = false,
+    }: { moderationUnchecked?: boolean; wasScheduled?: boolean } = {},
   ): Promise<void> {
+    // Read with its publication: whoever is invited from then on is told by
+    // the invitation itself.
+    const invited = wasScheduled
+      ? await tx.postCollaborator.findUnique({
+          where: { postId, status: 'PENDING' },
+          select: { invitedAt: true },
+        })
+      : null;
     await this.outbox.enqueue(tx, {
       queueName: QUEUE_NAMES.POSTS_PROCESSING,
       eventName: POST_PUBLISHED_JOB,
       payload: {
         postId,
         moderationUnchecked,
+        ...(invited && { invitedAt: invited.invitedAt.toISOString() }),
       } satisfies PostPublishedJob,
       options: { jobId: queueJobId(POST_PUBLISHED_JOB, postId) },
     });
@@ -107,7 +124,10 @@ export class PostDistributionService {
    */
   async sendOut(
     postId: string,
-    options: Pick<DistributionOptions, 'moderationUnchecked'> = {},
+    options: Pick<
+      DistributionOptions,
+      'moderationUnchecked' | 'invitedAt'
+    > = {},
   ): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
@@ -294,6 +314,26 @@ export class PostDistributionService {
         targetType: pending ? 'tag_pending' : 'tag',
         targetId: post.id,
       });
+    }
+
+    if (options.invitedAt) {
+      const invited = await this.prisma.postCollaborator.findUnique({
+        where: {
+          postId: post.id,
+          invitedAt: new Date(options.invitedAt),
+          status: 'PENDING',
+        },
+        select: { profileId: true },
+      });
+      if (invited) {
+        notices.push({
+          recipientId: invited.profileId,
+          senderId: post.profileId,
+          type: NotificationType.COLLAB_INVITE,
+          postId: post.id,
+          notice: { key: 'collab_invited' },
+        });
+      }
     }
 
     for (const notice of notices) {

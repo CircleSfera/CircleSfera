@@ -85,7 +85,9 @@ describe('FeedFanoutProcessor', () => {
     await processor.process(job);
 
     expect(mockPrisma.follow.findMany).toHaveBeenCalled();
-    expect(mockFeedInbox.fanoutToFollowers).not.toHaveBeenCalled();
+    expect(mockFeedInbox.fanoutToFollowers).toHaveBeenCalledOnce();
+    // The author has it in their own.
+    expect(mockFeedInbox.fanoutToFollowers).toHaveBeenCalledWith(['a1'], 'p1');
   });
 
   it('aborts fanout when author is banned or inactive', async () => {
@@ -130,14 +132,14 @@ describe('FeedFanoutProcessor', () => {
     await processor.process(job);
 
     expect(mockPrisma.follow.findMany).toHaveBeenCalledTimes(2);
-    expect(mockFeedInbox.fanoutToFollowers).toHaveBeenCalledTimes(2);
+    expect(mockFeedInbox.fanoutToFollowers).toHaveBeenCalledTimes(3);
     expect(mockFeedInbox.fanoutToFollowers).toHaveBeenNthCalledWith(
-      1,
+      2,
       batch1.map((f) => f.followerId),
       'post-multi',
     );
     expect(mockFeedInbox.fanoutToFollowers).toHaveBeenNthCalledWith(
-      2,
+      3,
       batch2.map((f) => f.followerId),
       'post-multi',
     );
