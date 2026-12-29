@@ -36,6 +36,14 @@ describe('url-sanitizer.util', () => {
     expect(sanitized).not.toContain('plaintext');
   });
 
+  it('redacts the address of a push subscription', () => {
+    expect(
+      sanitizeUrl(
+        '/api/v1/push/unsubscribe?endpoint=https%3A%2F%2Fpush.example%2Fabc',
+      ),
+    ).toBe('/api/v1/push/unsubscribe?endpoint=%5BREDACTED%5D');
+  });
+
   it('handles empty query strings or empty strings safely', () => {
     expect(sanitizeUrl('')).toBe('');
     expect(sanitizeUrl('/api/v1/posts?')).toBe('/api/v1/posts');
