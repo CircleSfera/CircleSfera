@@ -808,7 +808,7 @@ export class StoriesService {
     const authorId = await this.assertCanAccessStory(storyId, viewerProfileId);
     const isAuthor = authorId === viewerProfileId;
     // A story not yet published, or taken down, does not exist for anyone
-    // but its author. An expired one may still be shown in a highlight.
+    // but its author. One that ended was let through by a highlight.
     if (
       !isAuthor &&
       !(await this.prisma.story.count({

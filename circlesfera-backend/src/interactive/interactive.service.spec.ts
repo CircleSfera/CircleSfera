@@ -33,6 +33,7 @@ describe('InteractiveService', () => {
     },
     follow: { findUnique: vi.fn().mockResolvedValue(null) },
     closeFriend: { findUnique: vi.fn().mockResolvedValue(null) },
+    highlightStory: { findMany: vi.fn().mockResolvedValue([]) },
     storySticker: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
@@ -477,7 +478,7 @@ describe('InteractiveService', () => {
     };
     const story = {
       profileId: 'author',
-      expiresAt: new Date('2027-01-01'),
+      expiresAt: new Date(Date.now() + 3_600_000),
       isCloseFriendsOnly: false,
       moderationStatus: 'VISIBLE',
       deletedAt: null,
@@ -505,6 +506,7 @@ describe('InteractiveService', () => {
     it.each([
       ['a private Profile', { profile: { privacyLevel: 'PRIVATE' } }],
       ['close friends only', { isCloseFriendsOnly: true }],
+      ['a day that is over', { expiresAt: new Date(Date.now() - 1000) }],
     ])(
       'takes no vote or answer, and tells nothing, of a story of %s to whoever may not see it',
       async (_whose, closed) => {

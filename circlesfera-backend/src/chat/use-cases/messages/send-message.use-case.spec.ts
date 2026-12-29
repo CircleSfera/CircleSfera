@@ -11,9 +11,15 @@ import { SendMessageUseCase } from './send-message.use-case.js';
 vi.mock('../../../common/policies/post-access.policy.js', () => ({
   assertCanAccessPost: vi.fn(),
 }));
-vi.mock('../../../common/policies/story-access.policy.js', () => ({
-  assertCanAccessStory: vi.fn(),
-}));
+vi.mock(
+  '../../../common/policies/story-access.policy.js',
+  async (original) => ({
+    ...(await original<
+      typeof import('../../../common/policies/story-access.policy.js')
+    >()),
+    assertCanAccessStory: vi.fn(),
+  }),
+);
 
 describe('SendMessageUseCase', () => {
   let useCase: SendMessageUseCase;
@@ -1184,6 +1190,35 @@ describe('SendMessageUseCase', () => {
       )?.[1];
       expect(event.payload.post).toEqual(post);
     });
+
+    it.each([
+      ['still running', 1000, false],
+      ['that ended and a highlight holds', -1000, true],
+    ])(
+      'sends a story %s saying whether its card stays past its end, over the socket too',
+      async (_which, endsIn, openAfterEnd) => {
+        sentBy('sender-1');
+        const story = {
+          id: 'story-1',
+          expiresAt: new Date(Date.now() + endsIn),
+          url: '/uploads/s.jpg',
+        };
+        mockTx.message.create.mockResolvedValue({
+          id: 'm1',
+          sender: { id: 'sender-1', username: 's' },
+          story,
+        });
+
+        const sent = await share({ storyId: 'story-1' });
+
+        const event = mockEventEmitter.emit.mock.calls.findLast(
+          ([name]) => name === 'chat.message.sent',
+        )?.[1];
+        for (const message of [sent, event.payload]) {
+          expect((message as any).story).toEqual({ ...story, openAfterEnd });
+        }
+      },
+    );
 
     it('checks nothing for a message that shares nothing', async () => {
       mockTx.message.create.mockResolvedValue({ id: 'm1' });

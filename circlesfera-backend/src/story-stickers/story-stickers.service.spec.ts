@@ -11,6 +11,13 @@ vi.mock('../common/utils/ssrf.util.js', () => ({
 const AUTHOR = 'author';
 const VIEWER = 'viewer';
 const later = new Date(Date.now() + 3_600_000);
+const ended = {
+  id: 'story-1',
+  profileId: AUTHOR,
+  expiresAt: new Date(Date.now() - 1000),
+  isCloseFriendsOnly: false,
+  profile: { privacyLevel: 'PUBLIC' },
+};
 
 function prismaMock() {
   return {
@@ -18,6 +25,7 @@ function prismaMock() {
     block: { findFirst: vi.fn().mockResolvedValue(null) },
     follow: { findUnique: vi.fn() },
     closeFriend: { findUnique: vi.fn() },
+    highlightStory: { findMany: vi.fn().mockResolvedValue([]) },
     profile: {
       findUnique: vi.fn().mockResolvedValue({ id: 'mentioned' }),
       findMany: vi.fn().mockResolvedValue([]),
@@ -507,15 +515,33 @@ describe('StoryStickersService', () => {
         service.respond(AUTHOR, 'st-1', { optionIndex: 0 }),
       ).rejects.toThrow('CANNOT_ANSWER_OWN_STICKER');
 
-      prisma.story.findUnique.mockResolvedValueOnce({
-        profileId: AUTHOR,
-        expiresAt: new Date(Date.now() - 1000),
-        isCloseFriendsOnly: false,
-        profile: { privacyLevel: 'PUBLIC' },
-      });
+      // One that ended and is still seen in a highlight.
+      prisma.story.findUnique.mockResolvedValueOnce(ended);
+      prisma.highlightStory.findMany.mockResolvedValueOnce([
+        { storyId: 'story-1', highlight: { profileId: AUTHOR } },
+      ]);
       await expect(
         service.respond(VIEWER, 'st-1', { optionIndex: 0 }),
       ).rejects.toThrow('STORY_EXPIRED');
+    });
+
+    it('once the story ended takes no answer and tells no result, as if it were not there', async () => {
+      holds('POLL', poll);
+      prisma.story.findUnique.mockResolvedValue(ended);
+
+      await expect(
+        service.respond(VIEWER, 'st-1', { optionIndex: 0 }),
+      ).rejects.toThrow('Story not found');
+      await expect(service.results(VIEWER, 'st-1')).rejects.toThrow(
+        'Story not found',
+      );
+      expect(prisma.storyStickerResponse.upsert).not.toHaveBeenCalled();
+      expect(prisma.storyStickerResponse.findMany).not.toHaveBeenCalled();
+
+      await expect(service.results(AUTHOR, 'st-1')).resolves.toMatchObject({
+        id: 'st-1',
+        isAuthor: true,
+      });
     });
 
     it('is as private as the story: a blocked viewer finds nothing', async () => {

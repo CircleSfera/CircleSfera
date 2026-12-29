@@ -22,7 +22,7 @@ import { AppException } from '../common/errors/app.exception.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import { SHOWN_COMMENT_STATUSES } from '../common/policies/removed-content.policy.js';
-import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
+import { assertCanReportStory } from '../common/policies/story-access.policy.js';
 import { PUBLIC_USER_SELECT } from '../common/selects/public-user.select.js';
 import {
   canWatchStream,
@@ -106,9 +106,11 @@ export class ReportsService {
         authorProfileId = post.profileId;
         break;
       }
+      // A story also for a while after it ended, by whoever could see it: it
+      // may still be on their screen. The answer says nothing of it.
       case ReportTargetType.STORY: {
         const story = await this.visible(() =>
-          assertCanAccessStory(this.prisma, dto.targetId, reporterId),
+          assertCanReportStory(this.prisma, dto.targetId, reporterId),
         );
         if (!story)
           throw AppException.NotFound(

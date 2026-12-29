@@ -10,6 +10,7 @@ import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
   canSeeStory,
+  STORY_ACCESS_SELECT,
   type StoryAudience,
 } from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -24,10 +25,6 @@ interface PostLikeAccess {
   visibility: Visibility;
   profile?: { privacyLevel?: Visibility } | null;
   moderationStatus?: string;
-}
-
-interface StoryAccess extends StoryAudience {
-  id: string;
 }
 
 // What decides whose a comment is to see within its post.
@@ -80,8 +77,10 @@ interface MessageAccess {
  *
  * Across a block, in either direction, nothing of a post or story is served.
  *
- * Story: whoever may see the story itself (canSeeStory). Staff who moderate
- * content see one for everyone, one held for them and one reported.
+ * Story: whoever may see the story itself (canSeeStory): once it has ended,
+ * its author, and others while a highlight of its author holds it. Staff who
+ * moderate content see one for everyone, one held for them and one reported,
+ * ended or not.
  *
  * Hidden by moderation: the files of a post, story or comment are its
  * author's, and those of staff who moderate content, who also see what is
@@ -354,15 +353,7 @@ export class MediaAuthService {
       // A story's painted layer is the story's as much as its picture.
       this.prisma.story.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'overlayUrl'),
-        select: {
-          id: true,
-          profileId: true,
-          isCloseFriendsOnly: true,
-          scheduledStatus: true,
-          moderationStatus: true,
-          deletedAt: true,
-          profile: { select: { privacyLevel: true } },
-        },
+        select: STORY_ACCESS_SELECT,
       }),
       // A voice note is the message's: personal data, for its conversation.
       this.prisma.message.findMany({
@@ -723,7 +714,7 @@ export class MediaAuthService {
   // A published story staff who moderate content may see: one for everyone,
   // one held for them, or one reported.
   private async isStoryForStaff(
-    story: StoryAccess,
+    story: StoryAudience,
     isStaff: (what: StaffArea) => Promise<boolean>,
   ): Promise<boolean> {
     if (story.scheduledStatus === 'SCHEDULED' || !(await isStaff('content'))) {

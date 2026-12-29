@@ -14,6 +14,8 @@ describe('GetMessagesQuery', () => {
     block: { findMany: ReturnType<typeof vi.fn> };
     user: { findMany: ReturnType<typeof vi.fn> };
     post: { findMany: ReturnType<typeof vi.fn> };
+    story: { findMany: ReturnType<typeof vi.fn> };
+    highlightStory: { findMany: ReturnType<typeof vi.fn> };
   };
   let mockCryptoService: { decrypt: ReturnType<typeof vi.fn> };
 
@@ -30,6 +32,8 @@ describe('GetMessagesQuery', () => {
           where.id.in.map((id: string) => ({ id })),
         ),
       },
+      story: { findMany: vi.fn() },
+      highlightStory: { findMany: vi.fn() },
     };
     mockCryptoService = {
       decrypt: vi.fn((c: string) => `decrypted_${c}`),
@@ -447,5 +451,72 @@ describe('GetMessagesQuery', () => {
       blockedBy: { none: { blockerId: 'me' } },
     });
     expect(m.sender.username).toBe('dan');
+  });
+
+  describe('a story shared in a message', () => {
+    const HOUR = 3_600_000;
+    const sharing = (id: string, over: object = {}) => ({
+      id: `m-${id}`,
+      content: 'enc_look',
+      senderId: 'dan',
+      storyId: id,
+      story: {
+        id,
+        profileId: 'bob',
+        expiresAt: new Date(Date.now() - HOUR),
+        url: `/uploads/${id}.jpg`,
+        thumbnailUrl: `/uploads/${id}_t.webp`,
+        ...over,
+      },
+    });
+    // Those a reader may see by who it is for; which ended is decided after.
+    const stories = [
+      sharing('running', { expiresAt: new Date(Date.now() + HOUR) }),
+      sharing('ended'),
+      sharing('held'),
+      sharing('mine', { profileId: 'me' }),
+      sharing('not-for-me'),
+      { ...sharing('deleted', { profileId: 'me' }), isDeleted: true },
+    ];
+
+    beforeEach(() => {
+      mockPrisma.participant.findFirst.mockResolvedValue({});
+      mockPrisma.message.findMany.mockResolvedValue([...stories].reverse());
+      mockPrisma.story.findMany.mockImplementation(async ({ where }) =>
+        stories
+          .map(({ story }) => story)
+          .filter(({ id }) => where.id.in.includes(id) && id !== 'not-for-me'),
+      );
+      mockPrisma.highlightStory.findMany.mockResolvedValue([
+        { storyId: 'held', highlight: { profileId: 'bob' } },
+      ]);
+    });
+
+    it('goes only to whoever may still see it; the message stays, with no address of it', async () => {
+      const shown = (await query.execute('conv-1', 50, 'me')) as any[];
+
+      expect(
+        shown.map((m) => [m.storyId, m.story?.id, m.story?.openAfterEnd]),
+      ).toEqual([
+        ['running', 'running', false],
+        ['ended', undefined, undefined],
+        ['held', 'held', true],
+        ['mine', 'mine', true],
+        ['not-for-me', undefined, undefined],
+        ['deleted', undefined, undefined],
+      ]);
+      expect(JSON.stringify(shown)).not.toContain('/uploads/ended');
+      expect(JSON.stringify(shown)).not.toContain('/uploads/not-for-me');
+      expect(shown[1].content).toBe('decrypted_enc_look');
+      // One question for the whole page, not one a message.
+      expect(mockPrisma.story.findMany).toHaveBeenCalledOnce();
+      expect(mockPrisma.highlightStory.findMany).toHaveBeenCalledOnce();
+    });
+
+    it('is told to no one when it is not known who reads', async () => {
+      const shown = (await query.execute('conv-1', 50)) as any[];
+      expect(shown.every((m) => m.story === null)).toBe(true);
+      expect(mockPrisma.story.findMany).not.toHaveBeenCalled();
+    });
   });
 });

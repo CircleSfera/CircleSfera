@@ -22,6 +22,7 @@ import { PushService } from '../../../push/push.service.js';
 import { ActionLimitsService } from '../../../trust/action-limits.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
 import { isNotice } from '../../message-kind.js';
+import { SHARED_STORY_INCLUDE, sharedStory } from '../../shared-story.js';
 
 // A conversation with who takes part in it.
 type GroupOrChat = Prisma.ConversationGetPayload<{
@@ -324,11 +325,7 @@ export class SendMessageUseCase {
                 profile: { select: PUBLIC_PROFILE_SELECT },
               },
             },
-            story: {
-              include: {
-                profile: { select: PUBLIC_PROFILE_SELECT },
-              },
-            },
+            story: SHARED_STORY_INCLUDE,
             replyTo: {
               include: {
                 sender: {
@@ -410,6 +407,7 @@ export class SendMessageUseCase {
     const resolvedMessage = {
       ...resolveMediaFields(messageWithoutVoiceMedia),
       voiceUrl: voiceMedia?.url ?? message.voiceUrl,
+      ...(message.story ? { story: sharedStory(message.story) } : {}),
     };
     const payload = { ...resolvedMessage, content, tempId };
 

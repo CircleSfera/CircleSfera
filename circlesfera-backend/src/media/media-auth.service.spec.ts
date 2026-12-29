@@ -14,6 +14,9 @@ const mockStoredFiles = {
   areReadableBy: vi.fn().mockResolvedValue(true),
 };
 
+// When a story that is still being shown ends.
+const LATER = new Date(Date.now() + 3_600_000);
+
 // The file's own rules, for a request that already has a session (the
 // controller refuses every other): a viewer of null is a staff session with
 // no person's session.
@@ -65,6 +68,10 @@ describe('MediaAuthService', () => {
     highlight: {
       findFirst: vi.fn(),
     },
+    // Which highlights hold an ended story: none unless a test says so.
+    highlightStory: {
+      findMany: vi.fn(),
+    },
     user: {
       findMany: vi.fn(),
     },
@@ -95,6 +102,7 @@ describe('MediaAuthService', () => {
     mockPrismaService.$queryRaw.mockResolvedValue([]);
     mockPrismaService.profile.findFirst.mockResolvedValue(null);
     mockPrismaService.highlight.findFirst.mockResolvedValue(null);
+    mockPrismaService.highlightStory.findMany.mockResolvedValue([]);
     mockPrismaService.block.findFirst.mockResolvedValue(null);
     mockPrismaService.profile.findMany.mockResolvedValue([]);
     mockPrismaService.user.findMany.mockResolvedValue([]);
@@ -630,6 +638,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'story-1',
+          expiresAt: LATER,
           profileId: 'author-1',
           isCloseFriendsOnly: false,
           profile: { privacyLevel: 'PUBLIC' },
@@ -648,6 +657,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'story-cf',
+          expiresAt: LATER,
           profileId: 'author-1',
           isCloseFriendsOnly: true,
           profile: { privacyLevel: 'PUBLIC' },
@@ -679,6 +689,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'story-priv',
+          expiresAt: LATER,
           profileId: 'author-1',
           isCloseFriendsOnly: false,
           profile: { privacyLevel: 'PRIVATE' },
@@ -993,6 +1004,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'victim-story',
+          expiresAt: LATER,
           profileId: 'victim-1',
           isCloseFriendsOnly: true,
           profile: { privacyLevel: 'PUBLIC' },
@@ -1022,6 +1034,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'story-1',
+          expiresAt: LATER,
           profileId: 'author-2',
           isCloseFriendsOnly: false,
           profile: { privacyLevel: 'PUBLIC' },
@@ -1055,6 +1068,7 @@ describe('MediaAuthService', () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'story-1',
+          expiresAt: LATER,
           profileId: 'author',
           isCloseFriendsOnly: false,
           moderationStatus: 'VISIBLE',
@@ -1249,6 +1263,33 @@ describe('MediaAuthService', () => {
       expect(await asked(null, content)).toBe(true);
       story({ scheduledStatus: 'SCHEDULED' });
       expect(await asked(null, content)).toBe(false);
+    });
+
+    it('once a story ends keeps its files to its author, whoever sees a highlight of it and staff who moderate content', async () => {
+      story({ expiresAt: new Date(Date.now() - 1000) });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('viewer', live)).toBe(false);
+      expect(await asked('author')).toBe(true);
+      expect(await asked('viewer', content)).toBe(true);
+      expect(await asked(null, content)).toBe(true);
+
+      mockPrismaService.highlightStory.findMany.mockResolvedValue([
+        { storyId: 'story-1', highlight: { profileId: 'author' } },
+      ]);
+      expect(await asked('viewer')).toBe(true);
+      mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+      expect(await asked('viewer')).toBe(false);
+    });
+
+    it('looks for a highlight only for an ended story of someone else', async () => {
+      story();
+      await asked('viewer');
+      story({ expiresAt: new Date(Date.now() - 1000) });
+      await asked('author');
+      expect(mockPrismaService.highlightStory.findMany).not.toHaveBeenCalled();
+
+      await asked('viewer');
+      expect(mockPrismaService.highlightStory.findMany).toHaveBeenCalledOnce();
     });
   });
 

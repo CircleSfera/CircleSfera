@@ -19,7 +19,8 @@ vi.mock('../common/policies/post-access.policy.js', () => ({
   assertCanAccessPost: access.post,
 }));
 vi.mock('../common/policies/story-access.policy.js', () => ({
-  assertCanAccessStory: access.story,
+  // A story is reported for a while after it ends, not only while it is seen.
+  assertCanReportStory: access.story,
 }));
 
 describe('ReportsService', () => {
@@ -587,7 +588,11 @@ describe('ReportsService', () => {
         } as any),
       ).rejects.toThrow(AppException);
 
-      mockPrismaService.story.findUnique.mockResolvedValue({ id: 'story-ok' });
+      mockPrismaService.story.findUnique.mockResolvedValue({
+        id: 'story-ok',
+        profileId: 'author-of-story',
+        expiresAt: new Date(),
+      });
       mockPrismaService.report.create.mockResolvedValue({ id: 'rep-s' });
       const res = await service.create('reporter-1', {
         targetType: ReportTargetType.STORY,
@@ -595,6 +600,14 @@ describe('ReportsService', () => {
         reason: 'NUDITY',
       } as any);
       expect(res.id).toBe('rep-s');
+      // Reporting is no way to read a story: only the report comes back.
+      expect(Object.keys(res).sort()).toEqual([
+        'createdAt',
+        'id',
+        'reason',
+        'status',
+        'targetType',
+      ]);
     });
 
     it('should handle COMMENT target type existence check', async () => {

@@ -242,6 +242,28 @@ describe('StoryViewer', () => {
       expect(screen.getByPlaceholderText('Reply...')).toHaveValue('Hello');
     });
 
+    it('goes on quietly when the story ends while it is on screen', async () => {
+      const user = userEvent.setup();
+      const gone = new Error('Story not found');
+      vi.mocked(storiesApi.markViewed).mockRejectedValue(gone);
+      vi.mocked(storiesApi.getReactions).mockRejectedValue(gone);
+      vi.mocked(storiesApi.addReaction).mockRejectedValue(gone);
+      vi.mocked(chatApi.sendMessage).mockRejectedValue(gone);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await show([story('s1'), story('s2')]);
+
+      await user.click(screen.getByRole('button', { name: 'Like story' }));
+      await user.type(screen.getByPlaceholderText('Reply...'), 'Hello{Enter}');
+      await settle();
+
+      expect(storiesApi.addReaction).toHaveBeenCalledWith('s1', '❤️');
+      expect(chatApi.sendMessage).toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(position()).toMatch(/^Story 1 of 2/);
+      tapAt(280);
+      await waitFor(() => expect(position()).toMatch(/^Story 2 of 2/));
+    });
+
     it('stops the timer of the reaction burst when the viewer closes', async () => {
       const clear = vi.spyOn(globalThis, 'clearTimeout');
       const user = userEvent.setup();

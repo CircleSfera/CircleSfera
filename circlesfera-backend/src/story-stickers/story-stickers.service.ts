@@ -474,7 +474,8 @@ export class StoryStickersService {
   /**
    * A viewer answers a sticker: votes and slider values count once and can
    * be changed (a quiz answer cannot); answers to a question may be several.
-   * Only while the story lasts, and not on one's own story.
+   * Only while the story lasts, and not on one's own story: one that ended
+   * and is still seen in a highlight takes no answer either.
    */
   async respond(
     viewerProfileId: string,
