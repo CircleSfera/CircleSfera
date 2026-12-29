@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getBlockedProfileIds, isBlockedEitherWay } from './block.policy.js';
+import {
+  blockedBetween,
+  getBlockedProfileIds,
+  isBlockedEitherWay,
+} from './block.policy.js';
 
 /** A database with the accounts' audiences and the blocks given. */
 function db(
@@ -60,6 +64,36 @@ describe('isBlockedEitherWay', () => {
       true,
     );
     await expect(isBlockedEitherWay(db(both), 'a', 'b')).resolves.toBe(false);
+  });
+});
+
+describe('blockedBetween', () => {
+  it('answers for each pair of two groups as isBlockedEitherWay, in one read', async () => {
+    const blocks = [
+      { blockerId: 'a', blockedId: 'b' },
+      { blockerId: 'c', blockedId: 'a' },
+    ];
+    const reader = db({ a: false, b: false, c: false, test: true }, blocks);
+    const others = ['a', 'b', 'c', 'test', 'unknown'];
+
+    const isBlocked = await blockedBetween(reader, ['a', 'b'], others);
+
+    for (const one of ['a', 'b']) {
+      for (const other of others) {
+        expect([one, other, isBlocked(one, other)]).toEqual([
+          one,
+          other,
+          await isBlockedEitherWay(reader, one, other),
+        ]);
+      }
+    }
+    expect(others.map((other) => isBlocked('a', other))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

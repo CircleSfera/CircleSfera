@@ -393,6 +393,14 @@ export default function StoryViewer({
     particleTimers.current.push(timer);
   };
 
+  // A story may end, or be taken down, while it is on screen: someone who
+  // reacts to it or answers it then is told why nothing was sent.
+  const tellIfGone = (error: unknown) => {
+    if (apiErrorCode(error) === 'STORY_NOT_FOUND') {
+      toast.error(t('errors.codes.STORY_NOT_FOUND'), { id: 'story-gone' });
+    }
+  };
+
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
     try {
@@ -414,6 +422,7 @@ export default function StoryViewer({
       );
     } catch (error) {
       logger.error('Failed to toggle like', error);
+      tellIfGone(error);
     }
   };
 
@@ -440,6 +449,7 @@ export default function StoryViewer({
       if (apiErrorCode(error) === 'MESSAGE_REQUESTS_OFF') {
         toast.error(t('errors.codes.MESSAGE_REQUESTS_OFF'));
       }
+      tellIfGone(error);
     } finally {
       setIsSendingReply(false);
     }

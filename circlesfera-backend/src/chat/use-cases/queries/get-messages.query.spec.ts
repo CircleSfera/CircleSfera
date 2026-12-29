@@ -469,13 +469,14 @@ describe('GetMessagesQuery', () => {
         ...over,
       },
     });
-    // Those a reader may see by who it is for; which ended is decided after.
+    const later = { expiresAt: new Date(Date.now() + HOUR) };
     const stories = [
-      sharing('running', { expiresAt: new Date(Date.now() + HOUR) }),
+      sharing('running', later),
+      sharing('running-held', later),
       sharing('ended'),
       sharing('held'),
       sharing('mine', { profileId: 'me' }),
-      sharing('not-for-me'),
+      sharing('not-for-me', { ...later, moderationStatus: 'HIDDEN' }),
       { ...sharing('deleted', { profileId: 'me' }), isDeleted: true },
     ];
 
@@ -485,11 +486,14 @@ describe('GetMessagesQuery', () => {
       mockPrisma.story.findMany.mockImplementation(async ({ where }) =>
         stories
           .map(({ story }) => story)
-          .filter(({ id }) => where.id.in.includes(id) && id !== 'not-for-me'),
+          .filter(({ id }) => where.id.in.includes(id)),
       );
-      mockPrisma.highlightStory.findMany.mockResolvedValue([
-        { storyId: 'held', highlight: { profileId: 'bob' } },
-      ]);
+      mockPrisma.highlightStory.findMany.mockResolvedValue(
+        ['held', 'running-held'].map((storyId) => ({
+          storyId,
+          highlight: { profileId: 'bob' },
+        })),
+      );
     });
 
     it('goes only to whoever may still see it; the message stays, with no address of it', async () => {
@@ -499,6 +503,7 @@ describe('GetMessagesQuery', () => {
         shown.map((m) => [m.storyId, m.story?.id, m.story?.openAfterEnd]),
       ).toEqual([
         ['running', 'running', false],
+        ['running-held', 'running-held', true],
         ['ended', undefined, undefined],
         ['held', 'held', true],
         ['mine', 'mine', true],
@@ -507,7 +512,7 @@ describe('GetMessagesQuery', () => {
       ]);
       expect(JSON.stringify(shown)).not.toContain('/uploads/ended');
       expect(JSON.stringify(shown)).not.toContain('/uploads/not-for-me');
-      expect(shown[1].content).toBe('decrypted_enc_look');
+      expect(shown[2].content).toBe('decrypted_enc_look');
       // One question for the whole page, not one a message.
       expect(mockPrisma.story.findMany).toHaveBeenCalledOnce();
       expect(mockPrisma.highlightStory.findMany).toHaveBeenCalledOnce();

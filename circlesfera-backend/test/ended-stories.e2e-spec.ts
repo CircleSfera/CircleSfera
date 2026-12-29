@@ -7,11 +7,13 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { StoryArchiveErasureService } from '../src/archive/story-archive-erasure.service.js';
 import {
   canSeeStory,
-  openStoryIds,
+  openStories,
   REPORTABLE_AFTER_END_MS,
   STORY_ACCESS_SELECT,
+  storyViewers,
 } from '../src/common/policies/story-access.policy.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
@@ -68,6 +70,8 @@ describe('Ended stories (e2e)', () => {
       .set('x-csrf-token', csrfToken)
       .set('Cookie', [csrfCookie, cookie])
       .send(body);
+
+  const errorCodeOf = (res: request.Response): unknown => res.body.errorCode;
 
   const ago = (ms: number) => new Date(Date.now() - ms);
   const later = () => new Date(Date.now() + 60 * 60 * 1000);
@@ -242,12 +246,26 @@ describe('Ended stories (e2e)', () => {
       viewer.id,
       friend.id,
     );
-    const share = () =>
+    const share = (over: object = {}) =>
       send('post', '/chat/messages', viewer.cookie, {
         conversationId,
         content: 'Look',
         storyId: story.id,
+        ...over,
       });
+    // What the event over the socket says of the story, and the answer.
+    const told = async () => {
+      const emit = vi.spyOn(app.get(EventEmitter2), 'emit');
+      try {
+        const { body } = await share().expect(201);
+        const [, event] = emit.mock.calls.find(
+          ([name]) => name === 'chat.message.sent',
+        ) as unknown as [string, { payload: { story: object } }];
+        return [body.story, event.payload.story];
+      } finally {
+        emit.mockRestore();
+      }
+    };
     const read = async (cookie: string) =>
       (
         await send(
@@ -256,23 +274,28 @@ describe('Ended stories (e2e)', () => {
           cookie,
         ).expect(200)
       ).body[0];
-    const emit = vi.spyOn(app.get(EventEmitter2), 'emit');
-    try {
-      await share().expect(201);
-      const [, event] = emit.mock.calls.find(
-        ([name]) => name === 'chat.message.sent',
-      ) as unknown as [string, { payload: { story: object } }];
-      expect(event.payload.story).toMatchObject({
+    for (const shared of [
+      ...(await told()),
+      (await read(friend.cookie)).story,
+    ]) {
+      expect(shared).toMatchObject({
         id: story.id,
+        url: story.url,
         openAfterEnd: false,
       });
-    } finally {
-      emit.mockRestore();
+      for (const kept of ['moderationStatus', 'overlayUrl', 'lastsHours']) {
+        expect(shared).not.toHaveProperty(kept);
+      }
     }
-    expect((await read(friend.cookie)).story).toMatchObject({
-      id: story.id,
-      url: story.url,
-    });
+    // In a highlight before it ends: its card will stay.
+    const { id: early } = await highlight(story.id);
+    for (const shared of [
+      ...(await told()),
+      (await read(friend.cookie)).story,
+    ]) {
+      expect(shared).toMatchObject({ id: story.id, openAfterEnd: true });
+    }
+    await prisma.highlight.delete({ where: { id: early } });
 
     await end(story);
 
@@ -285,7 +308,14 @@ describe('Ended stories (e2e)', () => {
       });
       expect(JSON.stringify(message)).not.toContain('/uploads/');
     }
-    await share().expect(404);
+    // With the code the app words it by, a post they can see sent with it too.
+    const { id: postId } = await prisma.post.create({
+      data: { profileId: viewer.id },
+    });
+    for (const refused of [await share(), await share({ postId })]) {
+      expect(refused.status).toBe(404);
+      expect(errorCodeOf(refused)).toBe('STORY_NOT_FOUND');
+    }
     // Nor by its author, to someone who may not see it any more.
     await send('post', '/chat/messages', author.cookie, {
       recipientId: friend.id,
@@ -299,6 +329,129 @@ describe('Ended stories (e2e)', () => {
       openAfterEnd: true,
     });
     await share().expect(201);
+  });
+
+  it('takes no vote or answer in a highlight, through the old routes or the new one', async () => {
+    const story = await newStory({ expiresAt: ago(1000) });
+    await highlight(story.id);
+    const [{ id: stickerId }] = story.stickers;
+    const { id: qnaBoxId } = await prisma.storySticker.create({
+      data: {
+        storyId: story.id,
+        kind: 'QUESTION',
+        settings: { prompt: 'Ask' },
+      },
+    });
+
+    for (const [path, body] of [
+      ['/interactive/poll/vote', { pollId: stickerId, optionIndex: 0 }],
+      ['/interactive/qna/answer', { qnaBoxId, answerText: 'Hi' }],
+      [`/stories/stickers/${stickerId}/responses`, { optionIndex: 0 }],
+    ] as const) {
+      const refused = await send('post', path, viewer.cookie, body);
+      expect([path, refused.status, errorCodeOf(refused)]).toEqual([
+        path,
+        400,
+        'STORY_EXPIRED',
+      ]);
+    }
+    expect(
+      await prisma.storyStickerResponse.count({
+        where: { sticker: { storyId: story.id } },
+      }),
+    ).toBe(0);
+  });
+
+  it('does not close a file its author still shows elsewhere, unless it is closed for another reason', async () => {
+    const story = await newStory({ expiresAt: ago(1000) });
+    const file = async (url = story.url, cookie = viewer.cookie) =>
+      (
+        await send('get', '/media/auth-check', cookie).set(
+          'x-original-uri',
+          url,
+        )
+      ).status;
+    expect(await file()).toBe(403);
+
+    const post = await prisma.post.create({
+      data: {
+        profileId: author.id,
+        media: { create: { url: story.url, type: 'image' } },
+      },
+    });
+    expect(await file()).toBe(204);
+    for (const closed of [
+      { isCloseFriendsOnly: true },
+      { moderationStatus: 'HIDDEN' },
+    ] as const) {
+      await prisma.story.update({ where: { id: story.id }, data: closed });
+      expect(await file()).toBe(403);
+      await prisma.story.update({
+        where: { id: story.id },
+        data: { isCloseFriendsOnly: false, moderationStatus: 'VISIBLE' },
+      });
+    }
+    // One of someone else that names the file opens nothing.
+    await prisma.post.update({
+      where: { id: post.id },
+      data: { profileId: viewer.id },
+    });
+    expect(await file()).toBe(403);
+    await prisma.post.delete({ where: { id: post.id } });
+
+    // The same file, in another story still running.
+    const { id: again } = await newStory({ url: story.url });
+    expect(await file()).toBe(204);
+    await prisma.story.delete({ where: { id: again } });
+    expect(await file()).toBe(403);
+
+    // Its cover stays that of a highlight it is no longer in, and only that.
+    const cover = story.thumbnailUrl as string;
+    const { id: kept } = await highlight(
+      (await newStory({ expiresAt: ago(1000) })).id,
+    );
+    await prisma.highlight.update({
+      where: { id: kept },
+      data: { coverUrl: cover },
+    });
+    expect(await file(cover)).toBe(204);
+    expect(await file()).toBe(403);
+    // Emptied, the highlight is shown to nobody else.
+    await prisma.highlightStory.deleteMany({ where: { highlightId: kept } });
+    expect(await file(cover)).toBe(403);
+    expect(await file(cover, author.cookie)).toBe(204);
+  });
+
+  it('not kept in the archive waits for the report on it to be decided before it is erased', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const unkept = await newAccount();
+    await prisma.profile.update({
+      where: { id: unkept.id },
+      data: { saveStoriesToArchive: false, storyArchiveOffAt: ago(DAY) },
+    });
+    const own = { profileId: unkept.id, expiresAt: ago(60 * 1000) };
+    const [reported, plain] = [await newStory(own), await newStory(own)];
+    const { body: report } = await send('post', '/reports', viewer.cookie, {
+      targetType: 'STORY',
+      targetId: reported.id,
+      reason: 'SPAM',
+    }).expect(201);
+    const night = async () => {
+      await app.get(StoryArchiveErasureService).eraseUnkept();
+      const left = await prisma.story.findMany({
+        where: { profileId: unkept.id },
+      });
+      return left.map(({ id }) => id);
+    };
+    const decide = (status: 'REVIEWING' | 'REJECTED') =>
+      prisma.report.update({ where: { id: report.id }, data: { status } });
+
+    expect(await night()).toEqual([reported.id]);
+    expect(await prisma.story.count({ where: { id: plain.id } })).toBe(0);
+    await decide('REVIEWING');
+    expect(await night()).toEqual([reported.id]);
+    await decide('REJECTED');
+    expect(await night()).toEqual([]);
   });
 
   it('is decided the same for one story and for many at once, whoever looks', async () => {
@@ -353,8 +506,7 @@ describe('Ended stories (e2e)', () => {
       where: { id: { in: ids } },
       select: STORY_ACCESS_SELECT,
     });
-    const counts: number[] = [];
-    for (const who of [
+    const everyone = [
       author,
       closed,
       viewer,
@@ -363,13 +515,22 @@ describe('Ended stories (e2e)', () => {
       friend,
       blocked,
       blocking,
-    ]) {
+    ].map(({ id }) => id);
+    const viewersOf = new Map<string, Set<string>>();
+    for (const id of ids) {
+      viewersOf.set(id, (await storyViewers(prisma, id, everyone)).viewers);
+    }
+    const counts: number[] = [];
+    for (const who of everyone) {
       const one: string[] = [];
       for (const row of rows) {
-        if (await canSeeStory(prisma, row, who.id)) one.push(row.id);
+        if (await canSeeStory(prisma, row, who)) one.push(row.id);
       }
-      const many = await openStoryIds(prisma, who.id, ids);
-      expect([...many].sort()).toEqual(one.sort());
+      const many = await openStories(prisma, who, ids);
+      expect([...many.keys()].sort()).toEqual(one.sort());
+      expect(ids.filter((id) => viewersOf.get(id)?.has(who)).sort()).toEqual(
+        one,
+      );
       counts.push(one.length);
     }
     // Of the 18 each has: its own but two removed and two deleted. Of someone

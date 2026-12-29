@@ -45,6 +45,46 @@ export async function isBlockedEitherWay(
   return Boolean(block);
 }
 
+/**
+ * The answer of isBlockedEitherWay for each Profile of one group against each
+ * of another, read at once.
+ */
+export async function blockedBetween(
+  db: BlockReader,
+  group: string[],
+  others: string[],
+): Promise<(profileA: string, profileB: string) => boolean> {
+  const [audiences, blocks] = await Promise.all([
+    profileAudiences(db, [...group, ...others]),
+    db.block.findMany({
+      where: {
+        OR: [
+          { blockerId: { in: group }, blockedId: { in: others } },
+          { blockerId: { in: others }, blockedId: { in: group } },
+        ],
+      },
+      select: { blockerId: true, blockedId: true },
+    }),
+  ]);
+  const pairs = new Set(
+    blocks.flatMap(({ blockerId, blockedId }) => [
+      `${blockerId} ${blockedId}`,
+      `${blockedId} ${blockerId}`,
+    ]),
+  );
+  return (profileA, profileB) => {
+    if (profileA === profileB) return false;
+    const audienceA = audiences.get(profileA);
+    const audienceB = audiences.get(profileB);
+    return (
+      (audienceA !== undefined &&
+        audienceB !== undefined &&
+        audienceA !== audienceB) ||
+      pairs.has(`${profileA} ${profileB}`)
+    );
+  };
+}
+
 // Profile ids that `profileId` has blocked or been blocked by.
 export async function getBlockedProfileIds(
   db: BlockReader,

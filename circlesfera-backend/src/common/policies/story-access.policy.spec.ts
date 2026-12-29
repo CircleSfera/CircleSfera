@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertCanAccessStory,
   assertCanReportStory,
+  assertTakesAnswers,
+  couldSeeStory,
   isRunning,
-  openStoryIds,
+  openStories,
   REPORTABLE_AFTER_END_MS,
+  storyViewers,
 } from './story-access.policy.js';
 
 describe('assertCanAccessStory', () => {
@@ -13,9 +16,9 @@ describe('assertCanAccessStory', () => {
   const endedAgo = (ms: number) => new Date(Date.now() - ms);
   const prisma = {
     story: { findUnique: vi.fn(), findMany: vi.fn() },
-    follow: { findUnique: vi.fn() },
-    closeFriend: { findUnique: vi.fn() },
-    block: { findFirst: vi.fn() },
+    follow: { findUnique: vi.fn(), findMany: vi.fn() },
+    closeFriend: { findUnique: vi.fn(), findMany: vi.fn() },
+    block: { findFirst: vi.fn(), findMany: vi.fn() },
     highlightStory: { findMany: vi.fn() },
     // Who is a Test Account: nobody here.
     user: { findMany: vi.fn() },
@@ -34,6 +37,7 @@ describe('assertCanAccessStory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.block.findFirst.mockResolvedValue(null);
+    prisma.block.findMany.mockResolvedValue([]);
     prisma.user.findMany.mockResolvedValue([]);
     prisma.highlightStory.findMany.mockResolvedValue([]);
   });
@@ -218,49 +222,171 @@ describe('assertCanAccessStory', () => {
       expect(await reports()).toBe('author');
     });
 
-    it('is told for many stories at once with one look at the highlights', async () => {
-      const row = (id: string, over = {}) => ({
-        id,
-        profileId: 'author',
-        expiresAt: endedAgo(1),
-        ...over,
-      });
-      prisma.story.findMany.mockResolvedValue([
-        row('running', { expiresAt }),
-        row('mine', { profileId: 'viewer' }),
-        row('ended'),
-        row('held'),
-      ]);
-      prisma.highlightStory.findMany.mockResolvedValue([
-        held('author', 'held'),
-      ]);
-
-      const asked = ['running', 'mine', 'ended', 'held', 'held', 'gone'];
-      const open = await openStoryIds(prisma as never, 'viewer', asked);
-
-      expect([...open]).toEqual(['running', 'mine', 'held']);
-      expect(prisma.story.findMany).toHaveBeenCalledOnce();
-      const [{ where }] = prisma.story.findMany.mock.calls[0];
-      expect(where.id.in).toEqual([...new Set(asked)]);
-      expect(prisma.highlightStory.findMany).toHaveBeenCalledOnce();
-      expect(
-        prisma.highlightStory.findMany.mock.calls[0][0].where.storyId.in,
-      ).toEqual(['ended', 'held']);
+    it('is told apart from one closed for another reason', async () => {
+      const could = (over = {}) =>
+        couldSeeStory(
+          prisma as never,
+          story({ expiresAt: endedAgo(1), ...over }) as never,
+          'viewer',
+        );
+      expect(await could()).toBe(true);
+      expect(await could({ moderationStatus: 'HIDDEN' })).toBe(false);
+      expect(await could({ isCloseFriendsOnly: true })).toBe(false);
+      prisma.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+      expect(await could()).toBe(false);
     });
 
-    it('looks at no highlight when none of them ended', async () => {
+    it('takes no vote or answer', () => {
+      expect(() => assertTakesAnswers({ expiresAt })).not.toThrow();
+      expect(() => assertTakesAnswers({ expiresAt: endedAgo(1) })).toThrow(
+        'STORY_EXPIRED',
+      );
+    });
+  });
+
+  it('answers the same, with the code the app words it by, for any reason', async () => {
+    const refused: unknown[] = [];
+    for (const found of [
+      null,
+      story({ moderationStatus: 'HIDDEN' }),
+      story({ isCloseFriendsOnly: true }),
+      story({ expiresAt: endedAgo(1) }),
+    ]) {
+      prisma.story.findUnique.mockResolvedValue(found);
+      await assertCanAccessStory(prisma as never, 's1', 'viewer').catch(
+        (error: NotFoundException) => refused.push(error.getResponse()),
+      );
+    }
+    expect(refused).toEqual(
+      Array(4).fill({
+        errorCode: 'STORY_NOT_FOUND',
+        message: 'Story not found',
+      }),
+    );
+  });
+
+  describe('for many at once, with one read of each thing', () => {
+    const held = (storyId: string) => ({
+      storyId,
+      highlight: { profileId: 'author' },
+    });
+    const readOnce = () => {
+      for (const read of [
+        prisma.highlightStory.findMany,
+        prisma.block.findMany,
+        prisma.follow.findMany,
+        prisma.closeFriend.findMany,
+      ]) {
+        expect(read).toHaveBeenCalledOnce();
+      }
+      expect(prisma.block.findFirst).not.toHaveBeenCalled();
+      expect(prisma.follow.findUnique).not.toHaveBeenCalled();
+      expect(prisma.closeFriend.findUnique).not.toHaveBeenCalled();
+    };
+
+    it('tells which stories a Profile may see, and which stay open past their end', async () => {
+      const ended = { expiresAt: endedAgo(1) };
+      const isPrivate = { profile: { privacyLevel: 'PRIVATE' } };
       prisma.story.findMany.mockResolvedValue([
-        { id: 'running', profileId: 'author', expiresAt },
+        story({ id: 'running' }),
+        story({ id: 'running-held' }),
+        story({ id: 'mine', profileId: 'viewer' }),
+        story({ id: 'ended', ...ended }),
+        story({ id: 'held', ...ended }),
+        story({ id: 'followed', profileId: 'followed', ...isPrivate }),
+        story({ id: 'not-followed', profileId: 'private', ...isPrivate }),
+        story({ id: 'friends', profileId: 'pal', isCloseFriendsOnly: true }),
+        story({ id: 'not-friends', isCloseFriendsOnly: true }),
+        story({ id: 'blocked', profileId: 'blocked' }),
       ]);
-      const open = await openStoryIds(prisma as never, 'viewer', ['running']);
-      expect([...open]).toEqual(['running']);
-      expect(prisma.highlightStory.findMany).not.toHaveBeenCalled();
+      prisma.highlightStory.findMany.mockResolvedValue([
+        held('held'),
+        held('running-held'),
+      ]);
+      prisma.follow.findMany.mockResolvedValue([
+        { followerId: 'viewer', followingId: 'followed' },
+      ]);
+      prisma.closeFriend.findMany.mockResolvedValue([
+        { profileId: 'pal', friendId: 'viewer' },
+      ]);
+      prisma.block.findMany.mockResolvedValue([
+        { blockerId: 'blocked', blockedId: 'viewer' },
+      ]);
+
+      const asked = ['running', 'mine', 'held', 'held', 'gone'];
+      const open = await openStories(prisma as never, 'viewer', asked);
+
+      expect(
+        [...open].map(([id, { openAfterEnd }]) => [id, openAfterEnd]),
+      ).toEqual([
+        ['running', false],
+        ['running-held', true],
+        ['mine', true],
+        ['held', true],
+        ['followed', false],
+        ['friends', false],
+      ]);
+      expect(prisma.story.findMany).toHaveBeenCalledOnce();
+      expect(prisma.story.findMany.mock.calls[0][0].where.id.in).toEqual([
+        ...new Set(asked),
+      ]);
+      readOnce();
+      expect(prisma.follow.findMany.mock.calls[0][0].where).toEqual({
+        followerId: { in: ['viewer'] },
+        followingId: { in: ['followed', 'private'] },
+        status: 'ACCEPTED',
+      });
     });
 
     it('asks nothing for no story', async () => {
-      const open = await openStoryIds(prisma as never, 'viewer', []);
+      const open = await openStories(prisma as never, 'viewer', []);
       expect(open.size).toBe(0);
       expect(prisma.story.findMany).not.toHaveBeenCalled();
+    });
+
+    it('tells which Profiles may see a story', async () => {
+      prisma.story.findUnique.mockResolvedValue(
+        story({
+          isCloseFriendsOnly: true,
+          profile: { privacyLevel: 'PRIVATE' },
+        }),
+      );
+      const all = ['author', 'both', 'follower', 'friend', 'blocked'];
+      prisma.follow.findMany.mockResolvedValue(
+        ['both', 'follower', 'blocked'].map((followerId) => ({
+          followerId,
+          followingId: 'author',
+        })),
+      );
+      prisma.closeFriend.findMany.mockResolvedValue(
+        ['both', 'friend', 'blocked'].map((friendId) => ({
+          profileId: 'author',
+          friendId,
+        })),
+      );
+      prisma.block.findMany.mockResolvedValue([
+        { blockerId: 'author', blockedId: 'blocked' },
+      ]);
+
+      const seen = await storyViewers(prisma as never, 's1', all);
+
+      expect([...seen.viewers]).toEqual(['author', 'both']);
+      expect(seen.openAfterEnd).toBe(false);
+      expect(prisma.story.findUnique).toHaveBeenCalledOnce();
+      readOnce();
+
+      prisma.highlightStory.findMany.mockResolvedValue([held('s1')]);
+      expect(await storyViewers(prisma as never, 's1', all)).toMatchObject({
+        openAfterEnd: true,
+      });
+    });
+
+    it('finds nobody for a story that is not there', async () => {
+      prisma.story.findUnique.mockResolvedValue(null);
+      expect(await storyViewers(prisma as never, 'x', ['viewer'])).toEqual({
+        viewers: new Set(),
+        openAfterEnd: false,
+      });
     });
   });
 });

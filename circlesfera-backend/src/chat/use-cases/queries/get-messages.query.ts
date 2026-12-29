@@ -2,13 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MediaStatus, Message, Participant, Prisma } from '@prisma/client';
 import { openPostIds } from '../../../common/policies/post-access.policy.js';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
-import { openStoryIds } from '../../../common/policies/story-access.policy.js';
+import { openStories } from '../../../common/policies/story-access.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../../../common/selects/public-profile.select.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { blockedWithViewer, maskMessage } from '../../blocked-participants.js';
 import { ChatAuthorizationService } from '../../services/chat-authorization.service.js';
-import { SHARED_STORY_INCLUDE, sharedStory } from '../../shared-story.js';
+import { SHARED_STORY } from '../../shared-story.js';
 
 // How many messages a conversation shows at first, and how many more each
 // time the person scrolls up to the top.
@@ -79,7 +79,7 @@ export class GetMessagesQuery {
             profile: { select: PUBLIC_PROFILE_SELECT },
           },
         },
-        story: SHARED_STORY_INCLUDE,
+        story: SHARED_STORY,
         replyTo: {
           include: {
             sender: {
@@ -127,7 +127,7 @@ export class GetMessagesQuery {
       : null;
     // Nor one shared as a story: it ended and no highlight holds it, or its
     // reader is no longer among those it is for. With no reader, none is.
-    const openStories = await openStoryIds(
+    const stories = await openStories(
       this.prisma,
       profileId ?? '',
       profileId
@@ -158,11 +158,11 @@ export class GetMessagesQuery {
         m.post = null;
       }
       // The message keeps saying that it shared a story, with nothing of it.
+      // One the reader may see says whether it stays open past its end: a
+      // chat may be open then, and the app closes the card by itself.
       if (m.story) {
-        m.story =
-          openStories.has(m.story.id) && !m.isDeleted
-            ? sharedStory(m.story)
-            : null;
+        const open = stories.get(m.story.id);
+        m.story = open && !m.isDeleted ? { ...m.story, ...open } : null;
       }
 
       // A reply quotes its original: a deleted original shows no file

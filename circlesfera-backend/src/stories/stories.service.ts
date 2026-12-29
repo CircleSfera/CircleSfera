@@ -32,7 +32,10 @@ import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { allowedTargets } from '../common/policies/interaction.policy.js';
 import { hasPlanFeature } from '../common/policies/plan-feature.policy.js';
 import { NOT_REMOVED } from '../common/policies/removed-content.policy.js';
-import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
+import {
+  assertCanAccessStory,
+  storyNotFound,
+} from '../common/policies/story-access.policy.js';
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
@@ -820,7 +823,7 @@ export class StoriesService {
         },
       }))
     ) {
-      throw new NotFoundException('Story not found');
+      throw storyNotFound();
     }
     const own = isAuthor ? {} : { profileId: viewerProfileId };
     const cappedLimit = Math.min(limit, 100);

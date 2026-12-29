@@ -1,22 +1,25 @@
-import { NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   type ModerationStatus,
   type Prisma,
   type ScheduledPostStatus,
   Visibility,
 } from '@prisma/client';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import { isBlockedEitherWay, visibleToViewerWhere } from './block.policy.js';
-import {
-  isGone,
-  NOT_REMOVED,
-  SHOWN_STORY_STATUSES,
-} from './removed-content.policy.js';
+import { blockedBetween, isBlockedEitherWay } from './block.policy.js';
+import { isGone } from './removed-content.policy.js';
 
-type PrismaReader = Pick<
-  PrismaService,
-  'story' | 'follow' | 'closeFriend' | 'block' | 'highlightStory'
+type StoryReader = Pick<
+  Prisma.TransactionClient,
+  | 'story'
+  | 'follow'
+  | 'closeFriend'
+  | 'block'
+  | 'highlightStory'
+  | 'profile'
+  | 'user'
 >;
+type AudienceReader = Omit<StoryReader, 'story'>;
 
 /** What decides who sees a story. */
 export interface StoryAudience {
@@ -60,6 +63,28 @@ export function isRunning(
 }
 
 /**
+ * A story takes votes and answers only while it lasts: one that ended and is
+ * still seen in a highlight takes none.
+ */
+export function assertTakesAnswers(
+  story: Pick<StoryAudience, 'expiresAt'>,
+): void {
+  if (!isRunning(story)) throw new BadRequestException('STORY_EXPIRED');
+}
+
+/**
+ * The answer to whoever may not see a story, the same for every reason and
+ * for a story that does not exist, so that none is revealed. Its code is what
+ * the app words it by.
+ */
+export function storyNotFound(): NotFoundException {
+  return new NotFoundException({
+    errorCode: ErrorCode.STORY_NOT_FOUND,
+    message: 'Story not found',
+  });
+}
+
+/**
  * Viewing, reacting to, answering or sharing a story requires the same access
  * as seeing it: not hidden or removed by moderation, no block either way, a
  * follow for private accounts, close-friend membership for
@@ -68,11 +93,11 @@ export function isRunning(
  * never revealed. Answers the author and when the story ends.
  */
 export function assertCanAccessStory(
-  prisma: PrismaReader,
+  db: StoryReader,
   storyId: string,
   viewerProfileId: string,
 ): Promise<{ profileId: string; expiresAt: Date }> {
-  return assertSees(prisma, storyId, viewerProfileId, 0);
+  return assertSees(db, storyId, viewerProfileId, 0);
 }
 
 /**
@@ -80,87 +105,126 @@ export function assertCanAccessStory(
  * after its end by whoever could see it until then. It opens nothing else.
  */
 export function assertCanReportStory(
-  prisma: PrismaReader,
+  db: StoryReader,
   storyId: string,
   reporterProfileId: string,
 ): Promise<{ profileId: string }> {
-  return assertSees(
-    prisma,
-    storyId,
-    reporterProfileId,
-    REPORTABLE_AFTER_END_MS,
-  );
+  return assertSees(db, storyId, reporterProfileId, REPORTABLE_AFTER_END_MS);
 }
 
 /** Whether a Profile may see a story already read: the rule of all of them. */
 export function canSeeStory(
-  prisma: Omit<PrismaReader, 'story'>,
+  db: AudienceReader,
   story: StoryAudience,
   viewerProfileId: string,
 ): Promise<boolean> {
-  return sees(prisma, story, viewerProfileId, 0);
+  return sees(story, viewerProfileId, askedFacts(db), 0);
 }
 
 /**
- * Which of these stories the viewer may see now, for a list that already read
- * them (stories shared in a conversation): the rule of canSeeStory, asked for
- * all of them at once.
+ * Whether a Profile may see a story, or could if it had not ended: tells one
+ * closed only by its end from one closed for any other reason.
  */
-export async function openStoryIds(
-  db: Parameters<typeof visibleToViewerWhere>[0] &
-    Pick<Prisma.TransactionClient, 'story' | 'highlightStory'>,
+export function couldSeeStory(
+  db: AudienceReader,
+  story: StoryAudience,
+  viewerProfileId: string,
+): Promise<boolean> {
+  return sees(story, viewerProfileId, askedFacts(db), Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Which of these stories a Profile may see now, for a list of them (those
+ * shared in a conversation), read at once. Each with whether it stays open to
+ * that Profile past its end: its own, or one a highlight of its author holds.
+ */
+export async function openStories(
+  db: StoryReader,
   viewerProfileId: string,
   storyIds: string[],
-): Promise<Set<string>> {
-  if (storyIds.length === 0) return new Set();
+): Promise<Map<string, { openAfterEnd: boolean }>> {
+  const open = new Map<string, { openAfterEnd: boolean }>();
+  if (storyIds.length === 0) return open;
   const stories = await db.story.findMany({
-    where: {
-      id: { in: [...new Set(storyIds)] },
-      AND: [NOT_REMOVED, await audienceWhere(db, viewerProfileId)],
-    },
-    select: { id: true, profileId: true, expiresAt: true },
+    where: { id: { in: [...new Set(storyIds)] } },
+    select: STORY_ACCESS_SELECT,
   });
-  const ofOthersEnded = stories.filter(
-    (story) => story.profileId !== viewerProfileId && !isRunning(story),
-  );
-  const highlighted = await inHighlights(db, ofOthersEnded);
-  return new Set(
-    stories
-      .filter(
-        (story) => !ofOthersEnded.includes(story) || highlighted.has(story.id),
-      )
-      .map(({ id }) => id),
-  );
+  const facts = await readFacts(db, stories, [viewerProfileId]);
+  for (const story of stories) {
+    if (!(await sees(story, viewerProfileId, facts, 0))) continue;
+    open.set(story.id, {
+      openAfterEnd:
+        story.profileId === viewerProfileId || (await facts.isHeld(story)),
+    });
+  }
+  return open;
+}
+
+/**
+ * Which of these Profiles may see a story, read at once, and whether it stays
+ * open to all of them past its end: a highlight of its author holds it.
+ */
+export async function storyViewers(
+  db: StoryReader,
+  storyId: string,
+  profileIds: string[],
+): Promise<{ viewers: Set<string>; openAfterEnd: boolean }> {
+  const viewers = new Set<string>();
+  const story = await db.story.findUnique({
+    where: { id: storyId },
+    select: STORY_ACCESS_SELECT,
+  });
+  if (!story) return { viewers, openAfterEnd: false };
+  const facts = await readFacts(db, [story], profileIds);
+  for (const profileId of profileIds) {
+    if (await sees(story, profileId, facts, 0)) viewers.add(profileId);
+  }
+  return { viewers, openAfterEnd: await facts.isHeld(story) };
 }
 
 // `keptFor`: how long after its end, in ms, a story still counts as shown.
 async function assertSees(
-  prisma: PrismaReader,
+  db: StoryReader,
   storyId: string,
   viewerProfileId: string,
   keptFor: number,
 ): Promise<{ profileId: string; expiresAt: Date }> {
-  const story = await prisma.story.findUnique({
+  const story = await db.story.findUnique({
     where: { id: storyId },
     select: STORY_ACCESS_SELECT,
   });
-  if (!story || !(await sees(prisma, story, viewerProfileId, keptFor))) {
-    throw new NotFoundException('Story not found');
+  if (
+    !story ||
+    !(await sees(story, viewerProfileId, askedFacts(db), keptFor))
+  ) {
+    throw storyNotFound();
   }
   return { profileId: story.profileId, expiresAt: story.expiresAt };
 }
 
+// What the rule asks about a story and who looks at it.
+type Answer = boolean | Promise<boolean>;
+interface AudienceFacts {
+  /** A highlight of its author holds it. */
+  isHeld(story: StoryAudience): Answer;
+  isBlocked(viewerProfileId: string, authorId: string): Answer;
+  follows(viewerProfileId: string, authorId: string): Answer;
+  isCloseFriend(viewerProfileId: string, authorId: string): Answer;
+}
+
+// Who sees a story: the only place it is decided.
 async function sees(
-  prisma: Omit<PrismaReader, 'story'>,
   story: StoryAudience,
   viewerProfileId: string,
+  facts: AudienceFacts,
   keptFor: number,
 ): Promise<boolean> {
+  const { profileId: authorId } = story;
   // A story removed by moderation is kept for six months, and one its author
   // deleted waits in their Recently deleted: both are shown to nobody here,
   // the author included.
   if (isGone(story)) return false;
-  if (story.profileId === viewerProfileId) return true;
+  if (authorId === viewerProfileId) return true;
 
   // Hidden by moderation, or still to be published: its author's only.
   if (
@@ -172,49 +236,107 @@ async function sees(
   }
 
   // Once it has ended, only a highlight of its author shows it to others.
+  if (!isRunning(story, Date.now() - keptFor) && !(await facts.isHeld(story))) {
+    return false;
+  }
+  if (await facts.isBlocked(viewerProfileId, authorId)) return false;
   if (
-    !isRunning(story, Date.now() - keptFor) &&
-    !(await inHighlights(prisma, [story])).has(story.id)
+    story.profile?.privacyLevel === Visibility.PRIVATE &&
+    !(await facts.follows(viewerProfileId, authorId))
   ) {
     return false;
   }
+  return (
+    !story.isCloseFriendsOnly ||
+    (await facts.isCloseFriend(viewerProfileId, authorId))
+  );
+}
 
-  if (
-    await isBlockedEitherWay(
-      prisma as PrismaService,
-      viewerProfileId,
-      story.profileId,
-    )
-  ) {
-    return false;
-  }
-
-  if (story.profile?.privacyLevel === Visibility.PRIVATE) {
-    const follow = await prisma.follow.findUnique({
-      where: {
-        followerId_followingId: {
-          followerId: viewerProfileId,
-          followingId: story.profileId,
+// For one story and one viewer: each thing is looked up only if it is asked.
+function askedFacts(db: AudienceReader): AudienceFacts {
+  return {
+    isHeld: async (story) => (await inHighlights(db, [story])).has(story.id),
+    isBlocked: (viewerProfileId, authorId) =>
+      isBlockedEitherWay(db, viewerProfileId, authorId),
+    follows: async (viewerProfileId, authorId) => {
+      const follow = await db.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: viewerProfileId,
+            followingId: authorId,
+          },
         },
-      },
-      select: { status: true },
-    });
-    if (follow?.status !== 'ACCEPTED') return false;
-  }
-
-  if (story.isCloseFriendsOnly) {
-    const closeFriend = await prisma.closeFriend.findUnique({
-      where: {
-        profileId_friendId: {
-          profileId: story.profileId,
-          friendId: viewerProfileId,
+        select: { status: true },
+      });
+      return follow?.status === 'ACCEPTED';
+    },
+    isCloseFriend: async (viewerProfileId, authorId) =>
+      !!(await db.closeFriend.findUnique({
+        where: {
+          profileId_friendId: {
+            profileId: authorId,
+            friendId: viewerProfileId,
+          },
         },
-      },
-      select: { id: true },
-    });
-    if (!closeFriend) return false;
-  }
-  return true;
+        select: { id: true },
+      })),
+  };
+}
+
+// For several stories or viewers: everything is read first, in one query each.
+async function readFacts(
+  db: AudienceReader,
+  stories: StoryAudience[],
+  viewerIds: string[],
+): Promise<AudienceFacts> {
+  const authorsOf = (some: StoryAudience[]) => [
+    ...new Set(some.map((story) => story.profileId)),
+  ];
+  const authors = authorsOf(stories);
+  const privateAuthors = authorsOf(
+    stories.filter(
+      (story) => story.profile?.privacyLevel === Visibility.PRIVATE,
+    ),
+  );
+  const closeFriendsOf = authorsOf(
+    stories.filter((story) => story.isCloseFriendsOnly),
+  );
+  const [held, isBlocked, follows, closeFriends] = await Promise.all([
+    inHighlights(db, stories),
+    blockedBetween(db, viewerIds, authors),
+    privateAuthors.length === 0
+      ? []
+      : db.follow.findMany({
+          where: {
+            followerId: { in: viewerIds },
+            followingId: { in: privateAuthors },
+            status: 'ACCEPTED',
+          },
+          select: { followerId: true, followingId: true },
+        }),
+    closeFriendsOf.length === 0
+      ? []
+      : db.closeFriend.findMany({
+          where: {
+            profileId: { in: closeFriendsOf },
+            friendId: { in: viewerIds },
+          },
+          select: { profileId: true, friendId: true },
+        }),
+  ]);
+  const following = new Set(
+    follows.map((row) => `${row.followerId} ${row.followingId}`),
+  );
+  const friends = new Set(
+    closeFriends.map((row) => `${row.friendId} ${row.profileId}`),
+  );
+  return {
+    isHeld: (story) => held.has(story.id),
+    isBlocked,
+    follows: (viewerId, authorId) => following.has(`${viewerId} ${authorId}`),
+    isCloseFriend: (viewerId, authorId) =>
+      friends.has(`${viewerId} ${authorId}`),
+  };
 }
 
 // Of these stories, those in a highlight of their own author, in one query.
@@ -224,7 +346,6 @@ async function inHighlights(
   db: Pick<Prisma.TransactionClient, 'highlightStory'>,
   stories: Array<Pick<StoryAudience, 'id' | 'profileId'>>,
 ): Promise<Set<string>> {
-  if (stories.length === 0) return new Set();
   const authorOf = new Map(stories.map((story) => [story.id, story.profileId]));
   const held = await db.highlightStory.findMany({
     where: {
@@ -238,43 +359,4 @@ async function inHighlights(
       .filter((row) => authorOf.get(row.storyId) === row.highlight.profileId)
       .map((row) => row.storyId),
   );
-}
-
-// Who a story is for, as a filter on many of them at once: the same as `sees`
-// but for its end, which is decided apart. Removed and deleted ones are left
-// to the caller (NOT_REMOVED).
-async function audienceWhere(
-  db: Parameters<typeof visibleToViewerWhere>[0],
-  viewerProfileId: string,
-): Promise<Prisma.StoryWhereInput> {
-  return {
-    OR: [
-      { profileId: viewerProfileId },
-      {
-        moderationStatus: SHOWN_STORY_STATUSES,
-        scheduledStatus: 'PUBLISHED',
-        profile: {
-          AND: [
-            await visibleToViewerWhere(db, viewerProfileId),
-            {
-              OR: [
-                { privacyLevel: { not: Visibility.PRIVATE } },
-                {
-                  followers: {
-                    some: { followerId: viewerProfileId, status: 'ACCEPTED' },
-                  },
-                },
-              ],
-            },
-          ],
-        },
-        OR: [
-          { isCloseFriendsOnly: false },
-          {
-            profile: { closeFriends: { some: { friendId: viewerProfileId } } },
-          },
-        ],
-      },
-    ],
-  };
 }

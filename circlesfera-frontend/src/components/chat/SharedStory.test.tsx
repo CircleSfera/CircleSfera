@@ -95,13 +95,14 @@ describe('SharedStory', () => {
     expectClosed();
   });
 
-  it('stays open past its end for its author, and when it was given after it', () => {
+  it('stays open past its end for its author, and when a highlight keeps it', () => {
     const { unmount } = renderCard(storyOf(), 'author');
     pass(2 * HOUR);
     expect(screen.getByRole('button')).toBeInTheDocument();
     unmount();
 
     renderCard(storyOf({ openAfterEnd: true }));
+    pass(2 * HOUR);
     expect(screen.getByRole('button')).toBeInTheDocument();
   });
 });

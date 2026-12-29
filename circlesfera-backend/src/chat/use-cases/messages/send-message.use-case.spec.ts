@@ -2,7 +2,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../../../common/policies/post-access.policy.js';
-import { assertCanAccessStory } from '../../../common/policies/story-access.policy.js';
+import { storyViewers } from '../../../common/policies/story-access.policy.js';
 import type { CryptoService } from '../../../common/services/crypto.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { PushService } from '../../../push/push.service.js';
@@ -17,7 +17,7 @@ vi.mock(
     ...(await original<
       typeof import('../../../common/policies/story-access.policy.js')
     >()),
-    assertCanAccessStory: vi.fn(),
+    storyViewers: vi.fn(),
   }),
 );
 
@@ -1108,13 +1108,18 @@ describe('SendMessageUseCase', () => {
         shared.storyId,
       );
 
+    const everyone = ['sender-1', 'friend-1', 'friend-2'];
+    const seenBy = (viewers: string[], openAfterEnd = false) =>
+      vi
+        .mocked(storyViewers)
+        .mockResolvedValue({ viewers: new Set(viewers), openAfterEnd });
+
     beforeEach(() => {
       vi.mocked(assertCanAccessPost)
         .mockReset()
         .mockResolvedValue({} as never);
-      vi.mocked(assertCanAccessStory)
-        .mockReset()
-        .mockResolvedValue({} as never);
+      vi.mocked(storyViewers).mockReset();
+      seenBy(everyone);
       mockTx.conversation.findUnique.mockResolvedValue(conversation);
     });
 
@@ -1124,8 +1129,8 @@ describe('SendMessageUseCase', () => {
 
       expect(
         vi.mocked(assertCanAccessPost).mock.calls.map((c) => c[2]),
-      ).toEqual(['sender-1', 'friend-1', 'friend-2']);
-      expect(assertCanAccessStory).not.toHaveBeenCalled();
+      ).toEqual(everyone);
+      expect(storyViewers).not.toHaveBeenCalled();
     });
 
     it('refuses, as not found, a post the sender cannot see', async () => {
@@ -1139,10 +1144,44 @@ describe('SendMessageUseCase', () => {
       expect(mockTx.message.create).not.toHaveBeenCalled();
     });
 
+    it('refuses, as not found, a story the sender cannot see, even with a post they can see', async () => {
+      seenBy(['friend-1', 'friend-2']);
+
+      for (const postId of [undefined, 'post-1']) {
+        const error = await share({ postId, storyId: 'story-1' }).catch(
+          (e) => e,
+        );
+        expect(error.getResponse()).toMatchObject({
+          errorCode: 'STORY_NOT_FOUND',
+        });
+      }
+      expect(mockTx.message.create).not.toHaveBeenCalled();
+    });
+
+    it('asks once who sees a story, for everyone in the conversation', async () => {
+      mockTx.message.create.mockResolvedValue({ id: 'm1' });
+      await share({ storyId: 'story-1' }).catch(() => undefined);
+
+      expect(storyViewers).toHaveBeenCalledOnce();
+      expect(storyViewers).toHaveBeenCalledWith(mockTx, 'story-1', everyone);
+      // Nothing moderation or its author alone knows goes with it.
+      const { story } = mockTx.message.create.mock.calls[0][0].include;
+      expect(Object.keys(story.select).sort()).toEqual([
+        'createdAt',
+        'expiresAt',
+        'id',
+        'isCloseFriendsOnly',
+        'mediaType',
+        'profile',
+        'profileId',
+        'standardUrl',
+        'thumbnailUrl',
+        'url',
+      ]);
+    });
+
     it('refuses a story someone in the conversation cannot see, without saying who', async () => {
-      vi.mocked(assertCanAccessStory)
-        .mockResolvedValueOnce({} as never)
-        .mockRejectedValueOnce(new Error('Story not found'));
+      seenBy(['sender-1', 'friend-2']);
 
       const error = await share({ storyId: 'story-1' }).catch((e) => e);
 
@@ -1192,17 +1231,14 @@ describe('SendMessageUseCase', () => {
     });
 
     it.each([
-      ['still running', 1000, false],
-      ['that ended and a highlight holds', -1000, true],
+      ['no highlight holds', false],
+      ['a highlight holds', true],
     ])(
       'sends a story %s saying whether its card stays past its end, over the socket too',
-      async (_which, endsIn, openAfterEnd) => {
+      async (_which, openAfterEnd) => {
         sentBy('sender-1');
-        const story = {
-          id: 'story-1',
-          expiresAt: new Date(Date.now() + endsIn),
-          url: '/uploads/s.jpg',
-        };
+        seenBy(everyone, openAfterEnd);
+        const story = { id: 'story-1', url: '/uploads/s.jpg' };
         mockTx.message.create.mockResolvedValue({
           id: 'm1',
           sender: { id: 'sender-1', username: 's' },
@@ -1225,7 +1261,7 @@ describe('SendMessageUseCase', () => {
       await share({}).catch(() => undefined);
 
       expect(assertCanAccessPost).not.toHaveBeenCalled();
-      expect(assertCanAccessStory).not.toHaveBeenCalled();
+      expect(storyViewers).not.toHaveBeenCalled();
     });
   });
 });
