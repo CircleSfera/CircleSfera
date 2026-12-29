@@ -962,6 +962,22 @@ jobs:
               fi
             fi
 
+            # The indexes on text are built with the order of the system
+            # library inside the Postgres image, so they are built again when
+            # an image brings another one: an old one could miss a row, and
+            # the weekly restore drill could not make its database. It does
+            # nothing while the library is the same, locks no table and
+            # comes after the move above. A failure alerts and leaves the
+            # index as it was; the next deploy tries again.
+            echo "--- Applying follow-text-order ---"
+            if ! timeout 300 docker exec -e APPLY=1 "$(data_compose ps -q backend)" \
+              node scripts/follow-text-order.ts; then
+              echo "  FAIL follow-text-order"
+              if [ -n "$DEPLOY_WEBHOOK" ]; then
+                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment done*: some indexes of the database could not be built again for the system library it runs on. See the deploy log; the next deploy tries again."}' "$DEPLOY_WEBHOOK" || true
+              fi
+            fi
+
             # The memory caps of Postgres and Redis, and Redis's maxmemory and
             # its policy, as docker-compose.prod.yml declares them. Compose
             # applies them only when it creates the container, which the move

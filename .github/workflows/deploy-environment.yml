@@ -492,6 +492,10 @@ jobs:
             # on every deploy.
             docker exec -e APPLY=1 "$BACKEND" node scripts/publish-help-articles.ts \
               || echo "The help articles of ${ENV_NAME} could not be published in full: see above."
+            # The indexes on text, built again when the database runs on
+            # another system library, as production does on every deploy.
+            timeout 300 docker exec -e APPLY=1 "$BACKEND" node scripts/follow-text-order.ts \
+              || echo "Some indexes of ${ENV_NAME} could not be built again: see above."
 
             # The signed-in smoke check, with the environment's own Test
             # Accounts: put in place again on every deploy, the smoke account
