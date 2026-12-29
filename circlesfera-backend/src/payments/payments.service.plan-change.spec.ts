@@ -122,6 +122,7 @@ describe('PaymentsService: changing plan', () => {
   let stripe: { [name: string]: ReturnType<typeof vi.fn> };
   let prisma: any;
   let service: PaymentsService;
+  let syncTier: ReturnType<typeof vi.fn>;
   const row = () => rows[0];
 
   const hold = (planId: string, interval: 'month' | 'year' = 'month') => {
@@ -192,6 +193,44 @@ describe('PaymentsService: changing plan', () => {
     item().current_period_start = seconds(PERIOD_END);
     item().current_period_end = seconds(new Date('2027-01-01T00:00:00.000Z'));
   };
+  // The provider can end the plan and refund these paid invoices, newest first.
+  const withdrawable = (paid: Row[]) => {
+    stripe.latestPaidInvoice.mockImplementation(async () => paid[0] ?? null);
+    Object.assign(stripe, {
+      endSubscriptionNow: vi.fn().mockResolvedValue(undefined),
+      paidInvoices: vi.fn().mockResolvedValue(paid),
+      refundSubscriptionPayment: vi.fn(
+        async ({ paymentIntentId, amountInCents }: Row) => ({
+          refund: { id: `re_${paymentIntentId}`, currency: 'eur' },
+          refundedCents: amountInCents,
+        }),
+      ),
+    });
+    emails.sendPlanWithdrawnEmail = vi.fn().mockResolvedValue(undefined);
+  };
+  const refuseRefundOf = (refused: string, reason: unknown) => {
+    stripe.refundSubscriptionPayment = vi.fn(
+      async ({ paymentIntentId, amountInCents }: Row) => {
+        if (paymentIntentId === refused) throw reason;
+        return {
+          refund: { id: `re_${paymentIntentId}`, currency: 'eur' },
+          refundedCents: amountInCents,
+        };
+      },
+    );
+  };
+  const paidInvoice = (over: Row = {}): Row => ({
+    id: 'in_1',
+    totalCents: 399,
+    amountPaidCents: 399,
+    paidCents: 399,
+    creditCents: 0,
+    currency: 'eur',
+    periodStart: PERIOD_START,
+    periodEnd: PERIOD_END,
+    paymentIntentId: 'pi_1',
+    ...over,
+  });
   const up = (planId: string, amountDueCents = owedToday) =>
     service.changePlan('u_1', 'prof_1', {
       planId,
@@ -279,6 +318,14 @@ describe('PaymentsService: changing plan', () => {
       $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
     };
     stripe = {
+      // The last paid invoice, unless a test says otherwise, is that of the
+      // period running.
+      latestPaidInvoice: vi.fn(async () =>
+        paidInvoice({
+          periodStart: new Date(item().current_period_start * 1000),
+          periodEnd: new Date(item().current_period_end * 1000),
+        }),
+      ),
       assertPaymentsEnabled: vi.fn().mockResolvedValue(undefined),
       getSubscription: vi.fn(async () => structuredClone(provider)),
       getSubscriptionWithInvoice: vi.fn(async () => structuredClone(provider)),
@@ -306,6 +353,7 @@ describe('PaymentsService: changing plan', () => {
       sendPlanChangedEmail: vi.fn().mockResolvedValue(undefined),
       sendPlanChangeComingEmail: vi.fn().mockResolvedValue(undefined),
     };
+    syncTier = vi.fn().mockResolvedValue(undefined);
     service = new PaymentsService(
       ...([] as unknown as ConstructorParameters<typeof PaymentsService>),
     );
@@ -313,7 +361,7 @@ describe('PaymentsService: changing plan', () => {
       prisma,
       stripeService: stripe,
       emailService: emails,
-      usersService: { syncUserTier: vi.fn().mockResolvedValue(undefined) },
+      usersService: { syncUserTier: syncTier },
       logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
   });
@@ -509,16 +557,130 @@ describe('PaymentsService: changing plan', () => {
       item().price = priceAt('creator_month');
       item().current_period_start = seconds(NOW);
       mark({ moved_to_plan: 'creator' });
-      Object.assign(stripe, {
-        latestPaidInvoice: vi.fn().mockResolvedValue(null),
-        endSubscriptionNow: vi.fn().mockResolvedValue(undefined),
-        paidInvoices: vi.fn().mockResolvedValue([]),
-      });
+      withdrawable([]);
+      stripe.latestPaidInvoice.mockResolvedValue(null);
       // Past the 14 days of the plan it had, not of the one just paid.
-      await service.withdrawPlan('u_1', 'prof_1').catch((err) => {
-        expect(err.errorCode).not.toBe('WITHDRAWAL_PERIOD_ENDED');
+      await service.withdrawPlan('u_1', 'prof_1');
+      expect(row()).toMatchObject({
+        planId: 'creator',
+        contractStartedAt: NOW,
+        withdrawnAt: NOW,
       });
-      expect(row().contractStartedAt).toEqual(NOW);
+      // By the name of the plan just paid.
+      expect(emails.sendPlanWithdrawnEmail.mock.calls[0][1]).toBe('Creator');
+    });
+
+    describe('withdrawn from at once', () => {
+      // 1,499 less the 266 left of the 399 paid before.
+      const moved = paidInvoice({
+        id: 'in_2',
+        totalCents: 1233,
+        amountPaidCents: 1233,
+        paidCents: 1233,
+        creditCents: 266,
+        periodStart: NOW,
+        periodEnd: new Date('2026-12-11T00:00:00.000Z'),
+        paymentIntentId: 'pi_2',
+      });
+      const refunded = () =>
+        stripe.refundSubscriptionPayment.mock.calls.map(([asked]) => [
+          asked.paymentIntentId,
+          asked.amountInCents,
+        ]);
+
+      it('gives back both what it cost and what was taken off for the plan before, each to its payment', async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice(), paidInvoice({ id: 'in_0' })]);
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(refunded()).toEqual([
+          ['pi_2', 1233],
+          ['pi_1', 266],
+        ]);
+        const keys = stripe.refundSubscriptionPayment.mock.calls.map(
+          ([asked]) => asked.idempotencyKey,
+        );
+        expect(new Set(keys).size).toBe(2);
+        expect(row()).toMatchObject({
+          withdrawalRefundCents: 1499,
+          withdrawalRefundId: 're_pi_2,re_pi_1',
+          withdrawalOwedByStaffCents: 0,
+        });
+      });
+
+      it('after two changes, follows the credit to the first payment', async () => {
+        await up('creator');
+        withdrawable([
+          { ...moved, id: 'in_3', creditCents: 1499, paymentIntentId: 'pi_3' },
+          moved,
+          paidInvoice(),
+        ]);
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(refunded()).toEqual([
+          ['pi_3', 1233],
+          ['pi_2', 1233],
+          ['pi_1', 266],
+        ]);
+      });
+
+      it('an earlier payment paid from the balance, or that can no longer be refunded, is left to staff', async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice({ paymentIntentId: null })]);
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(refunded()).toEqual([['pi_2', 1233]]);
+        expect(row().withdrawalOwedByStaffCents).toBe(266);
+
+        hold('plus');
+        await up('creator');
+        withdrawable([moved, paidInvoice()]);
+        refuseRefundOf('pi_1', { type: 'StripeInvalidRequestError' });
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(row()).toMatchObject({
+          withdrawnAt: NOW,
+          withdrawalRefundCents: 1233,
+          withdrawalOwedByStaffCents: 266,
+        });
+      });
+
+      it('marks nothing while the provider cannot answer for one of them', async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice()]);
+        refuseRefundOf('pi_1', new Error('no answer'));
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+        expect(row().withdrawnAt).toBeNull();
+      });
+
+      it('a late notice of the change tells nothing of a plan that ended', async () => {
+        await up('creator');
+        const late = structuredClone(provider);
+        hold('plus');
+        row().withdrawnAt = NOW;
+        provider = late;
+        emails.sendPlanChangedEmail.mockClear();
+        await notice();
+        expect(row().planId).toBe('plus');
+        expect(emails.sendPlanChangedEmail).not.toHaveBeenCalled();
+      });
+    });
+
+    it('is told to the payer even when what follows fails', async () => {
+      syncTier.mockRejectedValueOnce(new Error('no answer'));
+      await expect(up('creator')).rejects.toThrow('no answer');
+      expect(emails.sendPlanChangedEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not made, nor shown, minutes before the renewal', async () => {
+      vi.setSystemTime(new Date(PERIOD_END.getTime() - 5 * 60_000));
+      const renewing = { errorCode: 'PLAN_RENEWING' };
+      await expect(
+        service.previewPlanChange('u_1', 'prof_1', 'creator'),
+      ).rejects.toMatchObject(renewing);
+      await expect(up('creator')).rejects.toMatchObject(renewing);
+      await expect(
+        service.switchPlanToYearly('u_1', 'prof_1'),
+      ).rejects.toMatchObject(renewing);
+      expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
 
     it('an email that fails leaves the change as it is', async () => {
@@ -875,25 +1037,28 @@ describe('PaymentsService: changing plan', () => {
     expect(row()).toMatchObject({ planId: 'plus', billingInterval: 'year' });
   });
 
-  it.each(['draft', 'open'])(
-    'a renewal not paid yet (%s) is not credited',
-    async (status) => {
-      provider.latest_invoice = { status };
-      await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'creator'),
-      ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
-      await expect(up('creator')).rejects.toMatchObject({
-        errorCode: 'PLAN_RENEWING',
-      });
-      await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
-      ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
-      expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
-      provider.latest_invoice = { status: 'paid' };
-      await up('creator');
-      expect(row().planId).toBe('creator');
-    },
-  );
+  it.each([
+    ['nothing was ever paid', () => null],
+    [
+      'its renewal waits for the charge, or was given up',
+      () => paidInvoice({ periodEnd: PERIOD_START }),
+    ],
+  ])('a period nobody paid is not credited: %s', async (_label, lastPaid) => {
+    stripe.latestPaidInvoice.mockImplementation(async () => lastPaid());
+    await expect(
+      service.previewPlanChange('u_1', 'prof_1', 'creator'),
+    ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
+    await expect(up('creator')).rejects.toMatchObject({
+      errorCode: 'PLAN_RENEWING',
+    });
+    await expect(
+      service.switchPlanToYearly('u_1', 'prof_1'),
+    ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
+    expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+    stripe.latestPaidInvoice.mockImplementation(async () => paidInvoice());
+    await up('creator');
+    expect(row().planId).toBe('creator');
+  });
 
   it('waits for a payment of another move that may still go through', async () => {
     provider.pending_update = {

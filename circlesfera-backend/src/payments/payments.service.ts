@@ -1027,14 +1027,16 @@ export class PaymentsService {
         throw err;
       },
     );
-    const { refund, refundedCents } = await this.settleWithdrawal(
+    const { refunds, refundedCents, currency } = await this.settleWithdrawal(
       subscription,
       owed,
     );
 
-    // What the card could not take is the team's to pay back.
-    const owedByStaffCents =
-      owed.owedByStaffCents + Math.max(0, owed.refundCents - refundedCents);
+    // What the cards could not take is the team's to pay back.
+    const owedByStaffCents = Math.max(
+      0,
+      owed.owedByStaffCents + owed.refundCents - refundedCents,
+    );
     const now = new Date();
     const { count } = await this.prisma.platformSubscription.updateMany({
       // Never on an add-on whose end in a plan has recorded the refunds
@@ -1047,7 +1049,7 @@ export class PaymentsService {
       data: {
         withdrawnAt: now,
         withdrawalRefundCents: refundedCents,
-        withdrawalRefundId: refund?.id ?? null,
+        withdrawalRefundId: refunds.length ? refunds.join(',') : null,
         withdrawalOwedByStaffCents: owedByStaffCents,
         withdrawalFinishedAt: now,
         providerStartedAt: owed.startedAt,
@@ -1070,7 +1072,7 @@ export class PaymentsService {
           platformSubscriptionId: subscription.id,
           stripeSubscriptionId: subscription.stripeSubscriptionId,
           paymentIntentId: owed.paymentIntentId,
-          refundId: refund?.id ?? null,
+          refundIds: refunds,
           owedByStaffCents,
         },
       });
@@ -1078,35 +1080,75 @@ export class PaymentsService {
     await this.emailWithdrawal(
       subscription,
       refundedCents,
-      refund?.currency ?? null,
+      currency,
       owedByStaffCents,
     );
     return this.getBillingStatus(userId, profileId);
   }
 
   // Ends the plan at the provider, voids its open invoices and refunds the
-  // unused part to the card. When a step fails nothing is marked: it is
-  // reported, and the person is told to try again, which finishes it.
+  // unused part to the card: from the last payment and, when a change of plan
+  // took off what an earlier one had paid, from that one too. When a step
+  // fails nothing is marked: it is reported, and the person is told to try
+  // again, which finishes it. An earlier payment that can no longer be
+  // refunded is left to staff.
   private async settleWithdrawal(
     subscription: { id: string; stripeSubscriptionId: string },
-    owed: { refundCents: number; paymentIntentId: string | null },
-  ): Promise<SubscriptionPaymentRefund> {
+    owed: {
+      refundCents: number;
+      paymentIntentId: string | null;
+      earlier: { paymentIntentId: string; refundCents: number }[];
+    },
+  ): Promise<{
+    refunds: string[];
+    refundedCents: number;
+    currency: string | null;
+  }> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     try {
       await this.endAtProvider(stripeSubscriptionId);
       await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
-      if (owed.refundCents > 0 && owed.paymentIntentId) {
-        return await this.stripeService.refundSubscriptionPayment({
-          paymentIntentId: owed.paymentIntentId,
-          amountInCents: owed.refundCents,
-          idempotencyKey: withdrawalRefundKey(stripeSubscriptionId),
+      const key = withdrawalRefundKey(stripeSubscriptionId);
+      const refundTo = (
+        paymentIntentId: string,
+        amountInCents: number,
+        idempotencyKey: string,
+      ) =>
+        this.stripeService.refundSubscriptionPayment({
+          paymentIntentId,
+          amountInCents,
+          idempotencyKey,
           metadata: {
             reason: 'withdrawal',
             platformSubscriptionId: subscription.id,
           },
         });
+      const made: SubscriptionPaymentRefund[] = [];
+      if (owed.refundCents > 0 && owed.paymentIntentId) {
+        made.push(await refundTo(owed.paymentIntentId, owed.refundCents, key));
       }
-      return { refund: null, refundedCents: 0 };
+      for (const part of owed.earlier) {
+        try {
+          made.push(
+            await refundTo(
+              part.paymentIntentId,
+              part.refundCents,
+              `${key}-${part.paymentIntentId}`,
+            ),
+          );
+        } catch (err) {
+          if (!refundRefusedForGood(err)) throw err;
+          this.logger.warn(
+            `An earlier payment of subscription ${subscription.id} could not be refunded (${classifyStripeError(err)}); it is left to staff`,
+          );
+        }
+      }
+      const given = made.flatMap(({ refund }) => (refund ? [refund] : []));
+      return {
+        refunds: given.map((refund) => refund.id),
+        refundedCents: made.reduce((sum, one) => sum + one.refundedCents, 0),
+        currency: given[0]?.currency ?? null,
+      };
     } catch (err) {
       this.logger.error(
         `Withdrawal of subscription ${subscription.id} could not be settled at the provider (${classifyStripeError(err)}); the person can try again`,
@@ -1133,8 +1175,8 @@ export class PaymentsService {
   // effort: the withdrawal already stands.
   private async emailWithdrawal(
     subscription: {
+      id: string;
       userId: string | null;
-      planId: string;
       profileId: string | null;
     },
     refundedCents: number,
@@ -1142,16 +1184,18 @@ export class PaymentsService {
     owedByStaffCents: number,
   ): Promise<void> {
     try {
-      const [payer, plan, profile] = await Promise.all([
+      const [payer, withdrawn, profile] = await Promise.all([
         subscription.userId
           ? this.prisma.user.findUnique({
               where: { id: subscription.userId },
               select: { email: true },
             })
           : null,
-        this.prisma.platformPlan.findUnique({
-          where: { id: subscription.planId },
-          select: { name: true, currency: true },
+        // The plan as the row says it now: a change just paid may have
+        // reached it with this withdrawal.
+        this.prisma.platformSubscription.findUnique({
+          where: { id: subscription.id },
+          select: { plan: { select: { name: true, currency: true } } },
         }),
         subscription.profileId
           ? this.prisma.profile.findUnique({
@@ -1160,6 +1204,7 @@ export class PaymentsService {
             })
           : null,
       ]);
+      const plan = withdrawn?.plan;
       if (payer?.email && plan) {
         await this.emailService.sendPlanWithdrawnEmail(
           payer.email,
@@ -1222,6 +1267,7 @@ export class PaymentsService {
     owedByStaffCents: number;
     invoiceId: string | null;
     paymentIntentId: string | null;
+    earlier: { paymentIntentId: string; refundCents: number }[];
     startedAt: Date;
   }> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
@@ -1238,29 +1284,27 @@ export class PaymentsService {
     let windowFrom = subscription.contractStartedAt ?? startedAt;
     const now = Date.now();
     // A move just paid whose notice is not processed yet: the row is still
-    // what it was. Before refusing, the provider is read and the row brought
-    // in line, so what was just paid can be withdrawn from. When the provider
+    // what it was. The provider is read and the row brought in line, so what
+    // was just paid can be withdrawn from, by its own name. When the provider
     // cannot answer, the row as it is decides.
-    if (!this.withdrawalOpen(windowFrom, now)) {
-      const current = await this.currentSubscription({
-        id: stripeSubscriptionId,
-      } as StripeSubscriptionState).catch(() => null);
-      const movedToYearly =
-        subscription.billingInterval === 'month' &&
-        !!current &&
-        subscriptionInterval(current) === 'year';
-      const movedToPlan = current?.metadata?.[MOVED_TO_PLAN_KEY];
-      if (
-        current &&
-        (movedToYearly || (movedToPlan && movedToPlan !== subscription.planId))
-      ) {
-        await this.applyStripeSubscription(current);
-        const moved = await this.prisma.platformSubscription.findFirst({
-          where: { id: subscription.id },
-          select: { contractStartedAt: true },
-        });
-        windowFrom = moved?.contractStartedAt ?? windowFrom;
-      }
+    const current = await this.currentSubscription({
+      id: stripeSubscriptionId,
+    } as StripeSubscriptionState).catch(() => null);
+    const movedToYearly =
+      subscription.billingInterval === 'month' &&
+      !!current &&
+      subscriptionInterval(current) === 'year';
+    const movedToPlan = current?.metadata?.[MOVED_TO_PLAN_KEY];
+    if (
+      current &&
+      (movedToYearly || (movedToPlan && movedToPlan !== subscription.planId))
+    ) {
+      await this.applyStripeSubscription(current);
+      const moved = await this.prisma.platformSubscription.findFirst({
+        where: { id: subscription.id },
+        select: { contractStartedAt: true },
+      });
+      windowFrom = moved?.contractStartedAt ?? windowFrom;
     }
     if (!this.withdrawalOpen(windowFrom, now)) {
       const deadline = withdrawalDeadline(windowFrom);
@@ -1278,8 +1322,9 @@ export class PaymentsService {
   }
 
   // What the unused part of the period last paid for a subscription comes
-  // to at `now`: refunded to the card of that payment as far as it goes, and
-  // the rest (paid from the customer's balance or a credit) owed by staff,
+  // to at `now`: refunded to the card of that payment as far as it goes, then
+  // to the earlier payments a change of plan took off what they had paid for,
+  // and the rest (paid from the customer's balance or a credit) owed by staff,
   // in cents, with the invoice and payment it is refunded from. Nothing when
   // nothing was paid. Nothing is changed here.
   private async unusedPartOwed(
@@ -1294,11 +1339,47 @@ export class PaymentsService {
     owedByStaffCents: number;
     invoiceId: string | null;
     paymentIntentId: string | null;
+    earlier: { paymentIntentId: string; refundCents: number }[];
   }> {
     const invoice = await this.stripeService.latestPaidInvoice(
       subscription.stripeSubscriptionId,
     );
-    return this.unusedPartOfInvoice(invoice, subscription, now);
+    const owed = this.unusedPartOfInvoice(invoice, subscription, now);
+    return {
+      ...owed,
+      earlier:
+        owed.creditLeftCents > 0
+          ? await this.earlierPayments(
+              subscription.stripeSubscriptionId,
+              owed.invoiceId,
+              owed.creditLeftCents,
+            )
+          : [],
+    };
+  }
+
+  // The payments a credit taken off an invoice came from, newest first, and
+  // how much of `cents` each can give back: that of the invoice before it
+  // and, when that one had a credit taken off too, the ones before.
+  private async earlierPayments(
+    stripeSubscriptionId: string,
+    invoiceId: string | null,
+    cents: number,
+  ): Promise<{ paymentIntentId: string; refundCents: number }[]> {
+    const paid = await this.stripeService.paidInvoices(stripeSubscriptionId);
+    const parts: { paymentIntentId: string; refundCents: number }[] = [];
+    let left = cents;
+    for (const invoice of paid.slice(
+      paid.findIndex(({ id }) => id === invoiceId) + 1,
+    )) {
+      const refundCents = Math.min(left, invoice.paidCents);
+      if (invoice.paymentIntentId && refundCents > 0) {
+        parts.push({ paymentIntentId: invoice.paymentIntentId, refundCents });
+        left -= refundCents;
+      }
+      if (left <= 0 || !invoice.creditCents) break;
+    }
+    return parts;
   }
 
   // What the unused part at `now` of the period one paid invoice paid for
@@ -1310,6 +1391,8 @@ export class PaymentsService {
   ): {
     refundCents: number;
     owedByStaffCents: number;
+    // The part of what staff owe that a credit paid for, not this payment.
+    creditLeftCents: number;
     invoiceId: string | null;
     paymentIntentId: string | null;
   } {
@@ -1318,6 +1401,7 @@ export class PaymentsService {
       return {
         refundCents: 0,
         owedByStaffCents: 0,
+        creditLeftCents: 0,
         invoiceId: invoice?.id ?? null,
         paymentIntentId: null,
       };
@@ -1339,11 +1423,11 @@ export class PaymentsService {
     // unused share of what the period cost.
     const cardUnused = unusedPartCents(cardCents, start, end, now);
     const balanceUnused = unusedPartCents(balanceCents, start, end, now);
-    // An invoice of a move to the yearly price had the rest of the month
-    // taken off: that credit paid for part of the year too, with money paid
-    // before. Its unused share is owed as well, refunded to the card of this
+    // An invoice of a move to the yearly price or to another plan had the
+    // rest of the period before taken off: that credit paid for part of the
+    // new one too, with money paid before. Its unused share is owed as well, refunded to the card of this
     // payment as far as it goes and the rest by staff, so the payer gets
-    // back the unused part of the whole year (Terms section 6).
+    // back the unused part of the whole period (Terms section 6).
     const creditUnused = unusedPartCents(
       invoice.creditCents ?? 0,
       start,
@@ -1354,6 +1438,7 @@ export class PaymentsService {
     return {
       refundCents: cardUnused + creditToCard,
       owedByStaffCents: balanceUnused + creditUnused - creditToCard,
+      creditLeftCents: creditUnused - creditToCard,
       invoiceId: invoice.id,
       paymentIntentId: cardCents > 0 ? invoice.paymentIntentId : null,
     };
@@ -1538,7 +1623,8 @@ export class PaymentsService {
       // given again, and nothing new is charged.
       const page = this.pendingMovePage(held.current, yearlyPriceId);
       if (page) return { paymentUrl: page };
-      this.assertPeriodPaid(held.current);
+      this.assertNotRenewing(held.periodEnd * 1000);
+      await this.assertPeriodPaid(held);
       await this.dropWaitingMove(held.current);
 
       // The key names this claim: the library's own retries of this request
@@ -1714,24 +1800,24 @@ export class PaymentsService {
       priceCents,
       currency: plan.currency,
     };
+    this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
     if (direction === 'down') {
-      this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
       return {
         ...preview,
         amountDueCents: 0,
         startsAt: subscription.currentPeriodEnd,
       };
     }
-    const { current, itemId } = await this.subscriptionToChange(
+    const held = await this.subscriptionToChange(
       subscription.stripeSubscriptionId,
     );
-    await this.refuseIfRowIsBehind(subscription, current);
-    this.assertPeriodPaid(current);
+    await this.refuseIfRowIsBehind(subscription, held.current);
+    await this.assertPeriodPaid(held);
     return {
       ...preview,
       amountDueCents: await this.stripeService.previewSubscriptionPrice({
         subscriptionId: subscription.stripeSubscriptionId,
-        itemId,
+        itemId: held.itemId,
         priceId,
         prorationDate: Math.floor(Date.now() / 1000),
       }),
@@ -1777,11 +1863,11 @@ export class PaymentsService {
       await this.refuseIfRowIsBehind(subscription, held.current);
       const page = this.pendingMovePage(held.current, change.priceId);
       if (page) return { paymentUrl: page };
-      if (change.direction === 'up') this.assertPeriodPaid(held.current);
+      this.assertNotRenewing(held.periodEnd * 1000);
+      if (change.direction === 'up') await this.assertPeriodPaid(held);
       await this.dropWaitingMove(held.current);
       const idempotencyKey = `plan_change_${subscription.stripeSubscriptionId}_${plan.id}_${claimedAt.getTime()}`;
       if (change.direction === 'down') {
-        this.assertNotRenewing(held.periodEnd * 1000);
         const updated = await this.stripeService
           .setNextSubscriptionPrice({
             subscriptionId: subscription.stripeSubscriptionId,
@@ -1963,17 +2049,18 @@ export class PaymentsService {
     );
   }
 
-  // A renewal whose invoice is not paid yet: what is left of that period would
-  // be credited though nobody paid it. The invoice of a move that waits for
-  // its charge is another thing.
-  private assertPeriodPaid(current: SwitchedSubscription) {
-    const status = this.invoiceStatus(current);
-    if (current.pending_update || (status !== 'draft' && status !== 'open')) {
-      return;
-    }
+  // A period nobody paid (its invoice still waits for the charge, or staff
+  // gave it up at the provider) is running all the same: what is left of it
+  // would be credited. The last paid invoice has to reach its end.
+  private async assertPeriodPaid(held: {
+    current: SwitchedSubscription;
+    periodEnd: number;
+  }) {
+    const paid = await this.stripeService.latestPaidInvoice(held.current.id);
+    if (paid && paid.periodEnd.getTime() >= held.periodEnd * 1000) return;
     throw AppException.Conflict(
       ErrorCode.PLAN_RENEWING,
-      'The renewal of this plan is not paid yet. Try again after that.',
+      'The current period of this plan is not paid. Try again after that.',
     );
   }
 
@@ -2128,13 +2215,15 @@ export class PaymentsService {
       return { move, row };
     });
     const { move, row: platformSub } = changed;
-    if (platformSub?.userId) {
-      await this.usersService.syncUserTier(platformSub.userId);
-    }
-    if (!move || !platformSub) return;
+    if (!platformSub) return;
+    // Told first: these never fail, and a later try of what follows sees no
+    // change to tell.
     if (move === 'up') await this.emailPlanChanged(platformSub.id);
     if (move === 'coming') await this.emailPlanChangeComing(platformSub.id);
-    if (platformSub.profileId && move !== 'coming') {
+    if (platformSub.userId) {
+      await this.usersService.syncUserTier(platformSub.userId);
+    }
+    if (platformSub.profileId && move && move !== 'coming') {
       await this.settleAddOnsEndedInPlanOf(platformSub.profileId);
     }
   }
@@ -2178,8 +2267,9 @@ export class PaymentsService {
       where: {
         stripeSubscriptionId: subscription.id,
         planId: { not: plan.id },
-        // Never by a copy of an earlier period.
+        // Never by a copy of an earlier period, nor once withdrawn from.
         currentPeriodStart: { lte: period.start },
+        withdrawnAt: null,
       },
       data: {
         planId: plan.id,

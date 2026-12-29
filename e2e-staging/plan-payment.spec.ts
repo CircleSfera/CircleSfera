@@ -131,7 +131,12 @@ async function changePlan(
     direction: 'down',
   });
   expect(back.ok(), await back.text()).toBe(true);
-  expect((await billing(session)).subscription).toMatchObject({
+  // Asked again for a while: a notice of the charge may still be on its way.
+  const shown = (what: object) =>
+    expect(async () =>
+      expect((await billing(session)).subscription).toMatchObject(what),
+    ).toPass({ timeout: 60_000, intervals: [3_000] });
+  await shown({
     planName: higher.name,
     priceCents: higher.priceCents,
     changeable: false,
@@ -140,11 +145,7 @@ async function changePlan(
   expect((await latestInvoice()).id).toBe(charged.id);
   const kept = await session.post('/payments/plan/change/undo');
   expect(kept.ok(), await kept.text()).toBe(true);
-  expect((await billing(session)).subscription).toMatchObject({
-    planName: higher.name,
-    changeable: true,
-    nextPlan: null,
-  });
+  await shown({ planName: higher.name, changeable: true, nextPlan: null });
   expect((await latestInvoice()).id).toBe(charged.id);
 }
 
@@ -398,7 +399,7 @@ test('a plan is bought on Pricing and paid at the provider, changed for another,
     expect(bought.subscription?.withdrawableUntil).toBeTruthy();
 
     // Changed for another plan, then withdrawn from within the 14 days: it
-    // ends, and the payment is refunded.
+    // ends, and both payments are refunded.
     const sessions = await stripe<{ data: CheckoutSession[] }>(
       `/checkout/sessions?limit=10&status=complete&created[gte]=${since}`,
     );
@@ -416,28 +417,38 @@ test('a plan is bought on Pricing and paid at the provider, changed for another,
         intervals: [5_000],
       })
       .toBe(false);
-    const sub = await stripe<{ status: string; latest_invoice: string }>(
+    const sub = await stripe<{ status: string }>(
       `/subscriptions/${paid?.subscription}`,
     );
     expect(sub.status).toBe('canceled');
-    const invoice = await stripe<{
-      amount_paid: number;
-      payments?: { data: Array<{ payment: { payment_intent?: string } }> };
-    }>(`/invoices/${sub.latest_invoice}?expand[]=payments`);
-    const intent = invoice.payments?.data[0]?.payment.payment_intent;
-    expect(intent, 'the payment of the first invoice').toBeTruthy();
-    // The unused part of the month: the plan ran for a few minutes, so all of
-    // the payment but what an hour of a 28-day month is worth, at most.
-    const paidCents = invoice.amount_paid;
-    const leastCents = Math.floor(paidCents * (1 - 1 / (28 * 24)));
+    // What was paid for each plan: the first, and the difference.
+    const { data: invoices } = await stripe<{
+      data: Array<{
+        amount_paid: number;
+        payments?: { data: Array<{ payment: { payment_intent?: string } }> };
+      }>;
+    }>(
+      `/invoices?subscription=${paid?.subscription}&status=paid&expand[]=data.payments`,
+    );
+    expect(invoices).toHaveLength(2);
+    const paidCents = invoices.reduce((sum, i) => sum + i.amount_paid, 0);
+    // The unused part of the month: each plan ran for a few minutes, so all
+    // of what was paid but what an hour of a 28-day month is worth for each,
+    // at most.
+    const leastCents = Math.floor(paidCents * (1 - 2 / (28 * 24)));
     const refundedCents = async () => {
-      const refunds = await stripe<{
-        data: Array<{ status: string; amount: number }>;
-      }>(`/refunds?payment_intent=${intent}`);
-      return refunds.data.reduce(
-        (sum, r) => (r.status === 'failed' ? sum : sum + r.amount),
-        0,
-      );
+      let total = 0;
+      for (const invoice of invoices) {
+        const intent = invoice.payments?.data[0]?.payment.payment_intent;
+        expect(intent, 'the payment of the invoice').toBeTruthy();
+        const refunds = await stripe<{
+          data: Array<{ status: string; amount: number }>;
+        }>(`/refunds?payment_intent=${intent}`);
+        for (const refund of refunds.data) {
+          if (refund.status !== 'failed') total += refund.amount;
+        }
+      }
+      return total;
     };
     await expect
       .poll(refundedCents, { timeout: 60_000, intervals: [5_000] })

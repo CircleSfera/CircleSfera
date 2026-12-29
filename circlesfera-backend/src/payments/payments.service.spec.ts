@@ -142,6 +142,7 @@ describe('PaymentsService', () => {
             expireCheckoutSession: vi.fn().mockResolvedValue(undefined),
             endSubscriptionNow: vi.fn().mockResolvedValue(undefined),
             latestPaidInvoice: vi.fn().mockResolvedValue(null),
+            paidInvoices: vi.fn().mockResolvedValue([]),
             refundSubscriptionPayment: vi
               .fn()
               .mockResolvedValue({ refund: null, refundedCents: 0 }),
@@ -1766,7 +1767,7 @@ describe('PaymentsService', () => {
             platformSubscriptionId: 'sub_1',
             stripeSubscriptionId: 'stripe_sub_1',
             paymentIntentId: null,
-            refundId: null,
+            refundIds: [],
             owedByStaffCents: 666,
           },
         },
@@ -2150,7 +2151,7 @@ describe('PaymentsService', () => {
         );
       });
 
-      it('refunds the unused part of the whole year: of the payment as far as it goes, and the credit beyond it by staff', async () => {
+      it('refunds the unused part of the whole year: of the payment as far as it goes, and the credit beyond it by staff when the month was not paid by card', async () => {
         await service.withdrawPlan('u_1', 'prof_1');
 
         // One day of 365 used: 8991 x 364/365 = 8966 of the payment, and
@@ -2596,6 +2597,15 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ count: 1 });
       stripeService.switchSubscriptionPrice = vi.fn();
+      // Ten days into a period that was paid.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime((periodStart + 10 * 86400) * 1000);
+      stripeService.latestPaidInvoice.mockResolvedValue({
+        periodEnd: new Date((periodStart + 30 * 86400) * 1000),
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it('charges no year to whoever has with them the money of advertising that was shown', async () => {
