@@ -101,6 +101,22 @@ describe('PollWidget', () => {
     expect(option(/Mountain/)).toBeDisabled();
   });
 
+  it('says why the vote was not taken when the server tells', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: poll(null) });
+    vi.mocked(apiClient.post).mockRejectedValueOnce({
+      status: 400,
+      data: { errorCode: 'STORY_EXPIRED' },
+    });
+    renderWithProviders(<PollWidget pollId="poll-1" />);
+    await screen.findByText('Sea or mountain?');
+
+    fireEvent.click(option(/Sea/));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This story has ended.',
+    );
+  });
+
   it('says the vote did not count when it fails, and lets the person try again', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: poll(null) });
     vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('down'));
@@ -256,6 +272,21 @@ describe('QnaWidget', () => {
       fireEvent.click(send());
 
       expect(send()).toBeDisabled();
+    });
+
+    it('says why the answer was not taken when the server tells', async () => {
+      vi.mocked(apiClient.post).mockRejectedValueOnce({
+        status: 400,
+        data: { errorCode: 'STORY_EXPIRED' },
+      });
+      renderWithProviders(<QnaWidget qnaBoxId="box-1" />);
+
+      fireEvent.change(field(), { target: { value: 'Lisbon' } });
+      fireEvent.click(send());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This story has ended.',
+      );
     });
 
     it('says the answer was not sent when it fails, and keeps what was written', async () => {

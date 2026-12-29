@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import {
+  ErrorCode,
   FRAME_LOOK_RANGES,
   type FrameLook,
   type FrameLookKey,
@@ -8,14 +9,12 @@ import {
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
-  HttpException,
   HttpStatus,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
@@ -24,6 +23,7 @@ import {
   assertMediaDurationInRange,
   FRAME_CLIPS_MAX,
 } from '../common/constants/media-duration.constants.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { queueJobId } from '../common/utils/queue-job-id.util.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import {
@@ -193,7 +193,9 @@ export class UploadsService {
       this.logger.warn(
         `Video admission denied: queue backlog saturated (waiting: ${waitingCount}, active: ${activeCount}, max: ${maxBacklog})`,
       );
-      throw new ServiceUnavailableException(
+      throw new AppException(
+        ErrorCode.VIDEO_QUEUE_FULL,
+        HttpStatus.SERVICE_UNAVAILABLE,
         'Video processing capacity is currently saturated. Please try again later.',
       );
     }
@@ -214,9 +216,10 @@ export class UploadsService {
         this.logger.warn(
           `Video admission denied: user quota exceeded for ${userId} (active/waiting: ${userJobCount}, max: ${maxUserQuota})`,
         );
-        throw new HttpException(
-          'You have reached the maximum number of concurrent video processing jobs. Please wait for previous videos to finish processing.',
+        throw new AppException(
+          ErrorCode.OWN_VIDEOS_BEING_PREPARED,
           HttpStatus.TOO_MANY_REQUESTS,
+          'You have reached the maximum number of concurrent video processing jobs. Please wait for previous videos to finish processing.',
         );
       }
     }

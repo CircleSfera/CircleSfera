@@ -1,6 +1,8 @@
 import {
   type ArgumentsHost,
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
@@ -91,6 +93,24 @@ describe('AllExceptionsFilter', () => {
       details: { assignedAdminId: 'admin-2' },
     });
     expect(body).not.toHaveProperty('code');
+  });
+
+  it.each([
+    [new BadRequestException('LINK_INVALID'), 'LINK_INVALID'],
+    [new HttpException('POST_NOT_OUT', 400), 'POST_NOT_OUT'],
+    [
+      new ForbiddenException({ message: 'EMAIL_NOT_VERIFIED' }),
+      'EMAIL_NOT_VERIFIED',
+    ],
+    // A sentence, one word or a list of fields is no code.
+    [new BadRequestException('Post not found'), 'HTTP_EXCEPTION'],
+    [new BadRequestException('Forbidden'), 'HTTP_EXCEPTION'],
+    [new BadRequestException(['name too short']), 'HTTP_EXCEPTION'],
+    [new HttpException('nope', 400), 'HTTP_EXCEPTION'],
+  ])('takes the code of an error whose message is one: %s', (error, code) => {
+    filter.catch(error, host);
+
+    expect(reply.mock.calls[0][1]).toMatchObject({ errorCode: code });
   });
 
   it('does not emit system.incident event for HttpException 4xx', () => {

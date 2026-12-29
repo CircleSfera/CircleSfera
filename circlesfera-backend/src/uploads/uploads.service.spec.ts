@@ -1,9 +1,5 @@
 import * as fs from 'node:fs';
-import {
-  HttpException,
-  HttpStatus,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { OutboxService } from '../outbox/outbox.service.js';
@@ -727,9 +723,12 @@ describe('UploadsService', () => {
       mockVideoQueue.getWaitingCount.mockResolvedValue(15);
       mockVideoQueue.getActiveCount.mockResolvedValue(5); // total = 20 >= default 20
 
-      await expect(service.uploadFile(videoFile, 'user-abc')).rejects.toThrow(
-        ServiceUnavailableException,
-      );
+      await expect(
+        service.uploadFile(videoFile, 'user-abc'),
+      ).rejects.toMatchObject({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        errorCode: 'VIDEO_QUEUE_FULL',
+      });
 
       expect(mockVideoQueue.add).not.toHaveBeenCalled();
     });
@@ -750,6 +749,7 @@ describe('UploadsService', () => {
         await promise;
       } catch (err: any) {
         expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.errorCode).toBe('OWN_VIDEOS_BEING_PREPARED');
       }
 
       expect(mockVideoQueue.add).not.toHaveBeenCalled();

@@ -139,7 +139,7 @@ describe('MediaProcessorService', () => {
     );
   });
 
-  it('throws PayloadTooLargeException if image resolution exceeds limit', async () => {
+  it('says how many megapixels an image may have if its resolution exceeds limit', async () => {
     const sharpMock = {
       metadata: vi.fn().mockResolvedValue({ width: 10000, height: 10000 }),
     };
@@ -151,9 +151,11 @@ describe('MediaProcessorService', () => {
       buffer: Buffer.from('giant-bytes'),
     };
 
-    await expect(service.process(file)).rejects.toThrow(
-      'Image resolution exceeds the maximum allowed',
-    );
+    await expect(service.process(file)).rejects.toMatchObject({
+      status: 413,
+      errorCode: 'IMAGE_TOO_MANY_PIXELS',
+      details: { maxMegapixels: expect.any(Number) },
+    });
   });
 
   it('falls back to original buffer when variant processing fails completely', async () => {

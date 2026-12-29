@@ -1,12 +1,14 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { ErrorCode } from '@circlesfera/shared';
 import {
+  HttpStatus,
   Injectable,
   Logger,
-  PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { AppException } from '../common/errors/app.exception.js';
 import { runFfmpeg, withTimeout } from '../common/media/ffmpeg-runner.js';
 import { Semaphore } from '../common/utils/semaphore.js';
 
@@ -35,7 +37,11 @@ export class VoiceNoteConverter {
 
   async toM4a(recording: Buffer): Promise<Buffer> {
     if (recording.length > MAX_VOICE_NOTE_BYTES) {
-      throw new PayloadTooLargeException('The voice note is too large.');
+      throw new AppException(
+        ErrorCode.VOICE_NOTE_TOO_LARGE,
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        'The voice note is too large.',
+      );
     }
 
     const release = await this.semaphore.acquire();

@@ -1,9 +1,11 @@
 import { Loader2, Mic, Pause, Play, Send, Square, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { apiClient } from '../../services/api';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
 import { isLeftBehind } from '../../utils/sharedSession';
 
@@ -295,6 +297,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
       setIsPreviewPlaying(false);
     } catch (err) {
       logger.error('Failed to upload voice note:', err);
+      // The note stays, to be sent again.
+      toast.error(apiErrorMessage(err, t, 'voice.send_error'));
     } finally {
       setUploading(false);
     }

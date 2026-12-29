@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { REQUIRE_OWNERSHIP_KEY } from '../../auth/decorators/require-ownership.decorator.js';
@@ -373,12 +373,12 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       });
     });
 
-    it('throws NotFoundException when attempting to delete non-existent comment', async () => {
+    it('says a comment that does not exist is not found when deleting it', async () => {
       mockPrisma.comment.findUnique.mockResolvedValue(null);
 
       await expect(
         commentsService.remove('non-existent-comment'),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({ errorCode: 'COMMENT_NOT_FOUND' });
     });
   });
 });

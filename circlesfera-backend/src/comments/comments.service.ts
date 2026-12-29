@@ -6,12 +6,7 @@ import {
   type NotificationCreateEvent,
 } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { $Enums, type Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
@@ -85,7 +80,10 @@ export class CommentsService {
     const post = await assertCanAccessPost(this.prisma, postId, profileId);
 
     if (post.turnOffComments) {
-      throw new ForbiddenException('Comments are disabled for this post');
+      throw AppException.Forbidden(
+        ErrorCode.COMMENTS_TURNED_OFF,
+        'Comments are disabled for this post',
+      );
     }
 
     // Only the sending Profile's own stored files can be attached.
@@ -623,7 +621,10 @@ export class CommentsService {
     });
 
     if (!comment) {
-      throw new NotFoundException('Comment not found');
+      throw AppException.NotFound(
+        ErrorCode.COMMENT_NOT_FOUND,
+        'Comment not found',
+      );
     }
 
     // Its replies go with it. The files of all of them are kept 30 days,
@@ -791,11 +792,17 @@ export class CommentsService {
       include: { profile: true },
     });
     if (!comment || isRemoved(comment)) {
-      throw new NotFoundException('Comment not found');
+      throw AppException.NotFound(
+        ErrorCode.COMMENT_NOT_FOUND,
+        'Comment not found',
+      );
     }
     await assertCanAccessPost(this.prisma, comment.postId, profileId);
     if (await isBlockedEitherWay(this.prisma, profileId, comment.profileId)) {
-      throw new NotFoundException('Comment not found');
+      throw AppException.NotFound(
+        ErrorCode.COMMENT_NOT_FOUND,
+        'Comment not found',
+      );
     }
 
     const existingLike = await this.prisma.commentLike.findUnique({

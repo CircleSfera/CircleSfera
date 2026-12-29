@@ -1,5 +1,5 @@
 import { COMMENT_PINS_MAX, MENTION_LIMIT_COMMENT } from '@circlesfera/shared';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,7 +148,10 @@ describe('CommentsService', () => {
 
       await expect(
         service.create('post-1', 'viewer-1', { content: 'hello' } as never),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toMatchObject({
+        status: 403,
+        errorCode: 'COMMENTS_TURNED_OFF',
+      });
       expect(mockPrismaService.comment.create).not.toHaveBeenCalled();
     });
 
@@ -1030,20 +1033,24 @@ describe('CommentsService', () => {
       await expect(service.remove('1')).rejects.toThrow('db down');
     });
 
-    it('should throw NotFoundException if comment does not exist', async () => {
+    it('says the comment is not there when it does not exist', async () => {
       mockPrismaService.comment.findUnique.mockResolvedValue(null);
 
-      await expect(service.remove('1')).rejects.toThrow(NotFoundException);
+      await expect(service.remove('1')).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'COMMENT_NOT_FOUND',
+      });
     });
   });
 
   describe('likeComment', () => {
-    it('should throw NotFoundException if comment not found', async () => {
+    it('says the comment is not there', async () => {
       mockPrismaService.comment.findUnique.mockResolvedValue(null);
 
-      await expect(service.likeComment('c-1', 'p-1')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.likeComment('c-1', 'p-1')).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'COMMENT_NOT_FOUND',
+      });
     });
 
     it('answers a comment moderation removed as not found, and likes nothing', async () => {
@@ -1054,9 +1061,10 @@ describe('CommentsService', () => {
         moderationStatus: 'REMOVED',
       });
 
-      await expect(service.likeComment('c-1', 'p-1')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.likeComment('c-1', 'p-1')).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'COMMENT_NOT_FOUND',
+      });
       expect(mockPrismaService.commentLike.create).not.toHaveBeenCalled();
     });
 
@@ -1071,8 +1079,8 @@ describe('CommentsService', () => {
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 'b1' });
 
-      await expect(service.likeComment('c-1', 'liker-p')).rejects.toThrow(
-        NotFoundException,
+      await expect(service.likeComment('c-1', 'liker-p')).rejects.toMatchObject(
+        { status: 404, errorCode: 'COMMENT_NOT_FOUND' },
       );
       expect(mockPrismaService.commentLike.create).not.toHaveBeenCalled();
       expect(mockEventEmitter.emit).not.toHaveBeenCalled();

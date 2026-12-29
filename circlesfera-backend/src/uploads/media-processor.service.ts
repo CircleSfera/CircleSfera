@@ -1,10 +1,12 @@
+import { ErrorCode } from '@circlesfera/shared';
 import {
+  HttpStatus,
   Injectable,
   Logger,
-  PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import sharp from 'sharp';
+import { AppException } from '../common/errors/app.exception.js';
 import { Semaphore } from '../common/utils/semaphore.js';
 import type { UploadedFile } from './interfaces/uploaded-file.interface.js';
 
@@ -96,8 +98,12 @@ export class MediaProcessorService {
       this.logger.warn(
         `Image too large: ${meta.width}×${meta.height} (${totalPixels} px) exceeds limit of ${this.MAX_PIXELS} px. File: ${file.originalname}`,
       );
-      throw new PayloadTooLargeException(
-        `Image resolution exceeds the maximum allowed (${Math.round(this.MAX_PIXELS / 1_000_000)} MP). Please resize before uploading.`,
+      const maxMegapixels = Math.round(this.MAX_PIXELS / 1_000_000);
+      throw new AppException(
+        ErrorCode.IMAGE_TOO_MANY_PIXELS,
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        `Image resolution exceeds the maximum allowed (${maxMegapixels} MP). Please resize before uploading.`,
+        { maxMegapixels },
       );
     }
 

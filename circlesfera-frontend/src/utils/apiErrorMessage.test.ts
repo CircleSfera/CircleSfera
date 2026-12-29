@@ -223,6 +223,17 @@ describe('apiErrorMessage', () => {
   });
 
   it('both languages translate every error code and generic message', () => {
+    // Those the screen that meets them says in its own words.
+    const said = [
+      'PROFILE_PINS_FULL',
+      'FAVORITES_FULL',
+      'FAVORITE_NOT_FOLLOWED',
+    ];
+    expect(Object.keys(es.errors.codes)).toEqual(
+      expect.arrayContaining(
+        Object.values(ErrorCode).filter((code) => !said.includes(code)),
+      ),
+    );
     expect(Object.keys(es.errors.codes).sort()).toEqual(
       Object.keys(en.errors.codes).sort(),
     );

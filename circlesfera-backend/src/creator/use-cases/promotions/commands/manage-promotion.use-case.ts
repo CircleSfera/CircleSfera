@@ -1,12 +1,9 @@
 import type { AdLanguage } from '@circlesfera/shared';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { PAID_ONCE_ENDED } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
@@ -41,7 +38,10 @@ export class ManagePromotionUseCase {
       where: { id: promotionId, userId },
     });
     if (!promo) {
-      throw new NotFoundException('Promotion not found');
+      throw AppException.NotFound(
+        ErrorCode.PROMOTION_NOT_FOUND,
+        'Promotion not found',
+      );
     }
     return this.asRow(promo);
   }
@@ -53,10 +53,16 @@ export class ManagePromotionUseCase {
       return promo;
     }
     if (promo.status !== PromotionStatus.ACTIVE) {
-      throw new BadRequestException('Only active promotions can be paused');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_NOT_ACTIVE,
+        'Only active promotions can be paused',
+      );
     }
     if (promo.endDate <= new Date()) {
-      throw new BadRequestException('Cannot pause an expired promotion');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_ENDED,
+        'Cannot pause an expired promotion',
+      );
     }
 
     return this.move(
@@ -81,7 +87,10 @@ export class ManagePromotionUseCase {
     });
     const promo = await this.requireOwnedPromotion(userId, promotionId);
     if (count === 0 && promo.status !== to) {
-      throw new BadRequestException('The promotion has changed meanwhile');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_CHANGED,
+        'The promotion has changed meanwhile',
+      );
     }
     return promo;
   }
@@ -93,13 +102,22 @@ export class ManagePromotionUseCase {
       return promo;
     }
     if (promo.status !== PromotionStatus.PAUSED) {
-      throw new BadRequestException('Only paused promotions can be resumed');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_NOT_PAUSED,
+        'Only paused promotions can be resumed',
+      );
     }
     if (promo.endDate <= new Date()) {
-      throw new BadRequestException('Cannot resume an expired promotion');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_ENDED,
+        'Cannot resume an expired promotion',
+      );
     }
     if (promo.budgetCents <= 0) {
-      throw new BadRequestException('Cannot resume a promotion with no budget');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_NO_BUDGET,
+        'Cannot resume a promotion with no budget',
+      );
     }
 
     return this.move(
@@ -114,7 +132,10 @@ export class ManagePromotionUseCase {
     const promo = await this.requireOwnedPromotion(userId, promotionId);
 
     if (promo.status === PromotionStatus.COMPLETED) {
-      throw new BadRequestException('Cannot cancel completed promotion');
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_ENDED,
+        'Cannot cancel completed promotion',
+      );
     }
     if (promo.status === PromotionStatus.CANCELLED) {
       const money = refundOfEnded(promo);
@@ -138,7 +159,8 @@ export class ManagePromotionUseCase {
       promo.status !== PromotionStatus.PAUSED &&
       promo.status !== PromotionStatus.PENDING
     ) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_CLOSED,
         `Cannot cancel promotion in status ${promo.status}`,
       );
     }
@@ -206,7 +228,8 @@ export class ManagePromotionUseCase {
         // to staff, so no refund is told either. 'disputed': the end-date job
         // refunds it if the bank leaves the payment with us.
       } catch (_err) {
-        throw new BadRequestException(
+        throw AppException.BadRequest(
+          ErrorCode.PROMOTION_REFUND_FAILED,
           'Could not process refund. Promotion was not cancelled; please retry.',
         );
       }
@@ -254,7 +277,8 @@ export class ManagePromotionUseCase {
       promo.status !== PromotionStatus.PENDING &&
       promo.status !== PromotionStatus.PAUSED
     ) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_CLOSED,
         'Only active, paused, or pending promotions can be edited',
       );
     }
@@ -263,7 +287,10 @@ export class ManagePromotionUseCase {
     if (data.endDate) {
       endDate = new Date(data.endDate);
       if (Number.isNaN(endDate.getTime()) || endDate <= new Date()) {
-        throw new BadRequestException('endDate must be a future date');
+        throw AppException.BadRequest(
+          ErrorCode.PROMOTION_END_DATE_PAST,
+          'endDate must be a future date',
+        );
       }
     }
 

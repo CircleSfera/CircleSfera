@@ -1,9 +1,9 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { ErrorCode } from '@circlesfera/shared';
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
+import { AppException } from '../common/errors/app.exception.js';
 import { queueJobId } from '../common/utils/queue-job-id.util.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -44,7 +45,8 @@ export class DataExportService {
       this.logger.warn(
         `Data export rejected for user ${userId}: existing request ${existingActive.id} is ${existingActive.status}`,
       );
-      throw new ConflictException(
+      throw AppException.Conflict(
+        ErrorCode.DATA_EXPORT_IN_PROGRESS,
         'A data export request is already in progress for this account.',
       );
     }
@@ -62,9 +64,11 @@ export class DataExportService {
       this.logger.warn(
         `Data export rejected for user ${userId}: daily quota exceeded (${recentCount}/${MAX_DAILY_DATA_EXPORTS})`,
       );
-      throw new HttpException(
-        `Daily data export limit reached (maximum ${MAX_DAILY_DATA_EXPORTS} requests per 24 hours).`,
+      throw new AppException(
+        ErrorCode.DATA_EXPORT_LIMIT_REACHED,
         HttpStatus.TOO_MANY_REQUESTS,
+        `Daily data export limit reached (maximum ${MAX_DAILY_DATA_EXPORTS} requests per 24 hours).`,
+        { max: MAX_DAILY_DATA_EXPORTS },
       );
     }
 

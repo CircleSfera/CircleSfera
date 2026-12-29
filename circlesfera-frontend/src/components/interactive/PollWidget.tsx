@@ -3,6 +3,7 @@ import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../services/api';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
 import {
   STICKER_BADGE,
@@ -58,7 +59,8 @@ export const PollWidget: React.FC<
   const [poll, setPoll] = useState<PollData | null>(null);
   const [loading, setLoading] = useState(true);
   const [votingIndex, setVotingIndex] = useState<number | null>(null);
-  const [voteFailed, setVoteFailed] = useState(false);
+  // Why the last vote was not taken.
+  const [problem, setProblem] = useState<string | null>(null);
 
   const fetchPoll = useCallback(async () => {
     try {
@@ -86,7 +88,7 @@ export const PollWidget: React.FC<
   const handleVote = async (optionIndex: number) => {
     try {
       setVotingIndex(optionIndex);
-      setVoteFailed(false);
+      setProblem(null);
       if (stickerId) {
         const res = await apiClient.post<StickerPollResults>(
           `stories/stickers/${stickerId}/responses`,
@@ -103,7 +105,7 @@ export const PollWidget: React.FC<
     } catch (err) {
       logger.error('Failed to vote on poll:', err);
       // The option stays as it was: the person must know the vote did not count.
-      setVoteFailed(true);
+      setProblem(apiErrorMessage(err, t, 'interactive.poll.vote_error'));
     } finally {
       setVotingIndex(null);
     }
@@ -179,9 +181,9 @@ export const PollWidget: React.FC<
         })}
       </div>
 
-      {voteFailed && (
+      {problem && (
         <p role="alert" className="mt-2 text-xs font-medium text-rose-400">
-          {t('interactive.poll.vote_error')}
+          {problem}
         </p>
       )}
 

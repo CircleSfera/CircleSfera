@@ -2,7 +2,6 @@ import { ApiErrorCode } from '@circlesfera/shared';
 import {
   HttpException,
   HttpStatus,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
@@ -108,7 +107,10 @@ describe('Failure Injection & Recovery Invariants', () => {
 
       await expect(
         uploadsService.uploadFile(dummyFile, 'user-abc'),
-      ).rejects.toThrow(ServiceUnavailableException);
+      ).rejects.toMatchObject({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        errorCode: 'VIDEO_QUEUE_FULL',
+      });
 
       expect(mockStorageProvider.upload).not.toHaveBeenCalled();
       expect(mockVideoQueue.add).not.toHaveBeenCalled();

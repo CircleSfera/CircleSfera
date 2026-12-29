@@ -173,6 +173,25 @@ describe('useMediaUpload', () => {
     );
   });
 
+  it('says an image has too many megapixels, not that its file weighs too much', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refused({
+        status: 413,
+        data: {
+          errorCode: 'IMAGE_TOO_MANY_PIXELS',
+          details: { maxMegapixels: 50 },
+        },
+      }),
+    );
+
+    const { outcome } = await upload([{ file: file('a.jpg'), type: 'image' }]);
+
+    expect((outcome as Error).message).toBe(
+      i18n.t('errors.codes.IMAGE_TOO_MANY_PIXELS', { maxMegapixels: 50 }),
+    );
+    expect((outcome as Error).message).toContain('50');
+  });
+
   it.each([
     ['being offline', { isNetworkError: true }, 'errors.generic.network'],
     ['too many uploads', { status: 429 }, 'errors.generic.rate_limited'],

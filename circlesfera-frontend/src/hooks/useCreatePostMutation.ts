@@ -26,7 +26,7 @@ import type {
   Post,
   StoryElement,
 } from '../types';
-import { apiErrorBody, apiErrorCode } from '../utils/apiErrorMessage';
+import { apiErrorCode, apiErrorDetails } from '../utils/apiErrorMessage';
 import { isFrameClipInRange } from '../utils/frameClip';
 import { logger } from '../utils/logger';
 import { canOfferStoryShare, postStoryCard } from '../utils/storyShare';
@@ -122,23 +122,6 @@ interface MutationDeps {
   ) => Promise<UploadResult[]>;
   setShowFrameTrim: (val: boolean) => void;
 }
-
-/** Why the server refused a link of a story, each with its own message. */
-const LINK_REFUSALS: ReadonlySet<string> = new Set([
-  'LINK_INVALID',
-  'LINK_HTTPS_ONLY',
-  'LINK_IP_NOT_ALLOWED',
-  'LINK_HOST_NOT_ALLOWED',
-  'LINK_DOMAIN_BLOCKED',
-  'LINKS_PER_DAY_REACHED',
-  'ONE_LINK_STICKER_PER_STORY',
-]);
-
-/** Why the server refused a post shared to a story, each with its message. */
-const POST_SHARE_REFUSALS: ReadonlySet<string> = new Set([
-  'SHARED_POST_NOT_FOUND',
-  'POST_SHARING_TURNED_OFF',
-]);
 
 // A media edit (filter, crop, trim, overlay) that could not be applied.
 class EditExportError extends Error {}
@@ -475,24 +458,20 @@ export function useCreatePostMutation(deps: MutationDeps) {
       // Upload and server errors carry technical, untranslated text: show
       // the app's own message instead.
       logger.error('Error creating content:', error);
-      // A link the server would not take says why.
-      const refused = apiErrorBody(error)?.message;
       // A refusal with a code of its own says why, in the reader's language.
       const coded = apiErrorCode(error);
       const codedText = coded
-        ? t(`errors.codes.${coded}`, { defaultValue: '' })
+        ? t(`errors.codes.${coded}`, {
+            ...apiErrorDetails(error),
+            defaultValue: '',
+          })
         : '';
       toast.error(
         codedText ||
           t(
             error instanceof EditExportError
               ? 'createPost.upload.edit_export_error'
-              : typeof refused === 'string' && LINK_REFUSALS.has(refused)
-                ? `createPost.storyComposer.link_errors.${refused}`
-                : typeof refused === 'string' &&
-                    POST_SHARE_REFUSALS.has(refused)
-                  ? `createPost.storyComposer.post_errors.${refused}`
-                  : 'createPost.upload.publish_failed',
+              : 'createPost.upload.publish_failed',
           ),
       );
     } finally {
