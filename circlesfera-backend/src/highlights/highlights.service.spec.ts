@@ -333,6 +333,19 @@ describe('HighlightsService', () => {
       ).rejects.toThrow(AppException);
     });
 
+    it('can be left with no stories', async () => {
+      mockPrismaService.highlight.findFirst.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'user-1',
+      });
+
+      await service.update('hl-1', 'user-1', { storyIds: [] });
+
+      expect(
+        mockPrismaService.highlight.update.mock.lastCall?.[0].data.stories,
+      ).toEqual({ deleteMany: {}, create: [] });
+    });
+
     it("refuses another Profile's story", async () => {
       mockPrismaService.highlight.findFirst.mockResolvedValue({
         id: 'hl-1',
