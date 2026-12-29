@@ -87,6 +87,9 @@ const VIDEO_CONCURRENCY = Math.max(
 )
 export class VideoProcessor extends WorkerHost {
   private readonly logger = new Logger(VideoProcessor.name);
+  // Whether the storage in use calls an address its own; without one, none.
+  private readonly ownsUrl = (url: string): boolean =>
+    this.storageProvider?.ownsUrl?.(url) ?? false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -186,13 +189,7 @@ export class VideoProcessor extends WorkerHost {
     let createdOutputDir: string | undefined;
     try {
       // 1. Resolve input file
-      let inputPath = '';
-      if (url.startsWith('/uploads/')) {
-        inputPath = path.join(process.cwd(), url);
-      } else {
-        // If it's a full HTTP URL (e.g., S3), ffmpeg can read it directly!
-        inputPath = url;
-      }
+      const inputPath = resolveMediaInputPath(url, this.ownsUrl);
 
       // 2. Prepare output directory.
       // baseName MUST be a UUID v4 — enforced by the storage providers that
@@ -553,7 +550,7 @@ export class VideoProcessor extends WorkerHost {
     if (!media || media.coverTimeMs === null) return;
 
     // A moment past the end of the video is taken as its last one.
-    const durationSec = await probeMediaDurationSec(media.url);
+    const durationSec = await probeMediaDurationSec(media.url, this.ownsUrl);
     const atSec = Math.max(
       0,
       Math.min(media.coverTimeMs / 1000, durationSec - 0.1),
@@ -563,7 +560,11 @@ export class VideoProcessor extends WorkerHost {
       path.join(os.tmpdir(), 'frame-cover-'),
     );
     try {
-      await this.screenshot(resolveMediaInputPath(media.url), atSec, workDir);
+      await this.screenshot(
+        resolveMediaInputPath(media.url, this.ownsUrl),
+        atSec,
+        workDir,
+      );
       const buffer = await fs.promises.readFile(
         path.join(workDir, 'cover.jpg'),
       );
@@ -654,7 +655,7 @@ export class VideoProcessor extends WorkerHost {
 
       const joinedPath = path.join(workDir, 'story.mp4');
       await this.joinLayer(
-        resolveMediaInputPath(story.url),
+        resolveMediaInputPath(story.url, this.ownsUrl),
         layerPath,
         joinedPath,
       );
@@ -761,7 +762,9 @@ export class VideoProcessor extends WorkerHost {
       path.join(os.tmpdir(), 'frame-assembly-'),
     );
     try {
-      const inputs = clips.map((clip) => resolveMediaInputPath(clip.url));
+      const inputs = clips.map((clip) =>
+        resolveMediaInputPath(clip.url, this.ownsUrl),
+      );
       const probes = await Promise.all(
         inputs.map((input) =>
           withTimeout(

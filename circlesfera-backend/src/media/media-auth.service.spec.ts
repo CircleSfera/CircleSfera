@@ -45,6 +45,9 @@ describe('MediaAuthService', () => {
     editProject: {
       findMany: vi.fn(),
     },
+    audio: {
+      findMany: vi.fn(),
+    },
     liveStream: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
@@ -98,6 +101,7 @@ describe('MediaAuthService', () => {
     mockPrismaService.message.findMany.mockResolvedValue([]);
     mockPrismaService.comment.findMany.mockResolvedValue([]);
     mockPrismaService.editProject.findMany.mockResolvedValue([]);
+    mockPrismaService.audio.findMany.mockResolvedValue([]);
     mockPrismaService.collection.findMany.mockResolvedValue([]);
     mockPrismaService.liveStream.findMany.mockResolvedValue([]);
     mockPrismaService.conversation.findMany.mockResolvedValue([]);
@@ -758,6 +762,24 @@ describe('MediaAuthService', () => {
       expect(
         mockPrismaService.story.findMany.mock.calls[0][0].where.OR,
       ).toContainEqual({ overlayUrl: { contains: 'draft.mp4' } });
+    });
+
+    it("gives a song of the library to any session though a draft starts with it, and a draft's own file still to its author only", async () => {
+      const song = 'https://app.example/uploads/song.mp3';
+      const drafts = [{ profileId: 'author-1', mediaUrl: song }];
+      mockPrismaService.editProject.findMany.mockResolvedValue(drafts);
+      mockPrismaService.audio.findMany.mockResolvedValue([{ url: song }]);
+      const seenByOther = () =>
+        service.isAccessAllowed('/uploads/song.mp3', 'u-2', 'other-2');
+
+      await expect(seenByOther()).resolves.toBe(true);
+      expect(mockPrismaService.audio.findMany).toHaveBeenCalledWith({
+        where: { url: { in: [song] } },
+        select: { url: true },
+      });
+
+      drafts.push({ profileId: 'author-1', mediaUrl: '/uploads/song.mp3' });
+      await expect(seenByOther()).resolves.toBe(false);
     });
 
     it("gives a group's photo to its members only: not to someone who left or was removed, nor to a visitor", async () => {

@@ -22,6 +22,13 @@ import { UpdateEditDto } from './dto/update-edit.dto.js';
 
 const CAPTIONS_FLAG = 'studio_ai_captions';
 
+interface StudioClip {
+  id?: string;
+  type?: string;
+  fileUrl?: string;
+  audioId?: unknown;
+}
+
 @Injectable()
 export class EditsService {
   private readonly logger = new Logger(EditsService.name);
@@ -37,10 +44,10 @@ export class EditsService {
 
   async create(profileId: string, createEditDto: CreateEditDto) {
     // Only the sending Profile's own stored files can be attached.
-    await this.storedFiles.assertOwnedBy(profileId, [
-      createEditDto.mediaUrl,
-      ...(await this.ownFilesOf(createEditDto.state)),
-    ]);
+    await this.storedFiles.assertOwnedBy(
+      profileId,
+      await this.ownFilesOf(createEditDto.state, createEditDto.mediaUrl),
+    );
     try {
       if (!this.prisma.editProject) {
         throw new Error(
@@ -122,10 +129,18 @@ export class EditsService {
    * The files of a project that must be the Profile's own: every file it
    * shows except a song of the audio library, which a clip names by its id
    * and which is accepted only at that song's own address. A clip naming a
-   * song with any other address is checked as the Profile's file.
+   * song with any other address is checked as the Profile's file. The file the
+   * project is shown by (`mediaUrl`), that of its first clip, follows the same
+   * rule.
    */
-  private async ownFilesOf(state: unknown): Promise<string[]> {
-    const urls = this.collectStudioMediaUrls(state);
+  private async ownFilesOf(
+    state: unknown,
+    mediaUrl?: string,
+  ): Promise<string[]> {
+    const urls = [
+      ...(mediaUrl === undefined ? [] : [mediaUrl]),
+      ...this.collectStudioMediaUrls(state),
+    ];
     const songs = this.collectLibrarySongs(state);
     if (!songs.length) return urls;
     const library = await this.prisma.audio.findMany({
@@ -160,9 +175,7 @@ export class EditsService {
     );
   }
 
-  private studioClips(
-    state: unknown,
-  ): { type?: string; fileUrl?: string; audioId?: unknown }[] {
+  private studioClips(state: unknown): StudioClip[] {
     if (
       !state ||
       typeof state !== 'object' ||
@@ -171,13 +184,7 @@ export class EditsService {
       return [];
     }
     const tracks = (
-      state as {
-        studio?: {
-          tracks?: {
-            clips?: { type?: string; fileUrl?: string; audioId?: unknown }[];
-          }[];
-        };
-      }
+      state as { studio?: { tracks?: { clips?: StudioClip[] }[] } }
     ).studio?.tracks;
     return (tracks ?? []).flatMap((track) => track.clips ?? []);
   }
@@ -224,7 +231,7 @@ export class EditsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.editProject.delete({ where: { id: edit.id } });
       await this.uploadsService.releaseContentFiles(
-        [edit.mediaUrl, ...(await this.ownFilesOf(edit.state))],
+        await this.ownFilesOf(edit.state, edit.mediaUrl),
         tx,
       );
     }, DELETION_TRANSACTION);
@@ -244,39 +251,20 @@ export class EditsService {
     }
   }
 
+  /**
+   * The file of a clip, only among those the ownership check reads: a text
+   * has none, and one still on the device is not here.
+   */
   private findClipMediaUrl(state: unknown, clipId: string): string | null {
-    if (
-      !state ||
-      typeof state !== 'object' ||
-      (state as { version?: number }).version !== 3
-    ) {
-      return null;
-    }
-
-    const studio = (
-      state as {
-        studio?: {
-          tracks?: { clips?: { id: string; fileUrl?: string }[] }[];
-        };
-      }
-    ).studio;
-
-    if (!studio?.tracks) return null;
-
-    for (const track of studio.tracks) {
-      for (const clip of track.clips || []) {
-        if (clip.id === clipId && clip.fileUrl) {
-          if (
-            clip.fileUrl.startsWith('blob:') ||
-            clip.fileUrl.startsWith('data:')
-          ) {
-            return null;
-          }
-          return clip.fileUrl;
-        }
-      }
-    }
-    return null;
+    const files = new Set(this.collectStudioMediaUrls(state));
+    const clip = this.studioClips(state).find(
+      (one) =>
+        one.id === clipId &&
+        one.type !== 'text' &&
+        !!one.fileUrl &&
+        files.has(one.fileUrl),
+    );
+    return clip?.fileUrl ?? null;
   }
 
   async startCaptions(profileId: string, editId: string, clipId: string) {
@@ -299,6 +287,11 @@ export class EditsService {
         'Clip not found or media is not uploaded yet',
       );
     }
+    // Asked again before the file is read: the project was saved earlier.
+    await this.storedFiles.assertOwnedBy(
+      profileId,
+      (await this.ownFilesOf(edit.state)).filter((url) => url === mediaUrl),
+    );
 
     const job = await this.aiQueue.add(
       'transcribe-edit-clip',

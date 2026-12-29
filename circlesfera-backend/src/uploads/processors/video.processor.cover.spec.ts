@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { Job } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { probeMediaDurationSec } from '../../common/utils/media-duration.util.js';
 import { VideoProcessor } from './video.processor.js';
@@ -43,9 +43,11 @@ vi.mock('../../common/media/ffmpeg-runner.js', async (importOriginal) => {
 /** The moment the image was asked at. */
 const shotAt = () => Number(tool.args?.[1]);
 
-vi.mock('../../common/utils/media-duration.util.js', () => ({
+vi.mock('../../common/utils/media-duration.util.js', async (actual) => ({
+  ...(await actual<
+    typeof import('../../common/utils/media-duration.util.js')
+  >()),
   probeMediaDurationSec: vi.fn(),
-  resolveMediaInputPath: (url: string) => `resolved:${url}`,
 }));
 
 describe('VideoProcessor: the cover of a frame', () => {
@@ -56,7 +58,11 @@ describe('VideoProcessor: the cover of a frame', () => {
     ad: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((work) => work(prisma)),
   };
-  const storage = { upload: vi.fn(), delete: vi.fn() };
+  const storage = {
+    upload: vi.fn(),
+    delete: vi.fn(),
+    ownsUrl: (url: string) => url.startsWith('https://cdn.example.com/'),
+  };
   const media = {
     id: 'pm-1',
     url: 'https://cdn.example.com/video.mp4',
@@ -119,7 +125,7 @@ describe('VideoProcessor: the cover of a frame', () => {
       '-ss',
       '4.2',
       '-i',
-      'resolved:https://cdn.example.com/video.mp4',
+      'https://cdn.example.com/video.mp4',
       '-y',
       '-filter_complex',
       'scale=w=540:h=trunc(ow/a/2)*2[size0];[size0]split=1[screen0]',
@@ -167,6 +173,26 @@ describe('VideoProcessor: the cover of a frame', () => {
         where: expect.objectContaining({ postId: 'frame-1' }),
       }),
     );
+  });
+
+  it('gives up for good on a frame whose video is not a stored file, and goes on with the next', async () => {
+    prisma.postMedia.findUnique.mockResolvedValueOnce({
+      ...media,
+      url: 'https://media.example/video.mp4',
+    });
+    await expect(processor.process(job('pm-1'))).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
+    expect(tool.args).toBeUndefined();
+    expect(storage.upload).not.toHaveBeenCalled();
+
+    const id = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
+    prisma.postMedia.findUnique.mockResolvedValueOnce({
+      ...media,
+      url: `/uploads/${id}.mp4`,
+    });
+    await processor.process(job('pm-1'));
+    expect(tool.args?.[3]).toBe(path.join(process.cwd(), `uploads/${id}.mp4`));
   });
 
   it('takes the last moment when the one asked for is past the end', async () => {

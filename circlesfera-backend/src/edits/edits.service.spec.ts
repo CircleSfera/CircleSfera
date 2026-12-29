@@ -197,6 +197,77 @@ describe('EditsService', () => {
       );
     });
 
+    describe('reads only a file the Profile may use', () => {
+      const captions = (...clips: object[]) => {
+        mockPrismaService.featureFlag.findUnique.mockResolvedValue(null);
+        mockPrismaService.editProject.findFirst.mockResolvedValue({
+          id: 'edit-1',
+          state: { version: 3, studio: { tracks: [{ clips }] } },
+        });
+        return service.startCaptions('p-1', 'edit-1', 'clip-1');
+      };
+      const id = 'clip-1';
+
+      it('a text has no media to caption', async () => {
+        await expect(
+          captions({ id, type: 'text', fileUrl: '/uploads/a.mp4' }),
+        ).rejects.toMatchObject({ errorCode: 'EDIT_CLIP_NOT_FOUND' });
+        expect(mockAiQueue.add).not.toHaveBeenCalled();
+      });
+
+      it('of clips with the same id, the one with media is captioned, and its own file is the one checked', async () => {
+        await captions(
+          { id, type: 'text', fileUrl: '/uploads/a.mp4' },
+          { id, type: 'video', fileUrl: '/uploads/b.mp4' },
+          { id, type: 'video', fileUrl: '/uploads/c.mp4' },
+        );
+        expect(mockStoredFiles.assertOwnedBy).toHaveBeenCalledWith('p-1', [
+          '/uploads/b.mp4',
+        ]);
+        expect(mockAiQueue.add.mock.calls[0][1].mediaUrl).toBe(
+          '/uploads/b.mp4',
+        );
+      });
+
+      it.each(['video', 'unknown', undefined])(
+        'the owner of the file of a saved clip of type %s is asked again, and nothing is queued when refused',
+        async (type) => {
+          mockStoredFiles.assertOwnedBy.mockRejectedValueOnce(
+            new Error('FILE_NOT_OWNED'),
+          );
+          await expect(
+            captions({ id, type, fileUrl: '/uploads/a.mp4' }),
+          ).rejects.toThrow('FILE_NOT_OWNED');
+          expect(mockStoredFiles.assertOwnedBy).toHaveBeenCalledWith('p-1', [
+            '/uploads/a.mp4',
+          ]);
+          expect(mockAiQueue.add).not.toHaveBeenCalled();
+        },
+      );
+
+      it('a song of the library is nobody’s own, and any other file that names one is checked', async () => {
+        mockPrismaService.audio.findMany.mockResolvedValue([
+          { id: 'song-1', url: 'https://app.example/uploads/song.mp3' },
+        ]);
+        const song = { id, type: 'audio', audioId: 'song-1' };
+        await captions({
+          ...song,
+          fileUrl: 'https://app.example/uploads/song.mp3',
+        });
+        expect(mockStoredFiles.assertOwnedBy).toHaveBeenLastCalledWith(
+          'p-1',
+          [],
+        );
+        expect(mockAiQueue.add).toHaveBeenCalledTimes(1);
+
+        await captions({ ...song, fileUrl: '/uploads/a.mp4' });
+        expect(mockStoredFiles.assertOwnedBy).toHaveBeenLastCalledWith('p-1', [
+          '/uploads/a.mp4',
+        ]);
+        mockPrismaService.audio.findMany.mockResolvedValue([]);
+      });
+    });
+
     it('rejects when feature flag kill switch is off', async () => {
       mockPrismaService.featureFlag.findUnique.mockResolvedValue({
         key: 'studio_ai_captions',
@@ -406,6 +477,46 @@ describe('EditsService', () => {
         ['/uploads/mine.mp4', '/uploads/mine.mp4'],
         expect.anything(),
       );
+    });
+
+    it('takes a project whose first clip is a library song, and never lets go of the song when the project goes', async () => {
+      const state = project(
+        { type: 'audio', audioId: song.id, fileUrl: song.url },
+        own,
+      );
+      await service.create('p-1', { mediaUrl: song.url, state } as never);
+      expect(mockStoredFiles.assertOwnedBy).toHaveBeenCalledWith('p-1', [
+        '/uploads/mine.mp4',
+      ]);
+
+      mockPrismaService.editProject.findFirst.mockResolvedValue({
+        id: 'e-1',
+        mediaUrl: song.url,
+        state,
+      });
+      await service.remove('p-1', 'e-1');
+      expect(mockUploadsService.releaseContentFiles).toHaveBeenCalledWith(
+        ['/uploads/mine.mp4'],
+        expect.anything(),
+      );
+    });
+
+    it('checks the file a project is shown by when no clip names it as a song, or an own clip shows it', async () => {
+      for (const clips of [
+        [{ type: 'audio', audioId: song.id, fileUrl: '/uploads/other.mp3' }],
+        [
+          { type: 'audio', audioId: song.id, fileUrl: song.url },
+          { type: 'video', fileUrl: song.url },
+        ],
+      ]) {
+        await service.create('p-1', {
+          mediaUrl: song.url,
+          state: project(...clips),
+        } as never);
+        expect(mockStoredFiles.assertOwnedBy.mock.lastCall?.[1]).toContain(
+          song.url,
+        );
+      }
     });
 
     it('asks the library nothing when no clip names a song', async () => {

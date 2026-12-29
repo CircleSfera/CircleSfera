@@ -1,5 +1,7 @@
+import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { LocalStorageProvider } from '../providers/local.provider.js';
 import { FILE_NOT_OWNED, StoredFilesService } from './stored-files.service.js';
 
 function service() {
@@ -301,6 +303,122 @@ describe('StoredFilesService.assertOwnedBy', () => {
         key: { in: ['https://anything/x.jpg'] },
         profileId: { in: ['p-1', 'p-2'] },
       },
+    });
+  });
+
+  describe('an address that is not of another host', () => {
+    const MINE = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
+    const THEIRS = '0eff3516-d0bc-480f-8de9-33a24b7ded2a';
+    const RECORDED = `/uploads/${MINE}.mp4`;
+    const HOSTS: Record<string, string> = {
+      CORS_ORIGIN: 'https://social.example,capacitor://localhost',
+      FRONTEND_URL: 'https://www.social.example',
+      BACKEND_URL: 'https://api.social.example',
+    };
+
+    /** The Profile has one recorded video, kept by the local storage. */
+    const files = (storage: object = new LocalStorageProvider()) =>
+      new StoredFilesService(
+        {
+          storedFile: {
+            count: vi.fn(
+              async ({ where }: { where: { key: { in: string[] } } }) =>
+                where.key.in.filter((key) => key === RECORDED).length,
+            ),
+          },
+        } as unknown as PrismaService,
+        { inUse: async () => new Set<string>() } as never,
+        storage as never,
+        { get: (key: string) => HOSTS[key] } as unknown as ConfigService,
+      );
+
+    it('is taken as the storage writes it, or as a file of the stream of a video', async () => {
+      await expect(
+        files().assertOwnedBy('p-1', [
+          RECORDED,
+          `/uploads/${MINE}/master.m3u8`,
+          `/uploads/${MINE}/thumb.jpg`,
+        ]),
+      ).resolves.toBeUndefined();
+    });
+
+    it('is taken when recorded, also with another storage in use now', async () => {
+      const elsewhere = files({
+        ownsUrl: (url: string) => url.startsWith('https://cdn.example/'),
+      });
+      await expect(
+        elsewhere.assertOwnedBy('p-1', [RECORDED]),
+      ).resolves.toBeUndefined();
+      await expect(
+        elsewhere.assertOwnedBy('p-1', [`/uploads/${THEIRS}.mp4`]),
+      ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED });
+    });
+
+    it.each([
+      `/uploads/${MINE}/../${THEIRS}.mp4`,
+      `/uploads/${MINE}/..\\${THEIRS}.mp4`,
+      `/uploads/${MINE}/..%2f${THEIRS}.mp4`,
+      `/uploads/${MINE}/thumb.jpg?a`,
+      `/uploads/x/../${THEIRS}.mp4`,
+      `/uploads/%2e%2e/${THEIRS}.mp4`,
+      `/uploads\\${THEIRS}.mp4`,
+      `/uploads/${THEIRS}.mp4?a`,
+      `/uploads/${THEIRS}.mp4#a`,
+      `/uploads/${THEIRS}%2emp4`,
+      `uploads/${THEIRS}.mp4`,
+      `./uploads/${THEIRS}.mp4`,
+      ` /uploads/${THEIRS}.mp4`,
+      `//social.example/uploads/${THEIRS}.mp4`,
+      `https:/uploads/${THEIRS}.mp4`,
+      `https://social.example/uploads/${THEIRS}.mp4`,
+      `http://social.example/uploads/${THEIRS}.mp4`,
+      `HTTPS://SOCIAL.EXAMPLE/uploads/${THEIRS}.mp4`,
+      `https://social.example./uploads/${THEIRS}.mp4`,
+      `https://someone@social.example/uploads/${THEIRS}.mp4`,
+      `https://www.social.example/uploads/${THEIRS}.mp4`,
+      `https://api.social.example/uploads/${THEIRS}.mp4`,
+      '/srv/a.mp4',
+      'file:///srv/a.mp4',
+      'a.mp4',
+    ])('is refused written in any other way: %s', async (address) => {
+      await expect(
+        files().assertOwnedBy('p-1', [address]),
+      ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED, status: 400 });
+    });
+
+    it.each([
+      [`https://social.example${RECORDED}`, RECORDED],
+      [`HTTPS://API.social.example.:443${RECORDED}?a#b`, RECORDED],
+      [
+        `https://www.social.example/uploads/${MINE}/thumb.jpg`,
+        `/uploads/${MINE}/thumb.jpg`,
+      ],
+    ])('is read as the storage writes it: %s', (address, stored) => {
+      expect(files().asStored(address)).toBe(stored);
+    });
+
+    it.each([
+      RECORDED,
+      `https://media.example${RECORDED}`,
+      `https://social.example.org${RECORDED}`,
+      `https://social.example/uploads/%2e${MINE}.mp4`,
+      'https://social.example/uploads/a.mp4',
+      'https://social.example/about',
+      `//social.example${RECORDED}`,
+      'https://',
+      'a.mp4',
+      '',
+    ])('is left as it is when it is no such file: %s', (address) => {
+      expect(files().asStored(address)).toBe(address);
+    });
+
+    it('leaves one of another host as it is', async () => {
+      await expect(
+        files().assertOwnedBy('p-1', [
+          'https://media.example/a.gif',
+          `https://media.example/uploads/${THEIRS}.mp4`,
+        ]),
+      ).resolves.toBeUndefined();
     });
   });
 });

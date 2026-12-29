@@ -45,6 +45,28 @@ export function parseAllowedOrigins(
 }
 
 /**
+ * The hosts this server's own addresses may be written with: the web app's
+ * (FRONTEND_URL and those CORS_ORIGIN lists) and the API's (BACKEND_URL).
+ */
+export function ownServerHosts(
+  config: { get(key: string): unknown } | undefined,
+): Set<string> {
+  const text = (key: string) => {
+    const value = config?.get(key);
+    return typeof value === 'string' ? value : '';
+  };
+  return new Set(
+    [
+      ...parseAllowedOrigins(text('CORS_ORIGIN')),
+      text('FRONTEND_URL'),
+      text('BACKEND_URL'),
+    ].flatMap((address) =>
+      URL.canParse(address) ? [new URL(address).hostname] : [],
+    ),
+  );
+}
+
+/**
  * Derives explicit WebSocket counterpart origins from permitted HTTP origins.
  * Converts http:// to ws:// and https:// to wss://, eliminating blanket wss://* wildcards.
  */

@@ -31,6 +31,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
   const posts = Object.assign(Object.create(PostsService.prototype), {
     prisma,
     storedFiles,
+    uploads: storage,
     systemSettings: { isEnabled: async () => true },
     aiService: { moderateContent: async () => ({ flagged: false }) },
     postDistributionService: {
@@ -131,6 +132,32 @@ describe('The recording of a live shared as a post (e2e)', () => {
       fromLive: { id: live.id, recordingStatus: 'NONE', replayUrl: null },
     });
     for (const file of files) expect(await seenBy('viewer', file)).toBe(true);
+  });
+
+  it('is shared though another storage is in use: a recording is kept on this server', async () => {
+    const elsewhere = {
+      ownsUrl: (url: string) => url.startsWith('https://cdn.example/'),
+    };
+    const files = new StoredFilesService(
+      prisma,
+      { inUse: async () => new Set<string>() } as never,
+      elsewhere as never,
+    );
+    const live = await recorded();
+    const { postId } = await new LiveRecordingsService(
+      prisma,
+      {} as UploadsService,
+      Object.assign(Object.create(posts), {
+        uploads: elsewhere,
+        storedFiles: files,
+      }) as PostsService,
+    ).publish(people.host.profile, live.id);
+    expect(
+      await prisma.postMedia.findFirst({
+        where: { postId: postId ?? '' },
+        select: { url: true },
+      }),
+    ).toEqual({ url: `/uploads/${live.name}.mp4` });
   });
 
   it('makes no post of a live for close friends, for others to see', async () => {

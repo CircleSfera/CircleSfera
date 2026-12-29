@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StudioTemplatesService } from '../studio-templates/studio-templates.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import type { CreatePostDto } from './dto/create-post.dto.js';
 import { PostsService } from './posts.service.js';
 import { FrameCoverService } from './services/frame-cover.service.js';
@@ -32,7 +33,13 @@ const mockStoredFiles = {
   detachDeleted: vi.fn().mockResolvedValue(undefined),
 };
 
-vi.mock('../common/utils/media-duration.util.js', () => ({
+// Every address is of this storage unless a test says so.
+const mockUploads = { ownsUrl: vi.fn((_url: string) => true) };
+/** A video kept on this server's own disk. */
+const LOCAL_VIDEO = '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4';
+
+vi.mock('../common/utils/media-duration.util.js', async (actual) => ({
+  ...(await actual<typeof import('../common/utils/media-duration.util.js')>()),
   assertVideoUrlDuration: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -170,6 +177,7 @@ describe('PostsService', () => {
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: StudioTemplatesService, useValue: mockStudioTemplates },
         { provide: PaidPostsService, useValue: mockPaidPosts },
+        { provide: UploadsService, useValue: mockUploads },
       ],
     }).compile();
 
@@ -204,6 +212,29 @@ describe('PostsService', () => {
       ]);
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
     });
+
+    it.each(['POST', 'FRAME'] as const)(
+      'takes the videos of a %s only from its own storage, each of them, before reading any',
+      async (type) => {
+        vi.mocked(assertVideoUrlDuration).mockClear();
+        const own = 'https://cdn/own.mp4';
+        mockUploads.ownsUrl.mockImplementation((url) => url === own);
+        const media = [
+          { url: own, type: 'video' },
+          { url: 'https://cdn/other.mp4', type: 'VIDEO' },
+        ];
+        try {
+          await expect(
+            service.create('user-1', { type, media }),
+          ).rejects.toThrow('POST_MEDIA_NOT_OURS');
+        } finally {
+          mockUploads.ownsUrl.mockImplementation(() => true);
+        }
+        expect(assertVideoUrlDuration).not.toHaveBeenCalled();
+        expect(mockAIService.moderateContent).not.toHaveBeenCalled();
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('throws ForbiddenException when content posting is disabled', async () => {
       mockSystemSettingsService.isEnabled.mockResolvedValueOnce(false);
@@ -508,6 +539,7 @@ describe('PostsService', () => {
       expect(assertVideoUrlDuration).toHaveBeenCalledWith(
         'FRAME',
         'https://vid.mp4',
+        expect.any(Function),
       );
       // The cover chosen while creating is written with the frame.
       expect(mockFrameCover.choose).toHaveBeenCalledWith(
@@ -536,30 +568,30 @@ describe('PostsService', () => {
         thumbnailUrl: '/uploads/v/thumb.jpg',
       };
       mockStoredFiles.streamsOf.mockResolvedValueOnce(
-        new Map([['/uploads/v.mp4', stream]]),
+        new Map([[LOCAL_VIDEO, stream]]),
       );
 
       await service.create('user-1', {
         type: 'FRAME',
-        media: [{ url: '/uploads/v.mp4', type: 'video' }],
+        media: [{ url: LOCAL_VIDEO, type: 'video' }],
         coverTimeMs: 2500,
       });
 
       // Looked for in the transaction that writes the rows.
       expect(mockStoredFiles.streamsOf).toHaveBeenCalledWith(mockTx, [
-        '/uploads/v.mp4',
+        LOCAL_VIDEO,
       ]);
       expect(mockTx.media.createMany).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
-            url: '/uploads/v.mp4',
+            url: LOCAL_VIDEO,
             status: 'READY',
             ...stream,
           }),
         ],
       });
       expect(mockTx.postMedia.createMany).toHaveBeenCalledWith({
-        data: [expect.objectContaining({ url: '/uploads/v.mp4', ...stream })],
+        data: [expect.objectContaining({ url: LOCAL_VIDEO, ...stream })],
       });
       // The cover the author chose is still asked for, over the made one.
       expect(mockFrameCover.choose).toHaveBeenCalledWith(
@@ -589,14 +621,20 @@ describe('PostsService', () => {
       };
       const frame = {
         type: 'FRAME' as const,
-        media: [{ url: '/uploads/v.mp4', type: 'video' }],
+        media: [{ url: LOCAL_VIDEO, type: 'video' }],
       };
       const handOver = vi.fn(async () => undefined);
-      await service.create('user-1', frame, { stream, handOver });
+      // Kept on this server's disk, though another storage is in use.
+      mockUploads.ownsUrl.mockImplementation(() => false);
+      try {
+        await service.create('user-1', frame, { stream, handOver });
+      } finally {
+        mockUploads.ownsUrl.mockImplementation(() => true);
+      }
 
       expect(assertVideoUrlDuration).not.toHaveBeenCalled();
       expect(mockTx.postMedia.createMany).toHaveBeenCalledWith({
-        data: [expect.objectContaining({ url: '/uploads/v.mp4', ...stream })],
+        data: [expect.objectContaining({ url: LOCAL_VIDEO, ...stream })],
       });
       expect(handOver).toHaveBeenCalledWith(mockTx, 'frame-1');
 
@@ -716,6 +754,7 @@ describe('PostsService', () => {
       expect(assertVideoUrlDuration).toHaveBeenCalledWith(
         'POST',
         'https://vid.mp4',
+        expect.any(Function),
       );
     });
 

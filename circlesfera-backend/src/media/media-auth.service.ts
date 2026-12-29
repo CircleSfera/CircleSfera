@@ -403,7 +403,7 @@ export class MediaAuthService {
       // A draft's media is its author's only.
       this.prisma.editProject.findMany({
         where: matchOn('mediaUrl'),
-        select: { profileId: true },
+        select: { profileId: true, mediaUrl: true },
       }),
       // The recording of a broadcast. Its row names the folder of its pieces
       // only: the same recording as one video is found by it.
@@ -427,6 +427,17 @@ export class MediaAuthService {
     // access to someone else's private file. Requiring every matched
     // owner (across every table) to independently grant access closes that
     // without costing anything in the normal, non-adversarial case.
+
+    // A draft that starts with a song of the audio library names the
+    // library's file, which is no file of the draft's author.
+    if (editProject.length > 0) {
+      const songs = await this.prisma.audio.findMany({
+        where: { url: { in: editProject.map((draft) => draft.mediaUrl) } },
+        select: { url: true },
+      });
+      const library = new Set(songs.map((song) => song.url));
+      editProject = editProject.filter((draft) => !library.has(draft.mediaUrl));
+    }
 
     // A file of removed content: staff who moderate content may see it,
     // nobody else. The other rows naming the file are still checked.
