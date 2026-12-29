@@ -1,4 +1,10 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1178,6 +1184,37 @@ describe('StoryViewer', () => {
       });
       await settle();
       expect(position()).toBe('Story 2 of 2 from ana');
+    });
+
+    it('says a reply was sent for a moment, and leaves nothing running once closed', async () => {
+      vi.useFakeTimers();
+      const send = async () => {
+        const reply = screen.getByPlaceholderText('Reply...');
+        fireEvent.change(reply, { target: { value: 'Nice' } });
+        fireEvent.submit(reply);
+        await settle();
+      };
+      const sent = () => screen.queryByPlaceholderText('Sent!');
+      // What still runs once the viewer is closed.
+      const leftBy = async (before: () => Promise<void>) => {
+        await show([story('s1'), story('s2')]);
+        await before();
+        cleanup();
+        const left = vi.getTimerCount();
+        vi.clearAllTimers();
+        return left;
+      };
+
+      const untouched = await leftBy(async () => undefined);
+      expect(await leftBy(send)).toBe(untouched);
+
+      await show([story('s1'), story('s2')]);
+      await send();
+      expect(sent()).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(sent()).toBeNull();
     });
 
     it('goes on once a reply is sent with the keyboard', async () => {
