@@ -30,6 +30,14 @@ interface StoryAccess extends StoryAudience {
   id: string;
 }
 
+// What decides whose a comment is to see within its post.
+interface CommentAccess {
+  profileId: string;
+  moderationStatus?: string;
+  hiddenByWords?: boolean;
+  awaitingApproval?: boolean;
+}
+
 interface MessageAccess {
   id: string;
   conversationId: string;
@@ -372,8 +380,17 @@ export class MediaAuthService {
           postId: true,
           profileId: true,
           moderationStatus: true,
-          // A reply under a removed comment is not shown either.
-          parent: { select: { moderationStatus: true } },
+          hiddenByWords: true,
+          awaitingApproval: true,
+          // A reply is shown as the comment it answers is.
+          parent: {
+            select: {
+              profileId: true,
+              moderationStatus: true,
+              hiddenByWords: true,
+              awaitingApproval: true,
+            },
+          },
           post: { select: POST_ACCESS_SELECT },
         },
       }),
@@ -527,11 +544,8 @@ export class MediaAuthService {
       ...message.map((item) => this.checkMessageAccess(item, viewerProfileId)),
       ...comment.map(
         async (item) =>
-          // One hidden by moderation, or a reply under one, is its author's
-          // only.
-          (((item.moderationStatus !== 'HIDDEN' &&
-            item.parent?.moderationStatus !== 'HIDDEN') ||
-            item.profileId === viewerProfileId) &&
+          ((this.isCommentShownTo(item, viewerProfileId) ||
+            (await isStaff('content'))) &&
             (await this.checkPostAccess(
               item.post,
               viewerUserId,
@@ -663,6 +677,34 @@ export class MediaAuthService {
       select: { id: true },
     });
     return !!report;
+  }
+
+  // One hidden by moderation, or a reply under one, is its writer's only. One
+  // the post's author keeps back (their hidden words, a restricted Profile) is
+  // its writer's and theirs, as a reply under one is.
+  private isCommentShownTo(
+    comment: CommentAccess & {
+      parent?: CommentAccess | null;
+      post: PostLikeAccess;
+    },
+    viewerProfileId: string | null,
+  ): boolean {
+    const { parent, post } = comment;
+    if (viewerProfileId && comment.profileId === viewerProfileId) return true;
+    if (
+      comment.moderationStatus === 'HIDDEN' ||
+      parent?.moderationStatus === 'HIDDEN'
+    ) {
+      return false;
+    }
+    const keptBack = (one?: CommentAccess | null) =>
+      !!one && (!!one.hiddenByWords || !!one.awaitingApproval);
+    if (!keptBack(comment) && !keptBack(parent)) return true;
+    if (!viewerProfileId) return false;
+    return (
+      post.profileId === viewerProfileId ||
+      (!keptBack(comment) && parent?.profileId === viewerProfileId)
+    );
   }
 
   // Hidden by moderation, or flagged for staff to look at: those who moderate

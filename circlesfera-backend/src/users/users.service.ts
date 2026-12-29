@@ -261,6 +261,7 @@ export class UsersService {
                   createdAt: true,
                   expiresAt: true,
                   isCloseFriendsOnly: true,
+                  moderationNote: true,
                 },
               },
               likes: {

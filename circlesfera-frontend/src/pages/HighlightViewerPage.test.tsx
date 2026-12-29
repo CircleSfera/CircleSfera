@@ -113,10 +113,16 @@ describe('HighlightViewerPage', () => {
     expect(viewer().isOpen).toBe(false);
   });
 
-  it('opens nothing for a highlight with no stories', async () => {
+  it('says a highlight has no stories, with the way back and what manages it', async () => {
     visit(highlight({ stories: [] }));
     await screen.findByRole('button', { name: 'Rename highlight' });
     expect(viewer().isOpen).toBe(false);
+    expect(
+      screen.getByText('This highlight has no stories'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+    expect(navigate).toHaveBeenCalledWith(-1);
   });
 
   it('goes back when the story viewer is closed, and not before it opened', async () => {

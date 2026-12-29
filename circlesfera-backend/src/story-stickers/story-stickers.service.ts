@@ -17,6 +17,7 @@ import {
   isBlockedEitherWay,
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
+import { SHOWN_STORY_STATUSES } from '../common/policies/removed-content.policy.js';
 import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
 import { OPEN_POST } from '../common/policies/story-share.policy.js';
 import { validateTargetUrl } from '../common/utils/ssrf.util.js';
@@ -684,13 +685,13 @@ export class StoryStickersService {
   @Cron(CronExpression.EVERY_MINUTE)
   async announceEndedCountdowns(now = new Date()): Promise<number> {
     const ended = await this.prisma.storySticker.findMany({
-      // A story in its author's Recently deleted tells nobody until it is
-      // restored.
+      // A story in its author's Recently deleted, or held or removed by
+      // moderation, tells nobody until it is shown again.
       where: {
         kind: 'COUNTDOWN',
         endsAt: { lte: now },
         announcedAt: null,
-        story: { deletedAt: null },
+        story: { deletedAt: null, moderationStatus: SHOWN_STORY_STATUSES },
       },
       select: {
         id: true,

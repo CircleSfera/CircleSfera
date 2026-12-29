@@ -1106,6 +1106,56 @@ describe('MediaAuthService', () => {
       expect(await sees()).toEqual([false, true, false, true]);
     });
 
+    it.each(['hiddenByWords', 'awaitingApproval'])(
+      "keeps a comment the post's author keeps back (%s) to its writer, that author and staff",
+      async (flag) => {
+        const comment = (over: object) =>
+          mockPrismaService.comment.findMany.mockResolvedValue([
+            {
+              id: 'c-1',
+              postId: 'p',
+              profileId: 'writer',
+              moderationStatus: 'VISIBLE',
+              parent: null,
+              post: {
+                profileId: 'author',
+                visibility: 'PUBLIC',
+                moderationStatus: 'VISIBLE',
+                profile: { privacyLevel: 'PUBLIC' },
+              },
+              ...over,
+            },
+          ]);
+        const sees = async () => [
+          await asked('viewer'),
+          await asked('writer'),
+          await asked('author'),
+          await asked('answered'),
+          await asked(null, live),
+          await asked(null, content),
+        ];
+        comment({ [flag]: true });
+        expect(await sees()).toEqual([false, true, true, false, false, true]);
+
+        // A reply under one, shown to the one it answers too.
+        const parent = {
+          profileId: 'answered',
+          moderationStatus: 'VISIBLE',
+          [flag]: true,
+        };
+        comment({ parent });
+        expect(await sees()).toEqual([false, true, true, true, false, true]);
+        comment({ parent, [flag]: true });
+        expect(await sees()).toEqual([false, true, true, false, false, true]);
+
+        comment({});
+        expect(await asked('viewer')).toBe(true);
+        expect(
+          mockPrismaService.comment.findMany.mock.lastCall?.[0].select,
+        ).toMatchObject({ [flag]: true, parent: { select: { [flag]: true } } });
+      },
+    );
+
     it('keeps a reply under a hidden comment to its author, and shows staff the files of a comment they judge', async () => {
       const comment = (over = {}) =>
         mockPrismaService.comment.findMany.mockResolvedValue([

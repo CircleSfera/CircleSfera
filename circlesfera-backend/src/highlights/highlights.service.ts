@@ -110,12 +110,15 @@ export class HighlightsService {
         createdAt: 'desc',
       },
     });
-    return highlights.map((h) => ({
-      ...h,
-      stories: h.stories.filter(
-        (hs) => access.seesCloseFriends || !hs.story.isCloseFriendsOnly,
-      ),
-    }));
+    // One with nothing for the viewer is its owner's to see only.
+    return highlights
+      .map((h) => ({
+        ...h,
+        stories: h.stories.filter(
+          (hs) => access.seesCloseFriends || !hs.story.isCloseFriendsOnly,
+        ),
+      }))
+      .filter((h) => profileId === viewerProfileId || h.stories.length > 0);
   }
 
   // Get a single highlight by ID, with its stories.
@@ -155,19 +158,21 @@ export class HighlightsService {
       },
     });
 
-    if (!highlight) {
+    const stories = (highlight?.stories ?? []).filter(
+      (hs) => access.seesCloseFriends || !hs.story.isCloseFriendsOnly,
+    );
+    // One with nothing for the viewer is its owner's to see only.
+    if (
+      !highlight ||
+      (stories.length === 0 && found.profileId !== viewerProfileId)
+    ) {
       throw AppException.NotFound(
         ErrorCode.HIGHLIGHT_NOT_FOUND,
         'Highlight not found',
       );
     }
 
-    return {
-      ...highlight,
-      stories: highlight.stories.filter(
-        (hs) => access.seesCloseFriends || !hs.story.isCloseFriendsOnly,
-      ),
-    };
+    return { ...highlight, stories };
   }
 
   // Highlights follow the owner's story audience: hidden across a

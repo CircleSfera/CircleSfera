@@ -176,6 +176,19 @@ describe('HighlightsService', () => {
       expect(asOwner.stories).toHaveLength(2);
     });
 
+    it('leaves out for others a highlight with no story for them, and keeps it for its owner', async () => {
+      mockPrismaService.highlight.findMany.mockResolvedValue([
+        { id: 'hl-empty', stories: [] },
+        { id: 'hl-cf', stories: [highlight.stories[1]] },
+        highlight,
+      ]);
+      const ids = async (viewer: string) =>
+        (await service.findAll('owner', viewer)).map((h) => h.id);
+
+      expect(await ids('viewer')).toEqual(['hl-1']);
+      expect(await ids('owner')).toEqual(['hl-empty', 'hl-cf', 'hl-1']);
+    });
+
     it('returns nothing across a block, in either direction', async () => {
       mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b1' });
 
@@ -207,11 +220,32 @@ describe('HighlightsService', () => {
         id: 'hl-1',
         title: 'Travel',
         profileId: 'owner',
-        stories: [],
+        stories: [{ story: { id: 's-public', isCloseFriendsOnly: false } }],
       });
 
       const result = await service.findOne('hl-1', 'viewer');
       expect(result).toHaveProperty('id', 'hl-1');
+    });
+
+    it('answers NotFound to others for a highlight with no story for them, and shows it to its owner', async () => {
+      mockPrismaService.highlight.findUnique.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'owner',
+        stories: [{ story: { id: 's-cf', isCloseFriendsOnly: true } }],
+      });
+      await expect(service.findOne('hl-1', 'viewer')).rejects.toMatchObject({
+        errorCode: 'HIGHLIGHT_NOT_FOUND',
+      });
+
+      mockPrismaService.highlight.findUnique.mockResolvedValue({
+        id: 'hl-1',
+        profileId: 'owner',
+        stories: [],
+      });
+      await expect(service.findOne('hl-1', 'owner')).resolves.toHaveProperty(
+        'stories',
+        [],
+      );
     });
 
     it('shows close-friends stories only to the owner and close friends', async () => {
@@ -241,7 +275,7 @@ describe('HighlightsService', () => {
       mockPrismaService.highlight.findUnique.mockResolvedValue({
         id: 'hl-1',
         profileId: 'owner',
-        stories: [],
+        stories: [{ story: { id: 's-public', isCloseFriendsOnly: false } }],
       });
       const asked = async (viewer: string) => {
         await service.findOne('hl-1', viewer);

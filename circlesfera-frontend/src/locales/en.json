@@ -1819,6 +1819,7 @@
   "story": {
     "delete_error": "Failed to delete story",
     "highlight_not_found": "Highlight not found",
+    "highlight_empty": "This highlight has no stories",
     "go_back": "Go Back",
     "views": "Views",
     "sent": "Sent!",

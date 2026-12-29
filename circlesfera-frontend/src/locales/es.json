@@ -1819,6 +1819,7 @@
   "story": {
     "delete_error": "Error al eliminar la historia",
     "highlight_not_found": "Historia destacada no encontrada",
+    "highlight_empty": "Este destacado no tiene historias",
     "go_back": "Volver",
     "views": "Vistas",
     "sent": "¡Enviado!",
