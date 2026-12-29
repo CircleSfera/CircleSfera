@@ -68,6 +68,7 @@ export class StoryArchiveErasureService {
           AND s."expiresAt" > p."storyArchiveOffAt"
           AND s."deletedAt" IS NULL
           AND s."moderationStatus" <> 'REMOVED'
+          AND s."scheduledStatus" <> 'SCHEDULED'
           AND NOT EXISTS (
             SELECT 1 FROM "highlight_stories" h WHERE h."storyId" = s.id
           )
@@ -111,6 +112,7 @@ export class StoryArchiveErasureService {
         AND s."expiresAt" > p."storyArchiveOffAt"
         AND s."deletedAt" IS NULL
         AND s."moderationStatus" <> 'REMOVED'
+        AND s."scheduledStatus" <> 'SCHEDULED'
       FOR UPDATE OF s FOR SHARE OF p`;
     if (held.length === 0) return false;
     const inHighlight = await tx.highlightStory.count({

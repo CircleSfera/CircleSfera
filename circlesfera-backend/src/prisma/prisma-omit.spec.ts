@@ -49,6 +49,31 @@ describe('the reads of a post, through the real Prisma client', () => {
     expect(nested).not.toContain('"topic"');
   });
 
+  it("leave out moderation's note on content, unless asked for by name", async () => {
+    for (const read of [
+      () => prisma.post.findMany({ where: { id: 'x' } }),
+      () => prisma.story.findMany({ where: { id: 'x' } }),
+      () => prisma.comment.findMany({ where: { id: 'x' } }),
+      () =>
+        prisma.highlightStory.findMany({
+          where: { id: 'x' },
+          include: { story: true },
+        }),
+    ]) {
+      const sql = await sqlOf(read);
+      expect(sql).toContain('SELECT');
+      expect(sql).not.toContain('"moderationNote"');
+    }
+    expect(
+      await sqlOf(() =>
+        prisma.story.findMany({
+          where: { id: 'x' },
+          omit: { moderationNote: false },
+        }),
+      ),
+    ).toContain('"moderationNote"');
+  });
+
   it('carry it only where it is asked for by name', async () => {
     const selected = await sqlOf(() =>
       prisma.post.findMany({ where: { id: 'p1' }, select: { topic: true } }),

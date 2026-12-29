@@ -14,7 +14,7 @@ export const NOT_REMOVED = {
 // only, with its likes and comments: every list, count and lookup that
 // leaves out removed and deleted posts leaves it out too, for everyone, its
 // author included. Stories have no such state: each one is in its author's
-// archive once its 24 hours end.
+// archive once it ends.
 export const LISTED_POST = { ...NOT_REMOVED, archivedAt: null };
 
 // The posts in a Profile's count, the same for whoever reads it: those
@@ -39,6 +39,11 @@ export const MODERATION_PASSED_STORY = { ...NOT_REMOVED, ...PASSED_MODERATION };
 export const AWAITING_MODERATION = {
   moderationStatus: 'VISIBLE' as const,
   moderationPassedAt: null,
+};
+
+// The moderation states a story is shown in to others than its author.
+export const SHOWN_STORY_STATUSES = {
+  in: ['VISIBLE', 'FLAGGED'] as Array<'VISIBLE' | 'FLAGGED'>,
 };
 
 // The moderation states a comment is listed in, for everyone.

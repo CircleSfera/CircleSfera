@@ -7,6 +7,10 @@ import {
   Visibility,
 } from '@prisma/client';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
+import {
+  canSeeStory,
+  type StoryAudience,
+} from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
 import {
@@ -21,12 +25,8 @@ interface PostLikeAccess {
   moderationStatus?: string;
 }
 
-interface StoryAccess {
+interface StoryAccess extends StoryAudience {
   id: string;
-  profileId: string;
-  isCloseFriendsOnly: boolean;
-  scheduledStatus: ScheduledPostStatus;
-  profile: { privacyLevel: Visibility } | null;
 }
 
 interface MessageAccess {
@@ -69,9 +69,12 @@ interface MessageAccess {
  * │ Post is PRIVATE         │ No: its author only                          │
  * └─────────────────────────┴───────────────────────────────────────────────┘
  *
- * Story: author always allowed;
- * isCloseFriendsOnly requires CloseFriend (independent of profile privacy);
- * a private profile otherwise requires an ACCEPTED Follow.
+ * Story: whoever may see the story itself (canSeeStory). Staff who moderate
+ * content see one for everyone, one held for them and one reported.
+ *
+ * Hidden by moderation: the files of a post, story or comment are its
+ * author's, and those of staff who moderate content, who also see what is
+ * flagged for them.
  *
  * Message (DM/group chat attachments): requires the viewer to be an active
  * (non-"deleted for me") Participant of the conversation.
@@ -363,6 +366,7 @@ export class MediaAuthService {
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'voiceUrl'),
         select: {
           postId: true,
+          profileId: true,
           moderationStatus: true,
           // A reply under a removed comment is not shown either.
           parent: { select: { moderationStatus: true } },
@@ -505,14 +509,29 @@ export class MediaAuthService {
             media.post,
             viewerUserId,
             viewerProfileId,
-          )) || this.isReportedToStaff(media.postId, isStaff),
+          )) ||
+          (await this.isHeldForStaff(media.post, isStaff)) ||
+          this.isReportedToStaff('POST', media.postId, isStaff),
       ),
-      ...story.map((item) =>
-        this.checkStoryAccess(item, viewerUserId, viewerProfileId),
+      ...story.map(
+        async (item) =>
+          (!!viewerUserId &&
+            !!viewerProfileId &&
+            (await canSeeStory(this.prisma, item, viewerProfileId))) ||
+          this.isStoryForStaff(item, isStaff),
       ),
       ...message.map((item) => this.checkMessageAccess(item, viewerProfileId)),
-      ...comment.map((item) =>
-        this.checkPostAccess(item.post, viewerUserId, viewerProfileId),
+      ...comment.map(
+        async (item) =>
+          // One hidden by moderation is its author's only.
+          ((item.moderationStatus !== 'HIDDEN' ||
+            item.profileId === viewerProfileId) &&
+            (await this.checkPostAccess(
+              item.post,
+              viewerUserId,
+              viewerProfileId,
+            ))) ||
+          this.isHeldForStaff(item, isStaff),
       ),
       ...collection.map((item) =>
         Promise.resolve(item.profileId === viewerProfileId),
@@ -610,7 +629,8 @@ export class MediaAuthService {
   // Whether the viewer is staff with an open report of the post to judge, or
   // of the live it was shared from.
   private async isReportedToStaff(
-    postId: string,
+    targetType: 'POST' | 'STORY',
+    targetId: string,
     isStaff: (what: StaffArea) => Promise<boolean>,
   ): Promise<boolean> {
     const open = {
@@ -618,14 +638,14 @@ export class MediaAuthService {
     };
     if (await isStaff('content')) {
       const report = await this.prisma.report.findFirst({
-        where: { targetType: 'POST', targetId: postId, ...open },
+        where: { targetType, targetId, ...open },
         select: { id: true },
       });
       if (report) return true;
     }
-    if (!(await isStaff('live'))) return false;
+    if (targetType !== 'POST' || !(await isStaff('live'))) return false;
     const live = await this.prisma.liveStream.findUnique({
-      where: { postId },
+      where: { postId: targetId },
       select: { id: true },
     });
     if (!live) return false;
@@ -636,11 +656,51 @@ export class MediaAuthService {
     return !!report;
   }
 
+  // Hidden by moderation, or flagged for staff to look at: those who moderate
+  // content see it whoever it is for, or they could not decide on it.
+  private async isHeldForStaff(
+    content: { moderationStatus?: string | null },
+    isStaff: (what: StaffArea) => Promise<boolean>,
+  ): Promise<boolean> {
+    return (
+      (content.moderationStatus === 'HIDDEN' ||
+        content.moderationStatus === 'FLAGGED') &&
+      (await isStaff('content'))
+    );
+  }
+
+  // A published story staff who moderate content may see: one for everyone,
+  // one held for them, or one reported.
+  private async isStoryForStaff(
+    story: StoryAccess,
+    isStaff: (what: StaffArea) => Promise<boolean>,
+  ): Promise<boolean> {
+    if (story.scheduledStatus === 'SCHEDULED' || !(await isStaff('content'))) {
+      return false;
+    }
+    const forEveryone =
+      !story.isCloseFriendsOnly &&
+      story.profile?.privacyLevel !== Visibility.PRIVATE;
+    return (
+      forEveryone ||
+      (await this.isHeldForStaff(story, isStaff)) ||
+      this.isReportedToStaff('STORY', story.id, isStaff)
+    );
+  }
+
   private async checkPostAccess(
     post: PostLikeAccess,
     viewerUserId: string | null,
     viewerProfileId: string | null,
   ): Promise<boolean> {
+    // One hidden by moderation is its author's only.
+    if (
+      post.moderationStatus === 'HIDDEN' &&
+      (!viewerProfileId || post.profileId !== viewerProfileId)
+    ) {
+      return false;
+    }
+
     // A post of a private account is its followers' only, whatever the
     // post's own audience, as the post itself is (assertCanAccessPost).
     const privateAccount = post.profile?.privacyLevel === Visibility.PRIVATE;
@@ -688,54 +748,6 @@ export class MediaAuthService {
 
     // Its author only, as its page.
     return false;
-  }
-
-  private async checkStoryAccess(
-    story: StoryAccess,
-    viewerUserId: string | null,
-    viewerProfileId: string | null,
-  ): Promise<boolean> {
-    if (story.profileId === viewerProfileId) {
-      return true;
-    }
-
-    if (!viewerUserId || !viewerProfileId) {
-      return false;
-    }
-
-    // One still to be published is its author's only.
-    if (story.scheduledStatus === 'SCHEDULED') {
-      return false;
-    }
-
-    if (story.isCloseFriendsOnly) {
-      const closeFriend = await this.prisma.closeFriend.findUnique({
-        where: {
-          profileId_friendId: {
-            profileId: story.profileId,
-            friendId: viewerProfileId,
-          },
-        },
-        select: { id: true },
-      });
-      return !!closeFriend;
-    }
-
-    const isProfilePrivate = story.profile?.privacyLevel === Visibility.PRIVATE;
-    if (isProfilePrivate) {
-      const follow = await this.prisma.follow.findUnique({
-        where: {
-          followerId_followingId: {
-            followerId: viewerProfileId,
-            followingId: story.profileId,
-          },
-        },
-        select: { status: true },
-      });
-      return follow?.status === FollowStatus.ACCEPTED;
-    }
-
-    return true;
   }
 
   // A member of the conversation who has not deleted it for themselves:

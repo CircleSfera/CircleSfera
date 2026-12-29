@@ -64,6 +64,7 @@ export class GetModerationQueueQuery {
         where,
         take: mergeCap,
         orderBy: { updatedAt: 'desc' },
+        omit: { moderationNote: false },
         include: { ...profileInclude, media: true },
       });
       for (const p of posts) {
@@ -91,6 +92,7 @@ export class GetModerationQueueQuery {
         where,
         take: mergeCap,
         orderBy: { createdAt: 'desc' },
+        omit: { moderationNote: false },
         include: profileInclude,
       });
       for (const s of stories) {
@@ -130,6 +132,7 @@ export class GetModerationQueueQuery {
         where,
         take: mergeCap,
         orderBy: { updatedAt: 'desc' },
+        omit: { moderationNote: false },
         include: profileInclude,
       });
       for (const c of comments) {
