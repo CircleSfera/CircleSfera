@@ -118,10 +118,11 @@ function addOnInPlanRefundKey(
 // plan (whose refund counts any refund that request made).
 const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
 
-// How long the refunds of a withdrawal that stopped half-way are tried again
-// before what is left is the team's to pay back. Longer than the provider
-// keeps the answer of a key: a stored failure is asked again.
-const WITHDRAWAL_TRIES_MS = 3 * 24 * 60 * 60 * 1000;
+// How many times finishing a withdrawal that stopped half-way is tried, once
+// an hour, before what is left is the team's to pay back. Three days: longer
+// than the provider keeps the answer of a key, so a stored failure is asked
+// again.
+const WITHDRAWAL_TRIES = 72;
 
 // A withdrawal that started settling at the provider and was never marked, nor
 // left to the team (finished with no withdrawal written down).
@@ -1062,7 +1063,12 @@ export class PaymentsService {
           billingInterval: subscription.billingInterval,
           ...noMoveHolds(claimedAt),
         },
-        data: { withdrawalClaimedAt: claimedAt },
+        // A new withdrawal: what an earlier one left behind does not count.
+        data: {
+          withdrawalClaimedAt: claimedAt,
+          withdrawalFinishedAt: null,
+          withdrawalTries: null,
+        },
       });
     if (claimed === 0) {
       const changing = await this.prisma.platformSubscription.count({
@@ -1134,7 +1140,8 @@ export class PaymentsService {
   ): Promise<'finished' | 'let go' | 'failed'> {
     // Only claimed rows come here (UNFINISHED_WITHDRAWAL).
     const claimedAt = subscription.withdrawalClaimedAt as Date;
-    const lastTry = Date.now() - claimedAt.getTime() > WITHDRAWAL_TRIES_MS;
+    const tries = (subscription.withdrawalTries ?? 0) + 1;
+    const lastTry = tries >= WITHDRAWAL_TRIES;
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1194,10 +1201,16 @@ export class PaymentsService {
       }
       await this.prisma.platformSubscription
         .updateMany({
-          where: { id: subscription.id, withdrawnAt: null },
-          data: lastTry
-            ? { withdrawalFinishedAt: new Date() }
-            : { updatedAt: new Date() },
+          // Never on a withdrawal asked for again meanwhile.
+          where: {
+            id: subscription.id,
+            withdrawnAt: null,
+            withdrawalClaimedAt: claimedAt,
+          },
+          data: {
+            withdrawalTries: tries,
+            ...(lastTry && { withdrawalFinishedAt: new Date() }),
+          },
         })
         .catch(() => undefined);
       return 'failed';

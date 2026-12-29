@@ -18,6 +18,7 @@ import {
   apiErrorMessage,
   isIdentityVerificationRequired,
 } from '../../utils/apiErrorMessage';
+import { isCachedAnswer } from '../../utils/cachedAnswer';
 import {
   promptIdentityVerification,
   reportPaymentError,
@@ -81,6 +82,8 @@ const PENDING_READS = 24;
 async function readOwnProfileAgain(queryClient: QueryClient) {
   try {
     const own = await profileApi.getMyProfile();
+    // A copy the app kept is of the plan before.
+    if (isCachedAnswer(own)) return;
     queryClient.setQueryData(['myProfile'], own);
     useAuthStore.getState().setProfile(own.data);
   } catch {

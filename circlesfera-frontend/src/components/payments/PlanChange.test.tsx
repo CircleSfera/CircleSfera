@@ -282,6 +282,20 @@ describe('usePlanChange', () => {
       expect(reads).not.toHaveBeenCalled();
     });
 
+    it('an older copy of the profile never replaces the one in use', async () => {
+      vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+        ...OWN,
+        headers: { 'x-from-cache': '1' },
+      } as never);
+      const { queryClient } = await waiting();
+      queryClient.setQueryData(['billingStatus'], {
+        subscription: { planName: 'Creator' },
+      });
+      await pass(5_000);
+      expect(profileApi.getMyProfile).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().profile).toBeNull();
+    });
+
     it('a profile that cannot be read again leaves the change as it is', async () => {
       vi.mocked(profileApi.getMyProfile).mockRejectedValue(new Error('down'));
       const { queryClient } = await waiting();

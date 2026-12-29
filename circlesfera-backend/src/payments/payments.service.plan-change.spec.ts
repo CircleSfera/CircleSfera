@@ -778,8 +778,13 @@ describe('PaymentsService: changing plan', () => {
           new Error('db'),
         );
         await expect(service.finishWithdrawals()).resolves.toBe(0);
+        // However old, one failure is only one try.
+        later(30 * DAY);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(row().withdrawalTries).toBe(1);
         expect(sentry.captureMessage).not.toHaveBeenCalled();
-        later(3 * DAY + 3_600_000);
+        later(3_600_000);
+        row().withdrawalTries = 71;
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
         expect(row()).toMatchObject({ withdrawnAt: null });
@@ -809,6 +814,26 @@ describe('PaymentsService: changing plan', () => {
           ['pi_2', 1233],
           ['pi_1', 266],
         ]);
+        expect(row().withdrawalRefundCents).toBe(1499);
+      });
+
+      it('what an earlier one left to the team does not hide a new withdrawal', async () => {
+        await up('creator');
+        Object.assign(row(), {
+          withdrawalClaimedAt: new Date(NOW.getTime() - DAY),
+          withdrawalFinishedAt: new Date(NOW.getTime() - DAY),
+          withdrawalTries: 72,
+        });
+        withdrawable([moved, paidInvoice()]);
+        endsOnce();
+        refuseRefundOf('pi_1', new Error('no answer'));
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+        await notice();
+        later(3_600_000);
+        refuseRefundOf('none', null);
+        await expect(service.finishWithdrawals()).resolves.toBe(1);
         expect(row().withdrawalRefundCents).toBe(1499);
       });
 
@@ -848,7 +873,8 @@ describe('PaymentsService: changing plan', () => {
 
       it('a refund that keeps failing is left to staff in the end', async () => {
         await stopHalfWay();
-        later(3 * DAY + 3_600_000);
+        later(3_600_000);
+        row().withdrawalTries = 71;
         await expect(service.finishWithdrawals()).resolves.toBe(1);
         expect(row()).toMatchObject({
           withdrawalRefundCents: 1233,

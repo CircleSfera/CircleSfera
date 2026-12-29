@@ -67,6 +67,20 @@ describe('PlanOptions', () => {
     );
   });
 
+  it('keeps saying why a change was refused once the plan has no other to change for', async () => {
+    vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(new Error('no'));
+    const { rerender } = renderWithProviders(
+      <PlanOptions subscription={held} />,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change to Creator' }),
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+    rerender(<PlanOptions subscription={{ ...held, changeable: false }} />);
+    expect(screen.queryByTestId('plan-options')).toBeNull();
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
   it('offers the other plans for this type of profile, and asks before changing', async () => {
     renderWithProviders(<PlanOptions subscription={held} />);
     expect(await screen.findByText('€14.99 a month')).toBeVisible();

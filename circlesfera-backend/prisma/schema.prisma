@@ -1955,6 +1955,9 @@ model PlatformSubscription {
   // while the row is not ended in a plan, so an add-on is refunded by its
   // withdrawal or by its end in a plan, never both at once.
   withdrawalClaimedAt        DateTime?
+  // How many times finishing one that stopped half-way failed. After enough
+  // of them it is left to staff: withdrawalFinishedAt with no withdrawnAt.
+  withdrawalTries            Int?
   // An add-on ended because a plan that includes it was paid: when it ended (the row is CANCELLED from then
   // on, and the unused part is counted from then), how many tries to refund
   // it failed and, apart, how many tries to end it at the provider failed,
