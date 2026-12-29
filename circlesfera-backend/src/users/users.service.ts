@@ -245,9 +245,9 @@ export class UsersService {
             include: {
               posts: {
                 // What each post is about, inferred for ads, is
-                // data about the person too: it is left out of every other
-                // read, never out of their copy.
-                omit: { topic: false },
+                // data about the person too, as is why moderation acted on it:
+                // left out of every other read, never out of their copy.
+                omit: { topic: false, moderationNote: false },
                 include: {
                   media: true,
                   _count: { select: { likes: true, comments: true } },
@@ -319,7 +319,7 @@ export class UsersService {
                   respondedAt: true,
                 },
               },
-              comments: true,
+              comments: { omit: { moderationNote: false } },
               bookmarks: { include: { post: { select: { caption: true } } } },
               messages: {
                 select: {

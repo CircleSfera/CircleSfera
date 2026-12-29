@@ -6,6 +6,7 @@ import {
   type ScheduledPostStatus,
   Visibility,
 } from '@prisma/client';
+import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
   canSeeStory,
@@ -68,6 +69,8 @@ interface MessageAccess {
  * │ Post is FOLLOWERS-only  │ Only if viewer follows the author            │
  * │ Post is PRIVATE         │ No: its author only                          │
  * └─────────────────────────┴───────────────────────────────────────────────┘
+ *
+ * Across a block, in either direction, nothing of a post or story is served.
  *
  * Story: whoever may see the story itself (canSeeStory). Staff who moderate
  * content see one for everyone, one held for them and one reported.
@@ -365,6 +368,7 @@ export class MediaAuthService {
       this.prisma.comment.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'voiceUrl'),
         select: {
+          id: true,
           postId: true,
           profileId: true,
           moderationStatus: true,
@@ -523,15 +527,20 @@ export class MediaAuthService {
       ...message.map((item) => this.checkMessageAccess(item, viewerProfileId)),
       ...comment.map(
         async (item) =>
-          // One hidden by moderation is its author's only.
-          ((item.moderationStatus !== 'HIDDEN' ||
+          // One hidden by moderation, or a reply under one, is its author's
+          // only.
+          (((item.moderationStatus !== 'HIDDEN' &&
+            item.parent?.moderationStatus !== 'HIDDEN') ||
             item.profileId === viewerProfileId) &&
             (await this.checkPostAccess(
               item.post,
               viewerUserId,
               viewerProfileId,
             ))) ||
-          this.isHeldForStaff(item, isStaff),
+          (await this.isHeldForStaff(item, isStaff)) ||
+          (await this.isHeldForStaff(item.parent ?? {}, isStaff)) ||
+          (await this.isHeldForStaff(item.post, isStaff)) ||
+          this.isReportedToStaff('COMMENT', item.id, isStaff),
       ),
       ...collection.map((item) =>
         Promise.resolve(item.profileId === viewerProfileId),
@@ -629,7 +638,7 @@ export class MediaAuthService {
   // Whether the viewer is staff with an open report of the post to judge, or
   // of the live it was shared from.
   private async isReportedToStaff(
-    targetType: 'POST' | 'STORY',
+    targetType: 'POST' | 'STORY' | 'COMMENT',
     targetId: string,
     isStaff: (what: StaffArea) => Promise<boolean>,
   ): Promise<boolean> {
@@ -694,9 +703,16 @@ export class MediaAuthService {
     viewerProfileId: string | null,
   ): Promise<boolean> {
     // One hidden by moderation is its author's only.
+    const isAuthor = !!viewerProfileId && post.profileId === viewerProfileId;
+    if (post.moderationStatus === 'HIDDEN' && !isAuthor) {
+      return false;
+    }
+
+    // Nor is anything of someone's shown across a block.
     if (
-      post.moderationStatus === 'HIDDEN' &&
-      (!viewerProfileId || post.profileId !== viewerProfileId)
+      viewerProfileId &&
+      !isAuthor &&
+      (await isBlockedEitherWay(this.prisma, viewerProfileId, post.profileId))
     ) {
       return false;
     }
@@ -712,7 +728,7 @@ export class MediaAuthService {
       return false;
     }
 
-    if (post.profileId === viewerProfileId) {
+    if (isAuthor) {
       return true;
     }
 

@@ -1106,6 +1106,66 @@ describe('MediaAuthService', () => {
       expect(await sees()).toEqual([false, true, false, true]);
     });
 
+    it('keeps a reply under a hidden comment to its author, and shows staff the files of a comment they judge', async () => {
+      const comment = (over = {}) =>
+        mockPrismaService.comment.findMany.mockResolvedValue([
+          {
+            id: 'c-1',
+            postId: 'p',
+            profileId: 'author',
+            moderationStatus: 'VISIBLE',
+            parent: null,
+            post: {
+              profileId: 'other',
+              visibility: 'PUBLIC',
+              moderationStatus: 'VISIBLE',
+              profile: { privacyLevel: 'PUBLIC' },
+            },
+            ...over,
+          },
+        ]);
+      comment({ parent: { moderationStatus: 'HIDDEN' } });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('author')).toBe(true);
+      expect(await asked(null, content)).toBe(true);
+
+      const post = {
+        profileId: 'other',
+        visibility: 'PUBLIC',
+        profile: { privacyLevel: 'PRIVATE' },
+      };
+      comment({ post: { ...post, moderationStatus: 'HIDDEN' } });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked(null, content)).toBe(true);
+
+      comment({ post: { ...post, moderationStatus: 'VISIBLE' } });
+      expect(await asked(null, content)).toBe(false);
+      mockPrismaService.report.findFirst.mockResolvedValueOnce({ id: 'r' });
+      expect(await asked(null, content)).toBe(true);
+      expect(
+        mockPrismaService.report.findFirst.mock.lastCall?.[0].where,
+      ).toMatchObject({ targetType: 'COMMENT', targetId: 'c-1' });
+    });
+
+    it('keeps a public post from whoever is blocked', async () => {
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        {
+          postId: 'p',
+          post: {
+            profileId: 'author',
+            visibility: 'PUBLIC',
+            moderationStatus: 'VISIBLE',
+            profile: { privacyLevel: 'PUBLIC' },
+          },
+        },
+      ]);
+      mockPrismaService.block.findFirst.mockResolvedValue({ id: 'b' });
+      expect(await asked('viewer')).toBe(false);
+      expect(await asked('author')).toBe(true);
+      mockPrismaService.block.findFirst.mockResolvedValue(null);
+      expect(await asked('viewer')).toBe(true);
+    });
+
     it('keeps a story from whoever is blocked, and from a close friend who no longer follows a private account', async () => {
       story();
       mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });

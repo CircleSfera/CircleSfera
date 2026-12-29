@@ -70,7 +70,9 @@ export class StoryArchiveErasureService {
           AND s."moderationStatus" <> 'REMOVED'
           AND s."scheduledStatus" <> 'SCHEDULED'
           AND NOT EXISTS (
-            SELECT 1 FROM "highlight_stories" h WHERE h."storyId" = s.id
+            SELECT 1 FROM "highlight_stories" hs
+            JOIN "highlights" h ON h.id = hs."highlightId"
+            WHERE hs."storyId" = s.id AND h."profileId" = s."profileId"
           )
           AND s.id > ${after}
         ORDER BY s.id
@@ -116,7 +118,10 @@ export class StoryArchiveErasureService {
       FOR UPDATE OF s FOR SHARE OF p`;
     if (held.length === 0) return false;
     const inHighlight = await tx.highlightStory.count({
-      where: { storyId: story.id },
+      where: {
+        storyId: story.id,
+        highlight: { profileId: story.profileId },
+      },
     });
     if (inHighlight > 0) return false;
     await eraseStory(tx, this.uploads, story);

@@ -402,7 +402,7 @@ describe('UsersService', () => {
       const posts =
         mockPrismaService.user.findUnique.mock.calls[1][0].select.profiles
           .include.posts;
-      expect(posts.omit).toEqual({ topic: false });
+      expect(posts.omit).toEqual({ topic: false, moderationNote: false });
       expect(data.profiles[0].posts[0]).toMatchObject({
         id: 'post_1',
         topic: 'travel',

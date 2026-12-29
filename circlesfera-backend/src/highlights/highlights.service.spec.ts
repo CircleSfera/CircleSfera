@@ -33,7 +33,9 @@ describe('HighlightsService', () => {
     },
     // Every story named is the sending Profile's own unless a test says so.
     story: {
-      count: vi.fn(async ({ where }) => where.id.in.length),
+      findMany: vi.fn(async ({ where }) =>
+        where.id.in.map((id: string) => ({ id })),
+      ),
     },
     follow: { findUnique: vi.fn().mockResolvedValue(null) },
     closeFriend: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -76,21 +78,26 @@ describe('HighlightsService', () => {
     });
 
     it("takes the Profile's own stories only, each once", async () => {
-      mockPrismaService.story.count.mockResolvedValueOnce(1);
+      mockPrismaService.story.findMany.mockResolvedValueOnce([]);
       await expect(
         service.create('user-1', { title: 't', storyIds: ['own', 'other'] }),
       ).rejects.toMatchObject({ errorCode: 'STORY_NOT_FOUND' });
       expect(mockPrismaService.highlight.create).not.toHaveBeenCalled();
-      expect(mockPrismaService.story.count).toHaveBeenLastCalledWith({
+      expect(mockPrismaService.story.findMany).toHaveBeenLastCalledWith({
         where: {
           id: { in: ['own', 'other'] },
           profileId: 'user-1',
           moderationStatus: { not: 'REMOVED' },
           deletedAt: null,
         },
+        select: { id: true },
       });
 
-      await service.create('user-1', { title: 't', storyIds: ['own', 'own'] });
+      mockPrismaService.story.findMany.mockResolvedValueOnce([{ id: 'own' }]);
+      await service.create('user-1', {
+        title: 't',
+        storyIds: ['own', 'other', 'own'],
+      });
       expect(
         mockPrismaService.highlight.create.mock.lastCall?.[0].data.stories,
       ).toEqual({ create: [{ story: { connect: { id: 'own' } } }] });
@@ -297,7 +304,7 @@ describe('HighlightsService', () => {
         id: 'hl-1',
         profileId: 'user-1',
       });
-      mockPrismaService.story.count.mockResolvedValueOnce(0);
+      mockPrismaService.story.findMany.mockResolvedValueOnce([]);
 
       await expect(
         service.update('hl-1', 'user-1', { storyIds: ['other'] }),

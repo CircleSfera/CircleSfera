@@ -44,7 +44,7 @@ export class HighlightsService {
     const { title, coverUrl, storyIds } = createHighlightDto;
     // Only the sending Profile's own stored files can be attached.
     await this.storedFiles.assertOwnedBy(profileId, [coverUrl]);
-    const ownStoryIds = await this.assertOwnStories(profileId, storyIds);
+    const ownStoryIds = await this.ownStories(profileId, storyIds);
 
     const highlight = await this.prisma.highlight.create({
       data: {
@@ -70,21 +70,23 @@ export class HighlightsService {
     return highlight;
   }
 
-  // The stories named, each once: all of them the Profile's own, and none
-  // removed or deleted.
-  private async assertOwnStories(
+  // Of the stories named, the Profile's own, each once and in their order.
+  // One removed or deleted since they were chosen is left out, as anyone
+  // else's is; none left of those named is refused.
+  private async ownStories(
     profileId: string,
     storyIds: string[],
   ): Promise<string[]> {
-    const ids = [...new Set(storyIds)];
-    if (ids.length === 0) return ids;
-    const own = await this.prisma.story.count({
-      where: { ...NOT_REMOVED, id: { in: ids }, profileId },
+    if (storyIds.length === 0) return [];
+    const rows = await this.prisma.story.findMany({
+      where: { ...NOT_REMOVED, id: { in: storyIds }, profileId },
+      select: { id: true },
     });
-    if (own !== ids.length) {
+    if (rows.length === 0) {
       throw AppException.NotFound(ErrorCode.STORY_NOT_FOUND, 'Story not found');
     }
-    return ids;
+    const own = new Set(rows.map((row) => row.id));
+    return [...new Set(storyIds)].filter((id) => own.has(id));
   }
 
   // List all highlights for a profile, ordered by creation date descending.
@@ -244,7 +246,7 @@ export class HighlightsService {
       );
     }
     const ownStoryIds =
-      storyIds && (await this.assertOwnStories(profileId, storyIds));
+      storyIds && (await this.ownStories(profileId, storyIds));
 
     return this.prisma.highlight.update({
       where: { id },
