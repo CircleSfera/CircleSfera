@@ -17,7 +17,11 @@ import {
   type IgnoredRows,
   MediaReferencesService,
 } from './media-references.service.js';
-import { isWebAddress, uploadAddressHere } from './upload-address.js';
+import {
+  isWebAddress,
+  plainForms,
+  uploadAddressHere,
+} from './upload-address.js';
 
 export const FILE_NOT_OWNED = ErrorCode.FILE_NOT_OWNED;
 
@@ -209,11 +213,16 @@ export class StoredFilesService {
 
   /**
    * Whether a full address is of a file kept somewhere else: not one the
-   * storage calls its own, nor one with a host of this server.
+   * storage calls its own, in whatever form it is written, nor one with a
+   * host of this server.
    */
   private isOfAnotherHost(address: string): boolean {
-    if (!this.storage?.ownsUrl || this.storage.ownsUrl(address)) return false;
-    return isWebAddress(address) && !this.ownHosts.has(hostOf(address) ?? '');
+    const { storage } = this;
+    if (!storage?.ownsUrl || !isWebAddress(address)) return false;
+    return (
+      !this.ownHosts.has(hostOf(address) ?? '') &&
+      ![address, ...plainForms(address)].some((form) => storage.ownsUrl?.(form))
+    );
   }
 
   /**

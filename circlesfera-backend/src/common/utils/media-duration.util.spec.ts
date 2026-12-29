@@ -24,7 +24,7 @@ const OTHER_ID = '0eff3516-d0bc-480f-8de9-33a24b7ded2a';
 const VIDEO = `/uploads/${ID}.mp4`;
 const VIDEO_PATH = path.join(process.cwd(), 'uploads', `${ID}.mp4`);
 /** A storage that keeps its files on a server of its own. */
-const ownsUrl = (url: string) => url.startsWith('https://cdn.example.com/');
+const ownsUrl = (url: string) => /^https?:\/\/cdn\.example\.com\//.test(url);
 const ownsAll = () => true;
 const ownsNone = () => false;
 
@@ -43,13 +43,15 @@ describe('media duration', () => {
     expect(resolveMediaInputPath(VIDEO, ownsNone)).toBe(VIDEO_PATH);
   });
 
-  it('reads a file of the storage in use at its https address', () => {
-    const address = 'https://cdn.example.com/a.mp4';
-    expect(resolveMediaInputPath(address, ownsUrl)).toBe(address);
-    expect(() => resolveMediaInputPath(address, ownsNone)).toThrow(
-      UnrecoverableError,
-    );
-  });
+  it.each(['https://cdn.example.com/a.mp4', 'http://cdn.example.com/a.mp4'])(
+    'reads a file of the storage in use at its full address: %s',
+    (address) => {
+      expect(resolveMediaInputPath(address, ownsUrl)).toBe(address);
+      expect(() => resolveMediaInputPath(address, ownsNone)).toThrow(
+        UnrecoverableError,
+      );
+    },
+  );
 
   // Whatever the storage answers of them.
   it.each([
@@ -64,7 +66,6 @@ describe('media duration', () => {
     `/uploads/${ID}/master.m3u8`,
     '/uploads/a.mp4',
     '/srv/a.mp4',
-    'http://cdn.example.com/a.mp4',
     'file:///srv/a.mp4',
     '-version',
     '',

@@ -455,6 +455,31 @@ describe('StoredFilesService.assertOwnedBy', () => {
       }
     });
 
+    it.each([
+      'https://cdn.example/f/a.jpg',
+      'https://cdn.example/f/a.jpg?a',
+      'https://cdn.example/f/a.jpg#a',
+      'https://cdn.example/f/%61.jpg',
+      'https://cdn.example/x/../f/a.jpg',
+      'https://someone@cdn.example/f/a.jpg',
+      'https://cdn.example./f/a.jpg',
+      'HTTP://CDN.example/f/a.jpg',
+    ])(
+      'is refused when it leads to a file of a storage elsewhere that is not theirs: %s',
+      async (address) => {
+        const elsewhere = files({
+          ownsUrl: (url: string) =>
+            /^https:\/\/cdn\.example\/f\/[a-z]+\.jpg$/.test(url),
+        });
+        await expect(
+          elsewhere.assertOwnedBy('p-1', [address]),
+        ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED, status: 400 });
+        await expect(
+          elsewhere.assertOwnedBy('p-1', ['https://media.example/f/a.jpg?a']),
+        ).resolves.toBeUndefined();
+      },
+    );
+
     it('leaves one of another host as it is', async () => {
       await expect(
         files().assertOwnedBy('p-1', [

@@ -21,7 +21,7 @@ export type OwnsUrl = (url: string) => boolean;
 /**
  * What the video programs are given to read for a stored address, the only
  * place that decides it: the path of a file this server keeps on its disk,
- * also when another storage is in use now, or the https address of a file of
+ * also when another storage is in use now, or the full address of a file of
  * the storage in use. Null for anything else: it is never read.
  */
 export function mediaInputPath(url: string, ownsUrl: OwnsUrl): string | null {
@@ -30,7 +30,7 @@ export function mediaInputPath(url: string, ownsUrl: OwnsUrl): string | null {
     const resolved = path.resolve(root, path.basename(url));
     return resolved.startsWith(root + path.sep) ? resolved : null;
   }
-  return url.startsWith('https://') && ownsUrl(url) ? url : null;
+  return /^https?:\/\//.test(url) && ownsUrl(url) ? url : null;
 }
 
 /**
