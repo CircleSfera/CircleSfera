@@ -121,6 +121,14 @@ describe('HighlightViewerPage', () => {
       screen.getByText('This highlight has no stories'),
     ).toBeInTheDocument();
 
+    // Nothing covers the window its stories are chosen in.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit highlight' }));
+    await screen.findByRole('dialog', { name: 'manage highlight' });
+    expect(
+      screen.queryByText('This highlight has no stories'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'close manage' }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
     expect(navigate).toHaveBeenCalledWith(-1);
   });

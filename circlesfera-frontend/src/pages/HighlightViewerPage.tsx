@@ -120,7 +120,10 @@ export default function HighlightViewerPage() {
 
   return (
     <>
-      {stories.length === 0 && nothingToPlay(t('story.highlight_empty'))}
+      {/* It would cover the window its stories are chosen in. */}
+      {stories.length === 0 &&
+        !isManageOpen &&
+        nothingToPlay(t('story.highlight_empty'))}
       {isOwner && (
         <div className="fixed top-4 right-4 z-60 flex items-center gap-2">
           {editingTitle ? (
