@@ -1768,6 +1768,7 @@ describe('PaymentsService', () => {
             stripeSubscriptionId: 'stripe_sub_1',
             paymentIntentId: null,
             refundIds: [],
+            refusedPaymentIntentIds: [],
             owedByStaffCents: 666,
           },
         },

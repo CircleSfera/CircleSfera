@@ -435,6 +435,33 @@ describe('StripeService withdrawal from a plan', () => {
       ...over,
     });
 
+  it('counts what was given back by hand since a moment, and refunds only the rest', async () => {
+    const { service } = serviceWith();
+    const since = '2026-11-11T00:00:00Z';
+    const byHand = (id: string, created: string, amount: number) => ({
+      id,
+      status: 'succeeded',
+      amount,
+      created: at(created),
+      metadata: {},
+    });
+    client.refunds.list.mockReturnValue(
+      listOf([
+        byHand('re_after', since, 600),
+        byHand('re_before', '2026-11-10T00:00:00Z', 100),
+      ]),
+    );
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 1499 });
+    client.refunds.create.mockResolvedValue({ id: 're_1', amount: 66 });
+
+    await expect(
+      refund(service, { countSince: new Date(since) }),
+    ).resolves.toMatchObject({ refundedCents: 666 });
+    expect(client.refunds.create.mock.calls[0][0]).toMatchObject({
+      amount: 66,
+    });
+  });
+
   it('lists every open payment page of a customer, page after page', async () => {
     const { service } = serviceWith();
     client.checkout.sessions.list.mockReturnValue(

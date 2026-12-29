@@ -123,11 +123,24 @@ const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
 // keeps the answer of a key: a stored failure is asked again.
 const WITHDRAWAL_TRIES_MS = 3 * 24 * 60 * 60 * 1000;
 
+// How long the hourly job looks at one: a day after that, for the last try to
+// go through. One older is with the team, told of each failure.
+const WITHDRAWAL_WATCH_MS = 4 * 24 * 60 * 60 * 1000;
+
 // A withdrawal that started settling at the provider and was never marked.
 const UNFINISHED_WITHDRAWAL = {
   withdrawnAt: null,
   endedInPlanAt: null,
   withdrawalClaimedAt: { not: null },
+};
+
+// What a withdrawal settled at the provider gave back: the refunds, what they
+// come to, and the payments that could not be refunded.
+type SettledWithdrawal = {
+  refunds: string[];
+  refundedCents: number;
+  currency: string | null;
+  refused: string[];
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1006,15 +1019,14 @@ export class PaymentsService {
         },
         orderBy: { withdrawalClaimedAt: 'desc' },
       });
-      if (!unfinished) {
+      const outcome = unfinished && (await this.finishWithdrawal(unfinished));
+      if (!outcome || outcome === 'let go') {
         throw AppException.NotFound(
           ErrorCode.SUBSCRIPTION_NOT_FOUND,
           'This profile has no plan to withdraw from',
         );
       }
-      if (!(await this.finishWithdrawal(unfinished))) {
-        this.withdrawalNotCompleted();
-      }
+      if (outcome === 'failed') this.withdrawalNotCompleted();
       return this.getBillingStatus(userId, profileId);
     }
 
@@ -1049,10 +1061,12 @@ export class PaymentsService {
     }
     const owed = await this.withdrawalRefundOwed(subscription).catch(
       async (err: unknown) => {
-        // Refused: nothing is withdrawn, and the claim is let go.
+        // Refused: nothing is withdrawn now, and the row keeps the claim it
+        // had: an earlier request may have stopped half-way, and what it left
+        // is still to be finished.
         await this.prisma.platformSubscription.updateMany({
           where: { id: subscription.id, withdrawalClaimedAt: claimedAt },
-          data: { withdrawalClaimedAt: null },
+          data: { withdrawalClaimedAt: subscription.withdrawalClaimedAt },
         });
         throw err;
       },
@@ -1074,28 +1088,33 @@ export class PaymentsService {
     const unfinished = await this.prisma.platformSubscription.findMany({
       where: {
         ...UNFINISHED_WITHDRAWAL,
-        withdrawalClaimedAt: { lt: new Date(Date.now() - WITHDRAWAL_CLAIM_MS) },
+        withdrawalClaimedAt: {
+          lt: new Date(Date.now() - WITHDRAWAL_CLAIM_MS),
+          gt: new Date(Date.now() - WITHDRAWAL_WATCH_MS),
+        },
       },
       orderBy: { withdrawalClaimedAt: 'asc' },
       take: limit,
     });
     let finished = 0;
     for (const subscription of unfinished) {
-      if (await this.finishWithdrawal(subscription)) finished++;
+      if ((await this.finishWithdrawal(subscription)) === 'finished') {
+        finished++;
+      }
     }
     return finished;
   }
 
-  // Whether the withdrawal was finished now: as it stood when the provider
-  // ended the plan. A plan still running there, or ended later by something
+  // Finishes a withdrawal as it stood when the provider ended the plan. A plan still running there, or ended later by something
   // else, was never withdrawn from (the person was told so), and a claim made
   // after the 14 days was refused: these are let go. Never throws: a failure
-  // is tried again on the next run.
+  // is tried again on the next run, and told to the team once the tries end.
   private async finishWithdrawal(
     subscription: PlatformSubscription,
-  ): Promise<boolean> {
+  ): Promise<'finished' | 'let go' | 'failed'> {
     // Only claimed rows come here (UNFINISHED_WITHDRAWAL).
     const claimedAt = subscription.withdrawalClaimedAt as Date;
+    const lastTry = Date.now() - claimedAt.getTime() > WITHDRAWAL_TRIES_MS;
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1117,24 +1136,37 @@ export class PaymentsService {
           where: { id: subscription.id, withdrawalClaimedAt: claimedAt },
           data: { withdrawalClaimedAt: null },
         });
-        return false;
+        return 'let go';
       }
       const owed = {
         ...(await this.unusedPartOwed(subscription, endedAt)),
         startedAt,
       };
-      const settled = await this.settleWithdrawal(
-        subscription,
-        owed,
-        Date.now() - claimedAt.getTime() > WITHDRAWAL_TRIES_MS,
-      );
+      const settled = await this.settleWithdrawal(subscription, owed, {
+        endedAt,
+        lastTry,
+      });
       await this.recordWithdrawal(subscription, owed, settled);
-      return true;
+      return 'finished';
     } catch (err) {
       this.logger.warn(
         `The withdrawal of subscription ${subscription.id} is still not finished (${classifyStripeError(err)})`,
       );
-      return false;
+      if (lastTry) {
+        Sentry.captureMessage(
+          `The withdrawal of subscription ${subscription.id} could not be finished: staff must finish it`,
+          {
+            level: 'error',
+            tags: { area: 'plan-withdrawal' },
+            fingerprint: ['plan-withdrawal-unfinished', subscription.id],
+            extra: {
+              platformSubscriptionId: subscription.id,
+              stripeSubscriptionId: subscription.stripeSubscriptionId,
+            },
+          },
+        );
+      }
+      return 'failed';
     }
   }
 
@@ -1148,11 +1180,7 @@ export class PaymentsService {
       paymentIntentId: string | null;
       startedAt: Date;
     },
-    {
-      refunds,
-      refundedCents,
-      currency,
-    }: { refunds: string[]; refundedCents: number; currency: string | null },
+    { refunds, refundedCents, currency, refused }: SettledWithdrawal,
   ): Promise<void> {
     // What the cards could not take is the team's to pay back.
     const owedByStaffCents = Math.max(
@@ -1195,6 +1223,7 @@ export class PaymentsService {
           stripeSubscriptionId: subscription.stripeSubscriptionId,
           paymentIntentId: owed.paymentIntentId,
           refundIds: refunds,
+          refusedPaymentIntentIds: refused,
           owedByStaffCents,
         },
       });
@@ -1228,12 +1257,10 @@ export class PaymentsService {
       paymentIntentId: string | null;
       earlier: { paymentIntentId: string; refundCents: number }[];
     },
-    lastTry = false,
-  ): Promise<{
-    refunds: string[];
-    refundedCents: number;
-    currency: string | null;
-  }> {
+    // Set when it is finished later: when the plan ended, so a refund the team
+    // made by hand since then counts, and whether it is the last try.
+    finishing: { endedAt?: number; lastTry?: boolean } = {},
+  ): Promise<SettledWithdrawal> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     try {
       await this.endAtProvider(stripeSubscriptionId);
@@ -1251,6 +1278,7 @@ export class PaymentsService {
         });
       }
       const made: SubscriptionPaymentRefund[] = [];
+      const refused: string[] = [];
       for (const part of parts) {
         try {
           made.push(
@@ -1262,10 +1290,14 @@ export class PaymentsService {
                 reason: 'withdrawal',
                 platformSubscriptionId: subscription.id,
               },
+              ...(finishing.endedAt && {
+                countSince: new Date(finishing.endedAt),
+              }),
             }),
           );
         } catch (err) {
-          if (!lastTry && !refundRefusedForGood(err)) throw err;
+          if (!finishing.lastTry && !refundRefusedForGood(err)) throw err;
+          refused.push(part.paymentIntentId);
           this.logger.warn(
             `A payment of subscription ${subscription.id} could not be refunded (${classifyStripeError(err)}); it is left to staff`,
           );
@@ -1276,6 +1308,7 @@ export class PaymentsService {
         refunds: given.map((refund) => refund.id),
         refundedCents: made.reduce((sum, one) => sum + one.refundedCents, 0),
         currency: given[0]?.currency ?? null,
+        refused,
       };
     } catch (err) {
       this.logger.error(
@@ -1924,19 +1957,18 @@ export class PaymentsService {
       priceCents,
       currency: plan.currency,
     };
-    if (direction === 'down') {
-      this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
-      return {
-        ...preview,
-        amountDueCents: 0,
-        startsAt: subscription.currentPeriodEnd,
-      };
-    }
     const held = await this.subscriptionToChange(
       subscription.stripeSubscriptionId,
     );
     await this.refuseIfRowIsBehind(subscription, held.current);
     this.assertNotRenewing(held.periodEnd * 1000);
+    if (direction === 'down') {
+      return {
+        ...preview,
+        amountDueCents: 0,
+        startsAt: new Date(held.periodEnd * 1000),
+      };
+    }
     await this.assertPeriodPaid(held);
     return {
       ...preview,

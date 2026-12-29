@@ -3,6 +3,12 @@ import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsService } from './payments.service.js';
 
+const sentry = vi.hoisted(() => ({
+  captureMessage: vi.fn(),
+  captureException: vi.fn(),
+}));
+vi.mock('@sentry/nestjs', () => sentry);
+
 // Changing the plan held for another one, against a row and a subscription
 // at the provider that both keep what is written to them: what is proved is
 // where each ends, not which calls were made.
@@ -106,6 +112,9 @@ function matches(row: Row, where: Row): boolean {
     if (wanted === null || typeof wanted !== 'object') return value === wanted;
     if ('in' in wanted) return wanted.in.includes(value);
     if ('not' in wanted) return value !== wanted.not;
+    if ('lt' in wanted && 'gt' in wanted) {
+      return value !== null && value < wanted.lt && value > wanted.gt;
+    }
     if ('lte' in wanted) return value !== null && value <= wanted.lte;
     if ('lt' in wanted) return value !== null && value < wanted.lt;
     throw new Error(`where not known here: ${key}`);
@@ -253,6 +262,7 @@ describe('PaymentsService: changing plan', () => {
       identityBirthDate: new Date('1990-01-01T00:00:00.000Z'),
     };
     hold('plus');
+    vi.clearAllMocks();
     const subscriptions = {
       findFirst: vi.fn(async ({ where }: Row) => {
         const found = rows.find((r) => matches(r, where));
@@ -713,13 +723,70 @@ describe('PaymentsService: changing plan', () => {
         ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
       });
 
+      it('a try again that is refused does not lose what an earlier one left', async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice()]);
+        refuseRefundOf('pi_1', new Error('no answer'));
+        const failed = { errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' };
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject(failed);
+        // Asked again before the notice of the end, and nothing answers.
+        later(60_000);
+        stripe.latestPaidInvoice.mockRejectedValueOnce(new Error('no answer'));
+        await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toThrow(
+          'no answer',
+        );
+        expect(row().withdrawalClaimedAt).toEqual(NOW);
+      });
+
+      it('counts what the team gave back by hand since the plan ended', async () => {
+        await stopHalfWay();
+        later(3_600_000);
+        refuseRefundOf('none', null);
+        await service.finishWithdrawals();
+        for (const [asked] of stripe.refundSubscriptionPayment.mock.calls) {
+          expect(asked.countSince).toEqual(NOW);
+        }
+      });
+
+      it('one that cannot even be read is told to the team at the end of the tries, and then left to them', async () => {
+        await stopHalfWay();
+        stripe.getSubscription.mockRejectedValue(new Error('no answer'));
+        later(3_600_000);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+        later(3 * DAY + 3_600_000);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        stripe.getSubscription.mockClear();
+        later(5 * DAY);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(stripe.getSubscription).not.toHaveBeenCalled();
+      });
+
+      it('with no plan and a claim that does not apply, says there is no plan', async () => {
+        Object.assign(row(), {
+          status: 'CANCELLED',
+          withdrawalClaimedAt: NOW,
+        });
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
+        expect(row().withdrawalClaimedAt).toBeNull();
+      });
+
       it('a refund that keeps failing is left to staff in the end', async () => {
         await stopHalfWay();
-        later(4 * DAY);
+        later(3 * DAY + 3_600_000);
         await expect(service.finishWithdrawals()).resolves.toBe(1);
         expect(row()).toMatchObject({
           withdrawalRefundCents: 1233,
           withdrawalOwedByStaffCents: 266,
+        });
+        // Told with the payment that could not be refunded.
+        expect(sentry.captureMessage.mock.calls[0][1].extra).toMatchObject({
+          refusedPaymentIntentIds: ['pi_1'],
         });
       });
 

@@ -764,12 +764,14 @@ export class StripeService implements OnModuleInit {
   // refunding twice, so a retry refunds nothing more. A failed or cancelled
   // one gave nothing back: it is not counted, and the key names how many
   // failed, so the next try is a new refund rather than the answer of the
-  // failed one.
+  // failed one. With `countSince`, every refund of the payment made since then
+  // counts too, whoever made it.
   async refundSubscriptionPayment(params: {
     paymentIntentId: string;
     amountInCents: number;
     idempotencyKey: string;
     metadata: { reason: string; platformSubscriptionId: string };
+    countSince?: Date;
   }): Promise<SubscriptionPaymentRefund> {
     if (params.amountInCents <= 0) return { refund: null, refundedCents: 0 };
 
@@ -789,8 +791,13 @@ export class StripeService implements OnModuleInit {
       forSubscription(refund) &&
       refund.metadata?.reason === params.metadata.reason;
     const standing = refunds.filter((refund) => !gaveNothing(refund));
+    const since = params.countSince?.getTime();
     const refundedBefore = standing
-      .filter(forSubscription)
+      .filter(
+        (refund) =>
+          forSubscription(refund) ||
+          (since !== undefined && refund.created * 1000 >= since),
+      )
       .reduce((sum, refund) => sum + refund.amount, 0);
     const earlier = standing.find(ours);
     if (earlier) return { refund: earlier, refundedCents: refundedBefore };
