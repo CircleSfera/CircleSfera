@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type PromotableStory,
   whyStoryNotPromotable,
+  whyStoryNotSold,
 } from './promotable-story.js';
 
 const NOW = new Date('2026-06-15T12:00:00Z');
@@ -61,5 +62,30 @@ describe('whyStoryNotPromotable', () => {
     expect(whyStoryNotPromotable(given, NOW)).toBe(
       ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,
     );
+  });
+});
+
+describe('whyStoryNotSold', () => {
+  const HOUR = 3_600_000;
+  const lasting = (ms: number) =>
+    story({ expiresAt: new Date(NOW.getTime() + ms) });
+
+  it.each([
+    [HOUR, 1, null],
+    [HOUR - 1, 1, ErrorCode.PROMOTION_STORY_ENDING_SOON],
+    [HOUR - 1, 2, ErrorCode.PROMOTION_STORY_ENDING_SOON],
+    [0, 1, ErrorCode.STORY_NOT_FOUND],
+    [24 * HOUR + 1, 2, null],
+    [24 * HOUR, 2, ErrorCode.PROMOTION_LONGER_THAN_STORY],
+    [20 * HOUR, 2, ErrorCode.PROMOTION_LONGER_THAN_STORY],
+  ])('of one with %i ms left, for %i days: %s', (left, days, refusal) => {
+    expect(whyStoryNotSold(lasting(left), days, NOW)).toBe(refusal);
+  });
+
+  it('says first what is wrong with the story itself', () => {
+    expect(whyStoryNotSold(story({ isCloseFriendsOnly: true }), 2, NOW)).toBe(
+      ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,
+    );
+    expect(whyStoryNotSold(null, 1, NOW)).toBe(ErrorCode.STORY_NOT_FOUND);
   });
 });

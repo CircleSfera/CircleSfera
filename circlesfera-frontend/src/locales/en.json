@@ -4962,6 +4962,8 @@
       "PROMOTION_CHANGED": "The promotion has changed meanwhile. Open it again.",
       "PROMOTION_CLOSED": "This promotion can no longer be changed.",
       "PROMOTION_END_DATE_PAST": "Choose an end date that has not passed.",
+      "PROMOTION_STORY_ENDING_SOON": "This story has less than an hour left. It can no longer be promoted.",
+      "PROMOTION_LONGER_THAN_STORY": "This story has 24 hours or less left. Choose 1 day.",
       "PROMOTION_REFUND_FAILED": "We could not finish the refund, so the promotion was not cancelled. Try again.",
       "SIGN_IN_EMAIL_TAKEN": "That email is already used to sign in. Choose another.",
       "SIGN_IN_PROOF_INVALID": "The password is not correct.",

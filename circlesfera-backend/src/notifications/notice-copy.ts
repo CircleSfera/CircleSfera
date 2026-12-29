@@ -154,6 +154,7 @@ export type Notice =
       key: 'promotion_rejected';
       rule: AdRejectionRule;
       reason: string;
+      ofStory?: true;
       // Refunded now; or, not made yet, under way.
       refunded?: boolean;
       refundUnderWay?: boolean;
@@ -603,7 +604,7 @@ function renderEn(n: Notice): string {
     case 'promotion_not_shown':
       return `Your promotion is not being shown: ${notShown('en', n)}`;
     case 'promotion_rejected':
-      return `${endSentence(`We rejected the ad of your post: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
+      return `${endSentence(`We rejected the ad of your ${n.ofStory ? 'story' : 'post'}: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
     case 'profile_warning':
       return `Warning: this profile broke the community guidelines (${rule('en', n.rule)}). There is no penalty this time. It expires on ${day('en', n.expires)}. ${APPEAL.en}`;
     case 'profile_strike': {
@@ -759,7 +760,7 @@ function renderEs(n: Notice): string {
       return `Tu promoción no se está mostrando: ${notShown('es', n)}`;
     case 'promotion_rejected':
       return `${endSentence(
-        `Hemos rechazado el anuncio de tu publicación: ${AD_RULE.es[n.rule]}. ${n.reason}`,
+        `Hemos rechazado el anuncio de tu ${n.ofStory ? 'historia' : 'publicación'}: ${AD_RULE.es[n.rule]}. ${n.reason}`,
       )}${
         n.refunded
           ? ' Te devolvemos lo que no se haya gastado.'

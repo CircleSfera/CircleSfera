@@ -100,6 +100,15 @@ describe('ReviewPromotionUseCase', () => {
     );
   });
 
+  it.each([
+    ['STORY', true],
+    ['POST', undefined],
+  ])('says of what it was the ad: %s', async (targetType, ofStory) => {
+    row.targetType = targetType;
+    await reject();
+    expect(told().ofStory).toBe(ofStory);
+  });
+
   it('tells the Profile whose post it is, of the several a person may have', async () => {
     prisma.post.findFirst.mockResolvedValue({ profileId: 'profile-shop' });
     await reject();

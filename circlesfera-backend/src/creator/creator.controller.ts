@@ -164,7 +164,7 @@ export class CreatorController {
 
   // Before a promotion is bought: a range of the people it can be shown to
   // in the countries and languages chosen, the exact most times its budget can show it, and
-  // whether the post can be promoted at all.
+  // whether the post or the story can be promoted at all.
   @Get('promotions/audience')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 200 })
@@ -177,7 +177,11 @@ export class CreatorController {
       query.durationDays,
       query.countries,
       query.languages,
-      { postId: query.postId, userId: req.user.userId },
+      {
+        postId: query.postId,
+        storyId: query.storyId,
+        userId: req.user.userId,
+      },
     );
   }
 

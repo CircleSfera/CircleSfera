@@ -15,6 +15,12 @@ import {
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
 import {
+  PROMOTABLE_STORY_SELECT,
+  type StoryNotSold,
+  whyStoryNotSold,
+} from '../../../../common/promotions/promotable-story.js';
+import { promotionEndDate } from '../../../../common/promotions/promotion-end.js';
+import {
   PROMOTION_AUDIENCE_ACTIVE_DAYS,
   PROMOTION_AUDIENCE_MINIMUM,
   promotionAudienceRange,
@@ -49,12 +55,15 @@ type PeopleByLanguage = Partial<Record<AdLanguage, number>>;
  * those languages, no range is given.
  * With the post to promote, `notPromotable` says why it cannot be, if so, and
  * the people of a sensitive one are only those who allow that content.
+ * With a story instead, which has no content rating, it also says when the
+ * promotion would end if bought now: none when it cannot be.
  */
 export interface PromotionReach {
   peopleRange: { from: number; to: number } | null;
   people: number | null;
   maxShows: number;
-  notPromotable: NotPromotable | null;
+  notPromotable: NotPromotable | StoryNotSold | null;
+  endsAt?: Date | null;
 }
 
 /** Counts the audience a promotion can reach, by country and language. */
@@ -70,26 +79,24 @@ export class EstimatePromotionReachQuery {
     durationDays: number,
     countries: string[] = [],
     languages?: readonly AdLanguage[],
-    promoted?: { postId?: string; userId: string },
+    promoted?: { postId?: string; storyId?: string; userId: string },
   ): Promise<PromotionReach> {
+    const now = new Date();
+    // As when buying: only of a Profile in good standing.
+    const own = {
+      userId: promoted?.userId,
+      isAccountBanned: false,
+      OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+    };
     const post = promoted?.postId
       ? await this.prisma.post.findFirst({
-          where: {
-            id: promoted.postId,
-            // As when buying: only of a Profile in good standing.
-            profile: {
-              userId: promoted.userId,
-              isAccountBanned: false,
-              OR: [
-                { suspendedUntil: null },
-                { suspendedUntil: { lte: new Date() } },
-              ],
-            },
-          },
+          where: { id: promoted.postId, profile: own },
           select: PROMOTABLE_POST_SELECT,
         })
       : null;
-    const notPromotable = promoted?.postId ? whyNotPromotable(post) : null;
+    const about = promoted?.storyId
+      ? await this.aboutStory(promoted.storyId, own, durationDays, now)
+      : { notPromotable: promoted?.postId ? whyNotPromotable(post) : null };
     const maxShows = promotionMaxShows(eurosToCents(dailyBudget), durationDays);
     const byCountry = await this.audienceByCountry(
       post?.contentRating === 'MATURE',
@@ -102,7 +109,7 @@ export class EstimatePromotionReachQuery {
         ? [Object.values(byCountry).reduce((sum, n) => sum + inThem(n), 0)]
         : countries.map((code) => inThem(byCountry[code]));
     if (counts.some((n) => n < PROMOTION_AUDIENCE_MINIMUM)) {
-      return { peopleRange: null, people: null, maxShows, notPromotable };
+      return { peopleRange: null, people: null, maxShows, ...about };
     }
     const peopleRange = promotionAudienceRange(
       counts.reduce((sum, n) => sum + n, 0),
@@ -113,7 +120,26 @@ export class EstimatePromotionReachQuery {
       peopleRange,
       people: peopleRange.from,
       maxShows,
+      ...about,
+    };
+  }
+
+  // Whether a story can be promoted for these days, by the rule it is bought
+  // with, and when it would end if bought now.
+  private async aboutStory(
+    id: string,
+    profile: Prisma.ProfileWhereInput,
+    durationDays: number,
+    now: Date,
+  ): Promise<Pick<PromotionReach, 'notPromotable' | 'endsAt'>> {
+    const story = await this.prisma.story.findFirst({
+      where: { id, profile },
+      select: PROMOTABLE_STORY_SELECT,
+    });
+    const notPromotable = whyStoryNotSold(story, durationDays, now);
+    return {
       notPromotable,
+      endsAt: notPromotable ? null : promotionEndDate(durationDays, now, story),
     };
   }
 

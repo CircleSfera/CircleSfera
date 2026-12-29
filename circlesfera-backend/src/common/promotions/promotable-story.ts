@@ -52,3 +52,35 @@ export function whyStoryNotPromotable(
   }
   return null;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
+
+// A story about to end is not promoted: its buyer needs time to pay, and
+// people time to see it.
+export const STORY_PROMOTION_MIN_LEFT_MS = HOUR_MS;
+
+export type StoryNotSold =
+  | StoryNotPromotable
+  | ErrorCode.PROMOTION_STORY_ENDING_SOON
+  | ErrorCode.PROMOTION_LONGER_THAN_STORY;
+
+/**
+ * Why a promotion of a story for these days is not sold, or null when it is:
+ * the rule above and the time the story has left. Every day paid for is one
+ * the story reaches, at least in part.
+ */
+export function whyStoryNotSold(
+  story: PromotableStory | null | undefined,
+  durationDays: number,
+  now: Date,
+): StoryNotSold | null {
+  const refusal = whyStoryNotPromotable(story, now);
+  if (refusal || !story) return refusal;
+  const leftMs = story.expiresAt.getTime() - now.getTime();
+  if (leftMs < STORY_PROMOTION_MIN_LEFT_MS)
+    return ErrorCode.PROMOTION_STORY_ENDING_SOON;
+  if (leftMs <= (durationDays - 1) * 24 * HOUR_MS) {
+    return ErrorCode.PROMOTION_LONGER_THAN_STORY;
+  }
+  return null;
+}

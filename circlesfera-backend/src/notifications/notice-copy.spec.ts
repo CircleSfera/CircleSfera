@@ -227,6 +227,21 @@ describe('renderNotice', () => {
     );
   });
 
+  it('says that a rejected ad was of a story when it was', () => {
+    const notice = {
+      key: 'promotion_rejected',
+      rule: 'MISLEADING',
+      reason: 'No such discount',
+      ofStory: true,
+    } as const;
+    expect(renderNotice('en', notice)).toMatch(
+      /^We rejected the ad of your story: it is misleading\. No such discount\. You can appeal/,
+    );
+    expect(renderNotice('es', notice)).toMatch(
+      /^Hemos rechazado el anuncio de tu historia: es engañoso\. No such discount\. Puedes apelar/,
+    );
+  });
+
   it('every decision that can be appealed names the six months and the other ways to seek redress', () => {
     const until = new Date('2026-11-01T00:00:00.000Z');
     const expires = new Date('2027-01-01T00:00:00.000Z');

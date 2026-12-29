@@ -1,9 +1,10 @@
 import type { AdLanguage } from '@circlesfera/shared';
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import { PromotionStatus } from '@prisma/client';
+import { PromotionStatus, PromotionTargetType } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
 import { AppException } from '../../../../common/errors/app.exception.js';
+import { endWithStory } from '../../../../common/promotions/promotion-end.js';
 import { PAID_ONCE_ENDED } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
@@ -260,6 +261,25 @@ export class ManagePromotionUseCase {
     return { ...updated, refund: refundResult };
   }
 
+  // A story is shown to nobody once it ends, so neither is its promotion: a
+  // later date is the end of the story, and one already over is not reopened.
+  private async endWithItsStory(end: Date, storyId: string): Promise<Date> {
+    const story = await this.prisma.story.findUnique({
+      where: { id: storyId },
+      select: { expiresAt: true },
+    });
+    if (!story) {
+      throw AppException.NotFound(ErrorCode.STORY_NOT_FOUND, 'Story not found');
+    }
+    if (story.expiresAt <= new Date()) {
+      throw AppException.BadRequest(
+        ErrorCode.PROMOTION_ENDED,
+        'The promoted story has ended',
+      );
+    }
+    return endWithStory(end, story);
+  }
+
   async updatePromotion(
     userId: string,
     promotionId: string,
@@ -291,6 +311,9 @@ export class ManagePromotionUseCase {
           ErrorCode.PROMOTION_END_DATE_PAST,
           'endDate must be a future date',
         );
+      }
+      if (promo.targetType === PromotionTargetType.STORY) {
+        endDate = await this.endWithItsStory(endDate, promo.targetId);
       }
     }
 

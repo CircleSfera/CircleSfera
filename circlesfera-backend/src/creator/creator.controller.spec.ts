@@ -231,7 +231,11 @@ describe('CreatorController', () => {
   });
 
   it.each([
-    ['a story, which no feed shows as promoted', { targetType: 'story' }],
+    ['the days of a post for a story', { targetType: 'story' }],
+    ['3 days for a story', { targetType: 'STORY', durationDays: 3 }],
+    ['a day for a post', { durationDays: 1 }],
+    ['2 days for a frame', { targetType: 'frame', durationDays: 2 }],
+    ['days as text', { targetType: 'story', durationDays: '1' }],
     ['a Profile, which no feed shows as promoted', { targetType: 'profile' }],
     ['a whole budget, which the server works out', { budget: 35 }],
     ['no budget per day', { dailyBudget: undefined }],
@@ -300,6 +304,33 @@ describe('CreatorController', () => {
       durationDays,
       dailyBudget,
       'EUR',
+      undefined,
+      undefined,
+    );
+  });
+
+  it.each([1, 2])('takes a story for %i days', async (durationDays) => {
+    mockCreatePromotionUC.execute.mockResolvedValue({ id: 'promo-4' });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/creator/promotions')
+      .set(BEARER)
+      .send({
+        withdrawalConsent: true,
+        targetType: 'STORY',
+        targetId: 'story-1',
+        dailyBudget: 5,
+        durationDays,
+      })
+      .expect(201);
+
+    expect(mockCreatePromotionUC.execute).toHaveBeenCalledWith(
+      TEST_USER.userId,
+      'story',
+      'story-1',
+      durationDays,
+      5,
+      undefined,
       undefined,
       undefined,
     );
@@ -500,6 +531,20 @@ describe('CreatorController', () => {
       undefined,
       { postId: 'post-1', userId: expect.any(String) },
     );
+
+    // Or with the story, for the days a story is sold.
+    await request(app.getHttpServer())
+      .get('/api/v1/creator/promotions/audience')
+      .query({ dailyBudget: '5', durationDays: '2', storyId: 'story-1' })
+      .set(BEARER)
+      .expect(200);
+    expect(mockEstimatePromotionReachQ.execute).toHaveBeenLastCalledWith(
+      5,
+      2,
+      undefined,
+      undefined,
+      { storyId: 'story-1', userId: expect.any(String) },
+    );
   });
 
   it.each([
@@ -507,6 +552,11 @@ describe('CreatorController', () => {
     { dailyBudget: '5', durationDays: '8' },
     { dailyBudget: '5', durationDays: '7', countries: 'ZZ' },
     { dailyBudget: '5', durationDays: '7', languages: 'fr' },
+    { dailyBudget: '5', durationDays: '7', storyId: 'story-1' },
+    { dailyBudget: '5', durationDays: '1', postId: 'post-1' },
+    { dailyBudget: '5', durationDays: '1' },
+    { dailyBudget: '5', durationDays: '1', storyId: 's-1', postId: 'p-1' },
+    { dailyBudget: '5', durationDays: '1', storyId: '' },
   ])('refuses an estimate with a choice not on sale: %o', async (query) => {
     mockEstimatePromotionReachQ.execute.mockClear();
     await request(app.getHttpServer())

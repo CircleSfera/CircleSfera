@@ -1,7 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
@@ -303,32 +303,173 @@ describe('CreatePromotionUseCase', () => {
     expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
   });
 
-  it('promotes only a story of one’s own that passed moderation, and says when it is not found or still being checked', async () => {
-    mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-    mockPrismaService.story.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 's-new' });
-
-    await expect(
-      useCase.execute('u-1', 'story', 's-gone', 1, 10),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.STORY_NOT_FOUND });
-    await expect(
-      useCase.execute('u-1', 'story', 's-new', 1, 10),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.CONTENT_UNDER_REVIEW });
-    expect(mockPrismaService.story.findFirst).toHaveBeenNthCalledWith(1, {
-      where: {
-        id: 's-gone',
-        profileId: { in: ['p-1'] },
-        moderationStatus: 'VISIBLE',
-        moderationPassedAt: { not: null },
-        deletedAt: null,
-        scheduledStatus: 'PUBLISHED',
-      },
-      select: { id: true },
+  describe('of a story', () => {
+    const NOW = new Date('2026-06-15T12:00:00Z');
+    const MINUTE = 60_000;
+    const HOUR = 60 * MINUTE;
+    const inMs = (ms: number) => new Date(NOW.getTime() + ms);
+    // A story that may be promoted, as it is read.
+    const story = (over: Record<string, unknown> = {}) => ({
+      id: 's-1',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: NOW,
+      deletedAt: null,
+      expiresAt: inMs(20 * HOUR),
+      scheduledStatus: 'PUBLISHED',
+      isCloseFriendsOnly: false,
+      profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+      ...over,
     });
-    expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
+    const buy = (days: number, dailyBudget = 10) =>
+      useCase.execute('u-1', 'story', 's-1', days, dailyBudget);
+    const written = () =>
+      mockPrismaService.promotion.create.mock.calls[0][0].data;
+    const page = () => mockStripeService.createCheckoutSession.mock.calls[0][0];
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        email: 'creator@example.com',
+        stripeCustomerId: null,
+        locale: 'es',
+      });
+      mockPrismaService.promotion.create.mockResolvedValue({ id: 'promo-1' });
+      mockStripeService.createCheckoutSession.mockResolvedValue({
+        id: 'cs_1',
+        url: 'https://checkout.stripe.com/pay/cs_1',
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      // The days chosen, what the story has left, the end and the page's.
+      [1, 20 * HOUR, 20 * HOUR, 20 * HOUR],
+      [1, 40 * HOUR, 24 * HOUR, 23 * HOUR],
+      [2, 40 * HOUR, 40 * HOUR, 23 * HOUR],
+      [2, 24 * HOUR + 1000, 24 * HOUR + 1000, 23 * HOUR],
+      [1, HOUR, HOUR, HOUR],
+    ])(
+      'for %i days with %i ms left ends after %i ms at most and its page closes after %i',
+      async (days, left, ends, closes) => {
+        mockPrismaService.story.findFirst.mockResolvedValue(
+          story({ expiresAt: inMs(left) }),
+        );
+
+        await buy(days);
+
+        expect(written()).toMatchObject({
+          targetType: 'STORY',
+          targetId: 's-1',
+          endDate: inMs(ends),
+          dailyBudgetCents: 1000,
+          budgetCents: 1000 * days,
+          status: 'PENDING',
+        });
+        expect(page().line_items[0].price_data.unit_amount).toBe(1000 * days);
+        expect(page().expires_at).toBe(inMs(closes).getTime() / 1000);
+        // What the provider takes: from 30 minutes to 24 hours.
+        const minutes = page().expires_at / 60 - NOW.getTime() / MINUTE;
+        expect(minutes).toBeGreaterThan(30);
+        expect(minutes).toBeLessThan(24 * 60);
+      },
+    );
+
+    it('says on the payment page what is bought, and keeps the consent as for a post', async () => {
+      mockPrismaService.story.findFirst.mockResolvedValue(
+        story({ expiresAt: inMs(40 * HOUR) }),
+      );
+      await buy(1);
+      await buy(2);
+      const [one, two] = mockStripeService.createCheckoutSession.mock.calls.map(
+        ([params]) => params,
+      );
+      expect(one.line_items[0].price_data.product_data).toEqual({
+        name: 'Story promotion',
+        description: 'Your story promoted for 1 day, or until it ends',
+      });
+      expect(two.line_items[0].price_data.product_data.description).toBe(
+        'Your story promoted for 2 days, or until it ends',
+      );
+
+      mockPrismaService.post.findFirst.mockResolvedValue(sellable());
+      await useCase.execute('u-1', 'post', 'post-100', 7, 10);
+      const post = mockStripeService.createCheckoutSession.mock.lastCall?.[0];
+      expect(Object.keys(one.metadata)).toEqual(Object.keys(post.metadata));
+      // The page of a post stays open as long as the provider leaves it.
+      expect(post).not.toHaveProperty('expires_at');
+    });
+
+    it.each([
+      ['not there, or somebody else’s', null, 1, 'STORY_NOT_FOUND', 404],
+      ['ended', { expiresAt: NOW }, 1, 'STORY_NOT_FOUND', 404],
+      ['deleted', { deletedAt: NOW }, 1, 'STORY_NOT_FOUND', 404],
+      [
+        'for close friends',
+        { isCloseFriendsOnly: true },
+        1,
+        'PROMOTION_CONTENT_NOT_PUBLIC',
+        400,
+      ],
+      [
+        'of a private Profile',
+        { profile: { privacyLevel: 'PRIVATE', isAccountBanned: false } },
+        1,
+        'PROMOTION_CONTENT_NOT_PUBLIC',
+        400,
+      ],
+      [
+        'still being checked',
+        { moderationPassedAt: null },
+        1,
+        'CONTENT_UNDER_REVIEW',
+        400,
+      ],
+      [
+        'with 59 minutes left',
+        { expiresAt: inMs(59 * MINUTE) },
+        1,
+        'PROMOTION_STORY_ENDING_SOON',
+        400,
+      ],
+      [
+        'with 20 hours left, for 2 days',
+        { expiresAt: inMs(20 * HOUR) },
+        2,
+        'PROMOTION_LONGER_THAN_STORY',
+        400,
+      ],
+      [
+        'with 24 hours left, for 2 days',
+        { expiresAt: inMs(24 * HOUR) },
+        2,
+        'PROMOTION_LONGER_THAN_STORY',
+        400,
+      ],
+    ])(
+      'sells nothing of one %s',
+      async (_what, over, days, errorCode, status) => {
+        mockPrismaService.story.findFirst.mockResolvedValue(
+          over && story(over),
+        );
+
+        await expect(buy(days)).rejects.toMatchObject({ errorCode, status });
+        expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
+        expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
+      },
+    );
+
+    it('looks only among those of one’s own Profiles in good standing', async () => {
+      mockPrismaService.story.findFirst.mockResolvedValue(story());
+      await buy(1);
+      expect(mockPrismaService.story.findFirst).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          where: { id: 's-1', profileId: { in: ['p-1'] } },
+        }),
+      );
+    });
   });
 
   it('rejects promotion when target profile is not owned by user', async () => {
