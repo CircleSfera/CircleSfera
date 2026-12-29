@@ -190,8 +190,8 @@ const backups = (
   tasks: over.map((one) => ({
     task: 'DATABASE_BACKUP',
     state: 'ok',
-    lastRunAt: '2026-11-25T02:00:10.000Z',
     lastGoodAt: '2026-11-25T02:00:10.000Z',
+    lastFailedAt: null,
     sizeBytes: null,
     lateAfterHours: 26,
     ...one,
@@ -233,14 +233,14 @@ describe('OperationsTab', () => {
           {
             task: 'MEDIA_BACKUP',
             state: 'late',
-            lastRunAt: '2026-11-24T02:00:10.000Z',
             lastGoodAt: null,
+            lastFailedAt: '2026-11-24T02:00:10.000Z',
           },
           {
             task: 'RESTORE_DRILL',
             state: 'failed',
-            lastRunAt: '2026-11-22T04:00:10.000Z',
             lastGoodAt: '2026-11-15T04:00:10.000Z',
+            lastFailedAt: '2026-11-22T04:00:10.000Z',
           },
         ),
       );
@@ -258,9 +258,21 @@ describe('OperationsTab', () => {
       );
     });
 
+    it('still shows the last failure of one that works again', async () => {
+      api.getOperationsBackups.mockResolvedValue(
+        backups({ lastFailedAt: '2026-11-24T02:00:10.000Z' }),
+      );
+      renderWithProviders(<OperationsTab />);
+
+      const [database] = await rows();
+      expect(database).toMatch(
+        /^DatabaseUp to dateLast good one: .*Nov 25, 2026.* · Last failure: .*Nov 24, 2026/,
+      );
+    });
+
     it('says there is no data where no copy was ever noted', async () => {
       api.getOperationsBackups.mockResolvedValue(
-        backups({ state: 'never', lastRunAt: null, lastGoodAt: null }),
+        backups({ state: 'never', lastGoodAt: null }),
       );
       renderWithProviders(<OperationsTab />);
 

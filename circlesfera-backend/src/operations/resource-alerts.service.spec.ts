@@ -126,8 +126,8 @@ const NEXT_DAY = new Date('2026-11-26T08:00:00Z');
 const task = (over: Partial<ServerTaskReport> = {}): ServerTaskReport => ({
   task: 'DATABASE_BACKUP',
   state: 'ok',
-  lastRunAt: '2026-11-25T02:00:10.000Z',
   lastGoodAt: '2026-11-25T02:00:10.000Z',
+  lastFailedAt: null,
   sizeBytes: 300_000,
   lateAfterHours: 26,
   ...over,

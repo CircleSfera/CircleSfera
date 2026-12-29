@@ -137,6 +137,24 @@ describe('the tasks install-backup-cron.sh writes', () => {
     rmSync(at('noted'));
   });
 
+  it('are installed even when it cannot be noted, which has a code of its own', () => {
+    stub('record-server-task.sh', 'exit 1');
+    rmSync(at('server', 'scripts', '.run-daily-backups.sh'));
+    const installed = run(
+      at('server', 'scripts', 'install-backup-cron.sh'),
+      [],
+      { BACKUP_DIR: at('copies') },
+    );
+
+    assert.equal(installed.status, 3);
+    assert.match(installed.stderr, /could not be noted/);
+    task('.run-daily-backups.sh');
+    assert.match(
+      readFileSync(at('copies', 'backup.log'), 'utf8'),
+      /Postgres backup OK/,
+    );
+  });
+
   it('note the copies and their sizes', () => {
     task('.run-daily-backups.sh');
 

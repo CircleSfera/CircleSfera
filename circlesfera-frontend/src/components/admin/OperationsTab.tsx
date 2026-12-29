@@ -626,36 +626,38 @@ function BackupsBody({ data }: { data: OperationsBackups }) {
   const lang = i18n.language;
   return (
     <ul className="divide-y divide-white/5">
-      {data.tasks.map(({ task, state, lastRunAt, lastGoodAt, sizeBytes }) => (
-        <li key={task} className="px-3 py-3">
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <span className="text-sm text-white">
-              {t(`admin.operations.backups_task.${task}`)}
-            </span>
-            <span className={`text-sm font-semibold ${TASK_TONES[state]}`}>
-              {t(`admin.operations.backups_state.${state}`)}
-            </span>
-          </p>
-          {lastRunAt && (
-            <p className="mt-1 text-xs text-white/60 tabular-nums">
-              {[
-                lastGoodAt
-                  ? t('admin.operations.backups_last_good', {
-                      date: formatDateTime(lastGoodAt, lang),
-                    })
-                  : t('admin.operations.backups_no_good'),
-                sizeBytes !== null && formatBytes(sizeBytes, lang),
-                lastRunAt !== lastGoodAt &&
-                  t('admin.operations.backups_last_failed', {
-                    date: formatDateTime(lastRunAt, lang),
-                  }),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+      {data.tasks.map(
+        ({ task, state, lastGoodAt, lastFailedAt, sizeBytes }) => (
+          <li key={task} className="px-3 py-3">
+            <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+              <span className="text-sm text-white">
+                {t(`admin.operations.backups_task.${task}`)}
+              </span>
+              <span className={`text-sm font-semibold ${TASK_TONES[state]}`}>
+                {t(`admin.operations.backups_state.${state}`)}
+              </span>
             </p>
-          )}
-        </li>
-      ))}
+            {(lastGoodAt || lastFailedAt) && (
+              <p className="mt-1 text-xs text-white/60 tabular-nums">
+                {[
+                  lastGoodAt
+                    ? t('admin.operations.backups_last_good', {
+                        date: formatDateTime(lastGoodAt, lang),
+                      })
+                    : t('admin.operations.backups_no_good'),
+                  sizeBytes !== null && formatBytes(sizeBytes, lang),
+                  lastFailedAt &&
+                    t('admin.operations.backups_last_failed', {
+                      date: formatDateTime(lastFailedAt, lang),
+                    }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+          </li>
+        ),
+      )}
     </ul>
   );
 }

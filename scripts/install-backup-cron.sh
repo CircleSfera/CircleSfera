@@ -122,8 +122,14 @@ echo "Installed cron:"
 crontab -l | grep -e "${CRON_MARKER}" -e "${DRILL_MARKER}" || true
 echo "BACKUP_DIR=${BACKUP_DIR}"
 
-# Each task is expected from now on. The cron is installed by now: a failure
-# here is told by whoever installs it.
+# Each task is expected from now on. The cron is installed by now, so a note
+# that fails ends with a code of its own (3): whoever installs it tells of it,
+# and can still go on.
+NOTED=0
 for TASK in DATABASE_BACKUP MEDIA_BACKUP RESTORE_DRILL; do
-  "${ROOT}/scripts/record-server-task.sh" "${TASK}" expected
+  "${ROOT}/scripts/record-server-task.sh" "${TASK}" expected || NOTED=3
 done
+if [ "${NOTED}" -ne 0 ]; then
+  echo "The cron is installed, but it could not be noted that its tasks are expected" >&2
+fi
+exit "${NOTED}"

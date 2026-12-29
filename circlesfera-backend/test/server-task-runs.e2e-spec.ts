@@ -76,7 +76,7 @@ describe('The tasks of the server, from the script to the report (e2e)', () => {
     expect(tasks).toMatchObject([
       { task: 'DATABASE_BACKUP', state: 'ok', sizeBytes: 320_000 },
       { task: 'MEDIA_BACKUP', state: 'failed', lastGoodAt: null },
-      { task: 'RESTORE_DRILL', state: 'never', lastRunAt: null },
+      { task: 'RESTORE_DRILL', state: 'never', lastFailedAt: null },
     ]);
     expect(await prisma.serverTaskRun.count()).toBe(5);
   });

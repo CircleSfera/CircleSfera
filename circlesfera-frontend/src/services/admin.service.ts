@@ -150,8 +150,9 @@ export interface OperationsBackups {
     // late: none has worked for longer than `lateAfterHours`. never: it has
     // not run yet, or the server makes no copies.
     state: 'ok' | 'failed' | 'late' | 'never';
-    lastRunAt: string | null;
     lastGoodAt: string | null;
+    // Told even when a later run worked.
+    lastFailedAt: string | null;
     // Of the last good copy; the check leaves none.
     sizeBytes: number | null;
     lateAfterHours: number;

@@ -26,17 +26,14 @@ async function report(runs: Run[]) {
       where,
       orderBy,
     }: {
-      where: { task: string; outcome?: string | { not: string } };
+      where: { task: string; outcome?: string };
       orderBy: { finishedAt: 'asc' | 'desc' };
     }) => {
-      const wanted = where.outcome;
       const found = runs
         .filter(
           ({ task, outcome }) =>
             task === where.task &&
-            (typeof wanted === 'object'
-              ? outcome !== wanted.not
-              : wanted === undefined || outcome === wanted),
+            (where.outcome === undefined || outcome === where.outcome),
         )
         .toSorted((a, b) => a.finishedAt.getTime() - b.finishedAt.getTime());
       return found.at(orderBy.finishedAt === 'asc' ? 0 : -1) ?? null;
@@ -61,8 +58,8 @@ describe('ServerTasksService', () => {
     expect(tasks.DATABASE_BACKUP).toEqual({
       task: 'DATABASE_BACKUP',
       state: 'ok',
-      lastRunAt: hoursAgo(8).toISOString(),
       lastGoodAt: hoursAgo(8).toISOString(),
+      lastFailedAt: null,
       sizeBytes: 320_000,
       lateAfterHours: 26,
     });
@@ -98,8 +95,8 @@ describe('ServerTasksService', () => {
 
     expect(tasks.RESTORE_DRILL).toMatchObject({
       state: 'failed',
-      lastRunAt: hoursAgo(3 * 24).toISOString(),
       lastGoodAt: hoursAgo(10 * 24).toISOString(),
+      lastFailedAt: hoursAgo(3 * 24).toISOString(),
     });
     expect(tasks.DATABASE_BACKUP).toMatchObject({
       state: 'failed',
@@ -111,6 +108,19 @@ describe('ServerTasksService', () => {
     });
   });
 
+  it('still tells of the last failure once a later run worked', async () => {
+    const tasks = await report([
+      run('DATABASE_BACKUP', 32, 'FAILED'),
+      run('DATABASE_BACKUP', 8, 'WORKED', 320_000n),
+    ]);
+
+    expect(tasks.DATABASE_BACKUP).toMatchObject({
+      state: 'ok',
+      lastGoodAt: hoursAgo(8).toISOString(),
+      lastFailedAt: hoursAgo(32).toISOString(),
+    });
+  });
+
   it('is late when it was expected and never ran, and not where it is not expected', async () => {
     const tasks = await report([
       run('DATABASE_BACKUP', 27, 'EXPECTED'),
@@ -119,11 +129,11 @@ describe('ServerTasksService', () => {
 
     expect(tasks.DATABASE_BACKUP).toMatchObject({
       state: 'late',
-      lastRunAt: null,
+      lastFailedAt: null,
     });
     expect(tasks.MEDIA_BACKUP).toMatchObject({
       state: 'never',
-      lastRunAt: null,
+      lastFailedAt: null,
     });
     expect(tasks.RESTORE_DRILL.state).toBe('never');
   });

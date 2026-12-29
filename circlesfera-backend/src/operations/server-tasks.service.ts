@@ -26,8 +26,9 @@ export type ServerTaskState = 'ok' | 'failed' | 'late' | 'never';
 export interface ServerTaskReport {
   task: ServerTask;
   state: ServerTaskState;
-  lastRunAt: string | null;
   lastGoodAt: string | null;
+  // Told even when a later run worked.
+  lastFailedAt: string | null;
   // Size of the last good copy; null for the drill, which leaves none.
   sizeBytes: number | null;
   lateAfterHours: number;
@@ -49,18 +50,18 @@ export class ServerTasksService {
   }
 
   private async one(task: ServerTask, now: Date): Promise<ServerTaskReport> {
-    const { EXPECTED, WORKED } = ServerTaskOutcome;
-    const [first, last, good] = await Promise.all([
+    const { FAILED, WORKED } = ServerTaskOutcome;
+    const [first, good, failed] = await Promise.all([
       this.prisma.serverTaskRun.findFirst({
         where: { task },
         orderBy: { finishedAt: 'asc' },
       }),
       this.prisma.serverTaskRun.findFirst({
-        where: { task, outcome: { not: EXPECTED } },
+        where: { task, outcome: WORKED },
         orderBy: { finishedAt: 'desc' },
       }),
       this.prisma.serverTaskRun.findFirst({
-        where: { task, outcome: WORKED },
+        where: { task, outcome: FAILED },
         orderBy: { finishedAt: 'desc' },
       }),
     ]);
@@ -69,13 +70,14 @@ export class ServerTasksService {
     let state: ServerTaskState = 'ok';
     if (since && isBackupStale(since.finishedAt, lateAfterHours, now))
       state = 'late';
-    else if (!last) state = 'never';
-    else if (last.outcome !== WORKED) state = 'failed';
+    else if (failed && (!good || failed.finishedAt > good.finishedAt))
+      state = 'failed';
+    else if (!good) state = 'never';
     return {
       task,
       state,
-      lastRunAt: last?.finishedAt.toISOString() ?? null,
       lastGoodAt: good?.finishedAt.toISOString() ?? null,
+      lastFailedAt: failed?.finishedAt.toISOString() ?? null,
       sizeBytes: good?.sizeBytes == null ? null : Number(good.sizeBytes),
       lateAfterHours,
     };
