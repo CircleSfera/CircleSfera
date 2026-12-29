@@ -1,5 +1,9 @@
-import type { PaginatedResponse, Post } from '../types';
+import type { PaginatedResponse, Post, PromotedStory } from '../types';
 import { apiClient } from './api';
+
+const STORIES_WATCHED_MAX = 100;
+const STORY_ID =
+  /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
 export const feedApi = {
   // asOf: pass back the asOf from page 1's response on
@@ -15,11 +19,23 @@ export const feedApi = {
       params: { page, limit },
     }),
 
-  // The ads to show between the stories of one person and the next.
-  getBetweenStories: (places: number) =>
-    apiClient
-      .get<{ data: Post[] }>('feed/between-stories', { params: { places } })
-      .then((response) => response.data.data),
+  // The ads and the promoted stories to show between the stories of one person
+  // and the next. `watching` are the ids of those stories: none of them is
+  // given as a promoted one. The server refuses a longer list, and what is not
+  // the id of a story.
+  getBetweenStories: (places: number, watching: string[]) => {
+    const ids = watching
+      .filter((id) => STORY_ID.test(id))
+      .slice(0, STORIES_WATCHED_MAX);
+    return apiClient
+      .get<{ data: (Post | PromotedStory)[] }>('feed/between-stories', {
+        params: {
+          places,
+          ...(ids.length > 0 ? { watching: ids.join(',') } : {}),
+        },
+      })
+      .then((response) => response.data.data);
+  },
 
   // Posts of the Profiles one keeps as Favorites, newest first.
   getFavorites: (page = 1, limit = 10) =>

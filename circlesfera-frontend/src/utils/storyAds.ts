@@ -1,5 +1,5 @@
 import { PEOPLE_BETWEEN_STORY_ADS } from '@circlesfera/shared';
-import type { Post, Story } from '../types';
+import type { Post, PromotedStory, Story } from '../types';
 import { libraryTrackUrl } from './libraryAudio';
 import { storiesOfPerson } from './storyOrder';
 
@@ -25,16 +25,22 @@ export function adPlaces(
 }
 
 /**
- * The stories with the ads in their places. Only in those still to come: what
- * already played, up to `current`, stays where it is.
+ * The stories with the ads, and the promoted stories, in their places. Only in
+ * those still to come: what already played, up to `current`, stays where it is.
  */
 export function withAds(
   stories: Story[],
   from: number,
-  ads: Post[],
+  ads: (Post | PromotedStory)[],
   current: number,
 ): Story[] {
-  const waiting = ads.flatMap(asStory);
+  const people = new Set(stories.map(({ profileId }) => profileId));
+  const waiting = ads.flatMap((ad) => {
+    if (!('isStory' in ad)) return asStory(ad);
+    // A promoted story plays as it is. Not that of someone whose stories are
+    // here already: it would play among theirs, or twice.
+    return people.has(ad.profileId) ? [] : [ad];
+  });
   const places = new Set(
     adPlaces(stories, from).filter((place) => place > current),
   );
@@ -43,6 +49,13 @@ export function withAds(
     return ad ? [ad, story] : [story];
   });
 }
+
+/**
+ * The Profile that pays for a story to play among those of others, which is
+ * the one hidden with all it pays for; none for any other story.
+ */
+export const payerOf = (story: Story): string | undefined =>
+  story.adPost?.profileId ?? (story.isPromoted ? story.profileId : undefined);
 
 /** An ad as one more person with one story: the first picture of its post. */
 function asStory(post: Post): Story[] {
