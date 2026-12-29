@@ -18,8 +18,9 @@ export class ChangePlanDto {
   @IsIn(['up', 'down'])
   direction!: 'up' | 'down';
 
-  // The amount shown for today, in cents: never an amount to charge, only the
-  // most the payer accepts. The server works out what is owed.
+  // The amount shown for today, in cents: never an amount to charge. The
+  // server works out what is owed right before charging it, and refuses the
+  // change when that is more than this.
   @ApiProperty({ required: false, type: () => Number })
   @ValidateIf((body: ChangePlanDto) => body.direction === 'up')
   @IsInt()

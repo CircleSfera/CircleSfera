@@ -2068,7 +2068,6 @@ export class PaymentsService {
         subscriptionId: subscription.stripeSubscriptionId,
         itemId: held.itemId,
         priceId,
-        prorationDate: Math.floor(Date.now() / 1000),
       }),
       startsAt: new Date(),
     };
@@ -2080,7 +2079,7 @@ export class PaymentsService {
   // off its price, the difference is charged, and its 14 days to withdraw
   // begin. It is given only once that charge is paid; when the card needs the
   // payer, the plan held stays and `paymentUrl` is the provider's page to pay.
-  // The payer never pays more than they were shown.
+  // An amount that grew since it was shown is refused, to be shown again.
   //
   // A lower-priced one starts at the next renewal: the plan held stays until
   // then and nothing is charged now.
@@ -2145,13 +2144,13 @@ export class PaymentsService {
         );
         return null;
       }
-      // Charged as worked out: both count what is left of the period from the
-      // same moment.
+      // Worked out again right before it is charged. The provider counts what
+      // is left of the period to the second, at each call: between this one
+      // and the charge the amount can grow by a cent, and no more.
       const moving = {
         subscriptionId: subscription.stripeSubscriptionId,
         itemId: held.itemId,
         priceId: change.priceId,
-        prorationDate: Math.floor(claimedAt.getTime() / 1000),
       };
       const owedNow = await this.stripeService.previewSubscriptionPrice(moving);
       if (owedNow > (asked.amountDueCents ?? -1)) this.refuseOutdatedChange();
