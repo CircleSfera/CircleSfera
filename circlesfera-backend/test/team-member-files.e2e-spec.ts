@@ -7,8 +7,9 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { ownServerOrigins } from '../src/common/config/origin.config.js';
+import { ownWebOrigins } from '../src/common/config/origin.config.js';
 import { RequestThrottlerGuard } from '../src/common/guards/request-throttler.guard.js';
+import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { followTeamPlan } from '../src/team/team-plan.js';
 import { STORAGE_PROVIDER } from '../src/uploads/interfaces/storage-provider.interface.js';
@@ -386,7 +387,7 @@ describe('Files of a Profile for its team members (e2e)', () => {
   });
 
   it('has the music and the posts whose address is kept with a host of this server, not with another', async () => {
-    const [host] = ownServerOrigins(app.get(ConfigService));
+    const [host] = ownWebOrigins(app.get(ConfigService));
     const [track, art, elsewhere] = [newFile('mp3'), newFile(), newFile('mp3')];
     for (const [url, thumbnailUrl] of [
       [`${host}${track}`, `${host}${art}`],
@@ -405,6 +406,91 @@ describe('Files of a Profile for its team members (e2e)', () => {
       EVERYONE,
       [true, false, false, true],
     ]);
+  });
+
+  it('is asked only of the rows whose address is that of the file here, for them and for anyone', async () => {
+    const elsewhere = (file: string) => `https://elsewhere.example${file}`;
+    // What the shop keeps stays closed, whatever holds the name of its file.
+    const [groupPhoto, clip, picture] = [newFile(), newFile('mp4'), newFile()];
+    await newMessage({}, groupPhoto);
+    await newMessage({}, picture);
+    await prisma.editProject.create({
+      data: {
+        profileId: shop.id,
+        mediaUrl: newFile('mp4'),
+        state: {
+          version: 3,
+          studio: { tracks: [{ clips: [{ type: 'video', fileUrl: clip }] }] },
+        },
+      },
+    });
+    for (const file of [groupPhoto, clip]) {
+      await newPost({ profileId: other.id }, elsewhere(file));
+    }
+    await prisma.profile.update({
+      where: { id: other.id },
+      data: { avatar: elsewhere(picture) },
+    });
+    expect(await whoHas(groupPhoto, clip, picture)).toEqual([
+      ITS_OWNER,
+      ITS_OWNER,
+      ITS_OWNER,
+    ]);
+
+    // And what it shows stays shown.
+    const posts = [await newPost(), await newPost(), await newPost()];
+    await prisma.editProject.create({
+      data: {
+        profileId: other.id,
+        mediaUrl: elsewhere(posts[0].url),
+        state: {},
+      },
+    });
+    await newPost(
+      { profileId: other.id, visibility: 'PRIVATE' },
+      elsewhere(posts[1].url),
+    );
+    await newPost(
+      { profileId: other.id, moderationStatus: 'REMOVED' },
+      elsewhere(posts[2].url),
+    );
+    expect(await whoHas(...posts.map(({ url }) => url))).toEqual(
+      posts.map(() => EVERYONE),
+    );
+
+    // An address kept earlier with a host of this server is the file's.
+    const kept = [newFile(), newFile()];
+    await newPost(
+      { visibility: 'PRIVATE' },
+      `https://localhost.:8443${kept[0]}`,
+    );
+    await prisma.editProject.create({
+      data: {
+        profileId: shop.id,
+        mediaUrl: `http://localhost:5173${kept[1]}`,
+        state: {},
+      },
+    });
+    expect(await whoHas(...kept)).toEqual([THE_PROFILE, ITS_OWNER]);
+  });
+
+  it('has a song of the audio library, as anyone, though someone’s draft starts with it and plays it', async () => {
+    const song = newFile('mp3');
+    const { id } = await prisma.audio.create({
+      data: { title: 'A', artist: 'B', url: song, duration: 10 },
+    });
+    audioIds.push(id);
+    const playing = { type: 'audio', audioId: id, fileUrl: song };
+    for (const by of [other, shop]) {
+      await prisma.editProject.create({
+        data: {
+          profileId: by.id,
+          mediaUrl: song,
+          state: { version: 3, studio: { tracks: [{ clips: [playing] }] } },
+        },
+      });
+    }
+    expect(await whoHas(song)).toEqual([EVERYONE]);
   });
 
   describe('making something of a file', () => {
@@ -459,7 +545,7 @@ describe('Files of a Profile for its team members (e2e)', () => {
       const draft = await ofShop();
       await draftOf(draft);
       const { id: postId } = await newPost();
-      const [host] = ownServerOrigins(app.get(ConfigService));
+      const [host] = ownWebOrigins(app.get(ConfigService));
       const own = await ofShop('mp4', editor.user.id);
       for (const file of [draft, `${host}${draft}`]) {
         await refused(send('post', '/posts', asEditor, image(file)));
@@ -525,10 +611,52 @@ describe('Files of a Profile for its team members (e2e)', () => {
       expect(await whoHas(own)).toEqual([EVERYONE]);
     });
 
+    it('changes the cover of a Frame to one of theirs, asked about while no transaction holds the Frame', async () => {
+      const { id } = await prisma.post.create({
+        data: {
+          profileId: shop.id,
+          type: 'FRAME',
+          media: { create: { url: newFile('mp4'), type: 'video' } },
+        },
+      });
+      const [own, draft] = [
+        await ofShop('jpg', editor.user.id),
+        await ofShop(),
+      ];
+      await draftOf(draft);
+      const media = app.get(MediaAuthService, { strict: false });
+      const mayUse = media.mayMemberUse.bind(media);
+      const asked = vi
+        .spyOn(media, 'mayMemberUse')
+        .mockImplementation(async (...of) => {
+          // Fails at once when another connection holds it.
+          await prisma.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR UPDATE NOWAIT`;
+          return mayUse(...of);
+        });
+      try {
+        const cover = (coverImageUrl: string) =>
+          send('put', `/posts/${id}`, asEditor, { coverImageUrl });
+        await cover(own).expect(200);
+        await refused(cover(draft));
+        expect(asked.mock.calls.map(([address]) => address)).toEqual([
+          own,
+          draft,
+        ]);
+      } finally {
+        asked.mockRestore();
+      }
+      expect(
+        await prisma.postMedia.findFirst({
+          where: { postId: id },
+          select: { coverImageUrl: true, thumbnailUrl: true },
+        }),
+      ).toEqual({ coverImageUrl: own, thumbnailUrl: own });
+    });
+
     it('is refused a file of the Profile named from their own, with a host of this server too', async () => {
       const draft = await ofShop();
       await draftOf(draft);
-      const [host] = ownServerOrigins(app.get(ConfigService));
+      const [host] = ownWebOrigins(app.get(ConfigService));
       for (const file of [draft, `${host}${draft}`]) {
         await refused(send('post', '/posts', editor.cookie, image(file)));
       }

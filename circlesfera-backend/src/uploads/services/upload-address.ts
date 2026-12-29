@@ -1,23 +1,25 @@
-// Stands for this server when an address names no host of its own.
-const HERE = 'http://this-server.invalid';
+import { hostOf } from '../../common/config/origin.config.js';
+
+/** Whether an address is a full one of the web, with its host. */
+export function isWebAddress(address: string): boolean {
+  return /^https?:\/\//i.test(address) && URL.canParse(address);
+}
 
 /**
- * The address under /uploads/ of the file a browser would load from this
- * server at `address`, as the storage writes it: decoded, without query, and
- * without the host when it is one of `ownOrigins`. Null for any other address:
+ * The address of a file under /uploads/ of this server as the storage writes
+ * it: without the host (nor the query) when it is written with one of
+ * `ownHosts`, and as it is when it has no host. Null for any other address:
  * one of another host, however much it looks like it, names no file here.
  */
 export function uploadAddressHere(
   address: unknown,
-  ownOrigins: ReadonlySet<string>,
+  ownHosts: ReadonlySet<string>,
 ): string | null {
-  if (typeof address !== 'string' || !URL.canParse(address, HERE)) return null;
-  const { origin, pathname } = new URL(address, HERE);
-  if (origin !== HERE && !ownOrigins.has(origin)) return null;
-  try {
-    const path = decodeURIComponent(pathname);
-    return path.startsWith('/uploads/') ? path : null;
-  } catch {
-    return null;
+  if (typeof address !== 'string') return null;
+  let file = address;
+  if (isWebAddress(address)) {
+    if (!ownHosts.has(hostOf(address) ?? '')) return null;
+    file = new URL(address).pathname;
   }
+  return file.startsWith('/uploads/') ? file : null;
 }

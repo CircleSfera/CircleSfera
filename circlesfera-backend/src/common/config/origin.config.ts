@@ -54,26 +54,36 @@ export function ownWebOrigins(
   const own = new Set(
     parseAllowedOrigins(typeof listed === 'string' ? listed : undefined, false),
   );
-  addOriginOf(own, config?.get('FRONTEND_URL'));
+  const web = config?.get('FRONTEND_URL');
+  if (typeof web === 'string' && URL.canParse(web)) {
+    own.add(new URL(web).origin);
+  }
   return own;
 }
 
 /**
- * The origins the server's own addresses may be written with: the web app's,
- * which serve the stored files too, and the API's (BACKEND_URL).
+ * The hosts this server's own addresses may be written with: the web app's,
+ * which serve the stored files too, and the API's (BACKEND_URL). Hosts only,
+ * as hostOf writes them: neither the scheme nor the port makes an address
+ * another server's.
  */
-export function ownServerOrigins(
+export function ownServerHosts(
   config: { get(key: string): unknown } | undefined,
 ): Set<string> {
-  const own = ownWebOrigins(config);
-  addOriginOf(own, config?.get('BACKEND_URL'));
-  return own;
+  return new Set(
+    [...ownWebOrigins(config), config?.get('BACKEND_URL')].flatMap(
+      (address) => hostOf(address) ?? [],
+    ),
+  );
 }
 
-function addOriginOf(origins: Set<string>, address: unknown): void {
-  if (typeof address === 'string' && URL.canParse(address)) {
-    origins.add(new URL(address).origin);
-  }
+/**
+ * The host of a full address, as it is compared: in lower case and without
+ * the dot it may end with. Null for what is no full address.
+ */
+export function hostOf(address: unknown): string | null {
+  if (typeof address !== 'string' || !URL.canParse(address)) return null;
+  return new URL(address).hostname.replace(/\.$/, '');
 }
 
 /**

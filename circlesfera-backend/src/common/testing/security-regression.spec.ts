@@ -909,6 +909,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
     it('denies access to FOLLOWERS-only media when viewer does not follow creator', async () => {
       mockPrisma.postMedia.findMany.mockResolvedValue([
         {
+          url: '/uploads/media/followers-video.mp4',
           postId: 'post-followers-only',
           post: {
             profileId: 'creator-profile',
@@ -940,6 +941,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
     it('grants access to FOLLOWERS-only media when viewer is accepted active follower', async () => {
       mockPrisma.postMedia.findMany.mockResolvedValue([
         {
+          url: '/uploads/media/followers-video.mp4',
           postId: 'post-followers-only',
           post: {
             profileId: 'creator-profile',
@@ -965,6 +967,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
     it('grants public free media to everyone without database relationship checks', async () => {
       mockPrisma.postMedia.findMany.mockResolvedValue([
         {
+          url: '/uploads/media/public-cat.jpg',
           postId: 'post-public-free',
           post: {
             profileId: 'creator-profile',

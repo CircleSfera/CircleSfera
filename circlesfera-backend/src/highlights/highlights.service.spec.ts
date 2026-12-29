@@ -7,6 +7,9 @@ import { HighlightsService } from './highlights.service.js';
 
 // Every file in these tests is the sending Profile's own unless a test says so.
 const mockStoredFiles = {
+  asStored: vi.fn((address: string) =>
+    address.replace('https://app.example', ''),
+  ),
   assertOwnedBy: vi.fn().mockResolvedValue(undefined),
   record: vi.fn().mockResolvedValue(undefined),
 };
@@ -75,6 +78,26 @@ describe('HighlightsService', () => {
         '/uploads/x.jpg',
       ]);
       expect(mockPrismaService.highlight.create).not.toHaveBeenCalled();
+    });
+
+    it('takes a cover written with this server’s host as the file it is: checked and saved without it', async () => {
+      const coverUrl = 'https://app.example/uploads/x.jpg';
+      await service.create('user-1', { title: 't', coverUrl, storyIds: [] });
+      mockPrismaService.highlight.findFirst.mockResolvedValue({
+        id: 'hl-1',
+        coverUrl: null,
+      });
+      await service.update('hl-1', 'user-1', { coverUrl });
+
+      expect(mockStoredFiles.assertOwnedBy.mock.calls).toEqual([
+        ['user-1', ['/uploads/x.jpg']],
+        ['user-1', ['/uploads/x.jpg']],
+      ]);
+      for (const save of ['create', 'update'] as const) {
+        expect(
+          mockPrismaService.highlight[save].mock.lastCall?.[0].data.coverUrl,
+        ).toBe('/uploads/x.jpg');
+      }
     });
 
     it("takes the Profile's own stories only, each once", async () => {

@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import sharp from 'sharp';
+import { LOCAL_VIDEO_COVER } from '../common/constants/local-upload.constants.js';
 import {
   usernameEquals,
   withUsername,
@@ -276,11 +277,6 @@ export const OG_RENDER_MAX_WAIT_MS = 3_000;
 const BRAND_DARK = '#030303';
 
 type OgVariant = 'post' | 'profile';
-
-// The cover the server made for a video it keeps, beside the stream, in the
-// folder named after the video (LocalStorageProvider.storeHlsArtifacts).
-const LOCAL_VIDEO_COVER =
-  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/thumb\.jpg$/i;
 
 // The picture of a post's card: the post's first picture, or the cover of
 // its first video. Nothing for any other kind.

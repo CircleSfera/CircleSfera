@@ -6,6 +6,7 @@ import {
   QUEUE_NAMES,
 } from '../common/constants/queue-policy.constants.js';
 import { registerRecurringJob } from '../common/queues/recurring-jobs.js';
+import { UploadsModule } from '../uploads/uploads.module.js';
 import { AIController } from './ai.controller.js';
 import { AIService } from './ai.service.js';
 import { PostTopicsService } from './post-topics/post-topics.service.js';
@@ -19,6 +20,7 @@ export const POST_TOPICS_SWEEP_SCHEDULE = '*/10 * * * *';
 
 @Module({
   imports: [
+    UploadsModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.AI_PROCESSING),
     ),

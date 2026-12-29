@@ -52,7 +52,10 @@ import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
-import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
+import {
+  assertVideoUrlDuration,
+  mediaInputPath,
+} from '../common/utils/media-duration.util.js';
 import {
   buildMediaCreateInput,
   resolveMediaFields,
@@ -71,6 +74,7 @@ import {
   DELETION_TRANSACTION,
   StoredFilesService,
 } from '../uploads/services/stored-files.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { CreatePostDto } from './dto/create-post.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
 import { withFollowStatus } from './follow-status.js';
@@ -111,6 +115,7 @@ export class PostsService {
     @Inject(StudioTemplatesService)
     private readonly studioTemplates: StudioTemplatesService,
     @Inject(PaidPostsService) private readonly paidPosts: PaidPostsService,
+    @Inject(UploadsService) private readonly uploads: UploadsService,
   ) {}
 
   // Create a new post with media, caption, hashtags, and mentions.
@@ -148,6 +153,15 @@ export class PostsService {
       profileId,
       (dto.media ?? []).flatMap((m) => [m.url, m.standardUrl, m.thumbnailUrl]),
     );
+    // The server reads the videos of a post, so each must be one it may read:
+    // of the storage in use, or kept on its own disk, as a recording is.
+    const ownsUrl = (url: string) => this.uploads.ownsUrl(url);
+    const videos = (dto.media ?? []).filter(
+      (m) => m.type?.toLowerCase() === 'video',
+    );
+    if (videos.some((m) => mediaInputPath(m.url, ownsUrl) === null)) {
+      throw new BadRequestException('POST_MEDIA_NOT_OURS');
+    }
 
     // A template credited must be one the author may use.
     const templateId = dto.templateId
@@ -232,12 +246,12 @@ export class PostsService {
       }
       // Single-clip product surface — validate the primary video.
       if (!recording) {
-        await assertVideoUrlDuration('FRAME', mediaItems[0].url);
+        await assertVideoUrlDuration('FRAME', mediaItems[0].url, ownsUrl);
       }
     } else {
       for (const item of mediaItems) {
         if ((item.type || '').toLowerCase() === 'video') {
-          await assertVideoUrlDuration('POST', item.url);
+          await assertVideoUrlDuration('POST', item.url, ownsUrl);
         }
       }
     }
@@ -1004,6 +1018,9 @@ export class PostsService {
     // to choose is refused before its caption changes.
     let makeCover: (() => void) | undefined;
     const { coverTimeMs, coverImageUrl } = dto;
+    if (coverImageUrl !== undefined) {
+      await this.frameCover.assertImageFor(id, coverImageUrl);
+    }
     const post = recheck
       ? await this.prisma.$transaction(async (tx) => {
           // Held, so the caption it is compared with is the one it replaces,

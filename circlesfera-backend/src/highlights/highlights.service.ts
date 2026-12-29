@@ -41,7 +41,8 @@ export class HighlightsService {
   // Param profileId: The owner's profile ID
   // Param createHighlightDto: Title, coverUrl, and story IDs
   async create(profileId: string, createHighlightDto: CreateHighlightDto) {
-    const { title, coverUrl, storyIds } = createHighlightDto;
+    const { title, storyIds } = createHighlightDto;
+    const coverUrl = this.coverFile(createHighlightDto.coverUrl);
     // Only the sending Profile's own stored files can be attached.
     await this.storedFiles.assertOwnedBy(profileId, [coverUrl]);
     const ownStoryIds = await this.ownStories(profileId, storyIds);
@@ -68,6 +69,12 @@ export class HighlightsService {
     });
 
     return highlight;
+  }
+
+  // The cover is the address of a story, which may have been saved with this
+  // server's own host: it is taken, checked and saved as the file it is.
+  private coverFile(coverUrl: string | undefined) {
+    return coverUrl && this.storedFiles.asStored(coverUrl);
   }
 
   // Of the stories named, the Profile's own, each once and in their order.
@@ -233,7 +240,8 @@ export class HighlightsService {
     profileId: string,
     updateHighlightDto: UpdateHighlightDto,
   ) {
-    const { title, coverUrl, storyIds } = updateHighlightDto;
+    const { title, storyIds } = updateHighlightDto;
+    let { coverUrl } = updateHighlightDto;
 
     const existing = await this.prisma.highlight.findFirst({
       where: { id, profileId },
@@ -241,6 +249,7 @@ export class HighlightsService {
     // A new cover must be the Profile's own stored file; the one it has is
     // sent back as it is.
     if (existing && coverUrl !== existing.coverUrl) {
+      coverUrl = this.coverFile(coverUrl);
       await this.storedFiles.assertOwnedBy(profileId, [coverUrl]);
     }
 

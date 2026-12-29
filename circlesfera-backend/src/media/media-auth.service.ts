@@ -8,7 +8,8 @@ import {
   type ScheduledPostStatus,
   Visibility,
 } from '@prisma/client';
-import { ownServerOrigins } from '../common/config/origin.config.js';
+import { ownServerHosts } from '../common/config/origin.config.js';
+import { LOCAL_UPLOAD_URL } from '../common/constants/local-upload.constants.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
@@ -23,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { isFileAreaOpen, type MemberFileArea } from '../team/member-files.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
 import {
+  STREAM_FOLDER_FILE,
   StoredFilesService,
   VIDEO_EXTENSIONS,
 } from '../uploads/services/stored-files.service.js';
@@ -87,6 +89,14 @@ interface RowDecision {
  * explicit branch above the fallback, never rely on the fallback to
  * "cover" a new protected content type.
  *
+ * Only files kept on this server's own disk are asked about here: those of
+ * another storage are served by it, from its own host. So a row names a file
+ * only when its address is that of the file here: as the storage writes it,
+ * or with one of this server's hosts, as older rows have it, or a file of the
+ * video's stream folder. One that merely holds the name of the file, as an
+ * address of another host may, is no use of it and decides nothing, whether
+ * to open it or to close it.
+ *
  * Decision matrix, for a request with a session (Post/Comment, Comment
  * inherits its parent Post's policy):
  * ┌─────────────────────────┬───────────────────────────────────────────────┐
@@ -126,7 +136,8 @@ interface RowDecision {
  * member who left or was removed no longer has it), and a clip a studio
  * draft keeps in its state is the draft's author's only. A file a content
  * row above names is decided by that row instead, and one a Profile shows
- * as its picture or cover, or a highlight as its cover, stays public.
+ * as its picture or cover, or a highlight as its cover, stays public, as a
+ * track of the audio library does.
  *
  * A post, story or comment removed by moderation is kept for its appeal and
  * shown to nobody, its author included: its files are for staff who
@@ -149,12 +160,11 @@ interface RowDecision {
  * and of that, what their role opens (MEMBER_FILE_ACCESS): what only the
  * Profile sees of its own is for the roles that manage its content, and its
  * conversations, collections, studio drafts and unshared recordings are closed
- * to all of them. Whatever opens a file to a member shows that same file, by
- * its exact address: one that merely holds its name proves nothing. A
- * collection or a draft that names it too is then left out. A message or an
- * unshared recording never is (a recording that is shared is no longer named
- * as one). A file nothing names is refused, unless it is one of the Profile
- * waiting to be published that the member, or the server for them, put there.
+ * to all of them. A collection or a draft that names a file something else
+ * shows them is left out. A message or an unshared recording never is (a
+ * recording that is shared is no longer named as one). A file nothing names
+ * is refused, unless it is one of the Profile waiting to be published that
+ * the member, or the server for them, put there.
  * Nor can a member make something of a file closed to them, which would open
  * it or a copy of it: mayMemberUse, asked wherever a file is attached.
  */
@@ -265,11 +275,26 @@ export function canonicalUploadPath(
   return normalised;
 }
 
+// The rows with one of these texts in one of the columns.
+const holding = <Column extends string>(
+  needles: string[],
+  ...columns: Column[]
+) => ({
+  OR: columns.flatMap((column) =>
+    needles.map(
+      (needle) =>
+        ({ [column]: { contains: needle } }) as {
+          [Name in Column]?: { contains: string };
+        },
+    ),
+  ),
+});
+
 @Injectable()
 export class MediaAuthService {
   private readonly logger = new Logger(MediaAuthService.name);
   // The hosts whose addresses of a file are this server's.
-  private readonly ownOrigins: ReadonlySet<string>;
+  private readonly ownHosts: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -278,7 +303,29 @@ export class MediaAuthService {
     @Inject(ConfigService)
     config?: ConfigService,
   ) {
-    this.ownOrigins = ownServerOrigins(config);
+    this.ownHosts = ownServerHosts(config);
+  }
+
+  /**
+   * Whether a row names the file at this address here, and not only an
+   * address that holds its name. Given a video, any of its files does: the
+   * video itself, or one of its stream folder.
+   */
+  private naming(
+    address: string,
+    video: string | null = null,
+  ): (row: object) => boolean {
+    const isOfVideo = (named: string) =>
+      STREAM_FOLDER_FILE.exec(named)?.[1] === video ||
+      (LOCAL_UPLOAD_URL.test(named) && path.posix.parse(named).name === video);
+    return (row) =>
+      Object.values(row).some((value) => {
+        const named = uploadAddressHere(value, this.ownHosts);
+        return (
+          named !== null &&
+          (named === address || (video !== null && isOfVideo(named)))
+        );
+      });
   }
 
   /**
@@ -295,7 +342,7 @@ export class MediaAuthService {
       memberRole: ProfileMemberRole;
     },
   ): Promise<boolean> {
-    const file = uploadAddressHere(address, this.ownOrigins);
+    const file = uploadAddressHere(address, this.ownHosts);
     if (file === null) return true;
     const path = canonicalUploadPath(file, this.logger);
     return (
@@ -401,50 +448,17 @@ export class MediaAuthService {
     const isOfStream = inFolder.length > 0 && STREAM_FOLDER.test(first);
     const needles = isOfStream ? [`${first}/`, `${first}.`] : [normalised];
     const address = `/uploads/${normalised}`;
-    // Whether a row names this very file, or its video, with or without this
-    // server's own host, and not only an address that holds its name.
-    const names = (row: object) =>
-      Object.values(row).some((value) => {
-        const named = uploadAddressHere(value, this.ownOrigins);
-        return (
-          named === address ||
-          (isOfStream &&
-            named !== null &&
-            (candidates.includes(named) ||
-              named.startsWith(`/uploads/${first}/`)))
-        );
-      });
+    const names = this.naming(address, isOfStream ? first : null);
     const videoName = path.posix.parse(normalised).name;
     const recordingFolder =
       inFolder.length === 0 && STREAM_FOLDER.test(videoName)
         ? `${videoName}/`
         : null;
-    const matching = <Column extends string>(
-      named: string[],
-      ...columns: Column[]
-    ) => ({
-      OR: columns.flatMap((column) =>
-        named.map(
-          (needle) =>
-            ({ [column]: { contains: needle } }) as {
-              [Name in Column]?: { contains: string };
-            },
-        ),
-      ),
-    });
     const matchOn = <Column extends string>(...columns: Column[]) =>
-      matching(needles, ...columns);
+      holding(needles, ...columns);
     const urlMatch = matchOn('url', 'standardUrl', 'thumbnailUrl');
 
-    let [
-      postMedia,
-      story,
-      message,
-      comment,
-      collection,
-      editProject,
-      liveStream,
-    ] = await Promise.all([
+    const found = await Promise.all([
       this.prisma.postMedia.findMany({
         where: urlMatch,
         select: {
@@ -470,6 +484,10 @@ export class MediaAuthService {
       this.prisma.message.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'voiceUrl'),
         select: {
+          url: true,
+          standardUrl: true,
+          thumbnailUrl: true,
+          voiceUrl: true,
           id: true,
           conversationId: true,
           senderId: true,
@@ -502,35 +520,64 @@ export class MediaAuthService {
       }),
       this.prisma.collection.findMany({
         where: matchOn('coverUrl', 'standardUrl', 'thumbnailUrl'),
-        select: { profileId: true },
+        select: {
+          coverUrl: true,
+          standardUrl: true,
+          thumbnailUrl: true,
+          profileId: true,
+        },
       }),
       // A draft's media is its author's only.
       this.prisma.editProject.findMany({
         where: matchOn('mediaUrl'),
-        select: { profileId: true },
+        select: { profileId: true, mediaUrl: true },
       }),
       // The recording of a broadcast. Its row names the folder of its pieces
       // only: the same recording as one video is found by it.
       this.prisma.liveStream.findMany({
-        where: matching(
+        where: holding(
           recordingFolder ? [...needles, recordingFolder] : needles,
           'hlsUrl',
           'replayUrl',
           'thumbnailUrl',
         ),
-        select: { hostId: true, endedByStaff: true },
+        select: {
+          hlsUrl: true,
+          replayUrl: true,
+          thumbnailUrl: true,
+          hostId: true,
+          endedByStaff: true,
+        },
       }),
     ]);
 
-    // A file's own randomUUID()-based name should only ever genuinely match
-    // one row, one table. But a `contains` match is substring-based, not an
-    // exact key lookup — a malicious user could otherwise craft their own
-    // PUBLIC post's url field (client-controlled, see MediaItemDto) to
-    // literally embed a known/leaked protected filename, so a naive
-    // "first matching table wins" would let that public post authorize
-    // access to someone else's private file. Requiring every matched
-    // owner (across every table) to independently grant access closes that
-    // without costing anything in the normal, non-adversarial case.
+    // The query finds the rows that hold the name of the file; those that
+    // name this very file are the ones that decide. Usually that is one row
+    // of one table. When there are more, each of them must let the viewer
+    // have the file: one that does never opens what another keeps closed.
+    let postMedia = found[0].filter(names);
+    let story = found[1].filter(names);
+    const message = found[2].filter(names);
+    let comment = found[3].filter(names);
+    const collection = found[4].filter(names);
+    let editProject = found[5].filter(names);
+    let liveStream = found[6].filter(
+      this.naming(
+        address,
+        isOfStream ? first : recordingFolder ? videoName : null,
+      ),
+    );
+
+    // A draft that starts with a song of the audio library names the
+    // library's file, which is no file of the draft's author.
+    if (editProject.length > 0) {
+      const songs = await this.prisma.audio.findMany({
+        where: { url: { in: editProject.map((draft) => draft.mediaUrl) } },
+        select: { url: true },
+      });
+      const library = new Set(songs.map((song) => song.url));
+      editProject = editProject.filter((draft) => !library.has(draft.mediaUrl));
+    }
 
     // A file of removed content: staff who moderate content may see it,
     // nobody else. The other rows naming the file are still checked.
@@ -589,7 +636,7 @@ export class MediaAuthService {
 
     // Every row below must still let the viewer have the file: this says
     // only that what shows it is a post, a story or a comment.
-    const namedByContent = [...postMedia, ...story, ...comment].some(names);
+    const namedByContent = postMedia.length + story.length + comment.length > 0;
 
     // A file of a post or story its author deleted: theirs only, while it
     // waits in their Recently deleted; a post they archived likewise, while
@@ -726,7 +773,7 @@ export class MediaAuthService {
         (memberRole === null ||
           namedByContent ||
           decisions.some((row) => row.openToMember) ||
-          (await this.isPictureOrMusic(address)));
+          (await this.isPictureOrMusic([normalised], this.naming(address))));
       if (!allowed) {
         this.logger.debug(
           `Access denied — at least one matched owner rejected: ${uploadPath}`,
@@ -739,7 +786,7 @@ export class MediaAuthService {
     if (memberRole !== null) {
       return (
         namedByContent ||
-        (await this.isPictureOrMusic(address)) ||
+        (await this.isPictureOrMusic([normalised], this.naming(address))) ||
         (may('uploaded') &&
           (await this.isWaitingToBePublished(
             candidates,
@@ -751,43 +798,49 @@ export class MediaAuthService {
 
     // No content row names the file (an avatar, a cover): served to any
     // session, unless its only uses are private ones.
-    return this.checkPrivateUses(needles, candidates, viewerProfileId);
+    return this.checkPrivateUses(needles, names, candidates, viewerProfileId);
   }
 
   /**
-   * Whether any session is shown the file at this exact address by something
-   * that is no post, story or comment: the picture or the cover of a Profile,
-   * the cover of a highlight, or a track of the music posts play. The address
-   * may be kept with this server's own host, as that of a track is.
+   * Whether any session is shown the file by something that is no post, story
+   * or comment: the picture or the cover of a Profile, the cover of a
+   * highlight, or a track of the music posts play. Of the rows that hold one
+   * of the `needles`, only those that name the file (`names`) say so.
    */
-  private async isPictureOrMusic(address: string): Promise<boolean> {
-    const named = {
-      in: [address, ...[...this.ownOrigins].map((host) => host + address)],
-    };
+  private async isPictureOrMusic(
+    needles: string[],
+    names: (row: object) => boolean,
+  ): Promise<boolean> {
     const uses = await Promise.all([
-      this.prisma.profile.findFirst({
-        where: {
-          OR: [
-            { avatar: named },
-            { standardUrl: named },
-            { thumbnailUrl: named },
-            { cover: named },
-            { coverStandardUrl: named },
-            { coverThumbnailUrl: named },
-          ],
+      this.prisma.profile.findMany({
+        where: holding(
+          needles,
+          'avatar',
+          'standardUrl',
+          'thumbnailUrl',
+          'cover',
+          'coverStandardUrl',
+          'coverThumbnailUrl',
+        ),
+        select: {
+          avatar: true,
+          standardUrl: true,
+          thumbnailUrl: true,
+          cover: true,
+          coverStandardUrl: true,
+          coverThumbnailUrl: true,
         },
-        select: { id: true },
       }),
-      this.prisma.highlight.findFirst({
-        where: { coverUrl: named },
-        select: { id: true },
+      this.prisma.highlight.findMany({
+        where: holding(needles, 'coverUrl'),
+        select: { coverUrl: true },
       }),
-      this.prisma.audio.findFirst({
-        where: { OR: [{ url: named }, { thumbnailUrl: named }] },
-        select: { id: true },
+      this.prisma.audio.findMany({
+        where: holding(needles, 'url', 'thumbnailUrl'),
+        select: { url: true, thumbnailUrl: true },
       }),
     ]);
-    return uses.some(Boolean);
+    return uses.flat().some(names);
   }
 
   /**
@@ -855,45 +908,19 @@ export class MediaAuthService {
   /**
    * A file no content row names is served to any session, unless its uses
    * are only a group's photo or a clip of a studio draft: then it is the
-   * group's members' or the draft's author's. A Profile's picture or cover,
-   * or a highlight's cover, is a use any session sees and keeps it so.
+   * group's members' or the draft's author's. A Profile's picture or cover, a
+   * highlight's cover, or a track of the audio library a draft plays, is a use
+   * any session sees and keeps it so.
    */
   private async checkPrivateUses(
     needles: string[],
+    names: (row: object) => boolean,
     candidates: string[],
     viewerProfileId: string | null,
   ): Promise<boolean> {
-    const contains = <Column extends string>(...columns: Column[]) => ({
-      OR: columns.flatMap((column) =>
-        needles.map(
-          (needle) =>
-            ({ [column]: { contains: needle } }) as {
-              [Name in Column]?: { contains: string };
-            },
-        ),
-      ),
-    });
     const [groups, drafts] = await this.privateUses(candidates);
     if (groups.length + drafts.length === 0) return true;
-
-    const [picture, highlight] = await Promise.all([
-      this.prisma.profile.findFirst({
-        where: contains(
-          'avatar',
-          'standardUrl',
-          'thumbnailUrl',
-          'cover',
-          'coverStandardUrl',
-          'coverThumbnailUrl',
-        ),
-        select: { id: true },
-      }),
-      this.prisma.highlight.findFirst({
-        where: contains('coverUrl'),
-        select: { id: true },
-      }),
-    ]);
-    if (picture || highlight) return true;
+    if (await this.isPictureOrMusic(needles, names)) return true;
 
     const results = await Promise.all([
       ...groups.map((group) => this.isMember(group.id, viewerProfileId)),

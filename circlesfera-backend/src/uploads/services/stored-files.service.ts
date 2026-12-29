@@ -3,7 +3,8 @@ import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
-import { ownServerOrigins } from '../../common/config/origin.config.js';
+import { hostOf, ownServerHosts } from '../../common/config/origin.config.js';
+import { LOCAL_UPLOAD_URL } from '../../common/constants/local-upload.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -16,13 +17,13 @@ import {
   type IgnoredRows,
   MediaReferencesService,
 } from './media-references.service.js';
-import { uploadAddressHere } from './upload-address.js';
+import { isWebAddress, uploadAddressHere } from './upload-address.js';
 
 export const FILE_NOT_OWNED = ErrorCode.FILE_NOT_OWNED;
 
 // A file inside a video's stream folder, and the extensions a video can have.
-const STREAM_FOLDER_FILE =
-  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[^/]+$/i;
+export const STREAM_FOLDER_FILE =
+  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[\w-]+(?:\.[\w-]+)*$/i;
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'];
 
 // How long the files of deleted content are kept, readable by their owner
@@ -79,7 +80,7 @@ export interface ClaimedFile {
 @Injectable()
 export class StoredFilesService {
   private readonly logger = new Logger(StoredFilesService.name);
-  private readonly ownOrigins: ReadonlySet<string>;
+  private readonly ownHosts: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -91,7 +92,7 @@ export class StoredFilesService {
     @Inject(ConfigService)
     config?: ConfigService,
   ) {
-    this.ownOrigins = ownServerOrigins(config);
+    this.ownHosts = ownServerHosts(config);
   }
 
   /**
@@ -207,19 +208,47 @@ export class StoredFilesService {
   }
 
   /**
+   * Whether a full address is of a file kept somewhere else: not one the
+   * storage calls its own, nor one with a host of this server.
+   */
+  private isOfAnotherHost(address: string): boolean {
+    if (!this.storage?.ownsUrl || this.storage.ownsUrl(address)) return false;
+    return isWebAddress(address) && !this.ownHosts.has(hostOf(address) ?? '');
+  }
+
+  /**
+   * An address of a file kept on this server's disk as the storage writes it:
+   * without the host, when it is written with one of this server's own. Any
+   * other address is answered as it is. For what is saved with a file whose
+   * address was saved earlier with the host: everything that decides about a
+   * file goes by the storage's own form.
+   */
+  asStored(address: string): string {
+    const file = uploadAddressHere(address, this.ownHosts);
+    return file !== null &&
+      (LOCAL_UPLOAD_URL.test(file) || STREAM_FOLDER_FILE.test(file))
+      ? file
+      : address;
+  }
+
+  /**
    * Refuses a file of this server's storage that does not belong to one of
    * the given Profiles: a person may attach only their Profile's own files.
-   * Addresses of other storages are not this server's to check. A storage
-   * that cannot tell its own addresses has every address checked.
+   * An address of another host is not this server's to check. Any other one
+   * must be written as the storage writes it, or be a file of a video's
+   * stream folder. A storage that cannot tell its own addresses has every
+   * address checked.
    *
    * Whoever acts as the Profile without being its owner (a team member) may
-   * attach only those they could open themselves, however the address is
-   * written: any other is refused as a file that is not theirs.
+   * attach only those they could open themselves: any other is refused as a
+   * file that is not theirs.
+   *
+   * Asked before the transaction that attaches the file opens: what it reads
+   * goes through connections of its own.
    */
   async assertOwnedBy(
     profileIds: string | string[],
     addresses: Array<string | null | undefined>,
-    db: Pick<Prisma.TransactionClient, 'storedFile'> = this.prisma,
   ): Promise<void> {
     const user = currentFileUser();
     if (user) {
@@ -233,27 +262,28 @@ export class StoredFilesService {
       }
     }
     const owners = Array.isArray(profileIds) ? profileIds : [profileIds];
-    // With this server's own host, or a query, an address names the same file.
-    const named = addresses.flatMap((address) =>
-      address ? [uploadAddressHere(address, this.ownOrigins) ?? address] : [],
-    );
     const stored = [
       ...new Set(
-        named.filter((address) => this.storage?.ownsUrl?.(address) ?? true),
+        addresses.filter(
+          (address): address is string =>
+            typeof address === 'string' &&
+            address.length > 0 &&
+            !STREAM_FOLDER_FILE.test(address) &&
+            !this.isOfAnotherHost(address),
+        ),
       ),
     ];
     // A file of a video's stream folder (/uploads/<uuid>/...) is the
     // video's: it is attachable only if the video is the sender's own.
     const folders = [
       ...new Set(
-        named.flatMap((address) => {
-          const match = STREAM_FOLDER_FILE.exec(address);
-          return match ? [match[1]] : [];
-        }),
+        addresses.flatMap(
+          (address) => STREAM_FOLDER_FILE.exec(address ?? '')?.[1] ?? [],
+        ),
       ),
     ];
     for (const folder of folders) {
-      const video = await db.storedFile.count({
+      const video = await this.prisma.storedFile.count({
         where: {
           key: {
             in: VIDEO_EXTENSIONS.map((ext) => `/uploads/${folder}.${ext}`),
@@ -269,7 +299,7 @@ export class StoredFilesService {
       }
     }
     if (stored.length === 0) return;
-    const owned = await db.storedFile.count({
+    const owned = await this.prisma.storedFile.count({
       where: { key: { in: stored }, profileId: { in: owners } },
     });
     if (owned < stored.length) {

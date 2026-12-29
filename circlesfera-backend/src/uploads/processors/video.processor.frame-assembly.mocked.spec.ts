@@ -82,8 +82,8 @@ vi.mock('../../common/utils/safe-media-fetcher.js', () => ({
   })),
 }));
 
-const CLIP_A = '/uploads/clip-a.mp4';
-const CLIP_B = '/uploads/clip-b.webm';
+const CLIP_A = '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4';
+const CLIP_B = '/uploads/0eff3516-d0bc-480f-8de9-33a24b7ded2a.webm';
 const LAYER = '/uploads/layer.avif';
 const at = (url: string) => path.join(process.cwd(), url);
 const WITH_SOUND = { codec_type: 'audio' };
@@ -109,8 +109,16 @@ function setup({
     deleteContentFiles: vi.fn().mockResolvedValue([]),
   };
   const storedFiles = { record: vi.fn().mockResolvedValue(undefined) };
+  // Everyone has an account still but the one named so.
+  const prisma = {
+    user: {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+        where.id === 'gone' ? null : { id: where.id },
+      ),
+    },
+  };
   const processor = new VideoProcessor(
-    {} as unknown as PrismaService,
+    prisma as unknown as PrismaService,
     storage ? (store as unknown as StorageProvider) : undefined,
     uploads as unknown as UploadsService,
     storedFiles as unknown as StoredFilesService,
@@ -199,6 +207,7 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
     );
     expect(storedFiles.record).toHaveBeenCalledWith(['/uploads/frame.mp4'], {
       profileId: 'p-1',
+      uploadedById: null,
     });
     expect(uploads.enqueueTranscode).toHaveBeenCalledWith('/uploads/frame.mp4');
     expect(result).toEqual({ url: '/uploads/frame.mp4' });
@@ -209,8 +218,12 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
     expect(fs.existsSync(tool.workDir)).toBe(false);
   });
 
-  it('records the Frame with who asked for it, and makes one whose job names nobody', async () => {
-    for (const userId of ['editor', undefined]) {
+  it('records the Frame with who asked for it, and with nobody when their account is gone or the job names none', async () => {
+    for (const [userId, uploadedById] of [
+      ['editor', 'editor'],
+      ['gone', null],
+      [undefined, null],
+    ] as const) {
       const { storedFiles, processor } = setup();
 
       await expect(
@@ -225,7 +238,7 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
 
       expect(storedFiles.record).toHaveBeenCalledWith(['/uploads/frame.mp4'], {
         profileId: 'p-1',
-        uploadedById: userId,
+        uploadedById,
       });
     }
   });

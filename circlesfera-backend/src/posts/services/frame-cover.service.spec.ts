@@ -16,10 +16,11 @@ describe('FrameCoverService', () => {
   const storedFiles = { assertOwnedBy: vi.fn() };
   let service: FrameCoverService;
 
-  const frame = (mediaId: string | null = 'media-1') => ({
+  const LOCAL = '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4';
+  const frame = (mediaId: string | null = 'media-1', url = LOCAL) => ({
     type: 'FRAME',
     profileId: 'author-1',
-    media: [{ id: 'pm-1', mediaId }],
+    media: [{ id: 'pm-1', mediaId, url }],
   });
 
   beforeEach(() => {
@@ -68,12 +69,43 @@ describe('FrameCoverService', () => {
     await expect(service.choose('p-1', 0)).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    await expect(
-      service.chooseImage('p-1', '/uploads/cover.webp'),
-    ).rejects.toThrow('Only a frame has a cover to choose');
+    for (const step of ['assertImageFor', 'chooseImage'] as const) {
+      await expect(service[step]('p-1', '/uploads/cover.webp')).rejects.toThrow(
+        'Only a frame has a cover to choose',
+      );
+    }
     expect(prisma.postMedia.update).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
     expect(storedFiles.assertOwnedBy).not.toHaveBeenCalled();
+  });
+
+  describe('a frame whose video is not one this server may read', () => {
+    const old = 'https://old.example/a.mp4';
+    beforeEach(() => {
+      uploads.ownsUrl.mockImplementation((url) => url !== old);
+      prisma.post.findUnique.mockResolvedValue(frame('media-1', old));
+    });
+
+    it('is refused a moment as its cover, and nothing is written or asked for', async () => {
+      await expect(service.choose('frame-1', 4200)).rejects.toMatchObject({
+        status: 400,
+        message: 'POST_MEDIA_NOT_OURS',
+      });
+      expect(prisma.postMedia.update).not.toHaveBeenCalled();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('still takes an image', async () => {
+      await service.chooseImage('frame-1', '/uploads/cover.webp');
+      expect(prisma.postMedia.update).toHaveBeenCalled();
+    });
+  });
+
+  it('takes a moment of a video kept on this server’s disk with another storage in use', async () => {
+    uploads.ownsUrl.mockReturnValue(false);
+    prisma.post.findUnique.mockResolvedValue(frame());
+    await service.choose('frame-1', 4200);
+    expect(outbox.enqueue).toHaveBeenCalled();
   });
 
   describe('an image as the cover', () => {
@@ -82,11 +114,8 @@ describe('FrameCoverService', () => {
 
       await service.chooseImage('frame-1', '/uploads/cover.webp');
 
-      expect(storedFiles.assertOwnedBy).toHaveBeenCalledWith(
-        'author-1',
-        ['/uploads/cover.webp'],
-        prisma,
-      );
+      // Written inside a transaction: whose it is was asked before.
+      expect(storedFiles.assertOwnedBy).not.toHaveBeenCalled();
       expect(prisma.postMedia.update).toHaveBeenCalledWith({
         where: { id: 'pm-1' },
         data: {
@@ -149,7 +178,7 @@ describe('FrameCoverService', () => {
       prisma.post.findUnique.mockResolvedValue(frame());
 
       const refusal = await service
-        .chooseImage('frame-1', 'https://elsewhere.example/cover.jpg')
+        .assertImageFor('frame-1', 'https://elsewhere.example/cover.jpg')
         .catch((error: unknown) => error);
 
       expect(uploads.ownsUrl).toHaveBeenCalledWith(
@@ -159,24 +188,28 @@ describe('FrameCoverService', () => {
         ErrorCode.FRAME_COVER_IMAGE_INVALID,
       );
       expect(storedFiles.assertOwnedBy).not.toHaveBeenCalled();
-      expect(prisma.postMedia.update).not.toHaveBeenCalled();
     });
 
-    it('refuses a file the author did not upload and changes nothing', async () => {
+    it('is asked of the Profile of the frame, and refused when it did not upload it', async () => {
       prisma.post.findUnique.mockResolvedValue(frame());
+      await expect(
+        service.assertImageFor('frame-1', '/uploads/cover.jpg'),
+      ).resolves.toBeUndefined();
       storedFiles.assertOwnedBy.mockRejectedValue(
         AppException.BadRequest(ErrorCode.FILE_NOT_OWNED),
       );
 
       const refusal = await service
-        .chooseImage('frame-1', '/uploads/someone-else.jpg')
+        .assertImageFor('frame-1', '/uploads/someone-else.jpg')
         .catch((error: unknown) => error);
 
       expect((refusal as AppException).errorCode).toBe(
         ErrorCode.FILE_NOT_OWNED,
       );
-      expect(prisma.postMedia.update).not.toHaveBeenCalled();
-      expect(prisma.media.updateMany).not.toHaveBeenCalled();
+      expect(storedFiles.assertOwnedBy.mock.calls).toEqual([
+        ['author-1', ['/uploads/cover.jpg']],
+        ['author-1', ['/uploads/someone-else.jpg']],
+      ]);
     });
   });
 });

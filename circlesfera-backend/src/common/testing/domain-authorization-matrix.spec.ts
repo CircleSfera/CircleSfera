@@ -279,6 +279,7 @@ describe('Domain Authorization Policy Matrix (15 Domains)', () => {
     it('allows public access to public un-gated media', async () => {
       mockPrisma.postMedia.findMany.mockResolvedValue([
         {
+          url: '/uploads/posts/public-image.jpg',
           postId: 'post-public',
           post: {
             profileId: 'creator-1',
