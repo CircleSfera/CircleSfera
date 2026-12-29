@@ -25,6 +25,7 @@ interface StoryAccess {
   id: string;
   profileId: string;
   isCloseFriendsOnly: boolean;
+  scheduledStatus: ScheduledPostStatus;
   profile: { privacyLevel: Visibility } | null;
 }
 
@@ -343,6 +344,7 @@ export class MediaAuthService {
           id: true,
           profileId: true,
           isCloseFriendsOnly: true,
+          scheduledStatus: true,
           moderationStatus: true,
           deletedAt: true,
           profile: { select: { privacyLevel: true } },
@@ -698,6 +700,11 @@ export class MediaAuthService {
     }
 
     if (!viewerUserId || !viewerProfileId) {
+      return false;
+    }
+
+    // One still to be published is its author's only.
+    if (story.scheduledStatus === 'SCHEDULED') {
       return false;
     }
 

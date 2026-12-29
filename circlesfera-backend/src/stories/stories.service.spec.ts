@@ -777,6 +777,18 @@ describe('StoriesService', () => {
       expect(result[0].id).toBe('public-1');
     });
 
+    it('shows a story until it ends, however long ago it was shared', async () => {
+      mockPrismaService.follow.findMany.mockResolvedValue([]);
+      mockPrismaService.story.findMany.mockResolvedValue([]);
+
+      await service.findAll('user-1');
+
+      const where =
+        mockPrismaService.story.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where.expiresAt).toEqual({ gt: expect.any(Date) });
+      expect(where).not.toHaveProperty('createdAt');
+    });
+
     it('sends each story with its stickers, and its first poll and question as apps already installed read them', async () => {
       mockPrismaService.follow.findMany.mockResolvedValue([
         { followingId: 'user-2' },
@@ -1095,6 +1107,35 @@ describe('StoriesService', () => {
 
       const result = await service.findByUser('user1', 'viewer-1');
       expect(result).toHaveLength(1);
+    });
+
+    it('leaves out what is still to be published, and what is for close friends from others', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'u1',
+        username: 'user1',
+        privacyLevel: 'PUBLIC',
+      });
+      mockPrismaService.story.findMany.mockResolvedValue([]);
+      const asked = async (viewer: string, isCloseFriend: boolean) => {
+        mockPrismaService.closeFriend.findUnique.mockResolvedValue(
+          isCloseFriend ? { id: 'cf' } : null,
+        );
+        await service.findByUser('user1', viewer);
+        return mockPrismaService.story.findMany.mock.calls.at(-1)?.[0].where;
+      };
+
+      const other = await asked('viewer-1', false);
+      expect(other).toMatchObject({
+        scheduledStatus: 'PUBLISHED',
+        isCloseFriendsOnly: false,
+      });
+      for (const where of [
+        await asked('viewer-1', true),
+        await asked('u1', false),
+      ]) {
+        expect(where.scheduledStatus).toBe('PUBLISHED');
+        expect(where).not.toHaveProperty('isCloseFriendsOnly');
+      }
     });
 
     it('should return empty for private user if not following', async () => {

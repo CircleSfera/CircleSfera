@@ -28,7 +28,7 @@ export const recentlyDeletedApi = {
       `posts/${id}/restore`,
     ),
 
-  // A story whose 24 hours are over comes back to the story archive.
+  // A story that has ended comes back to the story archive.
   restoreStory: (id: string) =>
     apiClient.post<{ id: string; archived: boolean }>(`stories/${id}/restore`),
 

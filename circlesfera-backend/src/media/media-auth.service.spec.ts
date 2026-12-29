@@ -609,6 +609,23 @@ describe('MediaAuthService', () => {
       ).toBe(false);
     });
 
+    it('keeps a story still to be published to its author', async () => {
+      mockPrismaService.story.findMany.mockResolvedValue([
+        {
+          id: 'story-1',
+          profileId: 'author-1',
+          isCloseFriendsOnly: false,
+          scheduledStatus: 'SCHEDULED',
+          profile: { privacyLevel: 'PUBLIC' },
+        },
+      ]);
+      const allowed = (userId: string, profileId: string) =>
+        service.isAccessAllowed('/uploads/stories/s1.jpg', userId, profileId);
+
+      expect(await allowed('viewer-u', 'viewer-p')).toBe(false);
+      expect(await allowed('author-u', 'author-1')).toBe(true);
+    });
+
     it('allows a public-profile story to any logged-in non-author viewer', async () => {
       mockPrismaService.story.findMany.mockResolvedValue([
         {

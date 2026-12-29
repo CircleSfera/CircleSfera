@@ -2342,7 +2342,7 @@
       "post_desc": "Comparte fotos y carruseles",
       "post_hint": "JPG, PNG, MP4 · Máx {{mb}}MB · Vídeo hasta {{postMaxMin}} min",
       "story": "Historia",
-      "story_desc": "Desaparece en 24h",
+      "story_desc": "24 horas, o 48 con Historias Plus",
       "story_hint": "Foto o video · Hasta {{storyMax}}s",
       "frame": "Frame",
       "frame_desc": "Video corto",

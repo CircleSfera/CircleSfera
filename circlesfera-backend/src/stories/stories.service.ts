@@ -403,12 +403,10 @@ export class StoriesService {
   // it follows. Respects close-friends visibility permissions.
   // Param profileId: The viewer's Profile
   async findAll(profileId: string) {
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-
-    // Build where clause
+    // Build where clause. How long a story is shown is its own: only the time
+    // it ends counts, never its age.
     const whereClause: Prisma.StoryWhereInput = {
       expiresAt: { gt: new Date() },
-      createdAt: { gt: oneDayAgo },
       moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
       deletedAt: null,
       scheduledStatus: 'PUBLISHED',
@@ -577,6 +575,19 @@ export class StoriesService {
       }
     }
 
+    // Those for close friends are theirs and the author's only.
+    const seesCloseFriends =
+      profile.id === currentProfileId ||
+      (await this.prisma.closeFriend.findUnique({
+        where: {
+          profileId_friendId: {
+            profileId: profile.id,
+            friendId: currentProfileId,
+          },
+        },
+        select: { id: true },
+      })) !== null;
+
     const stories = await this.prisma.story.findMany({
       where: {
         profileId: profile.id,
@@ -585,6 +596,9 @@ export class StoriesService {
         },
         moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
         deletedAt: null,
+        // One still to be published is nobody's to see yet.
+        scheduledStatus: 'PUBLISHED',
+        ...(seesCloseFriends ? {} : { isCloseFriendsOnly: false }),
       },
       include: {
         profile: { select: PUBLIC_PROFILE_SELECT },
@@ -603,7 +617,7 @@ export class StoriesService {
       },
     });
 
-    const mapped = stories.map((s: any) => {
+    return stories.map((s: any) => {
       const { views, media, ...storyData } = s;
       return {
         ...storyData,
@@ -614,7 +628,6 @@ export class StoriesService {
         isViewed: (views as unknown[]).length > 0,
       };
     });
-    return mapped;
   }
 
   // Retrieve ALL stories (active and expired) for the current user's archive.

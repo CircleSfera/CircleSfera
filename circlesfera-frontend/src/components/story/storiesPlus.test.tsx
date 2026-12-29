@@ -236,6 +236,12 @@ describe('the fonts of a story', () => {
     }
   });
 
+  it('are the free ones only while the server has not answered', () => {
+    show(plus({ has: false, known: false }));
+    expect(screen.queryByText('Bungee')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outfit' })).toBeInTheDocument();
+  });
+
   it('are the free ones only over a post or a Frame', () => {
     show();
     expect(screen.queryByText('Bungee')).not.toBeInTheDocument();

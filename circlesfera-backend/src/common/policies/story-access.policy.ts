@@ -28,6 +28,7 @@ export async function assertCanAccessStory(
       expiresAt: true,
       isCloseFriendsOnly: true,
       moderationStatus: true,
+      scheduledStatus: true,
       deletedAt: true,
       profile: { select: { privacyLevel: true } },
     },
@@ -41,7 +42,12 @@ export async function assertCanAccessStory(
   const result = { profileId: story.profileId, expiresAt: story.expiresAt };
   if (story.profileId === viewerProfileId) return result;
 
-  if (story.moderationStatus === 'HIDDEN') {
+  // Hidden by moderation, or still to be published: its author's only.
+  if (
+    story.moderationStatus === 'HIDDEN' ||
+    story.scheduledStatus === 'SCHEDULED' ||
+    story.scheduledStatus === 'CANCELLED'
+  ) {
     throw new NotFoundException('Story not found');
   }
 

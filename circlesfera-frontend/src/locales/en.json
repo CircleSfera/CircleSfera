@@ -2342,7 +2342,7 @@
       "post_desc": "Share photos & carousels",
       "post_hint": "JPG, PNG, MP4 · Max {{mb}}MB · Video up to {{postMaxMin}} min",
       "story": "Story",
-      "story_desc": "Disappears in 24h",
+      "story_desc": "24 hours, or 48 with Stories Plus",
       "story_hint": "Photo or video · Up to {{storyMax}}s",
       "frame": "Frame",
       "frame_desc": "Short-form video",

@@ -93,7 +93,7 @@ export default function StoryComposerTextChrome({
         id: style.id,
         label: t(`createPost.storyComposer.${style.labelKey}`),
       }))}
-      fonts={plus ? ALL_FONTS : FONTS}
+      fonts={plus?.known ? ALL_FONTS : FONTS}
       isFontLocked={(font) => !plus?.has && PLUS_FONT_NAMES.has(font)}
       fontFamily={textFont}
       onFontChange={(font) => {
