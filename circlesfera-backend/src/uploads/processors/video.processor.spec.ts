@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Test, type TestingModule } from '@nestjs/testing';
-import type { Job } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { ffprobe, runFfmpeg } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { STORAGE_PROVIDER } from '../interfaces/storage-provider.interface.js';
 import { VideoProcessor } from './video.processor.js';
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -89,6 +90,9 @@ const CHOSEN_COVER = {
   OR: [{ coverTimeMs: { not: null } }, { coverImageUrl: { not: null } }],
 };
 
+// The name of a stored file, but not one a storage of this server gives.
+const NOT_V4 = '3f2b8c1e-9a4d-1c7b-8e21-5d6f7a8b9c0d';
+
 describe('VideoProcessor', () => {
   let processor: VideoProcessor;
 
@@ -128,6 +132,13 @@ describe('VideoProcessor', () => {
         {
           provide: PrismaService,
           useValue: mockPrisma,
+        },
+        {
+          provide: STORAGE_PROVIDER,
+          useValue: {
+            ownsUrl: (url: string) =>
+              url.startsWith('https://cdn.example.com/'),
+          },
         },
       ],
     }).compile();
@@ -216,7 +227,7 @@ describe('VideoProcessor', () => {
     const job = {
       id: 'job-1',
       data: {
-        url: '/uploads/not-a-valid-uuid.mp4',
+        url: `/uploads/${NOT_V4}.mp4`,
         originalname: 'video.mp4',
         userId: 'user-1',
       },
@@ -251,6 +262,36 @@ describe('VideoProcessor', () => {
       remote,
     ]);
     expect(transcodeRuns()[0][0].slice(0, 2)).toEqual(['-i', remote]);
+  });
+
+  it('gives up for good on an address that is not of a stored file, and starts no program', async () => {
+    const id = '12345678-1234-4234-8234-123456789abc';
+    for (const url of [
+      `https://media.example/${id}.mp4`,
+      `/uploads/a/../${id}.mp4`,
+      `/srv/${id}.mp4`,
+    ]) {
+      const job = {
+        id: 'job-elsewhere',
+        name: 'transcode',
+        data: { url },
+        opts: { attempts: 3 },
+        attemptsMade: 0,
+      } as unknown as Job<{ url: string }>;
+
+      await expect(processor.process(job)).rejects.toBeInstanceOf(
+        UnrecoverableError,
+      );
+      // Its row says so at once: no later try would end otherwise.
+      expect(mockPrisma.media.updateMany).toHaveBeenLastCalledWith({
+        where: { url, standardUrl: null },
+        data: expect.objectContaining({ status: 'FAILED' }),
+      });
+    }
+    expect(ffprobe).not.toHaveBeenCalled();
+    expect(runFfmpeg).not.toHaveBeenCalled();
+    expect(fs.mkdirSync).not.toHaveBeenCalled();
+    expect(fs.rmSync).not.toHaveBeenCalled();
   });
 
   // The exact arguments each program is started with, as the processor
@@ -802,7 +843,7 @@ describe('VideoProcessor', () => {
     const job = {
       id: 'job-unrecoverable-invalid-uuid',
       data: {
-        url: '/uploads/not-a-valid-uuid.mp4',
+        url: `/uploads/${NOT_V4}.mp4`,
         userId: 'user-1',
       },
       opts: { attempts: 3 },
@@ -814,7 +855,7 @@ describe('VideoProcessor', () => {
     );
 
     expect(mockPrisma.media.updateMany).toHaveBeenCalledWith({
-      where: { url: '/uploads/not-a-valid-uuid.mp4', standardUrl: null },
+      where: { url: `/uploads/${NOT_V4}.mp4`, standardUrl: null },
       data: {
         status: 'FAILED',
         failedAt: expect.any(Date),

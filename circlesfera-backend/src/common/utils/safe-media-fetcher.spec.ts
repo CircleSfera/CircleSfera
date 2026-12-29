@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
@@ -179,37 +180,47 @@ describe('safeFetchMedia', () => {
 
   describe('Local Uploads (/uploads/...) handling', () => {
     const testUploadsDir = path.resolve(process.cwd(), 'uploads');
-    const testFile = path.join(testUploadsDir, 'test-audio-unit.wav');
+    const id = randomUUID();
+    const testFile = path.join(testUploadsDir, `${id}.wav`);
+    // The folder of a video, with its cover and another file beside it.
+    const folder = path.join(testUploadsDir, id);
 
     beforeAll(() => {
-      if (!fs.existsSync(testUploadsDir)) {
-        fs.mkdirSync(testUploadsDir, { recursive: true });
-      }
+      fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(testFile, VALID_AUDIO_BUFFER);
+      fs.writeFileSync(path.join(folder, 'thumb.jpg'), VALID_AUDIO_BUFFER);
+      fs.writeFileSync(path.join(folder, 'other.wav'), VALID_AUDIO_BUFFER);
     });
 
     afterAll(() => {
-      if (fs.existsSync(testFile)) {
-        fs.unlinkSync(testFile);
-      }
+      fs.rmSync(testFile, { force: true });
+      fs.rmSync(folder, { recursive: true, force: true });
     });
 
-    it('successfully reads local media from /uploads/ directory', async () => {
-      const result = await safeFetchMedia('/uploads/test-audio-unit.wav');
+    it('reads a stored file, and the cover made of a video, by its own address', async () => {
+      const result = await safeFetchMedia(`/uploads/${id}.wav`);
       expect(result.buffer).toBeDefined();
       expect(result.contentType).toBe('audio/wav');
       expect(result.ext).toBe('wav');
+
+      await expect(
+        safeFetchMedia(`/uploads/${id}/thumb.jpg`),
+      ).resolves.toMatchObject({ contentType: 'audio/wav' });
     });
 
-    it('rejects path traversal in local path', async () => {
-      await expect(safeFetchMedia('/uploads/../../etc/passwd')).rejects.toThrow(
-        SsrfBlockedError,
-      );
+    it.each([
+      ['by its place in the folder', `/uploads/${id}/../${id}.wav`],
+      ['beside the cover of a video', `/uploads/${id}/other.wav`],
+      ['without the first slash', `uploads/${id}.wav`],
+      ['outside the folder', '/uploads/../package.json'],
+      ['in a folder named alike', '/uploads/../uploads-other/a.wav'],
+    ])('reads no local file named %s', async (_how, address) => {
+      await expect(safeFetchMedia(address)).rejects.toThrow(SsrfBlockedError);
     });
 
     it('rejects local file exceeding maxBytes', async () => {
       await expect(
-        safeFetchMedia('/uploads/test-audio-unit.wav', { maxBytes: 10 }),
+        safeFetchMedia(`/uploads/${id}.wav`, { maxBytes: 10 }),
       ).rejects.toThrow(PayloadTooLargeException);
     });
   });
@@ -336,7 +347,9 @@ describe('safeFetchMedia', () => {
     it('rejects files that fail magic-byte validation', async () => {
       // Create a local text file claimed to be audio
       const uploadsDir = path.resolve(process.cwd(), 'uploads');
-      const fakeAudioPath = path.join(uploadsDir, 'fake-audio.mp3');
+      const fakeAudio = `${randomUUID()}.mp3`;
+      const fakeAudioPath = path.join(uploadsDir, fakeAudio);
+      fs.mkdirSync(uploadsDir, { recursive: true });
       fs.writeFileSync(
         fakeAudioPath,
         'This is plain text disguised as an mp3 file!',
@@ -344,7 +357,7 @@ describe('safeFetchMedia', () => {
 
       try {
         await expect(
-          safeFetchMedia('/uploads/fake-audio.mp3', {
+          safeFetchMedia(`/uploads/${fakeAudio}`, {
             allowedMimeTypes: ['audio/mpeg', 'audio/wav', 'video/mp4'],
           }),
         ).rejects.toThrow(UnsupportedMediaTypeException);
@@ -359,7 +372,7 @@ describe('safeFetchMedia', () => {
   describe('fetchLocalUpload missing file', () => {
     it('rejects when local file does not exist', async () => {
       await expect(
-        safeFetchMedia('/uploads/nonexistent-unit-audio.wav'),
+        safeFetchMedia(`/uploads/${randomUUID()}.wav`),
       ).rejects.toThrow('Local media file not found');
     });
   });

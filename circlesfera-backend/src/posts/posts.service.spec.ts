@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StudioTemplatesService } from '../studio-templates/studio-templates.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import type { CreatePostDto } from './dto/create-post.dto.js';
 import { PostsService } from './posts.service.js';
 import { FrameCoverService } from './services/frame-cover.service.js';
@@ -31,6 +32,9 @@ const mockStoredFiles = {
   streamsOf: vi.fn().mockResolvedValue(new Map()),
   detachDeleted: vi.fn().mockResolvedValue(undefined),
 };
+
+// Every address is of this storage unless a test says so.
+const mockUploads = { ownsUrl: vi.fn((_url: string) => true) };
 
 vi.mock('../common/utils/media-duration.util.js', () => ({
   assertVideoUrlDuration: vi.fn().mockResolvedValue(undefined),
@@ -170,6 +174,7 @@ describe('PostsService', () => {
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: StudioTemplatesService, useValue: mockStudioTemplates },
         { provide: PaidPostsService, useValue: mockPaidPosts },
+        { provide: UploadsService, useValue: mockUploads },
       ],
     }).compile();
 
@@ -204,6 +209,28 @@ describe('PostsService', () => {
       ]);
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
     });
+
+    it.each(['POST', 'FRAME'] as const)(
+      'takes the videos of a %s only from its own storage, each of them, before reading any',
+      async (type) => {
+        vi.mocked(assertVideoUrlDuration).mockClear();
+        mockUploads.ownsUrl.mockImplementation((url) => url === 'own.mp4');
+        const media = [
+          { url: 'own.mp4', type: 'video' },
+          { url: 'other.mp4', type: 'VIDEO' },
+        ];
+        try {
+          await expect(
+            service.create('user-1', { type, media }),
+          ).rejects.toThrow('POST_MEDIA_NOT_OURS');
+        } finally {
+          mockUploads.ownsUrl.mockImplementation(() => true);
+        }
+        expect(assertVideoUrlDuration).not.toHaveBeenCalled();
+        expect(mockAIService.moderateContent).not.toHaveBeenCalled();
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('throws ForbiddenException when content posting is disabled', async () => {
       mockSystemSettingsService.isEnabled.mockResolvedValueOnce(false);
@@ -508,6 +535,7 @@ describe('PostsService', () => {
       expect(assertVideoUrlDuration).toHaveBeenCalledWith(
         'FRAME',
         'https://vid.mp4',
+        expect.any(Function),
       );
       // The cover chosen while creating is written with the frame.
       expect(mockFrameCover.choose).toHaveBeenCalledWith(
@@ -716,6 +744,7 @@ describe('PostsService', () => {
       expect(assertVideoUrlDuration).toHaveBeenCalledWith(
         'POST',
         'https://vid.mp4',
+        expect.any(Function),
       );
     });
 

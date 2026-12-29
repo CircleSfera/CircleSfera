@@ -31,6 +31,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
   const posts = Object.assign(Object.create(PostsService.prototype), {
     prisma,
     storedFiles,
+    uploads: storage,
     systemSettings: { isEnabled: async () => true },
     aiService: { moderateContent: async () => ({ flagged: false }) },
     postDistributionService: {

@@ -11,6 +11,10 @@ import {
 } from '@nestjs/common';
 import { fileTypeFromBuffer } from 'file-type';
 import {
+  LOCAL_UPLOAD_URL,
+  LOCAL_VIDEO_COVER,
+} from '../constants/local-upload.constants.js';
+import {
   isPrivateIp,
   SsrfBlockedError,
   ValidateUrlOptions,
@@ -89,7 +93,7 @@ export async function safeFetchMedia(
   } = options;
 
   // ─── 1. Local filesystem fast-path (/uploads/...) ──────────────────────────
-  if (mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith('uploads/')) {
+  if (mediaUrl.startsWith('/uploads/')) {
     return fetchLocalUpload(mediaUrl, maxBytes, allowedMimeTypes);
   }
 
@@ -145,24 +149,22 @@ export async function safeFetchMedia(
 }
 
 /**
- * Reads and validates a local file in the `uploads/` directory,
- * guaranteeing no path traversal outside `uploads/`.
+ * Reads and validates a file this server keeps, by the address its storage
+ * gives it: the file itself, or the cover made of a video. No other address
+ * is turned into a path.
  */
 async function fetchLocalUpload(
   mediaUrl: string,
   maxBytes: number,
   allowedMimeTypes: string[],
 ): Promise<FetchedMediaResult> {
-  const uploadsRoot = path.resolve(process.cwd(), 'uploads');
-  const relativePath = mediaUrl.replace(/^\/+/, '');
-  const resolvedPath = path.resolve(process.cwd(), relativePath);
-
-  if (!resolvedPath.startsWith(uploadsRoot)) {
+  if (!LOCAL_UPLOAD_URL.test(mediaUrl) && !LOCAL_VIDEO_COVER.test(mediaUrl)) {
     throw new SsrfBlockedError(
-      `Path traversal attempt detected in media URL: "${mediaUrl}"`,
-      'PATH_TRAVERSAL',
+      'Not the address of a stored file',
+      'NOT_A_STORED_FILE',
     );
   }
+  const resolvedPath = path.join(process.cwd(), mediaUrl);
 
   if (!fs.existsSync(resolvedPath)) {
     throw new Error(`Local media file not found: "${mediaUrl}"`);

@@ -1,7 +1,9 @@
 import * as path from 'node:path';
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
+import { ownServerHosts } from '../../common/config/origin.config.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -18,7 +20,7 @@ export const FILE_NOT_OWNED = ErrorCode.FILE_NOT_OWNED;
 
 // A file inside a video's stream folder, and the extensions a video can have.
 const STREAM_FOLDER_FILE =
-  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[^/]+$/i;
+  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[\w-]+(?:\.[\w-]+)*$/i;
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'];
 
 // How long the files of deleted content are kept, readable by their owner
@@ -74,6 +76,7 @@ export interface ClaimedFile {
 @Injectable()
 export class StoredFilesService {
   private readonly logger = new Logger(StoredFilesService.name);
+  private readonly ownHosts: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -81,7 +84,12 @@ export class StoredFilesService {
     @Optional()
     @Inject(STORAGE_PROVIDER)
     private readonly storage?: StorageProvider,
-  ) {}
+    @Optional()
+    @Inject(ConfigService)
+    config?: ConfigService,
+  ) {
+    this.ownHosts = ownServerHosts(config);
+  }
 
   /**
    * Settles the files of a deleted piece of content, once its row is gone.
@@ -196,10 +204,23 @@ export class StoredFilesService {
   }
 
   /**
+   * Whether a full address is of a file kept somewhere else: not one the
+   * storage calls its own, nor one with a host of this server.
+   */
+  private isOfAnotherHost(address: string): boolean {
+    if (!this.storage?.ownsUrl || this.storage.ownsUrl(address)) return false;
+    if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return false;
+    const host = new URL(address).hostname.replace(/\.$/, '');
+    return !this.ownHosts.has(host);
+  }
+
+  /**
    * Refuses a file of this server's storage that does not belong to one of
    * the given Profiles: a person may attach only their Profile's own files.
-   * Addresses of other storages are not this server's to check. A storage
-   * that cannot tell its own addresses has every address checked.
+   * An address of another host is not this server's to check. Any other one
+   * must be written as the storage writes it, or be a file of a video's
+   * stream folder. A storage that cannot tell its own addresses has every
+   * address checked.
    */
   async assertOwnedBy(
     profileIds: string | string[],
@@ -213,7 +234,8 @@ export class StoredFilesService {
           (address): address is string =>
             typeof address === 'string' &&
             address.length > 0 &&
-            (this.storage?.ownsUrl?.(address) ?? true),
+            !STREAM_FOLDER_FILE.test(address) &&
+            !this.isOfAnotherHost(address),
         ),
       ),
     ];

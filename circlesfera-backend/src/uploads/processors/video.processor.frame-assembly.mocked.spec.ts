@@ -82,8 +82,8 @@ vi.mock('../../common/utils/safe-media-fetcher.js', () => ({
   })),
 }));
 
-const CLIP_A = '/uploads/clip-a.mp4';
-const CLIP_B = '/uploads/clip-b.webm';
+const CLIP_A = '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4';
+const CLIP_B = '/uploads/0eff3516-d0bc-480f-8de9-33a24b7ded2a.webm';
 const LAYER = '/uploads/layer.avif';
 const at = (url: string) => path.join(process.cwd(), url);
 const WITH_SOUND = { codec_type: 'audio' };

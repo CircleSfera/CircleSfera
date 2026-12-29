@@ -68,7 +68,7 @@ vi.mock('../../common/utils/safe-media-fetcher.js', () => ({
 
 const STORY = {
   id: 's-1',
-  url: '/uploads/video.mp4',
+  url: '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4',
   overlayUrl: '/uploads/layer.avif',
   mediaId: 'm-1',
   profileId: 'p-1',

@@ -220,7 +220,9 @@ export class StoriesService {
       }
     }
     if (mediaType === 'video') {
-      await assertVideoUrlDuration('STORY', dto.url);
+      await assertVideoUrlDuration('STORY', dto.url, (url) =>
+        this.uploadsService.ownsUrl(url),
+      );
     }
 
     const scheduledAt =

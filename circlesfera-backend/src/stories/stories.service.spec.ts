@@ -4,6 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import type { Story } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeKeysetCursor } from '../common/pagination/keyset.util.js';
+import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoryStickersService } from '../story-stickers/story-stickers.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -228,6 +229,14 @@ describe('StoriesService', () => {
           overlayUrl: layer,
         });
 
+        // Its length is read of a file its own storage answers for.
+        const [kind, read, ownsUrl] =
+          vi.mocked(assertVideoUrlDuration).mock.lastCall ?? [];
+        expect([kind, read]).toEqual(['STORY', video]);
+        mockUploadsService.ownsUrl.mockImplementation(
+          (url: string) => url === video,
+        );
+        expect([ownsUrl?.(video), ownsUrl?.(layer)]).toEqual([true, false]);
         expect(mockPrismaService.story.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({ url: video, overlayUrl: layer }),
