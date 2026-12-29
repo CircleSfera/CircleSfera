@@ -34,13 +34,13 @@
     "brace-expansion@2": "2.1.8",
     "brace-expansion@5": "5.1.6",
     "@capacitor/assets": {
-      "node-html-parser": "9.0.22"
+      "node-html-parser": "9.0.24"
     },
     "fabric": {
       "parse5": "8.1.1"
     },
     "workbox-build": {
-      "glob": "15.0.10"
+      "glob": "15.0.18"
     }
   },
   "dependencies": {
