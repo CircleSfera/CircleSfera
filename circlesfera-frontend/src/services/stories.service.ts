@@ -10,6 +10,12 @@ import type { KeysetPage } from './follows.service';
 export const storiesApi = {
   create: (data: CreateStoryDto) => apiClient.post<Story>('stories', data),
 
+  /** Whether the Profile in use has Stories Plus. */
+  getPlus: async (): Promise<{ plus: boolean }> => {
+    const { data } = await apiClient.get<{ plus: boolean }>('stories/plus');
+    return data;
+  },
+
   getAll: () => apiClient.get('stories'),
 
   getByUser: (username: string) =>

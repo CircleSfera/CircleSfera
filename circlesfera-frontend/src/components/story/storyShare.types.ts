@@ -1,8 +1,23 @@
+import type { StoryLengthHours } from '@circlesfera/shared';
+
 /** A song as the music sticker shows it. */
 export interface MusicTrack {
   title: string;
   artist: string;
   cover: string | null;
+}
+
+/**
+ * What a plan adds to a story: a longer one, and fonts and backgrounds of its
+ * own. The server says who has it and checks the length.
+ */
+export interface StoryPlusOptions {
+  /** The Profile's plan includes it. */
+  has: boolean;
+  /** The server has answered: only then is it said that it needs a plan. */
+  known: boolean;
+  hours: StoryLengthHours;
+  onHoursChange: (hours: StoryLengthHours) => void;
 }
 
 /** Who sees a story: every follower, or only the close friends list. */
@@ -14,6 +29,8 @@ export type StoryAudience = 'everyone' | 'close_friends';
  */
 export interface StoryShareOptions {
   closeFriendsCount: number;
+  /** How long the story lasts, and what comes with a plan. */
+  plus?: StoryPlusOptions;
   onManageCloseFriends: () => void;
   /** The story is being uploaded and created. */
   isSharing: boolean;

@@ -1,5 +1,16 @@
+import {
+  STORY_HOURS,
+  STORY_PLUS_HOURS,
+  type StoryLengthHours,
+} from '@circlesfera/shared';
 import { motion } from 'framer-motion';
-import { MapPin, Music as MusicIcon, Star, UserPlus } from 'lucide-react';
+import {
+  Clock,
+  MapPin,
+  Music as MusicIcon,
+  Star,
+  UserPlus,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Audio as AudioTrack } from '../../types';
 
@@ -12,6 +23,11 @@ interface StoryControlsBarProps {
   setIsCloseFriendsOnly: (val: boolean) => void;
   closeFriendsCount: number;
   onManageCloseFriends: () => void;
+  /** How long the stories last, for a Profile that can choose. */
+  length?: {
+    hours: StoryLengthHours;
+    onChange: (hours: StoryLengthHours) => void;
+  };
 }
 
 const pill =
@@ -26,6 +42,7 @@ export default function StoryControlsBar({
   setIsCloseFriendsOnly,
   closeFriendsCount,
   onManageCloseFriends,
+  length,
 }: StoryControlsBarProps) {
   const { t } = useTranslation();
 
@@ -128,6 +145,28 @@ export default function StoryControlsBar({
         >
           <UserPlus size={15} />
         </button>
+
+        {length ? (
+          <button
+            type="button"
+            onClick={() =>
+              length.onChange(
+                length.hours > STORY_HOURS ? STORY_HOURS : STORY_PLUS_HOURS,
+              )
+            }
+            aria-pressed={length.hours > STORY_HOURS}
+            className={`${pill} shrink-0 ${
+              length.hours > STORY_HOURS
+                ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/20'
+                : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
+            }`}
+          >
+            <Clock size={14} className="shrink-0" aria-hidden />
+            {t('createPost.storyComposer.length_hours', {
+              hours: STORY_PLUS_HOURS,
+            })}
+          </button>
+        ) : null}
       </div>
     </motion.div>
   );

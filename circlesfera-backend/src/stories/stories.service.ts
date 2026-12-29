@@ -1,8 +1,13 @@
-import { type NotificationCreateEvent } from '@circlesfera/shared';
+import {
+  ErrorCode,
+  type NotificationCreateEvent,
+  STORY_HOURS,
+} from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
   ForbiddenException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -16,6 +21,7 @@ import {
   Visibility,
 } from '@prisma/client';
 import { Queue } from 'bullmq';
+import { AppException } from '../common/errors/app.exception.js';
 import {
   decodeKeysetCursor,
   type KeysetPage,
@@ -24,6 +30,7 @@ import {
 } from '../common/pagination/keyset.util.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { allowedTargets } from '../common/policies/interaction.policy.js';
+import { hasPlanFeature } from '../common/policies/plan-feature.policy.js';
 import { NOT_REMOVED } from '../common/policies/removed-content.policy.js';
 import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
@@ -107,7 +114,7 @@ export type SafeStoryReaction = StoryReaction & {
   profile: StoryViewerRow;
 };
 
-// Service for ephemeral stories (24h expiry), story views, and reactions.
+// Service for ephemeral stories, story views, and reactions.
 // Supports close-friends-only visibility and tracks unique view counts.
 /** The first poll and question of a story, as apps already installed read them. */
 function legacyStickerFields(stickers: FeedSticker[]) {
@@ -141,15 +148,37 @@ export class StoriesService {
     private readonly storedFiles: StoredFilesService,
   ) {}
 
-  // Create a new ephemeral story with a 24-hour expiry.
-  // Param profileId: The author's user ID
-  // Param dto: Story data (url, mediaType, isCloseFriendsOnly, audioId)
+  /**
+   * Whether the Profile has Stories Plus: the longer story and the fonts and
+   * backgrounds of the editor that come with a plan. A story is one picture
+   * when it gets here, so its font and background are the app's to offer; its
+   * length is checked on creating it.
+   */
+  async plus(profileId: string) {
+    return {
+      plus: await hasPlanFeature(this.prisma, profileId, 'stories_plus'),
+    };
+  }
+
+  // Create a new ephemeral story: shown for a day, or for longer when it is
+  // asked for and the Profile's plan includes it.
   async create(profileId: string, dto: CreateStoryDto) {
     const postingEnabled = await this.systemSettings.isEnabled(
       SYSTEM_SETTING_KEYS.CONTENT_POSTING_ENABLED,
     );
     if (!postingEnabled) {
       throw new ForbiddenException('CONTENT_POSTING_DISABLED');
+    }
+
+    const lastsHours = dto.lastsHours ?? STORY_HOURS;
+    if (
+      lastsHours > STORY_HOURS &&
+      !(await hasPlanFeature(this.prisma, profileId, 'stories_plus'))
+    ) {
+      throw new AppException(
+        ErrorCode.STORY_LENGTH_NEEDS_PLAN,
+        HttpStatus.FORBIDDEN,
+      );
     }
 
     // Only the sending Profile's own stored files can be attached.
@@ -236,7 +265,8 @@ export class StoriesService {
           mediaType: dto.mediaType || 'image',
           overlayUrl: dto.overlayUrl ?? null,
           isCloseFriendsOnly: dto.isCloseFriendsOnly || false,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+          lastsHours,
+          expiresAt: new Date(Date.now() + lastsHours * 60 * 60 * 1000),
           audioId: dto.audioId,
           audioStartMs,
           location: placeAttachment.location,

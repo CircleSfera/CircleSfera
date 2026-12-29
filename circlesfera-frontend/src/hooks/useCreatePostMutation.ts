@@ -1,4 +1,5 @@
 import type { PlaceInput, PostShape } from '@circlesfera/shared';
+import { STORY_HOURS, type StoryLengthHours } from '@circlesfera/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -110,6 +111,8 @@ interface MutationDeps {
   storyCanvasSize: StoryCanvasSize | null;
   /** What is painted over a video story, with the video it belongs to. */
   storyOverlay?: StoryOverlay | null;
+  /** Hours the story is shown. */
+  storyHours?: StoryLengthHours;
   mediaFiles: MediaFile[];
   altTextMap: Record<number, string>;
   tagsMap: Record<number, PostTagData[]>;
@@ -326,6 +329,10 @@ export function useCreatePostMutation(deps: MutationDeps) {
               thumbnailUrl: uploadedMedia[idx].thumbnailUrl,
               mediaType: uploadedMedia[idx].type,
               isCloseFriendsOnly: deps.isCloseFriendsOnly,
+              // A day is what the server gives when nothing is asked.
+              ...(deps.storyHours && deps.storyHours > STORY_HOURS
+                ? { lastsHours: deps.storyHours }
+                : {}),
               audioId: deps.selectedAudio?.id,
               audioStartMs: deps.selectedAudio ? deps.audioStartMs : 0,
               location: deps.location || undefined,

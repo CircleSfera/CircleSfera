@@ -24,8 +24,13 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     priceCents: 399,
     yearlyPriceCents: 3990,
     description:
-      'Verified badge, no ads or promoted posts, and a Profile colour.',
-    features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+      'Verified badge, no ads or promoted posts, a Profile colour and Stories Plus.',
+    features: [
+      'verified_badge',
+      'no_promoted_content',
+      'profile_colour',
+      'stories_plus',
+    ],
     badge: 'VERIFIED',
   },
   {
@@ -35,11 +40,12 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     priceCents: 1499,
     yearlyPriceCents: 14990,
     description:
-      'Creator badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics and Edits Studio Pro.',
+      'Creator badge, no ads or promoted posts, a Profile colour, Stories Plus, priority support, advanced analytics and Edits Studio Pro.',
     features: [
       'verified_badge',
       'no_promoted_content',
       'profile_colour',
+      'stories_plus',
       'priority_support',
       'advanced_analytics',
       'studio_pro',
@@ -52,11 +58,12 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     priceCents: 4999,
     yearlyPriceCents: 49990,
     description:
-      'Business badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
+      'Business badge, no ads or promoted posts, a Profile colour, Stories Plus, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
     features: [
       'verified_badge',
       'no_promoted_content',
       'profile_colour',
+      'stories_plus',
       'priority_support',
       'advanced_analytics',
       'studio_pro',

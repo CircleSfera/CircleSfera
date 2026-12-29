@@ -53,6 +53,10 @@ vi.mock('../../hooks/useCloseFriendsList', () => ({
   useCloseFriendsList: () => ({ closeFriendsCount: 3 }),
 }));
 
+vi.mock('../../hooks/useStoriesPlus', () => ({
+  useStoriesPlus: (enabled: boolean) => ({ plus: enabled, known: enabled }),
+}));
+
 const media = (
   type: 'image' | 'video',
   over: Partial<MediaFile> = {},
@@ -291,6 +295,25 @@ describe('EditorOverlayManager', () => {
       );
 
       expect(props.setIsCloseFriendsOnly).toHaveBeenCalledWith(true);
+    });
+
+    it('hands the editor the length of the story and what the plan gives', async () => {
+      const setStoryHours = vi.fn();
+      show({
+        mode: 'STORY',
+        showStoryComposer: true,
+        storyHours: 24,
+        setStoryHours,
+      });
+      await screen.findByTestId('story-composer');
+
+      expect(seen.story.share.plus).toMatchObject({
+        has: true,
+        known: true,
+        hours: 24,
+      });
+      seen.story.share.plus.onHoursChange(48);
+      expect(setStoryHours).toHaveBeenCalledWith(48);
     });
 
     it('opens music, place and close friends over the editor', async () => {

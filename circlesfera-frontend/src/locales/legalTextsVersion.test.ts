@@ -27,8 +27,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // those that replace them on the day. The Terms also name the plans on sale
   // (sections 6 and 8): who holds an earlier one keeps it as it was, so it
   // changes nothing for account holders and joins this version. Section 6 also
-  // says how a plan is changed for another one.
-  '2027-01-20': 'af7f1f71',
+  // says how a plan is changed for another one. Privacy section 6 says that a
+  // story may last longer when a plan allows it and its author chooses it:
+  // nothing changes for a story shared as until then, so it joins it too.
+  '2027-01-20': '27406925',
 };
 
 // Each payment of an ad campaign records the version of the advertising

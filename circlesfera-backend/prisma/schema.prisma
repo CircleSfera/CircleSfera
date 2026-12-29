@@ -944,6 +944,9 @@ model Story {
   /// The painted layer of a video story (text, emoji, drawing) while it waits
   /// to be joined to its video; empty once joined.
   overlayUrl   String?
+  /// Hours it is shown from the moment it is published; `expiresAt` follows
+  /// from it.
+  lastsHours   Int      @default(24)
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 

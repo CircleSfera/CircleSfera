@@ -34,6 +34,7 @@ describe('useCreatePost', () => {
         { id: 't', type: 'text', content: 'Hola', x: 0, y: 0 } as never,
       ]);
       c.setStoryBgStyle('linear-gradient(red, blue)');
+      c.setStoryHours(48);
       c.setSelectedAudio({ id: 'a', title: 'Canción' } as never);
       c.setAudioStartMs(3000);
       c.setLocation('Valencia');
@@ -48,6 +49,7 @@ describe('useCreatePost', () => {
     expect(c.originalStoryMedia).toBeNull();
     expect(c.storyElements).toEqual([]);
     expect(c.storyBgStyle).toBe('');
+    expect(c.storyHours).toBe(24);
     expect(c.storyOverlay).toBeNull();
     expect(c.selectedAudio).toBeNull();
     expect(c.audioStartMs).toBe(0);

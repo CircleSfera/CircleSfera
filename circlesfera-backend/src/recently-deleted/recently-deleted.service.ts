@@ -193,7 +193,7 @@ export class RecentlyDeletedService {
   }
 
   /**
-   * Puts a deleted story back. One whose 24 hours are over goes back to the
+   * Puts a deleted story back. One whose time is over goes back to the
    * archive only, not to the tray: `archived` says so.
    */
   async restoreStory(

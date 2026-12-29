@@ -540,7 +540,7 @@ export class MaintenanceService {
           // One its author deleted goes out only if they restore it.
           deletedAt: null,
         },
-        select: { id: true },
+        select: { id: true, lastsHours: true },
       });
 
       if (scheduledPosts.length === 0 && scheduledStories.length === 0) return;
@@ -581,7 +581,8 @@ export class MaintenanceService {
           data: {
             scheduledStatus: 'PUBLISHED',
             createdAt: now,
-            expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+            // The length it was scheduled with counts from now.
+            expiresAt: new Date(now.getTime() + s.lastsHours * 60 * 60 * 1000),
           },
         });
         if (published.count === 0) continue;

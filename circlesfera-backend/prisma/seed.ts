@@ -189,13 +189,18 @@ async function main() {
       create: {
         name: 'Plus',
         description:
-          'Verified badge, no ads or promoted posts, and a Profile colour.',
+          'Verified badge, no ads or promoted posts, a Profile colour and Stories Plus.',
         priceCents: 399,
         currency: 'EUR',
         interval: 'month',
         stripeProductId: 'prod_seed_plus',
         stripePriceId: 'price_seed_plus',
-        features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+        features: [
+          'verified_badge',
+          'no_promoted_content',
+          'profile_colour',
+          'stories_plus',
+        ],
         badge: 'VERIFIED',
       },
     });
@@ -206,7 +211,7 @@ async function main() {
       create: {
         name: 'Creator',
         description:
-          'Creator badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics and Edits Studio Pro.',
+          'Creator badge, no ads or promoted posts, a Profile colour, Stories Plus, priority support, advanced analytics and Edits Studio Pro.',
         priceCents: 1499,
         currency: 'EUR',
         interval: 'month',
@@ -216,6 +221,7 @@ async function main() {
           'verified_badge',
           'no_promoted_content',
           'profile_colour',
+          'stories_plus',
           'priority_support',
           'advanced_analytics',
           'studio_pro',
@@ -231,7 +237,7 @@ async function main() {
       create: {
         name: 'Business',
         description:
-          'Business badge, no ads or promoted posts, a Profile colour, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
+          'Business badge, no ads or promoted posts, a Profile colour, Stories Plus, priority support, advanced analytics, Edits Studio Pro and team access for up to 5 people.',
         priceCents: 4999,
         currency: 'EUR',
         interval: 'month',
@@ -241,6 +247,7 @@ async function main() {
           'verified_badge',
           'no_promoted_content',
           'profile_colour',
+          'stories_plus',
           'priority_support',
           'advanced_analytics',
           'studio_pro',

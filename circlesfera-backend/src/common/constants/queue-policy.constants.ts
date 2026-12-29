@@ -342,7 +342,7 @@ export const QUEUE_POLICIES: Record<QueueName, QueuePolicyConfig> = {
   [QUEUE_NAMES.STORIES_PROCESSING]: {
     queueName: QUEUE_NAMES.STORIES_PROCESSING,
     workloadClass: QUEUE_WORKLOAD_CLASSES.BACKGROUND_SYNC,
-    description: 'Story 24h expiration and archive cleanup.',
+    description: 'Story expiration and archive cleanup.',
     defaultJobOptions: {
       attempts: 3,
       backoff: {

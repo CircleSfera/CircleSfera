@@ -411,6 +411,9 @@ export enum ErrorCode {
   LINK_DOMAIN_BLOCKED = 'LINK_DOMAIN_BLOCKED',
   LINKS_PER_DAY_REACHED = 'LINKS_PER_DAY_REACHED',
 
+  // A story longer than a day, on a Profile whose plan does not include it.
+  STORY_LENGTH_NEEDS_PLAN = 'STORY_LENGTH_NEEDS_PLAN',
+
   // An answer to a story that no longer takes it.
   STORY_EXPIRED = 'STORY_EXPIRED',
   COUNTDOWN_ENDED = 'COUNTDOWN_ENDED',

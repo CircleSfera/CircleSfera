@@ -12,6 +12,7 @@ const PLAN_FEATURE_KEYS = [
   'priority_support',
   'no_promoted_content',
   'profile_colour',
+  'stories_plus',
   'advanced_analytics',
   'team_access',
   'studio_pro',

@@ -13,6 +13,16 @@ export const FONTS = [
   { name: 'Caveat', label: 'Caveat', style: 'cursive' },
 ] as const;
 
+/** The fonts that come with Stories Plus. */
+export const PLUS_FONTS = [
+  { name: 'Abril Fatface', label: 'Abril', style: 'serif' },
+  { name: 'Righteous', label: 'Righteous', style: 'sans-serif' },
+  { name: 'Bungee Inline', label: 'Bungee', style: 'sans-serif' },
+  { name: 'Great Vibes', label: 'Vibes', style: 'cursive' },
+  { name: 'Pirata One', label: 'Pirata', style: 'serif' },
+  { name: 'Press Start 2P', label: 'Pixel', style: 'monospace' },
+] as const;
+
 export const TAKEOVER_TEXT_STYLES: {
   id: NonNullable<StoryElement['textStyle']>;
   labelKey: string;
@@ -339,6 +349,29 @@ export const STICKER_CATEGORIES = [
       '🌾',
     ],
   },
+];
+
+/**
+ * The backgrounds that come with Stories Plus. Each starts with a linear or
+ * radial gradient, which is how the canvas tells a picture from a colour.
+ */
+export const PLUS_BACKGROUNDS = [
+  // Northern lights
+  'radial-gradient(at 15% 20%, #22d3ee 0%, transparent 50%), radial-gradient(at 85% 30%, #a855f7 0%, transparent 55%), radial-gradient(at 50% 95%, #22c55e 0%, transparent 55%), linear-gradient(160deg, #0b1026 0%, #1b1140 100%)',
+  // Dusk
+  'linear-gradient(180deg, #1f1147 0%, #6a1b9a 35%, #ff5f6d 70%, #ffc371 100%)',
+  // Pearl
+  'radial-gradient(at 10% 15%, #ffd6f5 0%, transparent 55%), radial-gradient(at 90% 20%, #c9e4ff 0%, transparent 55%), radial-gradient(at 80% 90%, #d9ffe8 0%, transparent 55%), linear-gradient(135deg, #e9d8ff 0%, #fff1d6 100%)',
+  // Deep sea
+  'radial-gradient(at 50% 0%, #38bdf8 0%, transparent 60%), radial-gradient(at 10% 80%, #0ea5a4 0%, transparent 50%), linear-gradient(180deg, #075985 0%, #020617 100%)',
+  // Embers
+  'radial-gradient(at 20% 90%, #f97316 0%, transparent 50%), radial-gradient(at 85% 75%, #e11d48 0%, transparent 55%), linear-gradient(180deg, #1c0a12 0%, #450a0a 100%)',
+  // Starry night
+  'radial-gradient(circle at 18% 14%, #ffffff 0 2px, transparent 3px), radial-gradient(circle at 72% 9%, #ffffff 0 1.5px, transparent 2.5px), radial-gradient(circle at 44% 27%, #ffffffcc 0 1.5px, transparent 2.5px), radial-gradient(circle at 87% 34%, #ffffff 0 2px, transparent 3px), radial-gradient(circle at 9% 46%, #ffffffcc 0 1.5px, transparent 2.5px), radial-gradient(circle at 61% 52%, #ffffff99 0 1px, transparent 2px), radial-gradient(circle at 28% 66%, #ffffff 0 1.5px, transparent 2.5px), radial-gradient(circle at 80% 71%, #ffffffcc 0 1.5px, transparent 2.5px), linear-gradient(180deg, #020024 0%, #1e1b6b 60%, #4c2a85 100%)',
+  // Candy stripes
+  'linear-gradient(180deg, #ffffff33 0%, #ffffff00 100%), repeating-linear-gradient(45deg, #ff7eb3 0 24px, #ff9ac6 24px 48px)',
+  // Sunburst
+  'radial-gradient(circle at 50% 50%, #ffffff55 0%, #ffffff00 55%), repeating-conic-gradient(from 0deg at 50% 50%, #ffa53b 0deg 15deg, #ffc93c 15deg 30deg)',
 ];
 
 export const GRADIENTS = [
