@@ -1136,8 +1136,9 @@ describe('MediaAuthService', () => {
     });
   });
 
-  // The query finds the rows that hold the name of a file. Only one whose
-  // address is that of the file here says anything of it.
+  // The query finds the rows that hold the name of a file. Those whose address
+  // is that of the file here decide; the others, only when nothing else is
+  // known to use it.
   describe('A row that names the file here, or only holds its name', () => {
     const VIDEO = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
     const FILE = `/uploads/${VIDEO}.mp4`;
@@ -1196,9 +1197,48 @@ describe('MediaAuthService', () => {
     const seenBySomeoneElse = (file = FILE) =>
       service.isAccessAllowed(file, 'other-u', 'other');
 
+    const isAPicture = (avatar = FILE) =>
+      mockPrismaService.profile.findMany.mockResolvedValue([{ avatar }]);
+
     it.each(closed)(
-      'closes the file with a row of %s.%s only when it names the file',
+      'keeps the file closed with a row of %s.%s that holds its name in any form, when nothing else uses it',
       async (table, column, row) => {
+        const { findMany } = mockPrismaService[table];
+        // Removed by moderation, or ended by staff, it is not its owner's.
+        const isTakenDown = /"REMOVED"|"endedByStaff":true/.test(
+          JSON.stringify(row),
+        );
+        for (const address of [...HERE, ...NOT_HERE]) {
+          findMany.mockResolvedValue([{ ...row, [column]: address }]);
+          mockPrismaService.participant.findFirst.mockResolvedValue(null);
+          expect(await seenBySomeoneElse(), address).toBe(false);
+          mockPrismaService.participant.findFirst.mockResolvedValue({
+            id: 'member',
+          });
+          expect(
+            await service.isAccessAllowed(FILE, 'owner-u', 'owner'),
+            address,
+          ).toBe(!isTakenDown);
+        }
+      },
+    );
+
+    it('needs every row that only holds the name to let the viewer have a file nothing else uses', async () => {
+      const [address] = NOT_HERE;
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        { url: address, post: { ...publicPost, profileId: 'other' } },
+      ]);
+      expect(await seenBySomeoneElse()).toBe(true);
+      mockPrismaService.collection.findMany.mockResolvedValue([
+        { profileId: 'owner', coverUrl: address },
+      ]);
+      expect(await seenBySomeoneElse()).toBe(false);
+    });
+
+    it.each(closed)(
+      'closes a file shown elsewhere with a row of %s.%s only when it names the file',
+      async (table, column, row) => {
+        isAPicture();
         mockPrismaService.participant.findFirst.mockResolvedValue(null);
         const { findMany } = mockPrismaService[table];
         for (const address of HERE) {
@@ -1249,6 +1289,7 @@ describe('MediaAuthService', () => {
 
     it('takes for a piece of a video the row that names the video or any piece of it, and no other', async () => {
       const piece = `/uploads/${VIDEO}/720p_003.ts`;
+      isAPicture(piece);
       const closedBy = async (url: string) => {
         mockPrismaService.collection.findMany.mockResolvedValueOnce([
           { profileId: 'owner', coverUrl: url },
@@ -1272,17 +1313,6 @@ describe('MediaAuthService', () => {
       ]) {
         expect(await closedBy(url), url).toBe(false);
       }
-    });
-
-    it('takes the video itself and its cover for two files, unless the row is of a recording', async () => {
-      mockPrismaService.collection.findMany.mockResolvedValueOnce([
-        { profileId: 'owner', coverUrl: `/uploads/${VIDEO}/thumb.jpg` },
-      ]);
-      expect(await seenBySomeoneElse()).toBe(true);
-      mockPrismaService.liveStream.findMany.mockResolvedValueOnce([
-        { hostId: 'owner', replayUrl: `/uploads/${VIDEO}/master.m3u8` },
-      ]);
-      expect(await seenBySomeoneElse()).toBe(false);
     });
   });
 
@@ -2033,7 +2063,9 @@ describe('MediaAuthService', () => {
           endedByStaff: true,
         },
       });
-      // One kept somewhere else is no recording of this server's.
+      // One kept somewhere else is no recording of this server's: it does not
+      // close a file shown here.
+      mockPrismaService.profile.findMany.mockResolvedValue([{ avatar: file }]);
       mockPrismaService.liveStream.findMany.mockResolvedValue([
         replay({
           endedByStaff: true,
@@ -2402,6 +2434,10 @@ describe('MediaAuthService', () => {
         rows({ ...draft, postMedia: [media({}, `${host}${FILE}`)] });
         expect(await allThree()).toEqual([true, false, false]);
       }
+      // Nor with one alone, though they uploaded the file themselves.
+      rows({ editProject: [] });
+      mockPrismaService.storedFile.findFirst.mockResolvedValue({ key: FILE });
+      expect(await allThree()).toEqual([true, false, false]);
     });
 
     it('may make something only of a file they may open, however its address is written', async () => {

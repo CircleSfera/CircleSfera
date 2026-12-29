@@ -94,8 +94,9 @@ interface RowDecision {
  * only when its address is that of the file here: as the storage writes it,
  * or with one of this server's hosts, as older rows have it, or a file of the
  * video's stream folder. One that merely holds the name of the file, as an
- * address of another host may, is no use of it and decides nothing, whether
- * to open it or to close it.
+ * address of another host may, neither opens nor closes a file something else
+ * is known to use. When nothing is, such rows decide it, each as if it named
+ * the file: it is not one with no known use, which any session is served.
  *
  * Decision matrix, for a request with a session (Post/Comment, Comment
  * inherits its parent Post's policy):
@@ -557,9 +558,9 @@ export class MediaAuthService {
     // have the file: one that does never opens what another keeps closed.
     let postMedia = found[0].filter(names);
     let story = found[1].filter(names);
-    const message = found[2].filter(names);
+    let message = found[2].filter(names);
     let comment = found[3].filter(names);
-    const collection = found[4].filter(names);
+    let collection = found[4].filter(names);
     let editProject = found[5].filter(names);
     let liveStream = found[6].filter(
       this.naming(
@@ -567,6 +568,33 @@ export class MediaAuthService {
         isOfStream ? first : recordingFolder ? videoName : null,
       ),
     );
+    const named =
+      postMedia.length +
+      story.length +
+      message.length +
+      comment.length +
+      collection.length +
+      editProject.length +
+      liveStream.length;
+    // Only rows with its name in another form, and no other use known: they
+    // decide, so that the file is not taken for one nobody keeps private.
+    // Nothing of it is known to be open to a team member.
+    if (
+      named === 0 &&
+      found.some((rows) => rows.length > 0) &&
+      !(await this.hasOtherUse(needles, names, candidates))
+    ) {
+      if (memberRole !== null) return false;
+      [
+        postMedia,
+        story,
+        message,
+        comment,
+        collection,
+        editProject,
+        liveStream,
+      ] = found;
+    }
 
     // A draft that starts with a song of the audio library names the
     // library's file, which is no file of the draft's author.
@@ -929,6 +957,20 @@ export class MediaAuthService {
       ),
     ]);
     return results.every(Boolean);
+  }
+
+  // Whether something that is no row of content uses the file: a group, a clip
+  // of a studio draft, a picture, a cover or a track of the audio library.
+  private async hasOtherUse(
+    needles: string[],
+    names: (row: object) => boolean,
+    candidates: string[],
+  ): Promise<boolean> {
+    const [groups, drafts] = await this.privateUses(candidates);
+    return (
+      groups.length + drafts.length > 0 ||
+      (await this.isPictureOrMusic(needles, names))
+    );
   }
 
   // The groups whose photo the file is, and the studio drafts with a clip of

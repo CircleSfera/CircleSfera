@@ -474,6 +474,40 @@ describe('Files of a Profile for its team members (e2e)', () => {
     expect(await whoHas(...kept)).toEqual([THE_PROFILE, ITS_OWNER]);
   });
 
+  it('stays closed when all that uses it is an older row with its address written in another way', async () => {
+    const forms = [
+      (file: string) => `https://elsewhere.example${file}`,
+      (file: string) => `${file}?v=1`,
+    ];
+    for (const written of forms) {
+      const [sent, posted, draft, shown] = [
+        newFile(),
+        newFile(),
+        newFile(),
+        newFile(),
+      ];
+      await newMessage({ url: written(sent) });
+      await newPost({ visibility: 'PRIVATE' }, written(posted));
+      await prisma.editProject.create({
+        data: { profileId: shop.id, mediaUrl: written(draft), state: {} },
+      });
+      await newPost({}, written(shown));
+      expect(await whoHas(sent, posted, draft, shown)).toEqual([
+        ITS_OWNER,
+        ITS_OWNER,
+        ITS_OWNER,
+        // Nothing of it is known to be open to a member.
+        [true, false, false, true],
+      ]);
+      // The other side of the conversation has what they were sent.
+      expect(await has(administrator.cookie, sent, posted, draft)).toEqual([
+        true,
+        false,
+        false,
+      ]);
+    }
+  });
+
   it('has a song of the audio library, as anyone, though someone’s draft starts with it and plays it', async () => {
     const song = newFile('mp3');
     const { id } = await prisma.audio.create({
