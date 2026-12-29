@@ -789,6 +789,9 @@ describe('PaymentsService: changing plan', () => {
         row().withdrawalTries = 71;
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage.mock.calls[0][1].extra.owes).toBe(
+          'unknown',
+        );
         expect(row()).toMatchObject({ withdrawnAt: null });
         stripe.getSubscription.mockClear();
         later(5 * DAY);
@@ -875,10 +878,13 @@ describe('PaymentsService: changing plan', () => {
           expect.objectContaining({
             extra: expect.objectContaining({
               why: 'asked for too long ago',
-              owes: [
-                { paymentIntentId: 'pi_2', refundCents: 1233 },
-                { paymentIntentId: 'pi_1', refundCents: 266 },
-              ],
+              owes: {
+                totalCents: 1499,
+                payments: [
+                  { paymentIntentId: 'pi_2', refundCents: 1233 },
+                  { paymentIntentId: 'pi_1', refundCents: 266 },
+                ],
+              },
             }),
           }),
         );

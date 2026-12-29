@@ -1152,7 +1152,7 @@ export class PaymentsService {
     let leftToTeam = byJob && tries >= WITHDRAWAL_TRIES;
     // What the team needs to finish it by hand.
     let ended = false;
-    let owes: { paymentIntentId: string | null; refundCents: number }[] = [];
+    let owes: object | 'unknown' = 'unknown';
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1188,13 +1188,17 @@ export class PaymentsService {
         ...(await this.unusedPartOwed(subscription, endedAt)),
         startedAt,
       };
-      owes = [
-        {
-          paymentIntentId: owed.paymentIntentId,
-          refundCents: owed.refundCents,
-        },
-        ...owed.earlier,
-      ];
+      // The total includes what was paid from the balance, with no payment.
+      owes = {
+        totalCents: owed.refundCents + owed.owedByStaffCents,
+        payments: [
+          {
+            paymentIntentId: owed.paymentIntentId,
+            refundCents: owed.refundCents,
+          },
+          ...owed.earlier,
+        ],
+      };
       if (tooOld) {
         throw new Error('Started too long ago to be refunded on its own');
       }
