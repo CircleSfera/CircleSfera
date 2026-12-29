@@ -343,9 +343,10 @@ else
   fail "registration with a leaked password answered $code"
 fi
 
-# A promotion is refused for what the feeds do not show (a story, a Profile)
-# and for an amount or a length outside the fixed ones. Every body is wrong in
-# one field only, so nothing is ever charged. The Creator fixture signs in
+# A promotion is refused for what is not shown as promoted (a Profile) and for
+# an amount or a length outside the fixed ones: a story has lengths of its
+# own, and the length of a post is not one. Every body is wrong in one field
+# only, so nothing is ever charged. The Creator fixture signs in
 # with the smoke password, in a session of its own.
 new_session "$TMP/creator"
 printf '{"identifier":"%s","password":"%s"}' \
@@ -359,20 +360,23 @@ else
   call "$TMP/creator" "$API/csrf-token"
   csrf=$(grep -o '"csrfToken":"[^"]*"' "$TMP/body" | cut -d'"' -f4)
   answers=""
-  for change in '"targetType":"story"' '"targetType":"PROFILE"' \
-    '"dailyBudget":9999' '"durationDays":365'; do
+  for wrong in 'durationDays "targetType":"story"' \
+    'targetType "targetType":"PROFILE"' 'dailyBudget "dailyBudget":9999' \
+    'durationDays "durationDays":365'; do
+    # The field the refusal must name, and the change that makes it wrong.
+    field=${wrong%% *}
+    change=${wrong#* }
     body="{\"targetType\":\"post\",\"targetId\":\"$FX_CREATOR_POST\",\"durationDays\":7,\"dailyBudget\":5,\"withdrawalConsent\":true,$change}"
     call "$TMP/creator" -d "$body" "$API/creator/promotions"
-    # The refusal must name the field changed, and only it.
-    field=$(printf '%s' "$change" | cut -d'"' -f2)
+    # The refusal must name that field, and only it.
     named=$(grep -oE 'targetType|targetId|durationDays|dailyBudget|withdrawalConsent' "$TMP/body" | sort -u | paste -sd, -)
     [ "$named" = "$field" ] || code="$code($named)"
     answers="$answers $code"
   done
   if [ "$answers" = " 400 400 400 400" ]; then
-    pass "a promotion of a story, of a Profile, or out of its limits is refused"
+    pass "a promotion of a Profile, or out of the limits of what it promotes, is refused"
   else
-    fail "promotions refused with:$answers (story, Profile, budget, length)"
+    fail "promotions refused with:$answers (length of a story, Profile, budget, length)"
   fi
 fi
 
