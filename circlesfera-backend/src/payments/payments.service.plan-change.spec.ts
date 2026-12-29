@@ -740,6 +740,19 @@ describe('PaymentsService: changing plan', () => {
         expect(row().withdrawalClaimedAt).toEqual(NOW);
       });
 
+      it('two at once: the one refused does not lose what the other left half-way', async () => {
+        await up('creator');
+        withdrawable([moved]);
+        stripe.refundSubscriptionPayment.mockImplementation(async () => {
+          row().withdrawalClaimedAt = null;
+          throw new Error('no answer');
+        });
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+        expect(row().withdrawalClaimedAt).toEqual(NOW);
+      });
+
       it('counts what the team gave back by hand since the plan ended', async () => {
         await stopHalfWay();
         later(3_600_000);

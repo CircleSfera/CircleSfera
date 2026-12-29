@@ -1071,11 +1071,18 @@ export class PaymentsService {
         throw err;
       },
     );
-    await this.recordWithdrawal(
-      subscription,
-      owed,
-      await this.settleWithdrawal(subscription, owed),
+    const settled = await this.settleWithdrawal(subscription, owed).catch(
+      async (err: unknown) => {
+        // Another request at the same time may have let the claim go: without
+        // one, what this left half-way would never be finished.
+        await this.prisma.platformSubscription.updateMany({
+          where: { ...running, withdrawalClaimedAt: null },
+          data: { withdrawalClaimedAt: claimedAt },
+        });
+        throw err;
+      },
     );
+    await this.recordWithdrawal(subscription, owed, settled);
     return this.getBillingStatus(userId, profileId);
   }
 
