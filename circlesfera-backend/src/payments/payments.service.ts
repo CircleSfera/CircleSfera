@@ -993,6 +993,7 @@ export class PaymentsService {
     // refund, and this request does nothing more. Once claimed, its end in
     // a plan leaves the refund to this request while the claim holds, and the
     // plan is not changed for another: what is owed stays what is refunded.
+    // One changed since it was read is not claimed either.
     const claimedAt = new Date();
     const running = {
       id: subscription.id,
@@ -1003,6 +1004,8 @@ export class PaymentsService {
       await this.prisma.platformSubscription.updateMany({
         where: {
           ...running,
+          planId: subscription.planId,
+          billingInterval: subscription.billingInterval,
           ...noMoveHolds(claimedAt),
         },
         data: { withdrawalClaimedAt: claimedAt },

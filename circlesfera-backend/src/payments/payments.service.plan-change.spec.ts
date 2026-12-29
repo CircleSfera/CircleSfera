@@ -919,6 +919,31 @@ describe('PaymentsService: changing plan', () => {
     expect(row().withdrawalClaimedAt).toBeNull();
   });
 
+  it('a plan withdrawn from meanwhile is not withdrawn from again', async () => {
+    const read = { ...row() };
+    row().withdrawnAt = NOW;
+    vi.spyOn(prisma.platformSubscription, 'findFirst').mockResolvedValueOnce(
+      read,
+    );
+    await service.withdrawPlan('u_1', 'prof_1');
+    expect(row()).toMatchObject({ withdrawalClaimedAt: null });
+  });
+
+  it('a withdrawal read before the plan was changed refunds nothing of the plan it was', async () => {
+    const read = { ...row() };
+    Object.assign(row(), { planId: 'creator' });
+    vi.spyOn(prisma.platformSubscription, 'findFirst').mockResolvedValueOnce(
+      read,
+    );
+    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
+    });
+    expect(row()).toMatchObject({
+      withdrawalClaimedAt: null,
+      withdrawnAt: null,
+    });
+  });
+
   it('a withdrawal refused after the 14 days leaves the plan free to change', async () => {
     await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
       errorCode: 'WITHDRAWAL_PERIOD_ENDED',
