@@ -209,6 +209,27 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
     expect(fs.existsSync(tool.workDir)).toBe(false);
   });
 
+  it('records the Frame with who asked for it, and makes one whose job names nobody', async () => {
+    for (const userId of ['editor', undefined]) {
+      const { storedFiles, processor } = setup();
+
+      await expect(
+        processor.process(
+          job({
+            profileId: 'p-1',
+            userId,
+            clips: [{ url: CLIP_A, startMs: 0, endMs: 20_000 }],
+          }),
+        ),
+      ).resolves.toEqual({ url: '/uploads/frame.mp4' });
+
+      expect(storedFiles.record).toHaveBeenCalledWith(['/uploads/frame.mp4'], {
+        profileId: 'p-1',
+        uploadedById: userId,
+      });
+    }
+  });
+
   it('joins several clips in their order with the layer over the whole length', async () => {
     const { processor } = setup();
 

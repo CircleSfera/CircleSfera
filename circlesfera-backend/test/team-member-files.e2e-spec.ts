@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Prisma, ProfileMemberStatus } from '@prisma/client';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { ownServerOrigins } from '../src/common/config/origin.config.js';
 import { RequestThrottlerGuard } from '../src/common/guards/request-throttler.guard.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { followTeamPlan } from '../src/team/team-plan.js';
+import { STORAGE_PROVIDER } from '../src/uploads/interfaces/storage-provider.interface.js';
+import { LocalStorageProvider } from '../src/uploads/providers/local.provider.js';
 import { createUserWithProfile } from './factories/index.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
@@ -54,7 +58,7 @@ describe('Files of a Profile for its team members (e2e)', () => {
     return { ...created, id: created.profile.id, cookie: sessionOf(res) };
   };
   const send = (
-    method: 'get' | 'post',
+    method: 'get' | 'post' | 'put',
     path: string,
     cookie: string,
     body?: object,
@@ -188,7 +192,11 @@ describe('Files of a Profile for its team members (e2e)', () => {
     );
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      // The storage of this server, whatever the environment names.
+      .overrideProvider(STORAGE_PROVIDER)
+      .useValue(new LocalStorageProvider())
+      .compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.use(cookieParser());
@@ -361,21 +369,171 @@ describe('Files of a Profile for its team members (e2e)', () => {
     };
     const files = [
       await stored(editor.user.id),
-      // A Frame the server put together from its clips names nobody.
+      // From before uploaders were recorded, or of one whose account is gone.
       await stored(null),
       await stored(shop.user.id),
       await stored(null, new Date()),
       await stored(editor.user.id, new Date()),
       newFile(),
     ];
-    const none = files.slice(2).map(() => false);
+    const none = files.slice(1).map(() => false);
     expect(await has(shop.cookie, ...files)).toEqual(files.map(() => true));
-    expect(await has(asEditor, ...files)).toEqual([true, true, ...none]);
-    expect(await has(asAdministrator, ...files)).toEqual([
-      false,
-      true,
-      ...none,
+    expect(await has(asEditor, ...files)).toEqual([true, ...none]);
+    expect(await has(asAdministrator, ...files)).toEqual([false, ...none]);
+    // Once something shown to them uses it, they have it.
+    await newPost({}, files[1]);
+    expect(await whoHas(files[1])).toEqual([EVERYONE]);
+  });
+
+  it('has the music and the posts whose address is kept with a host of this server, not with another', async () => {
+    const [host] = ownServerOrigins(app.get(ConfigService));
+    const [track, art, elsewhere] = [newFile('mp3'), newFile(), newFile('mp3')];
+    for (const [url, thumbnailUrl] of [
+      [`${host}${track}`, `${host}${art}`],
+      [`https://elsewhere.example${elsewhere}`, undefined],
+    ] as const) {
+      const { id } = await prisma.audio.create({
+        data: { title: 'A', artist: 'B', url, thumbnailUrl, duration: 10 },
+      });
+      audioIds.push(id);
+    }
+    const posted = newFile();
+    await newPost({}, `${host}${posted}`);
+    expect(await whoHas(track, art, posted, elsewhere)).toEqual([
+      EVERYONE,
+      EVERYONE,
+      EVERYONE,
+      [true, false, false, true],
     ]);
+  });
+
+  describe('making something of a file', () => {
+    // One the owner uploaded for the shop, as any of its files.
+    const ofShop = async (ext = 'jpg', uploadedById = shop.user.id) => {
+      const key = newFile(ext);
+      await prisma.storedFile.create({
+        data: { key, profileId: shop.id, uploadedById },
+      });
+      return key;
+    };
+    const draftOf = (mediaUrl: string) =>
+      prisma.editProject.create({
+        data: { profileId: shop.id, mediaUrl, state: {} },
+      });
+    const refused = async (sent: request.Test) => {
+      const { status, body } = await sent;
+      expect(body.errorCode).toBe('FILE_NOT_OWNED');
+      expect(status).toBe(400);
+    };
+    const image = (url: string) => ({
+      type: 'POST',
+      media: [{ url, type: 'image' }],
+    });
+    const frameOf = (url: string) => ({
+      clips: [{ url, startMs: 0, endMs: 20_000 }],
+    });
+
+    it('puts no Frame together from the video of a conversation, which its owner may', async () => {
+      const [sent, own] = [await ofShop('mp4'), await ofShop('mp4')];
+      await newMessage({ url: sent });
+      await prisma.storedFile.update({
+        where: { key: own },
+        data: { uploadedById: editor.user.id },
+      });
+      await refused(send('post', '/uploads/frames', asEditor, frameOf(sent)));
+      const layer = await ofShop();
+      await newMessage({ url: layer });
+      await refused(
+        send('post', '/uploads/frames', asEditor, {
+          ...frameOf(own),
+          layerUrl: layer,
+        }),
+      );
+      await send('post', '/uploads/frames', asEditor, frameOf(own)).expect(202);
+      await send('post', '/uploads/frames', shop.cookie, frameOf(sent)).expect(
+        202,
+      );
+    });
+
+    it('names no file of a studio draft in a post, a story, a comment or as a cover, however it is written', async () => {
+      const draft = await ofShop();
+      await draftOf(draft);
+      const { id: postId } = await newPost();
+      const [host] = ownServerOrigins(app.get(ConfigService));
+      const own = await ofShop('mp4', editor.user.id);
+      for (const file of [draft, `${host}${draft}`]) {
+        await refused(send('post', '/posts', asEditor, image(file)));
+        await refused(
+          send('post', '/stories', asEditor, { url: file, mediaType: 'image' }),
+        );
+        await refused(
+          send('post', '/stories', asEditor, {
+            url: own,
+            mediaType: 'video',
+            overlayUrl: file,
+          }),
+        );
+        for (const slot of ['url', 'voiceUrl']) {
+          await refused(
+            send('post', `/posts/${postId}/comments`, asEditor, {
+              content: 'a',
+              [slot]: file,
+            }),
+          );
+        }
+      }
+      await refused(
+        send('post', '/posts', asEditor, {
+          type: 'FRAME',
+          media: [{ url: own, type: 'video' }],
+          coverImageUrl: draft,
+        }),
+      );
+      expect(await whoHas(draft)).toEqual([ITS_OWNER]);
+
+      // Published by the owner, it is shown to them as to anyone.
+      await send('post', '/posts', shop.cookie, image(draft)).expect(201);
+      expect((await whoHas(draft))[0].slice(0, 3)).toEqual([true, true, true]);
+    });
+
+    it('is not the picture of the Profile when it is of a draft, unless the owner makes it so', async () => {
+      const draft = await ofShop();
+      await draftOf(draft);
+      await refused(
+        send('put', '/profiles/me', asAdministrator, { avatar: draft }),
+      );
+      expect(await whoHas(draft)).toEqual([ITS_OWNER]);
+
+      await send('put', '/profiles/me', shop.cookie, { avatar: draft }).expect(
+        200,
+      );
+      expect((await whoHas(draft))[0].slice(0, 3)).toEqual([true, true, true]);
+      // Sent back as it is, or one of their own, it is taken.
+      const own = await ofShop('jpg', administrator.user.id);
+      for (const avatar of [draft, own]) {
+        await send('put', '/profiles/me', asAdministrator, { avatar }).expect(
+          200,
+        );
+      }
+      expect(await whoHas(own)).toEqual([EVERYONE]);
+    });
+
+    it('publishes what they uploaded, seen by them before and by all after', async () => {
+      const own = await ofShop('jpg', editor.user.id);
+      expect(await has(asEditor, own)).toEqual([true]);
+      await send('post', '/posts', asEditor, image(own)).expect(201);
+      expect(await whoHas(own)).toEqual([EVERYONE]);
+    });
+
+    it('is refused a file of the Profile named from their own, with a host of this server too', async () => {
+      const draft = await ofShop();
+      await draftOf(draft);
+      const [host] = ownServerOrigins(app.get(ConfigService));
+      for (const file of [draft, `${host}${draft}`]) {
+        await refused(send('post', '/posts', editor.cookie, image(file)));
+      }
+      expect(await has(asEditor, draft)).toEqual([false]);
+    });
   });
 
   it('opens a file by what shows it to them when a collection or a draft names it too, and never one of a conversation', async () => {

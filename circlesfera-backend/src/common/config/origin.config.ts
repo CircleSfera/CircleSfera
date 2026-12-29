@@ -45,6 +45,38 @@ export function parseAllowedOrigins(
 }
 
 /**
+ * The web app's own origins: that of FRONTEND_URL, and those CORS_ORIGIN lists.
+ */
+export function ownWebOrigins(
+  config: { get(key: string): unknown } | undefined,
+): Set<string> {
+  const listed = config?.get('CORS_ORIGIN');
+  const own = new Set(
+    parseAllowedOrigins(typeof listed === 'string' ? listed : undefined, false),
+  );
+  addOriginOf(own, config?.get('FRONTEND_URL'));
+  return own;
+}
+
+/**
+ * The origins the server's own addresses may be written with: the web app's,
+ * which serve the stored files too, and the API's (BACKEND_URL).
+ */
+export function ownServerOrigins(
+  config: { get(key: string): unknown } | undefined,
+): Set<string> {
+  const own = ownWebOrigins(config);
+  addOriginOf(own, config?.get('BACKEND_URL'));
+  return own;
+}
+
+function addOriginOf(origins: Set<string>, address: unknown): void {
+  if (typeof address === 'string' && URL.canParse(address)) {
+    origins.add(new URL(address).origin);
+  }
+}
+
+/**
  * Derives explicit WebSocket counterpart origins from permitted HTTP origins.
  * Converts http:// to ws:// and https:// to wss://, eliminating blanket wss://* wildcards.
  */

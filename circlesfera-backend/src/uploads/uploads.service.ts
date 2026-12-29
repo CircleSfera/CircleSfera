@@ -59,7 +59,8 @@ export interface FrameClip {
 /** What the server puts a Frame together from. */
 export interface FrameAssemblyJobData {
   profileId: string;
-  // Counted in the person's share of the video queue.
+  // Who asked for it: counted in their share of the video queue, and recorded
+  // as who uploaded the Frame.
   userId?: string;
   clips: FrameClip[];
   layerUrl?: string;

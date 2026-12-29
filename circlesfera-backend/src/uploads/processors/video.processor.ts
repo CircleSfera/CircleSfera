@@ -578,6 +578,7 @@ export class VideoProcessor extends WorkerHost {
       try {
         await this.storedFiles?.record([stored.url], {
           profileId: media.post.profileId,
+          uploadedById: await this.storedFiles.uploaderOf(media.url),
         });
       } catch (error) {
         // Not left on the disk with no owner; the retry makes it again.
@@ -650,6 +651,7 @@ export class VideoProcessor extends WorkerHost {
       path.join(os.tmpdir(), 'story-overlay-'),
     );
     try {
+      const uploadedById = await this.storedFiles?.uploaderOf(story.url);
       const layerPath = await this.readLayer(story.overlayUrl, workDir);
 
       const joinedPath = path.join(workDir, 'story.mp4');
@@ -699,7 +701,7 @@ export class VideoProcessor extends WorkerHost {
           if (changed.count > 0) {
             await this.storedFiles?.record(
               [stored.url],
-              { profileId: story.profileId },
+              { profileId: story.profileId, uploadedById },
               tx,
             );
           }
@@ -739,7 +741,7 @@ export class VideoProcessor extends WorkerHost {
   private async assembleFrame(
     data: Partial<FrameAssemblyJobData> | undefined,
   ): Promise<{ url: string }> {
-    const { profileId, clips, layerUrl, muted, look } = data ?? {};
+    const { profileId, userId, clips, layerUrl, muted, look } = data ?? {};
     if (!profileId || !clips?.length) {
       throw new UnrecoverableError('Missing the clips of a Frame');
     }
@@ -843,7 +845,12 @@ export class VideoProcessor extends WorkerHost {
         mimetype: 'video/mp4',
       });
       try {
-        await this.storedFiles?.record([stored.url], { profileId });
+        // With who asked for it: a team member sees it before it is published
+        // only as one of their own.
+        await this.storedFiles?.record([stored.url], {
+          profileId,
+          uploadedById: userId,
+        });
       } catch (error) {
         // Not left on the disk with no owner; the retry makes it again.
         await storageProvider.delete(stored.url).catch(() => {});

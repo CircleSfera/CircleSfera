@@ -1,7 +1,9 @@
 import * as path from 'node:path';
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
+import { ownServerOrigins } from '../../common/config/origin.config.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -9,10 +11,12 @@ import {
   STORAGE_PROVIDER,
   type StorageProvider,
 } from '../interfaces/storage-provider.interface.js';
+import { currentFileUser } from './file-use.context.js';
 import {
   type IgnoredRows,
   MediaReferencesService,
 } from './media-references.service.js';
+import { uploadAddressHere } from './upload-address.js';
 
 export const FILE_NOT_OWNED = ErrorCode.FILE_NOT_OWNED;
 
@@ -55,8 +59,9 @@ export interface VideoStream {
 export interface StoredFileOwner {
   // The Profile the file belongs to; null when it is not known.
   profileId: string | null;
-  // The person who uploaded it, for the record only: a team member uploads
-  // for a Business Profile that is not theirs.
+  // The person who uploaded it, or whose upload the server made it from: a
+  // team member uploads for a Business Profile that is not theirs, and has
+  // only their own until something shows them.
   uploadedById?: string | null;
 }
 
@@ -74,6 +79,7 @@ export interface ClaimedFile {
 @Injectable()
 export class StoredFilesService {
   private readonly logger = new Logger(StoredFilesService.name);
+  private readonly ownOrigins: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -81,7 +87,12 @@ export class StoredFilesService {
     @Optional()
     @Inject(STORAGE_PROVIDER)
     private readonly storage?: StorageProvider,
-  ) {}
+    @Optional()
+    @Inject(ConfigService)
+    config?: ConfigService,
+  ) {
+    this.ownOrigins = ownServerOrigins(config);
+  }
 
   /**
    * Settles the files of a deleted piece of content, once its row is gone.
@@ -200,32 +211,43 @@ export class StoredFilesService {
    * the given Profiles: a person may attach only their Profile's own files.
    * Addresses of other storages are not this server's to check. A storage
    * that cannot tell its own addresses has every address checked.
+   *
+   * Whoever acts as the Profile without being its owner (a team member) may
+   * attach only those they could open themselves, however the address is
+   * written: any other is refused as a file that is not theirs.
    */
   async assertOwnedBy(
     profileIds: string | string[],
     addresses: Array<string | null | undefined>,
     db: Pick<Prisma.TransactionClient, 'storedFile'> = this.prisma,
   ): Promise<void> {
+    const user = currentFileUser();
+    if (user) {
+      for (const address of new Set(addresses)) {
+        if (address && !(await user.mayUse(address))) {
+          throw AppException.BadRequest(
+            ErrorCode.FILE_NOT_OWNED,
+            'A stored file that this Profile did not upload cannot be attached',
+          );
+        }
+      }
+    }
     const owners = Array.isArray(profileIds) ? profileIds : [profileIds];
+    // With this server's own host, or a query, an address names the same file.
+    const named = addresses.flatMap((address) =>
+      address ? [uploadAddressHere(address, this.ownOrigins) ?? address] : [],
+    );
     const stored = [
       ...new Set(
-        addresses.filter(
-          (address): address is string =>
-            typeof address === 'string' &&
-            address.length > 0 &&
-            (this.storage?.ownsUrl?.(address) ?? true),
-        ),
+        named.filter((address) => this.storage?.ownsUrl?.(address) ?? true),
       ),
     ];
     // A file of a video's stream folder (/uploads/<uuid>/...) is the
     // video's: it is attachable only if the video is the sender's own.
     const folders = [
       ...new Set(
-        addresses.flatMap((address) => {
-          const match =
-            typeof address === 'string'
-              ? STREAM_FOLDER_FILE.exec(address)
-              : null;
+        named.flatMap((address) => {
+          const match = STREAM_FOLDER_FILE.exec(address);
           return match ? [match[1]] : [];
         }),
       ),
@@ -478,6 +500,18 @@ export class StoredFilesService {
       select: { profile: { select: { userId: true } } },
     });
     return file?.profile?.userId ?? null;
+  }
+
+  /**
+   * The person who uploaded a file, for one the server makes from it; null
+   * when it is not known.
+   */
+  async uploaderOf(key: string): Promise<string | null> {
+    const file = await this.prisma.storedFile.findUnique({
+      where: { key },
+      select: { uploadedById: true },
+    });
+    return file?.uploadedById ?? null;
   }
 
   /** Forgets the files the storage has just deleted. */

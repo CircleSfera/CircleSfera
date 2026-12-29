@@ -1,5 +1,6 @@
 import * as path from 'node:path';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   FollowStatus,
   type ProfileMemberRole,
@@ -7,6 +8,7 @@ import {
   type ScheduledPostStatus,
   Visibility,
 } from '@prisma/client';
+import { ownServerOrigins } from '../common/config/origin.config.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
@@ -24,6 +26,7 @@ import {
   StoredFilesService,
   VIDEO_EXTENSIONS,
 } from '../uploads/services/stored-files.service.js';
+import { uploadAddressHere } from '../uploads/services/upload-address.js';
 
 interface PostLikeAccess {
   profileId: string;
@@ -149,11 +152,11 @@ interface RowDecision {
  * to all of them. Whatever opens a file to a member shows that same file, by
  * its exact address: one that merely holds its name proves nothing. A
  * collection or a draft that names it too is then left out. A message or an
- * unshared recording never is: whoever publishes for the Profile could attach
- * a file of those, and would open it to themselves (a recording that is
- * shared is no longer named as one). A file nothing names is refused, unless
- * it is one of the Profile waiting to be published that the member, or the
- * server for them, put there.
+ * unshared recording never is (a recording that is shared is no longer named
+ * as one). A file nothing names is refused, unless it is one of the Profile
+ * waiting to be published that the member, or the server for them, put there.
+ * Nor can a member make something of a file closed to them, which would open
+ * it or a copy of it: mayMemberUse, asked wherever a file is attached.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -265,11 +268,47 @@ export function canonicalUploadPath(
 @Injectable()
 export class MediaAuthService {
   private readonly logger = new Logger(MediaAuthService.name);
+  // The hosts whose addresses of a file are this server's.
+  private readonly ownOrigins: ReadonlySet<string>;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly storedFiles: StoredFilesService,
-  ) {}
+    @Optional()
+    @Inject(ConfigService)
+    config?: ConfigService,
+  ) {
+    this.ownOrigins = ownServerOrigins(config);
+  }
+
+  /**
+   * Whether a team member may make something of the file an address names: a
+   * post, a story, a picture, a Frame put together from it. Only what they
+   * may open themselves: of a file closed to them they would get a copy, or a
+   * use that shows it. An address that names no file here is not a file's.
+   */
+  async mayMemberUse(
+    address: string,
+    member: {
+      userId: string;
+      profileId: string;
+      memberRole: ProfileMemberRole;
+    },
+  ): Promise<boolean> {
+    const file = uploadAddressHere(address, this.ownOrigins);
+    if (file === null) return true;
+    const path = canonicalUploadPath(file, this.logger);
+    return (
+      path !== null &&
+      (await this.isPathAllowed(
+        path,
+        member.userId,
+        member.profileId,
+        undefined,
+        member.memberRole,
+      ))
+    );
+  }
 
   /**
    * Check whether `viewerProfileId` (null for a staff session with no
@@ -362,17 +401,19 @@ export class MediaAuthService {
     const isOfStream = inFolder.length > 0 && STREAM_FOLDER.test(first);
     const needles = isOfStream ? [`${first}/`, `${first}.`] : [normalised];
     const address = `/uploads/${normalised}`;
-    // Whether a row names this very file, or its video, and not only an
-    // address that holds its name.
+    // Whether a row names this very file, or its video, with or without this
+    // server's own host, and not only an address that holds its name.
     const names = (row: object) =>
-      Object.values(row).some(
-        (value) =>
-          value === address ||
+      Object.values(row).some((value) => {
+        const named = uploadAddressHere(value, this.ownOrigins);
+        return (
+          named === address ||
           (isOfStream &&
-            typeof value === 'string' &&
-            (candidates.includes(value) ||
-              value.startsWith(`/uploads/${first}/`))),
-      );
+            named !== null &&
+            (candidates.includes(named) ||
+              named.startsWith(`/uploads/${first}/`)))
+        );
+      });
     const videoName = path.posix.parse(normalised).name;
     const recordingFolder =
       inFolder.length === 0 && STREAM_FOLDER.test(videoName)
@@ -716,29 +757,33 @@ export class MediaAuthService {
   /**
    * Whether any session is shown the file at this exact address by something
    * that is no post, story or comment: the picture or the cover of a Profile,
-   * the cover of a highlight, or a track of the music posts play.
+   * the cover of a highlight, or a track of the music posts play. The address
+   * may be kept with this server's own host, as that of a track is.
    */
   private async isPictureOrMusic(address: string): Promise<boolean> {
+    const named = {
+      in: [address, ...[...this.ownOrigins].map((host) => host + address)],
+    };
     const uses = await Promise.all([
       this.prisma.profile.findFirst({
         where: {
           OR: [
-            { avatar: address },
-            { standardUrl: address },
-            { thumbnailUrl: address },
-            { cover: address },
-            { coverStandardUrl: address },
-            { coverThumbnailUrl: address },
+            { avatar: named },
+            { standardUrl: named },
+            { thumbnailUrl: named },
+            { cover: named },
+            { coverStandardUrl: named },
+            { coverThumbnailUrl: named },
           ],
         },
         select: { id: true },
       }),
       this.prisma.highlight.findFirst({
-        where: { coverUrl: address },
+        where: { coverUrl: named },
         select: { id: true },
       }),
       this.prisma.audio.findFirst({
-        where: { OR: [{ url: address }, { thumbnailUrl: address }] },
+        where: { OR: [{ url: named }, { thumbnailUrl: named }] },
         select: { id: true },
       }),
     ]);
@@ -747,10 +792,11 @@ export class MediaAuthService {
 
   /**
    * Whether a file is one a team member put there to publish, and nothing
-   * uses it yet: recorded for the Profile they act as, uploaded by them or
-   * made by the server from what was (a Frame put together from its clips).
+   * uses it yet: recorded for the Profile they act as and uploaded by them, or
+   * made by the server at their request (a Frame put together from its clips).
    * One the owner or another member uploaded is not: it may be for a message.
-   * Nor is one a deletion left behind, whose use is no longer known.
+   * Nor is one nobody is known to have uploaded, or one a deletion left
+   * behind: what it was for is not known.
    */
   private async isWaitingToBePublished(
     candidates: string[],
@@ -764,7 +810,7 @@ export class MediaAuthService {
           key: { in: candidates },
           profileId,
           detachedAt: null,
-          OR: [{ uploadedById: memberUserId }, { uploadedById: null }],
+          uploadedById: memberUserId,
         },
         select: { key: true },
       }),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { runAsFileUser } from './file-use.context.js';
 import { FILE_NOT_OWNED, StoredFilesService } from './stored-files.service.js';
 
 function service() {
@@ -290,6 +291,56 @@ describe('StoredFilesService.assertOwnedBy', () => {
     ).resolves.toBeUndefined();
   });
 
+  it("checks a file named with this server's own host as the file it is", async () => {
+    const { prisma } = checker(0);
+    const files = new StoredFilesService(
+      prisma as unknown as PrismaService,
+      {} as never,
+      ownStorage as never,
+      { get: () => 'https://app.example' } as never,
+    );
+
+    await expect(
+      files.assertOwnedBy('p-1', ['https://app.example/uploads/a.jpg?v=1']),
+    ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED, status: 400 });
+    expect(prisma.storedFile.count).toHaveBeenCalledWith({
+      where: {
+        key: { in: ['/uploads/a.jpg'] },
+        profileId: { in: ['p-1'] },
+      },
+    });
+
+    // Another host's file is not this server's to check.
+    await expect(
+      files.assertOwnedBy('p-1', ['https://elsewhere.example/uploads/a.jpg']),
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses whoever acts for the Profile a file they may not use, though the Profile owns it', async () => {
+    const { files } = checker(1);
+    const mayUse = vi.fn(
+      async (address: string) => !address.includes('closed'),
+    );
+    const attach = (...addresses: Array<string | null>) =>
+      runAsFileUser({ mayUse }, () => files.assertOwnedBy('p-1', addresses));
+
+    await expect(attach('/uploads/open.jpg', null)).resolves.toBeUndefined();
+    for (const closed of [
+      '/uploads/closed.jpg',
+      'https://app.example/uploads/closed.jpg',
+    ]) {
+      await expect(attach(null, closed)).rejects.toMatchObject({
+        errorCode: FILE_NOT_OWNED,
+        status: 400,
+      });
+    }
+    // The Profile's owner is asked nothing more.
+    await expect(
+      files.assertOwnedBy('p-1', ['/uploads/closed.jpg']),
+    ).resolves.toBeUndefined();
+    expect(mayUse).toHaveBeenCalledTimes(3);
+  });
+
   it('checks every address when the storage cannot tell its own', async () => {
     const { prisma, files } = checker(0, {});
 
@@ -346,6 +397,28 @@ describe('StoredFilesService.namesStoredFileIndirectly', () => {
     expect(
       files({}).namesStoredFileIndirectly(`https://x.test/uploads/${file}`),
     ).toBe(false);
+  });
+});
+
+describe('StoredFilesService.uploaderOf', () => {
+  it('answers who uploaded a file, and nobody for one with no record or no name', async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({ uploadedById: 'u-1' })
+      .mockResolvedValueOnce({ uploadedById: null })
+      .mockResolvedValueOnce(null);
+    const files = new StoredFilesService(
+      { storedFile: { findUnique } } as unknown as PrismaService,
+      {} as never,
+    );
+
+    expect(await files.uploaderOf('/uploads/a.mp4')).toBe('u-1');
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { key: '/uploads/a.mp4' },
+      select: { uploadedById: true },
+    });
+    expect(await files.uploaderOf('/uploads/b.mp4')).toBeNull();
+    expect(await files.uploaderOf('/uploads/c.mp4')).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -125,6 +126,13 @@ describe('MediaAuthService', () => {
         MediaAuthService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StoredFilesService, useValue: mockStoredFiles },
+        {
+          provide: ConfigService,
+          useValue: new Map([
+            ['CORS_ORIGIN', 'https://app.example'],
+            ['BACKEND_URL', 'https://api.example/api/v1'],
+          ]),
+        },
       ],
     }).compile();
 
@@ -2093,7 +2101,7 @@ describe('MediaAuthService', () => {
     );
 
     it("has neither a group's photo nor a clip of a studio draft, which its owner has", async () => {
-      // Recorded for the Profile with nobody's name: only its use closes it.
+      // Uploaded by them for the Profile: only its use closes it.
       mockPrismaService.storedFile.findFirst.mockResolvedValue({ key: FILE });
       mockPrismaService.conversation.findMany.mockResolvedValue([
         { id: 'c-1' },
@@ -2121,10 +2129,53 @@ describe('MediaAuthService', () => {
 
         const [{ where }] = mockPrismaService[table].findFirst.mock
           .lastCall as [{ where: object }];
-        expect(JSON.stringify(where)).toContain(`"${FILE}"`);
+        // Its own address, alone or with a host of this server.
+        expect(JSON.stringify(where)).toContain(
+          JSON.stringify({
+            in: [
+              FILE,
+              `https://app.example${FILE}`,
+              `https://api.example${FILE}`,
+            ],
+          }),
+        );
         expect(JSON.stringify(where)).not.toContain('contains');
       },
     );
+
+    it('has the file of a post kept with a host of this server, never with another', async () => {
+      // A draft names it too: only a use shown to them opens it.
+      const draft = { editProject: [{ profileId: SHOP }] };
+      for (const host of ['https://app.example', 'https://api.example']) {
+        rows({ ...draft, postMedia: [media({}, `${host}${FILE}`)] });
+        expect(await allThree()).toEqual([true, true, true]);
+      }
+      for (const host of ['https://elsewhere.example', '//elsewhere.example']) {
+        rows({ ...draft, postMedia: [media({}, `${host}${FILE}`)] });
+        expect(await allThree()).toEqual([true, false, false]);
+      }
+    });
+
+    it('may make something only of a file they may open, however its address is written', async () => {
+      const member = {
+        userId: 'member',
+        profileId: SHOP,
+        memberRole: 'EDITOR' as const,
+      };
+      const written = [FILE, `https://app.example${FILE}?v=1`];
+      const mayUse = (address: string) => service.mayMemberUse(address, member);
+
+      for (const address of written) {
+        rows({ postMedia: [media()], message: [] });
+        expect(await mayUse(address)).toBe(true);
+        rows({ postMedia: [], message: [message] });
+        expect(await mayUse(address)).toBe(false);
+      }
+      expect(await mayUse('/uploads/exports/a.zip')).toBe(false);
+      expect(await mayUse('/uploads/a%2F%2Fb.jpg')).toBe(false);
+      // No file of this server.
+      expect(await mayUse(`https://elsewhere.example${FILE}`)).toBe(true);
+    });
 
     it('is refused a file nothing is known to show, which another session has', async () => {
       expect(await allThree()).toEqual([true, false, false]);
@@ -2139,8 +2190,8 @@ describe('MediaAuthService', () => {
           profileId: SHOP,
           // Left by a deletion, nothing says what it was of.
           detachedAt: null,
-          // Theirs, or made by the server: the owner's could be a message's.
-          OR: [{ uploadedById: 'member' }, { uploadedById: null }],
+          // Theirs only: another's, or nobody's, could be a message's.
+          uploadedById: 'member',
         },
         select: { key: true },
       });
