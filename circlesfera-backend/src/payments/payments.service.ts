@@ -1150,6 +1150,9 @@ export class PaymentsService {
     const tries = (subscription.withdrawalTries ?? 0) + 1;
     const tooOld = Date.now() - claimedAt.getTime() > WITHDRAWAL_TOO_OLD_MS;
     let leftToTeam = byJob && tries >= WITHDRAWAL_TRIES;
+    // What the team needs to finish it by hand.
+    let ended = false;
+    let owes: { paymentIntentId: string | null; refundCents: number }[] = [];
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1179,14 +1182,22 @@ export class PaymentsService {
         });
         return 'let go';
       }
-      if (tooOld) {
-        leftToTeam = true;
-        throw new Error('Started too long ago to be refunded on its own');
-      }
+      ended = true;
+      if (tooOld) leftToTeam = true;
       const owed = {
         ...(await this.unusedPartOwed(subscription, endedAt)),
         startedAt,
       };
+      owes = [
+        {
+          paymentIntentId: owed.paymentIntentId,
+          refundCents: owed.refundCents,
+        },
+        ...owed.earlier,
+      ];
+      if (tooOld) {
+        throw new Error('Started too long ago to be refunded on its own');
+      }
       const settled = await this.settleWithdrawal(subscription, owed, {
         endedAt,
       });
@@ -1210,6 +1221,7 @@ export class PaymentsService {
               stripeSubscriptionId: subscription.stripeSubscriptionId,
               askedAt: claimedAt.toISOString(),
               why: tooOld ? 'asked for too long ago' : 'every try failed',
+              owes,
             },
           },
         );
@@ -1225,9 +1237,14 @@ export class PaymentsService {
           data: {
             withdrawalTries: tries,
             ...(leftToTeam && { withdrawalFinishedAt: new Date() }),
+            // Ended at the provider, whether or not its notice ever came.
+            ...(leftToTeam &&
+              ended && { status: SubscriptionStatus.CANCELLED }),
           },
         })
         .catch(() => undefined);
+      if (leftToTeam && ended && subscription.userId)
+        await this.syncBenefitsOfWithdrawn(subscription.userId);
       return 'failed';
     }
   }

@@ -873,7 +873,13 @@ describe('PaymentsService: changing plan', () => {
         expect(sentry.captureMessage).toHaveBeenCalledWith(
           expect.stringContaining('check whether it was already paid back'),
           expect.objectContaining({
-            extra: expect.objectContaining({ why: 'asked for too long ago' }),
+            extra: expect.objectContaining({
+              why: 'asked for too long ago',
+              owes: [
+                { paymentIntentId: 'pi_2', refundCents: 1233 },
+                { paymentIntentId: 'pi_1', refundCents: 266 },
+              ],
+            }),
           }),
         );
         expect(row()).toMatchObject({
@@ -949,6 +955,19 @@ describe('PaymentsService: changing plan', () => {
             extra: expect.objectContaining({ why: 'every try failed' }),
           }),
         );
+      });
+
+      it('left to staff with the notice of the end never received, the plan stops all the same', async () => {
+        await stopHalfWay();
+        row().status = 'ACTIVE';
+        syncTier.mockClear();
+        later(8 * DAY);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(row()).toMatchObject({ status: 'CANCELLED', withdrawnAt: null });
+        expect(syncTier).toHaveBeenCalledWith('u_1');
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
       });
 
       it('a refund refused for good is left to staff, with what they owe', async () => {
