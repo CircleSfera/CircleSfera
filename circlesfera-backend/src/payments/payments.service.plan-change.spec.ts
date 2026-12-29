@@ -403,7 +403,6 @@ describe('PaymentsService: changing plan', () => {
         subscriptionId: 'stripe_1',
         itemId: 'si_1',
         priceId: 'creator_month',
-        prorationDate: seconds(NOW),
       });
       expect(row().planId).toBe('plus');
       expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
@@ -429,16 +428,16 @@ describe('PaymentsService: changing plan', () => {
           withdrawableUntil: new Date(NOW.getTime() + 14 * DAY),
         },
       });
-      expect(stripe.switchSubscriptionPrice).toHaveBeenCalledWith(
-        expect.objectContaining({
-          metadata: expect.objectContaining({
-            plan_start_consent: expect.any(String),
-          }),
-          idempotencyKey: `plan_change_stripe_1_creator_${NOW.getTime()}`,
-          // The moment of the amount accepted, so the same is charged.
-          prorationDate: seconds(NOW),
+      // All of it: the provider refuses a move that also gives a date.
+      expect(stripe.switchSubscriptionPrice).toHaveBeenCalledWith({
+        subscriptionId: 'stripe_1',
+        itemId: 'si_1',
+        priceId: 'creator_month',
+        metadata: expect.objectContaining({
+          plan_start_consent: expect.any(String),
         }),
-      );
+        idempotencyKey: `plan_change_stripe_1_creator_${NOW.getTime()}`,
+      });
       expect(emails.sendPlanChangedEmail).toHaveBeenCalledWith(
         'ana@example.com',
         {

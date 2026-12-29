@@ -367,7 +367,6 @@ describe('StripeService change of plan', () => {
         subscriptionId: 'sub_1',
         itemId: 'si_1',
         priceId: 'price_creator',
-        prorationDate: 1_796_000_000,
       }),
     ).resolves.toBe(1233);
     expect(client.invoices.createPreview).toHaveBeenCalledWith({
@@ -375,27 +374,42 @@ describe('StripeService change of plan', () => {
       subscription_details: {
         items: [{ id: 'si_1', price: 'price_creator' }],
         proration_behavior: 'always_invoice',
-        proration_date: 1_796_000_000,
         billing_cycle_anchor: { type: 'now' },
       },
     });
     expect(client.subscriptions.update).not.toHaveBeenCalled();
   });
 
-  it('charges the move from the moment the amount shown was worked out for', async () => {
-    await service.switchSubscriptionPrice({
+  it('gives no date for what is left when the period starts again today, which the provider refuses', async () => {
+    // As the provider answers it.
+    const refusing = (details: Record<string, unknown>) => {
+      if (details.billing_cycle_anchor && 'proration_date' in details) {
+        throw new Error(
+          'You cannot specify `proration_date` when `billing_cycle_anchor=now`',
+        );
+      }
+    };
+    client.invoices.createPreview.mockImplementationOnce(async (asked) => {
+      refusing(asked.subscription_details);
+      return { amount_due: 1233 };
+    });
+    client.subscriptions.update.mockImplementationOnce(async (_id, asked) => {
+      refusing(asked);
+      return { id: 'sub_1' };
+    });
+    const moving = {
       subscriptionId: 'sub_1',
       itemId: 'si_1',
       priceId: 'price_creator',
-      metadata: {},
-      idempotencyKey: 'plan_change_key',
-      prorationDate: 1_796_000_000,
-    });
-    expect(client.subscriptions.update).toHaveBeenCalledWith(
-      'sub_1',
-      expect.objectContaining({ proration_date: 1_796_000_000 }),
-      { idempotencyKey: 'plan_change_key' },
-    );
+    };
+    await expect(service.previewSubscriptionPrice(moving)).resolves.toBe(1233);
+    await expect(
+      service.switchSubscriptionPrice({
+        ...moving,
+        metadata: {},
+        idempotencyKey: 'plan_change_key',
+      }),
+    ).resolves.toEqual({ id: 'sub_1' });
   });
 
   it('gives another price from the next renewal, invoicing nothing now', async () => {

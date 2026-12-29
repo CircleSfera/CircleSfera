@@ -868,20 +868,18 @@ export class StripeService implements OnModuleInit {
 
   // What moving a subscription to another price now would charge today: the
   // price of the new period less what is left of the one paid. Nothing is
-  // changed.
+  // changed. What is left always counts from now: the provider refuses a date
+  // for it when the period starts again today.
   async previewSubscriptionPrice(params: {
     subscriptionId: string;
     itemId: string;
     priceId: string;
-    // From when what is left of the period counts, in seconds.
-    prorationDate: number;
   }): Promise<number> {
     const invoice = await this.stripe.invoices.createPreview({
       subscription: params.subscriptionId,
       subscription_details: {
         items: [{ id: params.itemId, price: params.priceId }],
         proration_behavior: 'always_invoice',
-        proration_date: params.prorationDate,
         billing_cycle_anchor: { type: 'now' },
       },
     });
@@ -915,23 +913,20 @@ export class StripeService implements OnModuleInit {
   // today and the difference is invoiced and charged at once. The change
   // applies only once that invoice is paid: while it is not, the
   // subscription keeps its price, `pending_update` is set, and the invoice
-  // can be paid on its hosted page.
+  // can be paid on its hosted page. What is left counts from now, as in
+  // previewSubscriptionPrice.
   async switchSubscriptionPrice(params: {
     subscriptionId: string;
     itemId: string;
     priceId: string;
     metadata: Record<string, string>;
     idempotencyKey: string;
-    // From when what is left of the period counts, in seconds: that of the
-    // amount shown, so the same is charged. Now, when not given.
-    prorationDate?: number;
   }): Promise<Stripe.Subscription> {
     return this.stripe.subscriptions.update(
       params.subscriptionId,
       {
         items: [{ id: params.itemId, price: params.priceId }],
         proration_behavior: 'always_invoice',
-        ...(params.prorationDate && { proration_date: params.prorationDate }),
         billing_cycle_anchor: { type: 'now' },
         payment_behavior: 'pending_if_incomplete',
         metadata: params.metadata,
