@@ -283,7 +283,7 @@ describe('Ended stories (e2e)', () => {
         url: story.url,
         openAfterEnd: false,
       });
-      for (const kept of ['moderationStatus', 'overlayUrl', 'lastsHours']) {
+      for (const kept of ['moderationStatus', 'moderatedAt', 'lastsHours']) {
         expect(shared).not.toHaveProperty(kept);
       }
     }

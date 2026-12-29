@@ -1172,6 +1172,7 @@ describe('SendMessageUseCase', () => {
         'id',
         'isCloseFriendsOnly',
         'mediaType',
+        'overlayUrl',
         'profile',
         'profileId',
         'standardUrl',

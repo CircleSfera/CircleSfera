@@ -13,6 +13,9 @@ export const SHARED_STORY = {
     url: true,
     standardUrl: true,
     thumbnailUrl: true,
+    // What is painted over a video until it is joined to it: part of what is
+    // seen.
+    overlayUrl: true,
     mediaType: true,
     isCloseFriendsOnly: true,
     createdAt: true,
