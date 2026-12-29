@@ -44,6 +44,7 @@ import {
   shownCollaborator,
 } from '../posts/post-collaborators.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StoriesService } from '../stories/stories.service.js';
 import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
@@ -112,6 +113,7 @@ export class FeedService {
     @Inject(ExperimentsService)
     private readonly experiments: ExperimentsService,
     @Inject(PaidPostsService) private readonly paidPosts: PaidPostsService,
+    @Inject(StoriesService) private readonly stories: StoriesService,
   ) {}
 
   private postHydrationInclude(profileId: string) {
@@ -903,11 +905,14 @@ export class FeedService {
     return { ...page, data };
   }
 
-  // The ads to show between the stories of one person and the next. Not one
-  // of sensitive content, nor of words alone: a story is a picture.
-  async betweenStories(profileId: string, places: number) {
+  // The ads and the promoted stories to show between the stories of one person
+  // and the next. Not an ad of sensitive content, nor of words alone: a story
+  // is a picture. A promoted story comes as the tray gives it, marked as one,
+  // and only to an app that says which are being watched: another would drop
+  // it, and lose the place of an ad.
+  async betweenStories(profileId: string, places: number, watching?: string[]) {
     return this.paidPosts.choose(
-      [],
+      watching ?? [],
       places,
       profileId,
       'STORIES',
@@ -919,6 +924,12 @@ export class FeedService {
           content,
           profileId,
         ),
+      watching &&
+        (async (where) =>
+          (await this.stories.listFor(where, profileId)).map((story) => ({
+            ...story,
+            isStory: true,
+          }))),
     );
   }
 

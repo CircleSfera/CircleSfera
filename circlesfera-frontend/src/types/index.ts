@@ -74,8 +74,23 @@ export type Story = IStory & {
   qnaBox?: StoryStickerRef | null;
   /** Polls, questions and the rest, where the creator placed them. */
   stickers?: FeedSticker[];
+  /** In its author's archive, one still to be published is there too. */
+  scheduledStatus?: string;
   /** The post of an ad that plays between stories, as one more of them. */
   adPost?: Post;
+  /** Its author paid for it to play between other people's stories. */
+  isPromoted?: boolean;
+  promotionId?: string;
+  /** The countries a promoted story is aimed at; empty for everywhere. */
+  promotionCountries?: string[];
+  /** Those the people it is aimed at use the app in; empty for any. */
+  promotionLanguages?: AdLanguage[];
+};
+/** A promoted story, as the server gives it among the ads between stories. */
+export type PromotedStory = Story & {
+  isStory: true;
+  isPromoted: true;
+  promotionId: string;
 };
 export type Collection = ICollection & {
   description?: string | null;

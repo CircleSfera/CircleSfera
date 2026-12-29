@@ -39,6 +39,7 @@ const feed = new FeedService(
   new FeedPreferencesService(prisma),
   {} as never,
   paidPosts,
+  {} as never,
 );
 
 describe('Ads of campaigns (e2e)', () => {

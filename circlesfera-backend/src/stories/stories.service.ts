@@ -433,8 +433,37 @@ export class StoriesService {
       { profile: await viewerAudienceWhere(this.prisma, profileId) },
     ];
 
+    const mappedStories = await this.listFor(whereClause, profileId);
+
+    // Check Close Friends permission
+    const allowedStories = await Promise.all(
+      mappedStories.map(async (story) => {
+        if (!story.isCloseFriendsOnly) return story;
+        if (story.profileId === profileId) return story; // Own story
+
+        // Check if viewer is in story owner's close friends
+        const isCloseFriend = await this.prisma.closeFriend.findUnique({
+          where: {
+            profileId_friendId: {
+              profileId: story.profileId,
+              friendId: profileId,
+            },
+          },
+        });
+        return isCloseFriend ? story : null;
+      }),
+    );
+
+    return allowedStories.filter((s) => s !== null);
+  }
+
+  // The stories a filter names, newest first, in the shape an app plays them:
+  // with their stickers as this viewer sees them and whether they saw each.
+  // Which stories the viewer may see is for the filter to say.
+  // Param profileId: The viewer's Profile
+  async listFor(where: Prisma.StoryWhereInput, profileId: string) {
     const stories = await this.prisma.story.findMany({
-      where: whereClause,
+      where,
       include: {
         // The sanction is read to take the links off, and not returned.
         profile: {
@@ -477,7 +506,7 @@ export class StoriesService {
     const now = new Date();
 
     // Remap to include isViewed boolean and clean up nested views
-    const mappedStories = stories.map((s: any) => {
+    return stories.map((s: any) => {
       const { views, media, stickers, ...storyData } = s;
       const feedStickers = this.stickers.forFeed(
         stickers ?? [],
@@ -520,27 +549,6 @@ export class StoriesService {
         isViewed: (views as unknown[])?.length > 0,
       };
     });
-
-    // Check Close Friends permission
-    const allowedStories = await Promise.all(
-      mappedStories.map(async (story) => {
-        if (!story.isCloseFriendsOnly) return story;
-        if (story.profileId === profileId) return story; // Own story
-
-        // Check if viewer is in story owner's close friends
-        const isCloseFriend = await this.prisma.closeFriend.findUnique({
-          where: {
-            profileId_friendId: {
-              profileId: story.profileId,
-              friendId: profileId,
-            },
-          },
-        });
-        return isCloseFriend ? story : null;
-      }),
-    );
-
-    return allowedStories.filter((s) => s !== null);
   }
 
   // Retrieve active stories by a specific user's username.

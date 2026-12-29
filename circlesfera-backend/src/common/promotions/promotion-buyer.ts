@@ -3,12 +3,12 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
  * The Profile that is told about a promotion: of those of the person who
- * bought it, the one whose post it promotes, or, when that post is gone or that
- * Profile is banned or suspended and cannot be opened, their first that can
- * open its promotions. None once the account is erased.
+ * bought it, the one whose post or story it promotes, or, when that is gone or
+ * that Profile is banned or suspended and cannot be opened, their first that
+ * can open its promotions. None once the account is erased.
  */
 export async function promotionBuyerProfile(
-  prisma: Pick<PrismaService, 'post' | 'profile'>,
+  prisma: Pick<PrismaService, 'post' | 'story' | 'profile'>,
   { userId, targetId }: { userId: string; targetId: string },
   now = new Date(),
 ): Promise<string | null> {
@@ -17,11 +17,14 @@ export async function promotionBuyerProfile(
     isAccountBanned: false,
     OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
   } satisfies Prisma.ProfileWhereInput;
-  const post = await prisma.post.findFirst({
+  const promoted = {
     where: { id: targetId, profile: { userId, ...open } },
     select: { profileId: true },
-  });
-  if (post) return post.profileId;
+  } as const;
+  const target =
+    (await prisma.post.findFirst(promoted)) ??
+    (await prisma.story.findFirst(promoted));
+  if (target) return target.profileId;
   const first = (where: Prisma.ProfileWhereInput) =>
     prisma.profile.findFirst({
       where: { userId, ...where },

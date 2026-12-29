@@ -14,6 +14,8 @@ export function promotionViewCostCents(viewsBefore: number): number {
 // the other, paid in advance; no day spends more than its budget per day.
 export const PROMOTION_DAILY_BUDGETS_EUROS = [5, 10, 25, 50] as const;
 export const PROMOTION_DURATIONS_DAYS = [3, 7, 14, 30] as const;
+// A story lasts two days at most, so it has choices of its own.
+export const STORY_PROMOTION_DURATIONS_DAYS = [1, 2] as const;
 
 // One person sees the same promotion at most this many times a day, and
 // counts, and costs, once a day.

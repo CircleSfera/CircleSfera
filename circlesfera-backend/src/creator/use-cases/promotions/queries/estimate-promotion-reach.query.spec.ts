@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { EstimatePromotionReachQuery } from './estimate-promotion-reach.query.js';
 
@@ -6,6 +6,7 @@ describe('EstimatePromotionReachQuery', () => {
   const prisma = {
     $queryRaw: vi.fn(),
     post: { findFirst: vi.fn() },
+    story: { findFirst: vi.fn() },
     user: { findUnique: vi.fn() },
   };
   const cache = { get: vi.fn(), set: vi.fn() };
@@ -223,6 +224,142 @@ describe('EstimatePromotionReachQuery', () => {
           },
         }),
       );
+      expect(
+        await query.execute(5, 7, [], undefined, promoted),
+      ).not.toHaveProperty('endsAt');
     });
+  });
+
+  describe('with the story to promote', () => {
+    const NOW = new Date('2026-06-15T12:00:00Z');
+    const HOUR = 3_600_000;
+    const inHours = (hours: number) => new Date(NOW.getTime() + hours * HOUR);
+    const promoted = { storyId: 'story-1', userId: 'buyer' };
+    const story = (over: Record<string, unknown> = {}) => ({
+      id: 'story-1',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: NOW,
+      deletedAt: null,
+      expiresAt: inHours(20),
+      scheduledStatus: 'PUBLISHED',
+      isCloseFriendsOnly: false,
+      profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+      ...over,
+    });
+    const estimate = (days: number, countries: string[] = []) =>
+      query.execute(5, days, countries, ['es'], promoted);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      cache.get.mockResolvedValue({ ES: { es: 3487 } });
+      prisma.story.findFirst.mockReset();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says when it would end, with the story or before, and reaches the general audience', async () => {
+      prisma.story.findFirst.mockResolvedValue(story());
+      expect(await estimate(1)).toEqual({
+        peopleRange: { from: 2900, to: 3500 },
+        people: 2900,
+        maxShows: 1000,
+        notPromotable: null,
+        endsAt: inHours(20),
+      });
+      expect(cache.get).toHaveBeenCalledWith(
+        'promotions:audience-by-country-and-language:of-age-by-profile',
+      );
+      expect(prisma.story.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'story-1',
+            profile: {
+              userId: 'buyer',
+              isAccountBanned: false,
+              OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: NOW } }],
+            },
+          },
+        }),
+      );
+      expect(prisma.post.findFirst).not.toHaveBeenCalled();
+
+      prisma.story.findFirst.mockResolvedValue(
+        story({ expiresAt: inHours(40) }),
+      );
+      // Also when too few people are there to give a range.
+      expect(await estimate(1, ['MX'])).toMatchObject({
+        peopleRange: null,
+        endsAt: inHours(24),
+      });
+      expect(await estimate(2)).toMatchObject({
+        maxShows: 2000,
+        endsAt: inHours(40),
+      });
+    });
+
+    it.each([
+      ['only the people who allow it, for a sensitive one', { id: 'p' }, true],
+      ['everyone, for any other', null, false],
+    ])(
+      'counts for one that shares a post %s',
+      async (_who, sensitivePost, sensitive) => {
+        prisma.story.findFirst.mockResolvedValue(
+          story({ stickers: [{ kind: 'POST', settings: { postId: 'p' } }] }),
+        );
+        prisma.post.findFirst.mockResolvedValue(sensitivePost);
+
+        expect(await estimate(1)).toEqual({
+          peopleRange: { from: 2900, to: 3500 },
+          people: 2900,
+          maxShows: 1000,
+          notPromotable: null,
+          endsAt: inHours(20),
+        });
+        expect(cache.get).toHaveBeenCalledExactlyOnceWith(
+          `promotions:audience-by-country-and-language:of-age-by-profile${
+            sensitive ? ':sensitive' : ''
+          }`,
+        );
+        // Only a post whose card the story still shows.
+        expect(prisma.post.findFirst).toHaveBeenCalledWith({
+          where: expect.objectContaining({
+            id: { in: ['p'] },
+            contentRating: 'MATURE',
+            visibility: 'PUBLIC',
+            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+          }),
+          select: { id: true },
+        });
+      },
+    );
+
+    it.each([
+      ['somebody else’s', null, 1, 'STORY_NOT_FOUND'],
+      ['ended', { expiresAt: NOW }, 1, 'STORY_NOT_FOUND'],
+      [
+        'for close friends',
+        { isCloseFriendsOnly: true },
+        1,
+        'PROMOTION_CONTENT_NOT_PUBLIC',
+      ],
+      ['held', { moderationStatus: 'FLAGGED' }, 1, 'CONTENT_UNDER_REVIEW'],
+      [
+        'about to end',
+        { expiresAt: new Date(NOW.getTime() + HOUR - 1) },
+        1,
+        'PROMOTION_STORY_ENDING_SOON',
+      ],
+      ['with 20 hours left, for 2 days', {}, 2, 'PROMOTION_LONGER_THAN_STORY'],
+    ])(
+      'says why one %s cannot be promoted, as when buying',
+      async (_what, over, days, notPromotable) => {
+        prisma.story.findFirst.mockResolvedValue(over && story(over));
+        expect(await estimate(days)).toMatchObject({
+          notPromotable,
+          endsAt: null,
+        });
+      },
+    );
   });
 });

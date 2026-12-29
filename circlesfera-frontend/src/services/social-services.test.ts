@@ -874,6 +874,53 @@ const cases: Case[] = [
     ['/creator/promotions/pr1/view'],
   ],
   [
+    'creator.getPromotionAudience of a post',
+    () =>
+      creatorApi.getPromotionAudience({
+        dailyBudget: 5,
+        durationDays: 7,
+        countries: [],
+        languages: ['es', 'en'],
+        postId: 'p1',
+      }),
+    'get',
+    [
+      'creator/promotions/audience',
+      {
+        params: {
+          dailyBudget: 5,
+          durationDays: 7,
+          postId: 'p1',
+          languages: 'es,en',
+        },
+      },
+    ],
+  ],
+  [
+    'creator.getPromotionAudience of a story',
+    () =>
+      creatorApi.getPromotionAudience({
+        dailyBudget: 5,
+        durationDays: 1,
+        countries: ['ES'],
+        languages: ['es'],
+        storyId: 's1',
+      }),
+    'get',
+    [
+      'creator/promotions/audience',
+      {
+        params: {
+          dailyBudget: 5,
+          durationDays: 1,
+          storyId: 's1',
+          languages: 'es',
+          countries: 'ES',
+        },
+      },
+    ],
+  ],
+  [
     'creator.createPromotion',
     () =>
       creatorApi.createPromotion({

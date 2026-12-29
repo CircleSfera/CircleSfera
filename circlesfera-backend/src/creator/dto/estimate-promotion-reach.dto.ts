@@ -15,11 +15,13 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateBy,
 } from 'class-validator';
+import { PROMOTION_DAILY_BUDGETS_EUROS } from '../../common/constants/promotion.constants.js';
 import {
-  PROMOTION_DAILY_BUDGETS_EUROS,
-  PROMOTION_DURATIONS_DAYS,
-} from '../../common/constants/promotion.constants.js';
+  ALL_PROMOTION_DURATIONS_DAYS,
+  IsDurationOnSale,
+} from './promotion-duration.validator.js';
 
 // A list comes in the query as one text separated by commas.
 const listOf =
@@ -39,9 +41,12 @@ export class EstimatePromotionReachDto {
   @IsIn(PROMOTION_DAILY_BUDGETS_EUROS)
   dailyBudget!: number;
 
-  @ApiProperty({ required: true, enum: PROMOTION_DURATIONS_DAYS })
+  // 1 or 2 days with a story, 3 or more otherwise.
+  @ApiProperty({ required: true, enum: ALL_PROMOTION_DURATIONS_DAYS })
   @Type(() => Number)
-  @IsIn(PROMOTION_DURATIONS_DAYS)
+  @IsDurationOnSale<EstimatePromotionReachDto>(
+    (dto) => dto.storyId !== undefined,
+  )
   durationDays!: number;
 
   // Countries separated by commas, from the closed list; none for everywhere.
@@ -71,4 +76,21 @@ export class EstimatePromotionReachDto {
   @IsNotEmpty()
   @MaxLength(64)
   postId?: string;
+
+  // Or the story, one's own: never both.
+  @ApiProperty({ required: false, type: () => String, maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  @ValidateBy({
+    name: 'isOnlyTarget',
+    validator: {
+      validate: (_value, args) =>
+        (args?.object as EstimatePromotionReachDto | undefined)?.postId ===
+        undefined,
+      defaultMessage: () => 'postId and storyId cannot be given together',
+    },
+  })
+  storyId?: string;
 }

@@ -52,18 +52,23 @@ export class FeedController {
     );
   }
 
-  // The ads to show between the stories of one person and the next.
+  // The ads and promoted stories to show between the stories of one person and
+  // the next: a promoted story says isStory, an ad is a post.
   @Get('between-stories')
   @MemberAllowed('browse')
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getBetweenStories(
     @CurrentUser() user: CurrentUserData,
-    @Query() { places }: BetweenStoriesDto,
+    @Query() { places, watching }: BetweenStoriesDto,
   ) {
     if (!isShownPaid(user)) return { data: [] };
     return {
-      data: await this.feedService.betweenStories(user.profileId, places),
+      data: await this.feedService.betweenStories(
+        user.profileId,
+        places,
+        watching,
+      ),
     };
   }
 

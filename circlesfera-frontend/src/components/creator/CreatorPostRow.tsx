@@ -23,7 +23,16 @@ export default function CreatorPostRow({ post, onOpen, onPromote }: Props) {
     <CreatorRow
       mediaShape={postThumbShape(post.type)}
       media={
-        post.media?.[0] ? (
+        post.media?.[0]?.type === 'video' ? (
+          // The address of a video is not a picture: its first frame shows.
+          <video
+            src={post.media[0].url}
+            muted
+            playsInline
+            preload="metadata"
+            className="w-full h-full object-cover"
+          />
+        ) : post.media?.[0] ? (
           <img
             src={post.media[0].url}
             className="w-full h-full object-cover"

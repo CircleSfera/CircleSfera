@@ -24,6 +24,7 @@ function makePrisma() {
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    story: { findUnique: vi.fn() },
     profile: { findFirst: vi.fn(), findMany: vi.fn() },
     profileStrike: { findFirst: vi.fn(), findUnique: vi.fn() },
     riskCase: { findFirst: vi.fn(), findUnique: vi.fn() },
@@ -657,11 +658,39 @@ describe('AppealsService.update — effects and notices', () => {
     },
   );
 
-  it('falls back to the first Profile when the promotion or its post is gone', async () => {
+  it('tells the outcome of the appeal of a promoted story to the Profile of the story', async () => {
+    t.prisma.appeal.findUnique.mockResolvedValue(
+      stored({ targetType: 'PROMOTION_REJECTION', targetId: 'promo-1' }),
+    );
+    t.prisma.promotion.findUnique.mockResolvedValue({
+      targetType: 'STORY',
+      targetId: 'story-9',
+    });
+    t.prisma.post.findUnique.mockResolvedValue(null);
+    t.prisma.story.findUnique.mockResolvedValue({ profileId: 'p-shop' });
+
+    await t.service.update(
+      'appeal-1',
+      { status: 'REJECTED' } as never,
+      'admin-1',
+    );
+
+    expect(t.prisma.story.findUnique).toHaveBeenCalledWith({
+      where: { id: 'story-9' },
+      select: { profileId: true },
+    });
+    expect(t.notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientId: 'p-shop' }),
+    );
+  });
+
+  it('falls back to the first Profile when the promotion or what it promoted is gone', async () => {
     t.prisma.profile.findFirst.mockResolvedValue({ id: 'p-first' });
+    t.prisma.story.findUnique.mockResolvedValue(null);
     for (const [promotion, post] of [
       [null, null],
       [{ targetId: 'post-9' }, null],
+      [{ targetType: 'STORY', targetId: 'story-9' }, null],
     ]) {
       t.notifications.create.mockClear();
       t.prisma.appeal.findUnique.mockResolvedValue(

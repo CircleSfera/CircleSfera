@@ -11,9 +11,11 @@ interface Props {
   username: string;
   countries: string[];
   languages?: AdLanguage[];
+  /** What is promoted is a story, not a post. */
+  isStory?: boolean;
 }
 
-// Why a promoted post is shown: who paid for it and where it is aimed. The
+// Why a promoted post or story is shown: who paid for it and where it is aimed. The
 // country and the language of the app are the only rules; nothing about the
 // viewer's interests or activity.
 export default function WhyPromotedDialog({
@@ -22,6 +24,7 @@ export default function WhyPromotedDialog({
   username,
   countries,
   languages,
+  isStory = false,
 }: Props) {
   const { t, i18n } = useTranslation();
   const names = countries.map((code) => countryName(code, i18n.language));
@@ -33,7 +36,11 @@ export default function WhyPromotedDialog({
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={t('post.why.title')}>
       <div className="space-y-3 text-sm text-white/80 leading-relaxed">
-        <p>{t('post.why.paid_by', { username })}</p>
+        <p>
+          {isStory
+            ? t('post.why.paid_by_story', { username })
+            : t('post.why.paid_by', { username })}
+        </p>
         <p>
           {names.length > 0
             ? t('post.why.countries', { list })
@@ -43,7 +50,11 @@ export default function WhyPromotedDialog({
               ` ${t('post.why.language', { language: languageName(code, i18n.language) })}`,
           )}
         </p>
-        <p>{t('post.why.nothing_else')}</p>
+        <p>
+          {isStory
+            ? t('post.why.nothing_else_story')
+            : t('post.why.nothing_else')}
+        </p>
         <p className="text-white/60">
           {t('post.why.your_country')}{' '}
           <Link

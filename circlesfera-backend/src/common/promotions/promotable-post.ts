@@ -11,7 +11,13 @@ export const PROMOTABLE_POST_SELECT = {
   scheduledStatus: true,
   visibility: true,
   contentRating: true,
-  profile: { select: { privacyLevel: true, isAccountBanned: true } },
+  profile: {
+    select: {
+      privacyLevel: true,
+      isAccountBanned: true,
+      suspendedUntil: true,
+    },
+  },
 } as const satisfies Prisma.PostSelect;
 
 export type PromotablePost = Prisma.PostGetPayload<{

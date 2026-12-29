@@ -3,25 +3,36 @@ import { Flag, Info, MoreHorizontal, UserX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useHideAdvertiser } from '../../hooks/useHideAdvertiser';
-import type { Post } from '../../types';
+import type { Post, Story } from '../../types';
+import { payerOf } from '../../utils/storyAds';
 import ReportModal from '../modals/ReportModal';
 import AdStrip from '../post/AdStrip';
 import WhyAdDialog from '../post/WhyAdDialog';
+import WhyPromotedDialog from '../post/WhyPromotedDialog';
 import { OptionRow, OptionsSheet } from '../sheets/OptionsSheet';
 import UserAvatar from '../UserAvatar';
+import VerificationBadge, {
+  type VerificationLevel,
+} from '../VerificationBadge';
 
-/** What is open over an ad between stories, which waits meanwhile. */
-export type StoryAdPanel = 'menu' | 'why' | 'report';
+/**
+ * What is open over an ad, or a promoted story, between stories, which waits
+ * meanwhile.
+ */
+export type StoryPaidPanel = 'menu' | 'why' | 'report';
 
 interface HeaderProps {
-  post: Post;
-  onOpenPanel: (panel: StoryAdPanel) => void;
+  story: Story;
+  onOpenPanel: (panel: StoryPaidPanel) => void;
 }
 
-/** Whose ad it is, and that it is one, which opens why it is shown. */
-export function StoryAdHeader({ post, onOpenPanel }: HeaderProps) {
+/**
+ * Whose ad or promoted story it is, and that it is one, which opens why it is
+ * shown.
+ */
+export function StoryPaidHeader({ story, onOpenPanel }: HeaderProps) {
   const { t } = useTranslation();
-  const { profile } = post;
+  const { profile, adPost } = story;
   return (
     <div className="flex min-w-0 items-center gap-3 pointer-events-auto">
       <Link
@@ -41,24 +52,30 @@ export function StoryAdHeader({ post, onOpenPanel }: HeaderProps) {
       <div className="flex min-w-0 flex-col">
         <Link
           to={`/${profile.username}`}
-          className="inline-flex min-h-11 -my-3 items-center text-white font-semibold text-[15px] leading-tight drop-shadow-lg"
+          className="inline-flex min-h-11 -my-3 items-center gap-1 text-white font-semibold text-[15px] leading-tight drop-shadow-lg"
         >
           <span className="truncate">{profile.username}</span>
+          {!adPost && (
+            <VerificationBadge
+              level={profile.verificationLevel as VerificationLevel}
+              size={14}
+            />
+          )}
         </Link>
         <button
           type="button"
           onClick={() => onOpenPanel('why')}
-          aria-label={t('post.ad.why_open')}
-          className="min-h-11 -my-3 self-start text-white/80 text-[13px] font-medium leading-tight drop-shadow-lg hover:text-white"
+          aria-label={t(adPost ? 'post.ad.why_open' : 'post.why.open')}
+          className="min-h-11 -my-3 self-start text-white text-[13px] font-medium leading-tight drop-shadow-lg"
         >
-          {t('post.ad.label')}
+          {t(adPost ? 'post.ad.label' : 'post.header.promoted')}
         </button>
       </div>
     </div>
   );
 }
 
-export function StoryAdMenuButton({ onOpen }: { onOpen: () => void }) {
+export function StoryPaidMenuButton({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
@@ -95,24 +112,25 @@ export function StoryAdFooter({
 }
 
 /** Its options, why it is shown, and a report of it. */
-export function StoryAdPanels({
-  post,
-  ad,
+export function StoryPaidPanels({
+  story,
   panel,
   onChange,
   onHidden,
 }: {
-  post: Post;
-  ad: ShownAd;
-  panel: StoryAdPanel | null;
-  onChange: (panel: StoryAdPanel | null) => void;
-  // Its advertiser was hidden: it is not to be watched any longer.
-  onHidden: () => void;
+  story: Story;
+  panel: StoryPaidPanel | null;
+  onChange: (panel: StoryPaidPanel | null) => void;
+  // Whoever pays for it was hidden: it is not to be watched any longer.
+  onHidden: (payer: string) => void;
 }) {
   const { t } = useTranslation();
   const { hideAdvertiser } = useHideAdvertiser();
   const close = () => onChange(null);
-  const username = post.profile.username ?? '';
+  const { adPost } = story;
+  const username = story.profile.username ?? '';
+  const payer = payerOf(story);
+  if (!payer) return null;
   return (
     <>
       <OptionsSheet
@@ -131,8 +149,8 @@ export function StoryAdPanels({
             label={t('post.menu.hide_advertiser', { username })}
             onClick={() => {
               close();
-              hideAdvertiser({ profileId: post.profileId, username });
-              onHidden();
+              hideAdvertiser({ profileId: payer, username, isStory: !adPost });
+              onHidden(payer);
             }}
           />
           <OptionRow
@@ -143,12 +161,23 @@ export function StoryAdPanels({
           />
         </div>
       </OptionsSheet>
-      <WhyAdDialog ad={ad} isOpen={panel === 'why'} onClose={close} />
+      {adPost?.ad ? (
+        <WhyAdDialog ad={adPost.ad} isOpen={panel === 'why'} onClose={close} />
+      ) : (
+        <WhyPromotedDialog
+          isStory
+          isOpen={panel === 'why'}
+          onClose={close}
+          username={username}
+          countries={story.promotionCountries ?? []}
+          languages={story.promotionLanguages}
+        />
+      )}
       <ReportModal
         isOpen={panel === 'report'}
         onClose={close}
-        targetType="POST"
-        targetId={post.id}
+        targetType={adPost ? 'POST' : 'STORY'}
+        targetId={adPost?.id ?? story.id}
       />
     </>
   );

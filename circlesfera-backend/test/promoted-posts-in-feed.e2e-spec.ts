@@ -34,6 +34,7 @@ const feed = new FeedService(
       } as never),
     ),
   ),
+  {} as never,
 );
 
 describe('Promoted posts in the feed (e2e)', () => {
@@ -43,9 +44,10 @@ describe('Promoted posts in the feed (e2e)', () => {
   // What this file puts on sale, and what of it this person is shown.
   const onSale = new Set<string>();
   const shown: string[] = [];
+  let viewer: { userId: string; profileId: string };
   let viewerId: string;
   let viewerUserId: string;
-  let advertiser: { userId: string; profileId: string };
+  let advertiser: typeof viewer;
 
   async function person() {
     const user = await createUser(prisma, {
@@ -95,7 +97,7 @@ describe('Promoted posts in the feed (e2e)', () => {
   };
 
   beforeAll(async () => {
-    const viewer = await person();
+    viewer = await person();
     viewerId = viewer.profileId;
     viewerUserId = viewer.userId;
     await prisma.userSettings.update({
@@ -188,7 +190,7 @@ describe('Promoted posts in the feed (e2e)', () => {
 
     await hidden.hide(viewerUserId, other.profileId);
     expect(await promotedIn()).toEqual(shown);
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: false,
     });
 
@@ -201,11 +203,11 @@ describe('Promoted posts in the feed (e2e)', () => {
         data: { languages },
       });
     await speaks(['en']);
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: false,
     });
     await speaks(['es']);
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: true,
     });
     await prisma.promotion.delete({ where: { id: promotionId } });
@@ -223,14 +225,14 @@ describe('Promoted posts in the feed (e2e)', () => {
     const stranger = await person();
 
     // Not shown yet: neither is counted.
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: false,
     });
     expect(await promotedIn()).toEqual([...shown, promotionId].sort());
     // Its post deleted, or its author's account closed, while this person
     // still has it on screen: not counted, so not charged either.
     const refused = async () => {
-      expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      expect(await views.recordView(promotionId, viewer)).toEqual({
         success: false,
       });
       const { reach } = await prisma.promotion.findUniqueOrThrow({
@@ -246,16 +248,25 @@ describe('Promoted posts in the feed (e2e)', () => {
         where: { id: advertiser.userId },
         data: { isActive },
       });
+    const suspended = (suspendedUntil: Date | null) =>
+      prisma.profile.update({
+        where: { id: advertiser.profileId },
+        data: { suspendedUntil },
+      });
     await deleted(new Date());
     await refused();
     await deleted(null);
     await open(false);
     await refused();
     await open(true);
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    await suspended(new Date(Date.now() + 86_400_000));
+    expect(await promotedIn()).toEqual([]);
+    await refused();
+    await suspended(null);
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: true,
     });
-    expect(await views.recordView(promotionId, stranger.userId)).toEqual({
+    expect(await views.recordView(promotionId, stranger)).toEqual({
       success: false,
     });
 
@@ -287,7 +298,7 @@ describe('Promoted posts in the feed (e2e)', () => {
       where: { promotionId },
       data: { day: new Date(Date.now() - 86_400_000) },
     });
-    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: false,
     });
   });

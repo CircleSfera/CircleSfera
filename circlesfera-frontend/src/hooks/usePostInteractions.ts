@@ -1,11 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { bookmarksApi, creatorApi, postsApi } from '../services';
+import { bookmarksApi, postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
 import { telemetry } from '../utils/telemetry';
-import { tellOnceADay } from '../utils/tellOnceADay';
 import { useAdEvents } from './useAdEvents';
+import {
+  isPromotionShown,
+  PROMOTION_SHOWN_AT,
+  usePromotionEvents,
+} from './usePromotionEvents';
 import { usePromotionsOnSale } from './usePromotionsOnSale';
 
 export function usePostInteractions(post: Post) {
@@ -37,21 +41,14 @@ export function usePostInteractions(post: Post) {
   const [isDeleted, setIsDeleted] = useState(false);
 
   const postRef = useRef<HTMLDivElement>(null);
-  // The promotion, and the day, whose view, and whose click, was told: another one
-  // shown in the same place is told anew.
-  const viewRecorded = useRef<string | null>(null);
-  const clickRecorded = useRef<string | null>(null);
+  const { recordShown, recordOpened: recordPromotionOpened } =
+    usePromotionEvents(post.isPromoted ? post.promotionId : undefined);
   const recordAdOpened = useAdEvents(postRef, post.ad);
   // Told as the person opens a promoted post, its author or a link of it; the
   // server counts one a day.
   const recordOpened = () => {
     recordAdOpened();
-    if (!post.isPromoted || !post.promotionId) return;
-    tellOnceADay(
-      clickRecorded,
-      post.promotionId,
-      creatorApi.recordPromotionClick,
-    );
+    recordPromotionOpened();
   };
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -60,6 +57,7 @@ export function usePostInteractions(post: Post) {
     let visibleStartTime = 0;
     const observer = new IntersectionObserver(
       (entries) => {
+        if (entries.some(isPromotionShown)) recordShown();
         const [entry] = entries;
         if (entry.isIntersecting) {
           visibleStartTime = Date.now();
@@ -68,14 +66,6 @@ export function usePostInteractions(post: Post) {
             targetId: post.id,
             targetType: 'POST',
           });
-
-          if (post.isPromoted && post.promotionId) {
-            tellOnceADay(
-              viewRecorded,
-              post.promotionId,
-              creatorApi.recordPromotionView,
-            );
-          }
         } else if (visibleStartTime > 0) {
           const duration = Date.now() - visibleStartTime;
           if (duration > 500) {
@@ -89,7 +79,7 @@ export function usePostInteractions(post: Post) {
           visibleStartTime = 0;
         }
       },
-      { threshold: 0.3 },
+      { threshold: PROMOTION_SHOWN_AT },
     );
 
     if (postRef.current) {
@@ -110,7 +100,7 @@ export function usePostInteractions(post: Post) {
         }
       }
     };
-  }, [post.id, post.isPromoted, post.promotionId]);
+  }, [post.id, recordShown]);
 
   const { data: bookmarkData } = useQuery({
     queryKey: ['bookmark', post.id],

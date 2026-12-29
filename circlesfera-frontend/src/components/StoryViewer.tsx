@@ -12,13 +12,15 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { STORY_MAX_DURATION_SEC } from '../constants/uploadLimits';
 import { useAdEvents } from '../hooks/useAdEvents';
+import { useShownPromotion } from '../hooks/usePromotionEvents';
+import { usePromotionsOnSale } from '../hooks/usePromotionsOnSale';
 import { useStoryPlayback } from '../hooks/useStoryPlayback';
 import { useStoryPress } from '../hooks/useStoryPress';
 import { chatApi, storiesApi } from '../services';
@@ -28,7 +30,7 @@ import type { Story, UserWithProfile } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
 import { useTabLeftBehind } from '../utils/sharedSession';
-import { adPlaces, withAds } from '../utils/storyAds';
+import { adPlaces, payerOf, withAds } from '../utils/storyAds';
 import { firstToSee, storiesOfPerson } from '../utils/storyOrder';
 import { placementOf, placementOfSticker } from '../utils/storySticker';
 import { parseFilter } from '../utils/styleUtils';
@@ -59,16 +61,19 @@ import { StoryDeleteConfirm } from './StoryDeleteConfirm';
 import { StoryViewersSheet } from './StoryViewersSheet';
 import {
   StoryAdFooter,
-  StoryAdHeader,
-  StoryAdMenuButton,
-  type StoryAdPanel,
-  StoryAdPanels,
+  StoryPaidHeader,
+  StoryPaidMenuButton,
+  type StoryPaidPanel,
+  StoryPaidPanels,
 } from './story/StoryAdParts';
 import { buildMentionElement } from './story/storyComposer.append';
 import { storyStartRoute } from './story/storyStart';
 import UserAvatar from './UserAvatar';
 import { Button } from './ui';
 import VerificationBadge, { type VerificationLevel } from './VerificationBadge';
+
+// Loaded when it is opened: few who watch stories promote one.
+const PromoteModal = lazy(() => import('./creator/PromoteModal'));
 
 const STORY_IMAGE_DURATION_MS = 5000;
 /** How often it is checked that something is still being written, in ms. */
@@ -109,7 +114,10 @@ interface StoryViewerProps {
   stories: Story[];
   initialIndex: number;
   onClose: () => void;
-  /** Whether ads may play between one person's stories and the next's. */
+  /**
+   * Whether ads and promoted stories may play between one person's stories and
+   * the next's.
+   */
   adsBetween?: boolean;
 }
 
@@ -123,17 +131,20 @@ export default function StoryViewer({
   const profile = useAuthStore((state) => state.profile);
   const queryClient = useQueryClient();
 
-  // The stories, with the ads between them once they have come. What is open
-  // over an ad.
+  // The stories, with the ads and the promoted stories between them once they
+  // have come. What is open over one of these.
   const [withThem, setWithThem] = useState<{ of: Story[]; all: Story[] }>();
   const stories = withThem?.of === opened ? withThem.all : opened;
-  const [adPanel, setAdPanel] = useState<StoryAdPanel | null>(null);
-  // The ads whose advertiser was hidden: they are passed over both ways. One
-  // is never the first nor the last.
-  const passedOver = useRef(new Set<string>());
+  const [paidPanel, setPaidPanel] = useState<StoryPaidPanel | null>(null);
+  // Who was hidden with all they pay for: it is passed over both ways. What is
+  // paid for is never the first nor the last, nor next to another.
+  const hiddenPayers = useRef(new Set<string>());
+  const isPassedOver = (story: Story) =>
+    hiddenPayers.current.has(payerOf(story) ?? '');
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [viewers, setViewers] = useState<UserWithProfile[]>([]);
+  const [showPromote, setShowPromote] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [isLoadingViewers, setIsLoadingViewers] = useState(false);
   const [reactions, setReactions] = useState<
@@ -159,7 +170,11 @@ export default function StoryViewer({
   // A link of the story being opened: the story waits meanwhile.
   const [leaving, setLeaving] = useState<StoryLink | null>(null);
   const isModalOpen =
-    showDeleteConfirm || showViewers || leaving !== null || adPanel !== null;
+    showDeleteConfirm ||
+    showPromote ||
+    showViewers ||
+    leaving !== null ||
+    paidPanel !== null;
   // Writing a reply, or the answer to a question.
   const [isWriting, setIsWriting] = useState(false);
   const press = useStoryPress((side) => {
@@ -202,22 +217,26 @@ export default function StoryViewer({
     },
     // Going on to another person starts at their first story not seen.
     getNextIndex: (index) => {
-      const next = passedOver.current.has(stories[index + 1].id)
-        ? index + 2
-        : index + 1;
+      const next = isPassedOver(stories[index + 1]) ? index + 2 : index + 1;
       if (stories[next].profileId === stories[index].profileId) return next;
       const { end } = storiesOfPerson(stories, next);
       return next + firstToSee(stories.slice(next, end));
     },
     getPreviousIndex: (index) =>
-      passedOver.current.has(stories[index - 1].id) ? index - 2 : index - 1,
+      isPassedOver(stories[index - 1]) ? index - 2 : index - 1,
     isPausedOverride: isWaiting,
   });
 
   const currentStory = stories[currentIndex];
   const adPost = currentStory?.adPost;
-  const adFrame = useRef<HTMLDivElement>(null);
-  const recordAdOpened = useAdEvents(adFrame, adPost?.ad);
+  // An ad, or a story someone paid to promote, which is a story in all else.
+  const isPaid = !!currentStory && payerOf(currentStory) !== undefined;
+  const paidFrame = useRef<HTMLDivElement>(null);
+  const recordAdOpened = useAdEvents(paidFrame, adPost?.ad);
+  const recordPromotionOpened = useShownPromotion(
+    paidFrame,
+    currentStory?.isPromoted ? currentStory.promotionId : undefined,
+  );
 
   // Asked for once, as the stories open; without them they play all the same.
   const places = adsBetween
@@ -228,8 +247,13 @@ export default function StoryViewer({
   useEffect(() => {
     if (places === 0) return;
     let closed = false;
+    // Those that play first come first: a list that is too long is cut.
+    const watching = [
+      ...opened.slice(initialIndex),
+      ...opened.slice(0, initialIndex),
+    ].map(({ id }) => id);
     feedApi
-      .getBetweenStories(places)
+      .getBetweenStories(places, watching)
       .then((ads) => {
         if (closed) return;
         const all = withAds(opened, initialIndex, ads, indexNow.current);
@@ -295,6 +319,16 @@ export default function StoryViewer({
     waitingVideo.current = undefined;
   }, [isWaiting, currentId]);
   const isOwner = profile?.id === currentStory?.profileId;
+  // Offered as a post of one's own is, while the story is shown to everyone:
+  // one that ended may still play here, in a highlight or in the archive.
+  const mayPromote = usePromotionsOnSale();
+  const canPromote =
+    mayPromote &&
+    isOwner &&
+    !isPaid &&
+    !currentStory.isCloseFriendsOnly &&
+    (currentStory.scheduledStatus ?? 'PUBLISHED') === 'PUBLISHED' &&
+    new Date(currentStory.expiresAt).getTime() > Date.now();
 
   // Probe video duration for the active story (and prefetch neighbors lightly).
   useEffect(() => {
@@ -549,6 +583,7 @@ export default function StoryViewer({
               total: person.end - person.start,
               username: currentStory.profile?.username,
             })}
+        {isPaid && !adPost && `. ${t('post.header.promoted')}`}
       </div>
       {/* Desktop: the app's flat base colour. Phones: the story itself,
           blurred and dimmed. */}
@@ -599,11 +634,12 @@ export default function StoryViewer({
             animate={{ opacity: 1, scale: 1, x: 0 }}
             exit={{ opacity: 0, scale: 0.95, x: -100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            // Before a link of an ad answers: its author, or where it leads.
+            // Before a link of what is paid for answers: its author, or where
+            // it leads.
             onClickCapture={(e) => {
-              if (adPost && (e.target as HTMLElement).closest('a[href]')) {
-                recordAdOpened();
-              }
+              if (!(e.target as HTMLElement).closest('a[href]')) return;
+              recordAdOpened();
+              recordPromotionOpened();
             }}
             className="relative flex w-full h-full flex-col items-center pt-[env(safe-area-inset-top,0px)] md:w-auto md:h-[88vh] md:max-h-187 md:aspect-9/16 md:pt-0 md:mx-auto"
           >
@@ -611,7 +647,7 @@ export default function StoryViewer({
                 starts under the safe area, and what is left of the screen
                 holds the reply. */}
             <div
-              ref={adPost ? adFrame : undefined}
+              ref={isPaid ? paidFrame : undefined}
               data-testid="story-frame"
               className={`relative isolate shrink-0 overflow-hidden bg-black ${STORY_WIDTH} aspect-9/16 md:aspect-auto md:h-full md:w-full md:rounded-xl md:ring-1 md:ring-white/10 md:shadow-2xl`}
             >
@@ -681,7 +717,13 @@ export default function StoryViewer({
                 );
               })()}
 
-              <div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 to-transparent pointer-events-none z-20" />
+              {/* Deeper over what is paid for: that it is has to be read over
+                  any picture. */}
+              <div
+                className={`absolute inset-x-0 top-0 ${
+                  isPaid ? 'h-40' : 'h-24'
+                } bg-linear-to-b from-black/80 via-black/40 to-transparent pointer-events-none z-20`}
+              />
               <div
                 className={`absolute inset-x-0 bottom-0 ${
                   // An ad has more written over it.
@@ -871,9 +913,12 @@ export default function StoryViewer({
               </div>
 
               {/* Header */}
-              <div className="absolute top-6 left-0 right-0 z-40 px-4 flex items-center justify-between pointer-events-none">
-                {adPost ? (
-                  <StoryAdHeader post={adPost} onOpenPanel={setAdPanel} />
+              <div className="absolute top-6 left-0 right-0 z-40 px-4 flex items-center justify-between gap-3 pointer-events-none">
+                {isPaid ? (
+                  <StoryPaidHeader
+                    story={currentStory}
+                    onOpenPanel={setPaidPanel}
+                  />
                 ) : (
                   <div className="flex items-center gap-3 pointer-events-auto">
                     <div className="ring-1 ring-white/20 rounded-full shadow-lg">
@@ -903,8 +948,8 @@ export default function StoryViewer({
                   </div>
                 )}
                 <div className="flex shrink-0 items-center gap-2.5 pointer-events-auto">
-                  {adPost && (
-                    <StoryAdMenuButton onOpen={() => setAdPanel('menu')} />
+                  {isPaid && (
+                    <StoryPaidMenuButton onOpen={() => setPaidPanel('menu')} />
                   )}
                   <button
                     type="button"
@@ -1029,7 +1074,8 @@ export default function StoryViewer({
                     </AnimatePresence>
                   </div>
                 ) : (
-                  <div className="flex justify-between items-center">
+                  // What does not fit beside the views takes a second line.
+                  <div className="flex flex-wrap items-center gap-3">
                     <Button
                       variant="glass"
                       type="button"
@@ -1046,17 +1092,28 @@ export default function StoryViewer({
                         </span>
                       ) : null}
                     </Button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowDeleteConfirm(true);
-                      }}
-                      aria-label={t('story.delete_this')}
-                      className="text-white bg-black/40 backdrop-blur-xl p-3 rounded-full border border-white/20 hover:bg-red-500/80 hover:border-red-500 transition-all shadow-2xl"
-                    >
-                      <Trash2 size={20} />
-                    </button>
+                    <div className="ml-auto flex items-center gap-3">
+                      {canPromote && (
+                        <Button
+                          variant="glass"
+                          type="button"
+                          onClick={() => setShowPromote(true)}
+                        >
+                          {t('story.promote')}
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowDeleteConfirm(true);
+                        }}
+                        aria-label={t('story.delete_this')}
+                        className="text-white bg-black/40 backdrop-blur-xl p-3 rounded-full border border-white/20 hover:bg-red-500/80 hover:border-red-500 transition-all shadow-2xl"
+                      >
+                        <Trash2 size={20} />
+                      </button>
+                    </div>
                   </div>
                 )}
                 {isOwner && reactions.length > 0 && (
@@ -1079,14 +1136,13 @@ export default function StoryViewer({
           </motion.div>
         </AnimatePresence>
       </div>
-      {adPost?.ad && (
-        <StoryAdPanels
-          post={adPost}
-          ad={adPost.ad}
-          panel={adPanel}
-          onChange={setAdPanel}
-          onHidden={() => {
-            passedOver.current.add(`ad-${adPost.ad?.id}`);
+      {isPaid && (
+        <StoryPaidPanels
+          story={currentStory}
+          panel={paidPanel}
+          onChange={setPaidPanel}
+          onHidden={(payer) => {
+            hiddenPayers.current.add(payer);
             handleNext();
           }}
         />
@@ -1100,10 +1156,34 @@ export default function StoryViewer({
           }}
         />
       )}
+      {showPromote && (
+        <Suspense fallback={null}>
+          <PromoteModal
+            story={{
+              id: currentStory.id,
+              thumbnail:
+                currentStory.thumbnailUrl ||
+                (currentStory.mediaType === 'video'
+                  ? currentStory.url
+                  : currentStory.standardUrl || currentStory.url),
+              isVideo:
+                currentStory.mediaType === 'video' &&
+                !currentStory.thumbnailUrl,
+              expiresAt: currentStory.expiresAt,
+            }}
+            onClose={() => setShowPromote(false)}
+            onToast={(msg, type) => {
+              if (type === 'success') toast.success(msg);
+              else toast.error(msg);
+            }}
+          />
+        </Suspense>
+      )}
       {leaving && currentStory ? (
         <LinkLeaveSheet
           link={leaving}
           storyId={currentStory.id}
+          onOpened={recordPromotionOpened}
           onClose={() => setLeaving(null)}
         />
       ) : null}

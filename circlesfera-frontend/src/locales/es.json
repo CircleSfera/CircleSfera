@@ -1687,10 +1687,12 @@
       "open": "Promocionado. ¿Por qué veo esto?",
       "title": "¿Por qué veo esto?",
       "paid_by": "@{{username}} ha pagado para promocionar esta publicación.",
+      "paid_by_story": "@{{username}} ha pagado para promocionar esta historia.",
       "countries": "Se muestra a personas de {{list}}.",
       "everywhere": "Se muestra a personas de todas partes.",
       "language": "Solo la ven quienes usan la app en {{language}}.",
       "nothing_else": "Las publicaciones promocionadas no se dirigen según tus intereses ni lo que haces en CircleSfera. La misma promoción se te muestra como mucho tres veces al día.",
+      "nothing_else_story": "Las historias promocionadas no se dirigen según tus intereses ni lo que haces en CircleSfera. La misma promoción se te muestra como mucho tres veces al día.",
       "your_country": "Tu país es el que elegiste en ajustes, o desde el que te registraste.",
       "change_country": "Cambiarlo"
     },
@@ -1829,6 +1831,7 @@
     "like": "Me gusta esta historia",
     "position": "Historia {{current}} de {{total}} de {{username}}",
     "delete_this": "Eliminar esta historia",
+    "promote": "Promocionar",
     "you": "Tú",
     "yours": "Tu historia",
     "view_of": "Ver historias de {{username}}",
@@ -3034,18 +3037,26 @@
       "ctr": "Tasa de clics",
       "kind_post": "publicación",
       "kind_frame": "frame",
+      "kind_story": "historia",
       "days_left_one": "queda {{count}} día",
       "days_left_other": "quedan {{count}} días",
+      "ends_on": "termina el {{date}}",
       "left": "Quedan {{amount}}",
       "reached_one": "{{formatted}} persona alcanzada",
       "reached_other": "{{formatted}} personas alcanzadas",
       "open_this": "Abrir la campaña: {{name}}",
       "not_shown": {
         "PAYMENT_DISPUTED": "Ahora no se muestra a nadie, porque el banco tiene el pago en disputa. Volverá a mostrarse si el pago se mantiene. Si para entonces ya ha terminado, se te devuelve el presupuesto que no se ha usado. Si el banco devuelve el dinero, la campaña termina.",
+        "PROFILE_SUSPENDED": "Ahora no se muestra a nadie, porque el perfil está suspendido. Volverá a mostrarse cuando acabe la suspensión, si la campaña no ha terminado para entonces. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
         "state": "Sin mostrarse",
         "POST_NOT_FOUND": "Ahora no se muestra a nadie, porque la publicación ya no está disponible. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
         "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la publicación se está revisando. Volverá a mostrarse en cuanto termine.",
-        "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado."
+        "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado.",
+        "story": {
+          "STORY_NOT_FOUND": "Ahora no se muestra a nadie, porque la historia ha terminado o ya no está disponible. El presupuesto que no se ha usado se te devuelve cuando acabe la campaña, o antes si la cancelas.",
+          "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la historia se está revisando. Volverá a mostrarse en cuanto termine.",
+          "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque no todo el mundo puede ver la historia. Si tu perfil es privado, hazlo público para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado."
+        }
       },
       "state": {
         "PENDING": "Pendiente de pago",
@@ -3379,6 +3390,15 @@
       "pay": "Pagar {{total}} y promocionar",
       "terms": "Al promocionar aceptas el <terms>apartado 8 de los Términos</terms>, sobre promociones.",
       "no_posts": "Todavía no tienes publicaciones que promocionar.",
+      "story": {
+        "title": "Promocionar una historia",
+        "not_public": "Solo se puede promocionar una historia que pueda ver todo el mundo, de un perfil público.",
+        "only_one_day": "A esta historia le quedan 24 horas o menos: solo se puede promocionar 1 día.",
+        "ends_with_it": "Lo pagas ahora, una sola vez. Termina con la historia, el {{date}}, o antes si se gasta el presupuesto.",
+        "ends_on": "Lo pagas ahora, una sola vez. Termina el {{date}}, o antes si se gasta el presupuesto.",
+        "ends_first_one": "Lo pagas ahora, una sola vez. Termina cuando se gasta el presupuesto, al cabo de {{count}} día o con la historia, lo que ocurra antes.",
+        "ends_first_other": "Lo pagas ahora, una sola vez. Termina cuando se gasta el presupuesto, al cabo de {{count}} días o con la historia, lo que ocurra antes."
+      },
       "days_one": "{{count}} día",
       "days_other": "{{count}} días"
     },
@@ -4960,6 +4980,8 @@
       "PROMOTION_CHANGED": "La promoción ha cambiado mientras tanto. Vuelve a abrirla.",
       "PROMOTION_CLOSED": "Esta promoción ya no se puede cambiar.",
       "PROMOTION_END_DATE_PAST": "Elige una fecha de fin que no haya pasado.",
+      "PROMOTION_STORY_ENDING_SOON": "A esta historia le queda menos de una hora. Ya no se puede promocionar.",
+      "PROMOTION_LONGER_THAN_STORY": "A esta historia le quedan 24 horas o menos. Elige 1 día.",
       "PROMOTION_REFUND_FAILED": "No hemos podido terminar la devolución, así que la promoción no se ha cancelado. Inténtalo de nuevo.",
       "SIGN_IN_EMAIL_TAKEN": "Ese correo ya se usa para entrar. Elige otro.",
       "SIGN_IN_PROOF_INVALID": "La contraseña no es correcta.",
@@ -5089,10 +5111,11 @@
   },
   "hiddenAdvertisers": {
     "title": "Anunciantes ocultos",
-    "description": "No te mostramos sus anuncios ni sus publicaciones promocionadas en ninguno de tus perfiles. Lo demás que publiquen no cambia.",
+    "description": "No te mostramos sus anuncios ni sus publicaciones o historias promocionadas en ninguno de tus perfiles. Lo demás que publiquen no cambia.",
     "none": "No has ocultado a ningún anunciante. Puedes hacerlo desde el menú de cualquier anuncio.",
     "load_error": "No se han podido cargar los anunciantes que ocultaste.",
     "hidden": "Ya no verás anuncios ni publicaciones promocionadas de {{username}}. Puedes cambiarlo en Ajustes > Anuncios.",
+    "hidden_story": "Ya no verás anuncios ni historias o publicaciones promocionadas de {{username}}. Puedes cambiarlo en Ajustes > Anuncios.",
     "show": "Mostrar",
     "hide_error": "No se ha podido ocultar al anunciante. Inténtalo de nuevo.",
     "shown": "Vuelves a ver los anuncios de {{username}}",

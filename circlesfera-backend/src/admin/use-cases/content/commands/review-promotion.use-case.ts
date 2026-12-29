@@ -103,7 +103,13 @@ export class ReviewPromotionUseCase {
       await this.notificationsService.create({
         recipientId,
         type: NotificationType.MODERATION,
-        notice: { key: 'promotion_rejected', rule, reason, ...refund },
+        notice: {
+          key: 'promotion_rejected',
+          rule,
+          reason,
+          ...(rejected.targetType === 'STORY' && { ofStory: true }),
+          ...refund,
+        },
         // About the promotion, not the post: a rejection is appealed as
         // the promotion's, never as a post removed.
         targetType: 'promotion_rejected',

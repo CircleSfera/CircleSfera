@@ -101,6 +101,12 @@ export default function PromotionsTab({ onToast }: Props) {
   const promos = data?.data || [];
   const selectedPromo = promos.find((p) => p.id === selectedPromoId);
 
+  // What is promoted, in words: a post, a story or a Profile.
+  const kindOf = (promo: AdminPromotion) =>
+    t(`admin.promotions.kind.${promo.targetType}`, {
+      defaultValue: promo.targetType,
+    });
+
   const isFiltered = debouncedSearch.length > 0 || statusFilter.length > 0;
 
   const clearFilters = () => {
@@ -217,14 +223,17 @@ export default function PromotionsTab({ onToast }: Props) {
                     onClick={() => setSelectedPromoId(promo.id)}
                     selected={selectedPromoId === promo.id}
                     title={`@${promo.user?.profile?.username || '—'}`}
-                    subtitle={t('admin.promotions.reach_estimate', {
-                      budget: formatCents(
-                        promo.budgetCents,
-                        i18n.language,
-                        promo.currency,
-                      ),
-                      reach: formatNumber(promo.reach, i18n.language),
-                    })}
+                    subtitle={`${kindOf(promo)} · ${t(
+                      'admin.promotions.reach_estimate',
+                      {
+                        budget: formatCents(
+                          promo.budgetCents,
+                          i18n.language,
+                          promo.currency,
+                        ),
+                        reach: formatNumber(promo.reach, i18n.language),
+                      },
+                    )}`}
                     badge={
                       <StatusBadge
                         status={promo.status}
@@ -239,6 +248,10 @@ export default function PromotionsTab({ onToast }: Props) {
                           promo.target?.media?.[0]?.thumbnailUrl ||
                           promo.target?.media?.[0]?.url ||
                           promo.target?.url
+                        }
+                        video={
+                          promo.target?.media?.[0]?.type === 'video' &&
+                          !promo.target.media[0].thumbnailUrl
                         }
                         shape={
                           promo.targetType === 'STORY'
@@ -378,13 +391,19 @@ export default function PromotionsTab({ onToast }: Props) {
                   <div className="w-full max-w-md">
                     <p className="text-xs font-semibold text-white/60 mb-2">
                       {t('admin.promotions.promoted_type', {
-                        type: selectedPromo.targetType,
+                        type: kindOf(selectedPromo),
                       })}
                     </p>
                     <div className="bg-black/40 rounded-lg overflow-hidden">
                       {selectedPromo.target?.media &&
                         selectedPromo.target.media.length > 0 && (
-                          <div className="relative mx-auto aspect-4/5 bg-black max-h-[min(60vh,28rem)]">
+                          <div
+                            className={`relative mx-auto bg-black max-h-[min(60vh,28rem)] ${
+                              selectedPromo.targetType === 'STORY'
+                                ? 'aspect-9/16'
+                                : 'aspect-4/5'
+                            }`}
+                          >
                             {selectedPromo.target.media[0].type?.includes(
                               'video',
                             ) ? (
@@ -410,19 +429,25 @@ export default function PromotionsTab({ onToast }: Props) {
                           </div>
                         )}
 
-                      <div className="px-1 py-3">
-                        {selectedPromo.target?.caption ||
-                        selectedPromo.target?.text ? (
-                          <p className="text-white text-sm whitespace-pre-wrap leading-relaxed">
-                            {selectedPromo.target.caption ||
-                              selectedPromo.target.text}
-                          </p>
-                        ) : (
-                          <p className="text-white/60 text-sm italic">
-                            {t('admin.promotions.no_description')}
-                          </p>
-                        )}
-                      </div>
+                      {/* A story has no text of its own, unless it is gone. */}
+                      {(selectedPromo.targetType !== 'STORY' ||
+                        !selectedPromo.target) && (
+                        <div className="px-1 py-3">
+                          {selectedPromo.target?.caption ? (
+                            <p className="text-white text-sm whitespace-pre-wrap leading-relaxed">
+                              {selectedPromo.target.caption}
+                            </p>
+                          ) : (
+                            <p className="text-white/60 text-sm italic">
+                              {t(
+                                selectedPromo.targetType === 'STORY'
+                                  ? 'admin.promotions.story_gone'
+                                  : 'admin.promotions.no_description',
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

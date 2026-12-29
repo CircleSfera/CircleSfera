@@ -2,6 +2,11 @@ import { ErrorCode } from '@circlesfera/shared';
 import { describe, expect, it } from 'vitest';
 import { type PromotablePost, whyNotPromotable } from './promotable-post.js';
 
+const profile: PromotablePost['profile'] = {
+  privacyLevel: 'PUBLIC',
+  isAccountBanned: false,
+  suspendedUntil: null,
+};
 const post = (over: Partial<PromotablePost> = {}): PromotablePost => ({
   id: 'post-1',
   moderationStatus: 'VISIBLE',
@@ -11,7 +16,7 @@ const post = (over: Partial<PromotablePost> = {}): PromotablePost => ({
   scheduledStatus: 'PUBLISHED',
   visibility: 'PUBLIC',
   contentRating: 'GENERAL',
-  profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+  profile,
   ...over,
 });
 
@@ -28,7 +33,7 @@ describe('whyNotPromotable', () => {
     ['one archived', post({ archivedAt: new Date() })],
     [
       'one of a banned Profile',
-      post({ profile: { privacyLevel: 'PUBLIC', isAccountBanned: true } }),
+      post({ profile: { ...profile, isAccountBanned: true } }),
     ],
     [
       'one deleted while it waited for the check',
@@ -51,7 +56,7 @@ describe('whyNotPromotable', () => {
     ['not published yet', post({ scheduledStatus: 'SCHEDULED' })],
     [
       'of a private Profile',
-      post({ profile: { privacyLevel: 'PRIVATE', isAccountBanned: false } }),
+      post({ profile: { ...profile, privacyLevel: 'PRIVATE' } }),
     ],
   ])('says one %s is not public', (_what, given) => {
     expect(whyNotPromotable(given)).toBe(
