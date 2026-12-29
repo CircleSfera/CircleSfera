@@ -156,6 +156,8 @@ export interface EmailCopy {
     subject: string;
     title: string;
     body: string;
+    // When a lower-priced plan comes that day instead.
+    bodyNext: string;
     button: string;
   };
   // The person withdrew from the contract within 14 days: the plan ended at
@@ -357,6 +359,8 @@ const en: EmailCopy = {
     subject: 'Your {plan} plan continues',
     title: 'Plan resumed',
     body: 'You resumed the <strong>{plan}</strong> plan of @{username}. It is no longer cancelled: it renews on <strong>{date}</strong> as before, and nothing was charged today.<br><br>If you did not resume it, write to support@circlesfera.com.',
+    bodyNext:
+      'You resumed the plan of @{username}, <strong>{plan}</strong>. It is no longer cancelled: on <strong>{date}</strong> it moves to <strong>{next}</strong>, as you asked, and nothing was charged today.<br><br>If you did not resume it, write to support@circlesfera.com.',
     button: 'See my plan',
   },
   planWithdrawn: {
@@ -564,6 +568,8 @@ const es: EmailCopy = {
     subject: 'Tu plan {plan} continúa',
     title: 'Plan reanudado',
     body: 'Has reanudado el plan <strong>{plan}</strong> de @{username}. Ya no está cancelado: se renueva el <strong>{date}</strong> como antes, y hoy no se ha cobrado nada.<br><br>Si no lo has reanudado tú, escribe a support@circlesfera.com.',
+    bodyNext:
+      'Has reanudado el plan de @{username}, <strong>{plan}</strong>. Ya no está cancelado: el <strong>{date}</strong> pasa a <strong>{next}</strong>, como pediste, y hoy no se ha cobrado nada.<br><br>Si no lo has reanudado tú, escribe a support@circlesfera.com.',
     button: 'Ver mi plan',
   },
   planWithdrawn: {

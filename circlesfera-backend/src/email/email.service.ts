@@ -619,11 +619,19 @@ export class EmailService {
     planName: string,
     username: string,
     renewsAt: Date,
+    // The lower-priced plan that comes that day, when one does.
+    nextPlanName?: string,
   ) {
     const ctx = await this.contextFor(email);
     await this.send(
       email,
-      EmailTemplates.planResumed(ctx, planName, username, renewsAt),
+      EmailTemplates.planResumed(
+        ctx,
+        planName,
+        username,
+        renewsAt,
+        nextPlanName,
+      ),
     );
   }
 

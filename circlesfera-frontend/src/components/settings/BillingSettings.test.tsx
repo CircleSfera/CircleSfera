@@ -414,6 +414,17 @@ describe('BillingSettings', () => {
       expect(toast.success).toHaveBeenCalledWith(t('resume_done'));
     });
 
+    it('with a lower-priced plan coming, says that it moves to it that day', async () => {
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue(
+        cancelled({ nextPlan: { id: 'p', name: 'Plus', priceCents: 399 } }),
+      );
+      renderWithProviders(<BillingSettings />);
+      expect(
+        await screen.findByText(/If you resume it, it moves to Plus that day/),
+      ).toBeVisible();
+      expect(screen.queryByTestId('next-plan')).toBeNull();
+    });
+
     it('is not offered for a plan that is not cancelled, has ended, or whose renewal failed', async () => {
       for (const over of [
         { cancelAtPeriodEnd: false },

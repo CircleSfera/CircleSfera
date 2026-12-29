@@ -2355,6 +2355,8 @@ describe('PaymentsService', () => {
         'Pro',
         'ana',
         future,
+        // No other plan comes that day.
+        undefined,
       );
     });
 
@@ -2470,6 +2472,7 @@ describe('PaymentsService', () => {
         'Pro',
         '',
         future,
+        undefined,
       );
     });
 
@@ -2671,8 +2674,13 @@ describe('PaymentsService', () => {
       const result = await service.switchPlanToYearly('u_1', 'prof_1');
 
       expect(result.paymentUrl).toBe('https://pay.example/inv_1');
-      // Only the claim is written: the row stays monthly until it is paid.
-      expect(prisma.platformSubscription.updateMany).toHaveBeenCalledTimes(1);
+      // Only the claim is written, and let go: the row stays monthly until
+      // it is paid.
+      expect(
+        vi
+          .mocked(prisma.platformSubscription.updateMany)
+          .mock.calls.map(([write]) => write.data),
+      ).toEqual([{ moveClaimedAt: expect.any(Date) }, { moveClaimedAt: null }]);
       expect(prisma.platformSubscription.updateMany).not.toHaveBeenCalledWith(
         expect.objectContaining({ where: written('stripe_sub_1') }),
       );
@@ -2788,16 +2796,13 @@ describe('PaymentsService', () => {
       stripeService.getSubscriptionWithInvoice = vi.fn();
       await expect(
         service.switchPlanToYearly('u_1', 'prof_1'),
-      ).rejects.toMatchObject({ errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS' });
+      ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_IN_PROGRESS' });
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
-        where: {
+        where: expect.objectContaining({
           id: 'sub_1',
+          planId: 'plan_premium',
           billingInterval: 'month',
-          OR: [
-            { moveClaimedAt: null },
-            { moveClaimedAt: { lt: expect.any(Date) } },
-          ],
-        },
+        }),
         data: { moveClaimedAt: expect.any(Date) },
       });
       expect(stripeService.getSubscriptionWithInvoice).not.toHaveBeenCalled();
@@ -2918,7 +2923,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue(atProvider('month', { items: { data: [] } }));
       await expect(service.switchPlanToYearly('u_1', 'prof_1')).rejects.toThrow(
-        /no item to move/,
+        /no item whose price can change/,
       );
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });

@@ -215,14 +215,20 @@ export default function BillingSettings() {
           new Date(subscription.currentPeriodEnd).getTime() > Date.now() && (
             <div className="mt-3 rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-3">
               <p className="text-sm text-white/80">
-                {t('settings.billing.resume_hint', {
-                  date: new Date(
-                    subscription.currentPeriodEnd,
-                  ).toLocaleDateString(i18n.language, {
-                    dateStyle: 'long',
-                    timeZone: 'UTC',
-                  }),
-                })}
+                {t(
+                  subscription.nextPlan
+                    ? 'settings.billing.resume_hint_next'
+                    : 'settings.billing.resume_hint',
+                  {
+                    next: subscription.nextPlan?.name,
+                    date: new Date(
+                      subscription.currentPeriodEnd,
+                    ).toLocaleDateString(i18n.language, {
+                      dateStyle: 'long',
+                      timeZone: 'UTC',
+                    }),
+                  },
+                )}
               </p>
               <Button
                 variant="primary"

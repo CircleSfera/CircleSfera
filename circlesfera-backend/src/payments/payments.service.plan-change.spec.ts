@@ -99,6 +99,7 @@ const priceAt = (id: string) => {
 function matches(row: Row, where: Row): boolean {
   return Object.entries(where).every(([key, wanted]) => {
     if (key === 'OR') return wanted.some((one: Row) => matches(row, one));
+    if (key === 'AND') return wanted.every((one: Row) => matches(row, one));
     if (key === 'NOT') return !matches(row, wanted);
     const value = row[key] ?? null;
     if (wanted instanceof Date) return value?.getTime() === wanted.getTime();
@@ -147,6 +148,7 @@ describe('PaymentsService: changing plan', () => {
         withdrawnAt: null,
         contractStartedAt: null,
         moveClaimedAt: null,
+        withdrawalClaimedAt: null,
         nextPlanId: null,
         nextPriceCents: null,
         endedInPlanAt: null,
@@ -337,6 +339,7 @@ describe('PaymentsService: changing plan', () => {
         subscriptionId: 'stripe_1',
         itemId: 'si_1',
         priceId: 'creator_month',
+        prorationDate: seconds(NOW),
       });
       expect(row().planId).toBe('plus');
       expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
@@ -368,6 +371,8 @@ describe('PaymentsService: changing plan', () => {
             plan_start_consent: expect.any(String),
           }),
           idempotencyKey: `plan_change_stripe_1_creator_${NOW.getTime()}`,
+          // The moment of the amount accepted, so the same is charged.
+          prorationDate: seconds(NOW),
         }),
       );
       expect(emails.sendPlanChangedEmail).toHaveBeenCalledWith(
@@ -694,6 +699,9 @@ describe('PaymentsService: changing plan', () => {
       await expect(down('plus')).rejects.toMatchObject({
         errorCode: 'PLAN_RENEWING',
       });
+      await expect(
+        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+      ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
       vi.setSystemTime(NOW);
       await down('plus');
       vi.setSystemTime(new Date(PERIOD_END.getTime() - 9 * 60_000));
@@ -809,7 +817,7 @@ describe('PaymentsService: changing plan', () => {
   it('one request at a time holds the change, for two minutes', async () => {
     row().moveClaimedAt = new Date(NOW.getTime() - 60_000);
     await expect(up('creator')).rejects.toMatchObject({
-      errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS',
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
     });
     expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     row().moveClaimedAt = new Date(NOW.getTime() - 121_000);
@@ -827,9 +835,130 @@ describe('PaymentsService: changing plan', () => {
       },
     );
     await expect(up('creator')).rejects.toMatchObject({
-      errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS',
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
     });
     expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+  });
+
+  // A change paid on the provider's page whose notice has not come yet.
+  const paidElsewhere = (priceId: string, metadata: Row) => {
+    mark(metadata);
+    item().price = priceAt(priceId);
+    item().current_period_start = seconds(NOW);
+  };
+
+  it('a plan just paid, still unknown to the row, is not put on the yearly price of the one it had', async () => {
+    paidElsewhere('creator_month', { moved_to_plan: 'creator' });
+    await expect(
+      service.switchPlanToYearly('u_1', 'prof_1'),
+    ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_OUTDATED' });
+    expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+    expect(row()).toMatchObject({
+      planId: 'creator',
+      billingInterval: 'month',
+      periodPriceCents: 1499,
+      moveClaimedAt: null,
+    });
+  });
+
+  it('a year just paid, still unknown to the row, is not exchanged for a month of another plan', async () => {
+    paidElsewhere('plus_year', { moved_to_yearly: 'true' });
+    await expect(
+      service.previewPlanChange('u_1', 'prof_1', 'creator'),
+    ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_OUTDATED' });
+    hold('plus');
+    paidElsewhere('plus_year', { moved_to_yearly: 'true' });
+    await expect(up('creator')).rejects.toMatchObject({
+      errorCode: 'PLAN_CHANGE_OUTDATED',
+    });
+    expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+    expect(row()).toMatchObject({ planId: 'plus', billingInterval: 'year' });
+  });
+
+  it.each(['draft', 'open'])(
+    'a renewal not paid yet (%s) is not credited',
+    async (status) => {
+      provider.latest_invoice = { status };
+      await expect(
+        service.previewPlanChange('u_1', 'prof_1', 'creator'),
+      ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
+      await expect(up('creator')).rejects.toMatchObject({
+        errorCode: 'PLAN_RENEWING',
+      });
+      await expect(
+        service.switchPlanToYearly('u_1', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
+      expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+      provider.latest_invoice = { status: 'paid' };
+      await up('creator');
+      expect(row().planId).toBe('creator');
+    },
+  );
+
+  it('waits for a payment of another move that may still go through', async () => {
+    provider.pending_update = {
+      subscription_items: [{ price: { id: 'plus_year' } }],
+    };
+    provider.latest_invoice = { status: 'open' };
+    stripe.voidOpenInvoices.mockResolvedValueOnce(0);
+    await expect(up('creator')).rejects.toMatchObject({
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
+    });
+    expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
+  });
+
+  it('a plan being withdrawn from is not changed, nor one being changed withdrawn from', async () => {
+    row().withdrawalClaimedAt = new Date(NOW.getTime() - 60_000);
+    await expect(up('creator')).rejects.toMatchObject({
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
+    });
+    Object.assign(row(), { withdrawalClaimedAt: null, moveClaimedAt: NOW });
+    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+      errorCode: 'PLAN_CHANGE_IN_PROGRESS',
+    });
+    expect(row().withdrawalClaimedAt).toBeNull();
+  });
+
+  it('a withdrawal refused after the 14 days leaves the plan free to change', async () => {
+    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+      errorCode: 'WITHDRAWAL_PERIOD_ENDED',
+    });
+    await up('creator');
+    expect(row().planId).toBe('creator');
+  });
+
+  it('resumed with a lower-priced plan coming, the email says which one follows', async () => {
+    hold('creator');
+    await down('plus');
+    row().cancelAtPeriodEnd = true;
+    Object.assign(stripe, {
+      resumeSubscription: vi.fn().mockResolvedValue(undefined),
+    });
+    emails.sendPlanResumedEmail = vi.fn().mockResolvedValue(undefined);
+    await service.resumePlan('u_1', 'prof_1');
+    expect(emails.sendPlanResumedEmail).toHaveBeenCalledWith(
+      'ana@example.com',
+      'Creator',
+      'ana',
+      PERIOD_END,
+      'Plus',
+    );
+  });
+
+  it('a coming plan its request never saw answered is told by its notice, once', async () => {
+    hold('creator');
+    stripe.setNextSubscriptionPrice.mockImplementationOnce(
+      async ({ priceId, metadata }: Row) => {
+        mark(metadata);
+        item().price = priceAt(priceId);
+        throw new Error('no answer');
+      },
+    );
+    await expect(down('plus')).rejects.toThrow('no answer');
+    await notice();
+    await notice();
+    expect(row()).toMatchObject({ planId: 'creator', nextPlanId: 'plus' });
+    expect(emails.sendPlanChangeComingEmail).toHaveBeenCalledTimes(1);
   });
 
   it('a claim that cannot be let go does not fail the change', async () => {

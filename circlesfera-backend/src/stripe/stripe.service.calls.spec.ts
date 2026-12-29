@@ -367,6 +367,7 @@ describe('StripeService change of plan', () => {
         subscriptionId: 'sub_1',
         itemId: 'si_1',
         priceId: 'price_creator',
+        prorationDate: 1_796_000_000,
       }),
     ).resolves.toBe(1233);
     expect(client.invoices.createPreview).toHaveBeenCalledWith({
@@ -374,10 +375,27 @@ describe('StripeService change of plan', () => {
       subscription_details: {
         items: [{ id: 'si_1', price: 'price_creator' }],
         proration_behavior: 'always_invoice',
+        proration_date: 1_796_000_000,
         billing_cycle_anchor: { type: 'now' },
       },
     });
     expect(client.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('charges the move from the moment the amount shown was worked out for', async () => {
+    await service.switchSubscriptionPrice({
+      subscriptionId: 'sub_1',
+      itemId: 'si_1',
+      priceId: 'price_creator',
+      metadata: {},
+      idempotencyKey: 'plan_change_key',
+      prorationDate: 1_796_000_000,
+    });
+    expect(client.subscriptions.update).toHaveBeenCalledWith(
+      'sub_1',
+      expect.objectContaining({ proration_date: 1_796_000_000 }),
+      { idempotencyKey: 'plan_change_key' },
+    );
   });
 
   it('gives another price from the next renewal, invoicing nothing now', async () => {

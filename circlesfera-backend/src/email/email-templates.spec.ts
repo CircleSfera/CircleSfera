@@ -264,6 +264,18 @@ describe('EmailTemplates', () => {
     ).toContain('1 de noviembre de 2026');
   });
 
+  it('a resumed plan another one follows says which', () => {
+    const on = new Date('2026-11-01T00:00:00.000Z');
+    const mail = EmailTemplates.planResumed(en, 'Creator', 'ana', on, '<i>');
+    expect(mail.html).toContain(
+      'on <strong>1 November 2026</strong> it moves to <strong>&lt;i&gt;</strong>',
+    );
+    expect(mail.html).not.toContain('renews on');
+    expect(
+      EmailTemplates.planResumed(es, 'Creator', 'ana', on, 'Plus').html,
+    ).toContain('pasa a <strong>Plus</strong>');
+  });
+
   it('a withdrawn plan says it ended and how much is refunded, in each language, and links to the plan', () => {
     const mail = EmailTemplates.planWithdrawn(
       en,

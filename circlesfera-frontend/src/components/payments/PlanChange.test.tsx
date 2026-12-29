@@ -5,6 +5,14 @@ import { paymentsApi } from '../../services/payments.service';
 import { renderWithProviders } from '../../test/test-utils';
 import { usePlanChange } from './PlanChange';
 
+const prompt = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/identityVerification', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../utils/identityVerification')
+  >()),
+  promptIdentityVerification: prompt,
+}));
+
 vi.mock('react-hot-toast', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
@@ -227,6 +235,15 @@ describe('usePlanChange', () => {
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['billingStatus'] });
+  });
+
+  it('needing the identity verified first, closes and offers to verify it', async () => {
+    vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(
+      refusal('IDENTITY_VERIFICATION_REQUIRED'),
+    );
+    open();
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('when what it means cannot be read, says why and offers nothing to accept', async () => {

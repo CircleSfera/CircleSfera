@@ -1,13 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import {
   type PlanChangePreview,
   paymentsApi,
 } from '../../services/payments.service';
-import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
-import { reportPaymentError } from '../../utils/identityVerification';
+import {
+  apiErrorCode,
+  apiErrorMessage,
+  isIdentityVerificationRequired,
+} from '../../utils/apiErrorMessage';
+import {
+  promptIdentityVerification,
+  reportPaymentError,
+} from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
 import { LoadingSpinner } from '../LoadingStates';
@@ -25,11 +32,10 @@ type PlanToChangeTo = { id: string; name: string; features?: string[] };
  */
 export function usePlanChange() {
   const [plan, setPlan] = useState<PlanToChangeTo | null>(null);
+  const close = useCallback(() => setPlan(null), []);
   return {
     ask: setPlan,
-    dialog: plan && (
-      <PlanChangeDialog plan={plan} onClose={() => setPlan(null)} />
-    ),
+    dialog: plan && <PlanChangeDialog plan={plan} onClose={close} />,
   };
 }
 
@@ -64,6 +70,14 @@ function PlanChangeDialog({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+
+  // The identity is verified first: said with the way to do it.
+  const needsIdentity = !!error && isIdentityVerificationRequired(error);
+  useEffect(() => {
+    if (!needsIdentity) return;
+    onClose();
+    promptIdentityVerification(t);
+  }, [needsIdentity, onClose, t]);
 
   const mutation = useMutation({
     mutationFn: (shown: PlanChangePreview) =>

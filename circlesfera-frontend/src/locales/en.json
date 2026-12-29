@@ -445,6 +445,7 @@
       "cancel_error": "The plan could not be cancelled. Try again.",
       "resume": "Resume plan",
       "resume_hint": "Your plan is cancelled and ends on {{date}}. If you resume it, it renews that day as before and nothing is charged today.",
+      "resume_hint_next": "Your plan is cancelled and ends on {{date}}. If you resume it, it moves to {{next}} that day and nothing is charged today.",
       "resume_done": "Plan resumed. It renews on its date.",
       "resume_error": "The plan could not be resumed. Please try again.",
       "change": {
@@ -4765,7 +4766,8 @@
       "SESSION_NOT_KNOWN": "We couldn't confirm this session. Sign in again to change your password.",
       "PLAN_CHANGE_OUTDATED": "What this change costs today is no longer what you saw. Check it and accept it again.",
       "PLAN_CHANGE_COMING": "Your plan already changes at the next renewal. To choose another, keep the one you have first, in Settings → Subscription.",
-      "PLAN_RENEWING": "Your plan renews in a few minutes. Try again after that.",
+      "PLAN_CHANGE_IN_PROGRESS": "This plan is already being changed. Wait a moment and check it in Settings → Subscription.",
+      "PLAN_RENEWING": "Your plan is being renewed. Try again later.",
       "PLAN_NOT_FOR_PROFILE_TYPE": "This plan is for another type of profile.",
       "INTERNAL_SERVER_ERROR": "Something went wrong on our side. Please try again.",
       "NOT_FOUND": "We couldn't find that.",

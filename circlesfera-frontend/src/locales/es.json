@@ -445,6 +445,7 @@
       "cancel_error": "No se ha podido cancelar el plan. Inténtalo de nuevo.",
       "resume": "Reanudar plan",
       "resume_hint": "Tu plan está cancelado y termina el {{date}}. Si lo reanudas, se renovará ese día como antes y hoy no se cobra nada.",
+      "resume_hint_next": "Tu plan está cancelado y termina el {{date}}. Si lo reanudas, ese día pasa a {{next}} y hoy no se cobra nada.",
       "resume_done": "Plan reanudado. Se renovará en su fecha.",
       "resume_error": "No se pudo reanudar el plan. Inténtalo de nuevo.",
       "change": {
@@ -4765,7 +4766,8 @@
       "SESSION_NOT_KNOWN": "No hemos podido confirmar esta sesión. Vuelve a iniciar sesión para cambiar tu contraseña.",
       "PLAN_CHANGE_OUTDATED": "Lo que cuesta hoy este cambio ya no es lo que veías. Revísalo y acéptalo otra vez.",
       "PLAN_CHANGE_COMING": "Tu plan ya cambia con la próxima renovación. Para elegir otro, quédate antes con el que tienes, en Ajustes → Suscripción.",
-      "PLAN_RENEWING": "Tu plan se renueva dentro de unos minutos. Vuelve a intentarlo después.",
+      "PLAN_CHANGE_IN_PROGRESS": "Este plan ya se está cambiando. Espera un momento y míralo en Ajustes → Suscripción.",
+      "PLAN_RENEWING": "Tu plan se está renovando. Vuelve a intentarlo más tarde.",
       "PLAN_NOT_FOR_PROFILE_TYPE": "Este plan es para otro tipo de perfil.",
       "INTERNAL_SERVER_ERROR": "Algo ha fallado por nuestra parte. Inténtalo de nuevo.",
       "NOT_FOUND": "No hemos encontrado lo que buscas.",

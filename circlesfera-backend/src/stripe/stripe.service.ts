@@ -866,12 +866,15 @@ export class StripeService implements OnModuleInit {
     subscriptionId: string;
     itemId: string;
     priceId: string;
+    // From when what is left of the period counts, in seconds.
+    prorationDate: number;
   }): Promise<number> {
     const invoice = await this.stripe.invoices.createPreview({
       subscription: params.subscriptionId,
       subscription_details: {
         items: [{ id: params.itemId, price: params.priceId }],
         proration_behavior: 'always_invoice',
+        proration_date: params.prorationDate,
         billing_cycle_anchor: { type: 'now' },
       },
     });
@@ -912,12 +915,16 @@ export class StripeService implements OnModuleInit {
     priceId: string;
     metadata: Record<string, string>;
     idempotencyKey: string;
+    // From when what is left of the period counts, in seconds: that of the
+    // amount shown, so the same is charged. Now, when not given.
+    prorationDate?: number;
   }): Promise<Stripe.Subscription> {
     return this.stripe.subscriptions.update(
       params.subscriptionId,
       {
         items: [{ id: params.itemId, price: params.priceId }],
         proration_behavior: 'always_invoice',
+        ...(params.prorationDate && { proration_date: params.prorationDate }),
         billing_cycle_anchor: { type: 'now' },
         payment_behavior: 'pending_if_incomplete',
         metadata: params.metadata,

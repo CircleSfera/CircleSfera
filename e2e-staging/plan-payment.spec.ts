@@ -30,10 +30,13 @@ type BillingStatus = {
     billingInterval: string;
     priceCents: number;
     withdrawableUntil: string | null;
+    changeable: boolean;
+    nextPlan: { name: string; priceCents: number } | null;
   } | null;
 };
 
 type PlanOnSale = {
+  id: string;
   name: string;
   priceCents: number;
   addOn: boolean;
@@ -50,6 +53,99 @@ async function cheapestPlan(session: Session): Promise<PlanOnSale> {
     .sort((a, b) => a.priceCents - b.priceCents);
   if (!plan) throw new Error('No plan on sale for any profile');
   return plan;
+}
+
+// The plan held is changed at the provider: for a creator's plan, that starts
+// now for the amount shown, and back for the one it had, which would come at
+// the renewal and is taken back. Ends on the creator's plan.
+async function changePlan(
+  session: Session,
+  held: PlanOnSale,
+  subscriptionId: string,
+) {
+  const { page } = session;
+  const typed = await session.put('/profiles/me', { accountType: 'CREATOR' });
+  expect(typed.ok(), await typed.text()).toBe(true);
+  const plans = (await (
+    await session.get('/payments/plans')
+  ).json()) as Array<PlanOnSale>;
+  const higher = plans.find(
+    (p) => p.forAccountType === 'CREATOR' && p.priceCents > held.priceCents,
+  );
+  if (!higher) throw new Error('No higher-priced plan for a creator on sale');
+
+  await page.goto('/accounts/billing');
+  await page
+    .getByRole('button', { name: `Change to ${higher.name}` })
+    .click({ timeout: 30_000 });
+  // What the provider works out for the change: nearly the whole month paid
+  // is taken off.
+  const preview = await session.get(
+    `/payments/plan/change?planId=${higher.id}`,
+  );
+  expect(preview.ok(), await preview.text()).toBe(true);
+  const { direction, amountDueCents } = (await preview.json()) as {
+    direction: string;
+    amountDueCents: number;
+  };
+  expect(direction).toBe('up');
+  const difference = higher.priceCents - held.priceCents;
+  expect(amountDueCents).toBeGreaterThanOrEqual(difference);
+  expect(amountDueCents).toBeLessThanOrEqual(
+    difference + Math.ceil(held.priceCents / (28 * 24)),
+  );
+  const dialog = page.getByRole('dialog', {
+    name: `Change to ${higher.name}?`,
+  });
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: /^Pay / }).click();
+  await expect
+    .poll(async () => (await billing(session)).subscription?.planName, {
+      timeout: 90_000,
+      intervals: [3_000],
+    })
+    .toBe(higher.name);
+  expect((await billing(session)).subscription).toMatchObject({
+    billingInterval: 'month',
+    priceCents: higher.priceCents,
+    changeable: true,
+    nextPlan: null,
+  });
+  // No more was charged than what was shown, and it is paid.
+  const latestInvoice = async () => {
+    const sub = await stripe<{ latest_invoice: string }>(
+      `/subscriptions/${subscriptionId}`,
+    );
+    return stripe<{ id: string; status: string; amount_paid: number }>(
+      `/invoices/${sub.latest_invoice}`,
+    );
+  };
+  const charged = await latestInvoice();
+  expect(charged.status).toBe('paid');
+  expect(charged.amount_paid).toBeGreaterThanOrEqual(difference);
+  expect(charged.amount_paid).toBeLessThanOrEqual(amountDueCents + 1);
+
+  // The lower-priced one waits for the renewal, and nothing is invoiced.
+  const back = await session.post('/payments/plan/change', {
+    planId: held.id,
+    direction: 'down',
+  });
+  expect(back.ok(), await back.text()).toBe(true);
+  expect((await billing(session)).subscription).toMatchObject({
+    planName: higher.name,
+    priceCents: higher.priceCents,
+    changeable: false,
+    nextPlan: { name: held.name, priceCents: held.priceCents },
+  });
+  expect((await latestInvoice()).id).toBe(charged.id);
+  const kept = await session.post('/payments/plan/change/undo');
+  expect(kept.ok(), await kept.text()).toBe(true);
+  expect((await billing(session)).subscription).toMatchObject({
+    planName: higher.name,
+    changeable: true,
+    nextPlan: null,
+  });
+  expect((await latestInvoice()).id).toBe(charged.id);
 }
 
 type CheckoutSession = {
@@ -213,10 +309,10 @@ async function payOnCheckout(page: Page) {
 // A plan bought on Pricing is paid on the provider's page in test mode; the
 // provider's notice reaches this environment and the plan runs. Withdrawing
 // at once ends it and refunds the payment at the provider.
-test('a plan is bought on Pricing and paid at the provider; withdrawing ends it and refunds it', async ({
+test('a plan is bought on Pricing and paid at the provider, changed for another, and withdrawing ends it and refunds it', async ({
   browser,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   stripeKey();
   // The checkout of this run is made after this moment.
   const since = Math.floor(Date.now() / 1000) - 60;
@@ -301,7 +397,8 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
     });
     expect(bought.subscription?.withdrawableUntil).toBeTruthy();
 
-    // Withdrawn within the 14 days: it ends, and the payment is refunded.
+    // Changed for another plan, then withdrawn from within the 14 days: it
+    // ends, and the payment is refunded.
     const sessions = await stripe<{ data: CheckoutSession[] }>(
       `/checkout/sessions?limit=10&status=complete&created[gte]=${since}`,
     );
@@ -310,6 +407,7 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
       paid?.subscription,
       'the subscription the checkout made',
     ).toBeTruthy();
+    await changePlan(viewer, plan, paid?.subscription ?? '');
     const withdrawn = await viewer.post('/payments/plan/withdraw');
     expect(withdrawn.ok(), await withdrawn.text()).toBe(true);
     await expect
@@ -347,6 +445,9 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
     expect(await refundedCents()).toBeLessThanOrEqual(paidCents);
   } finally {
     await endOpenSubscriptions(userId).catch(() => undefined);
+    await viewer
+      .put('/profiles/me', { accountType: 'PERSONAL' })
+      .catch(() => undefined);
     await viewer.context.close().catch(() => undefined);
   }
 });

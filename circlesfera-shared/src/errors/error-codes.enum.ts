@@ -45,7 +45,11 @@ export enum ErrorCode {
   PLAN_CHANGE_OUTDATED = 'PLAN_CHANGE_OUTDATED',
   // The plan already changes at its next renewal: that is taken back first.
   PLAN_CHANGE_COMING = 'PLAN_CHANGE_COMING',
-  // The plan renews in a few minutes: it is changed after that.
+  // Another request is changing the plan, or a charge of that change may
+  // still go through.
+  PLAN_CHANGE_IN_PROGRESS = 'PLAN_CHANGE_IN_PROGRESS',
+  // The plan is about to renew, or its renewal is not paid yet: it is changed
+  // after that.
   PLAN_RENEWING = 'PLAN_RENEWING',
   // The plan is meant for another type of Profile; details carry which.
   PLAN_NOT_FOR_PROFILE_TYPE = 'PLAN_NOT_FOR_PROFILE_TYPE',

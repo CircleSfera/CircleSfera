@@ -711,6 +711,7 @@ export const EmailTemplates = {
     planName: string,
     username: string,
     renewsAt: Date,
+    nextPlanName?: string,
   ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     const date = renewsAt.toLocaleDateString(
@@ -721,11 +722,15 @@ export const EmailTemplates = {
       subject: fill(copy.planResumed.subject, { plan: planName }),
       html: layout(ctx, copy, {
         title: copy.planResumed.title,
-        content: fill(copy.planResumed.body, {
-          plan: escapeHtml(planName),
-          username: escapeHtml(username),
-          date: escapeHtml(date),
-        }),
+        content: fill(
+          nextPlanName ? copy.planResumed.bodyNext : copy.planResumed.body,
+          {
+            next: escapeHtml(nextPlanName ?? ''),
+            plan: escapeHtml(planName),
+            username: escapeHtml(username),
+            date: escapeHtml(date),
+          },
+        ),
         button: {
           text: copy.planResumed.button,
           url: `${ctx.frontendUrl}/accounts/billing`,

@@ -162,6 +162,30 @@ type SwitchedSubscription = StripeSubscriptionState & {
 // holds the move.
 const MOVE_CLAIM_MS = 2 * 60 * 1000;
 
+// A row no request to change its plan holds: never claimed, or too long ago.
+function noMoveHolds(now: Date) {
+  return {
+    OR: [
+      { moveClaimedAt: null },
+      { moveClaimedAt: { lt: new Date(now.getTime() - MOVE_CLAIM_MS) } },
+    ],
+  };
+}
+
+// The same of a request to withdraw from it.
+function noWithdrawalHolds(now: Date) {
+  return {
+    OR: [
+      { withdrawalClaimedAt: null },
+      {
+        withdrawalClaimedAt: {
+          lt: new Date(now.getTime() - WITHDRAWAL_CLAIM_MS),
+        },
+      },
+    ],
+  };
+}
+
 // When a subscription started at the provider, to keep on its row.
 function providerStart(
   subscription: { start_date?: number } | null | undefined,
@@ -964,17 +988,42 @@ export class PaymentsService {
       );
     }
 
-    const owed = await this.withdrawalRefundOwed(subscription);
-    // Claimed before the provider is asked, in one conditional write: an
+    // Claimed before anything is worked out, in one conditional write: an
     // add-on ended meanwhile in a plan that includes it is that end's to
     // refund, and this request does nothing more. Once claimed, its end in
-    // a plan leaves the refund to this request while the claim holds.
+    // a plan leaves the refund to this request while the claim holds, and the
+    // plan is not changed for another: what is owed stays what is refunded.
+    const claimedAt = new Date();
+    const running = {
+      id: subscription.id,
+      withdrawnAt: null,
+      endedInPlanAt: null,
+    };
     const { count: claimed } =
       await this.prisma.platformSubscription.updateMany({
-        where: { id: subscription.id, withdrawnAt: null, endedInPlanAt: null },
-        data: { withdrawalClaimedAt: new Date() },
+        where: {
+          ...running,
+          ...noMoveHolds(claimedAt),
+        },
+        data: { withdrawalClaimedAt: claimedAt },
       });
-    if (claimed === 0) return this.getBillingStatus(userId, profileId);
+    if (claimed === 0) {
+      const changing = await this.prisma.platformSubscription.count({
+        where: running,
+      });
+      if (changing > 0) this.refuseChangeInProgress();
+      return this.getBillingStatus(userId, profileId);
+    }
+    const owed = await this.withdrawalRefundOwed(subscription).catch(
+      async (err: unknown) => {
+        // Refused: nothing is withdrawn, and the claim is let go.
+        await this.prisma.platformSubscription.updateMany({
+          where: { id: subscription.id, withdrawalClaimedAt: claimedAt },
+          data: { withdrawalClaimedAt: null },
+        });
+        throw err;
+      },
+    );
     const { refund, refundedCents } = await this.settleWithdrawal(
       subscription,
       owed,
@@ -1387,6 +1436,7 @@ export class PaymentsService {
               subscription.plan.name,
               subscription.profile?.username ?? '',
               subscription.currentPeriodEnd,
+              (await this.nextPlanOf(subscription))?.name,
             );
           }
         } catch (err) {
@@ -1471,124 +1521,50 @@ export class PaymentsService {
     await assertNothingTakenBack(this.prisma, userId);
     await this.stripeService.assertPaymentsEnabled();
 
-    // One request at a time: the move is claimed on the row for two
-    // minutes, so a second click or device is refused rather than charged.
-    const claimedAt = new Date();
-    const { count: claimed } =
-      await this.prisma.platformSubscription.updateMany({
-        where: {
-          id: subscription.id,
-          billingInterval: 'month',
-          OR: [
-            { moveClaimedAt: null },
-            {
-              moveClaimedAt: {
-                lt: new Date(claimedAt.getTime() - MOVE_CLAIM_MS),
-              },
-            },
-          ],
-        },
-        data: { moveClaimedAt: claimedAt },
-      });
-    if (claimed === 0) {
-      throw AppException.Conflict(
-        ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-        'This plan is already being moved to yearly.',
-      );
-    }
+    const waiting = await this.holdingMove(subscription, async (claimedAt) => {
+      const stripeSubscriptionId = subscription.stripeSubscriptionId;
+      const held = await this.subscriptionToChange(stripeSubscriptionId);
+      // The provider already holds it yearly (a notice not processed yet):
+      // the row is brought in line and nothing is charged again.
+      if (subscriptionInterval(held.current) === 'year') {
+        await this.applyStripeSubscription(held.current);
+        return null;
+      }
+      await this.refuseIfRowIsBehind(subscription, held.current);
+      // A move asked for earlier still waits for its charge: its page is
+      // given again, and nothing new is charged.
+      const page = this.pendingMovePage(held.current, yearlyPriceId);
+      if (page) return { paymentUrl: page };
+      this.assertPeriodPaid(held.current);
+      await this.dropWaitingMove(held.current);
 
-    const stripeSubscriptionId = subscription.stripeSubscriptionId;
-    const current = (await this.stripeService
-      .getSubscriptionWithInvoice(stripeSubscriptionId)
-      .catch((err: unknown) =>
-        this.refusedByProvider(stripeSubscriptionId, err),
-      )) as unknown as SwitchedSubscription;
-    const item = current.items?.data?.[0];
-    if (!item?.id || typeof item.current_period_start !== 'number') {
-      throw new Error(
-        `Subscription ${stripeSubscriptionId} has no item to move to the yearly price`,
-      );
-    }
-    // The provider already holds it yearly (a notice not processed yet):
-    // the row is brought in line and nothing is charged again.
-    if (subscriptionInterval(current) === 'year') {
-      await this.applyStripeSubscription(current);
-      return {
-        ...(await this.getBillingStatus(userId, profileId)),
-        pending: false,
-        paymentUrl: null,
-      };
-    }
-    // The provider has it cancelled or not running, though the row does not
-    // say so yet: the row is brought in line and nothing is charged.
-    if (current.status !== 'active' || current.cancel_at_period_end) {
-      await this.applyStripeSubscription(current);
-      throw AppException.Conflict(
-        ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-        'Resume this plan before paying it by the year.',
-      );
-    }
-    await this.refuseIfPlanComing(current);
-    // A move asked for earlier still waits for its charge: its page is
-    // given again, and nothing new is charged.
-    const waiting = this.pendingMovePage(current, yearlyPriceId);
-    if (waiting) {
-      return {
-        ...(await this.getBillingStatus(userId, profileId)),
-        pending: true,
-        paymentUrl: waiting,
-      };
-    }
-    await this.dropWaitingMove(current);
-
-    // The key names this claim: the library's own retries of this request
-    // reuse it, and a later request (an earlier charge left unpaid and
-    // expired) makes a new one.
-    const updated = (await this.stripeService
-      .switchSubscriptionPrice({
-        subscriptionId: stripeSubscriptionId,
-        itemId: item.id,
-        priceId: yearlyPriceId,
-        metadata: {
-          ...planStartConsentMetadata(),
-          [YEARLY_MOVE_METADATA_KEY]: 'true',
-        },
-        idempotencyKey: `plan_yearly_${PLAN_START_CONSENT_VERSION}_${stripeSubscriptionId}_${claimedAt.getTime()}`,
-      })
-      .catch(async (err: unknown) => {
-        // A refusal of the change itself, for a plan still running at the
-        // provider, is not "the plan has ended".
-        if ((err as { type?: string })?.type === 'StripeInvalidRequestError') {
-          const still = await this.stripeService
-            .getSubscription(stripeSubscriptionId)
-            .catch(() => null);
-          if (still && !ENDED_AT_PROVIDER.includes(still.status)) {
-            this.logger.error(
-              `The provider refused to move subscription ${stripeSubscriptionId} to the yearly price: ${
-                err instanceof Error ? err.message : String(err)
-              }`,
-            );
-            throw AppException.BadRequest(
-              ErrorCode.PRICE_NOT_FOUND,
-              'The yearly price could not be applied to this plan.',
-            );
-          }
-        }
-        return this.refusedByProvider(stripeSubscriptionId, err);
-      })) as unknown as SwitchedSubscription;
-
-    if (updated.pending_update) {
-      return {
-        ...(await this.getBillingStatus(userId, profileId)),
-        pending: true,
-        paymentUrl: this.pendingMovePage(updated, yearlyPriceId),
-      };
-    }
-    await this.applyStripeSubscription(updated);
+      // The key names this claim: the library's own retries of this request
+      // reuse it, and a later request (an earlier charge left unpaid and
+      // expired) makes a new one.
+      const updated = (await this.stripeService
+        .switchSubscriptionPrice({
+          subscriptionId: stripeSubscriptionId,
+          itemId: held.itemId,
+          priceId: yearlyPriceId,
+          metadata: {
+            ...planStartConsentMetadata(),
+            [YEARLY_MOVE_METADATA_KEY]: 'true',
+          },
+          idempotencyKey: `plan_yearly_${PLAN_START_CONSENT_VERSION}_${stripeSubscriptionId}_${claimedAt.getTime()}`,
+        })
+        .catch((err: unknown) =>
+          this.priceRefused(stripeSubscriptionId, err),
+        )) as unknown as SwitchedSubscription;
+      if (updated.pending_update) {
+        return { paymentUrl: this.pendingMovePage(updated, yearlyPriceId) };
+      }
+      await this.applyStripeSubscription(updated);
+      return null;
+    });
     return {
       ...(await this.getBillingStatus(userId, profileId)),
-      pending: false,
-      paymentUrl: null,
+      pending: waiting !== null,
+      paymentUrl: waiting?.paymentUrl ?? null,
     };
   }
 
@@ -1736,6 +1712,7 @@ export class PaymentsService {
       currency: plan.currency,
     };
     if (direction === 'down') {
+      this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
       return {
         ...preview,
         amountDueCents: 0,
@@ -1745,13 +1722,15 @@ export class PaymentsService {
     const { current, itemId } = await this.subscriptionToChange(
       subscription.stripeSubscriptionId,
     );
-    await this.refuseIfPlanComing(current);
+    await this.refuseIfRowIsBehind(subscription, current);
+    this.assertPeriodPaid(current);
     return {
       ...preview,
       amountDueCents: await this.stripeService.previewSubscriptionPrice({
         subscriptionId: subscription.stripeSubscriptionId,
         itemId,
         priceId,
+        prorationDate: Math.floor(Date.now() / 1000),
       }),
       startsAt: new Date(),
     };
@@ -1792,23 +1771,14 @@ export class PaymentsService {
         await this.applyStripeSubscription(held.current);
         return null;
       }
-      if (
-        held.current.status !== 'active' ||
-        held.current.cancel_at_period_end
-      ) {
-        await this.applyStripeSubscription(held.current);
-        throw AppException.Conflict(
-          ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-          'Resume this plan before changing it.',
-        );
-      }
-      await this.refuseIfPlanComing(held.current);
+      await this.refuseIfRowIsBehind(subscription, held.current);
       const page = this.pendingMovePage(held.current, change.priceId);
       if (page) return { paymentUrl: page };
+      if (change.direction === 'up') this.assertPeriodPaid(held.current);
       await this.dropWaitingMove(held.current);
       const idempotencyKey = `plan_change_${subscription.stripeSubscriptionId}_${plan.id}_${claimedAt.getTime()}`;
       if (change.direction === 'down') {
-        this.assertNotRenewing(held.periodEnd);
+        this.assertNotRenewing(held.periodEnd * 1000);
         const updated = await this.stripeService
           .setNextSubscriptionPrice({
             subscriptionId: subscription.stripeSubscriptionId,
@@ -1827,13 +1797,15 @@ export class PaymentsService {
         await this.applyStripeSubscription(
           updated as unknown as StripeSubscriptionState,
         );
-        await this.emailPlanChangeComing(userId, profileId, change);
         return null;
       }
+      // Charged as worked out: both count what is left of the period from the
+      // same moment.
       const moving = {
         subscriptionId: subscription.stripeSubscriptionId,
         itemId: held.itemId,
         priceId: change.priceId,
+        prorationDate: Math.floor(claimedAt.getTime() / 1000),
       };
       const owedNow = await this.stripeService.previewSubscriptionPrice(moving);
       if (owedNow > (asked.amountDueCents ?? -1)) this.refuseOutdatedChange();
@@ -1884,7 +1856,7 @@ export class PaymentsService {
         await this.applyStripeSubscription(held.current);
         return;
       }
-      this.assertNotRenewing(held.periodEnd);
+      this.assertNotRenewing(held.periodEnd * 1000);
       const updated = await this.stripeService
         .setNextSubscriptionPrice({
           subscriptionId: subscription.stripeSubscriptionId,
@@ -1903,32 +1875,74 @@ export class PaymentsService {
     return this.getBillingStatus(userId, profileId);
   }
 
-  // The provider holds a change at the renewal the row does not show yet: the
-  // row is brought in line, and nothing else is changed on top of it. The
-  // price held is then one never paid, and must not be credited.
-  private async refuseIfPlanComing(
+  // What was asked for was worked out from the row. When the provider holds
+  // something the row does not show yet (a change just paid, one that comes at
+  // the renewal, a cancellation), the row is brought in line and nothing is
+  // changed on top of it: the price of one plan would be put on another, or a
+  // price never paid credited.
+  private async refuseIfRowIsBehind(
+    subscription: { planId: string; billingInterval: string },
     current: SwitchedSubscription,
   ): Promise<void> {
+    if (current.status !== 'active' || current.cancel_at_period_end) {
+      await this.applyStripeSubscription(current);
+      throw AppException.Conflict(
+        ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
+        'Resume this plan before changing it.',
+      );
+    }
     const coming = comingPlan(current);
-    if (!coming) return;
+    if (coming) {
+      await this.applyStripeSubscription(current);
+      this.assertNoPlanComing({ nextPlanId: coming.planId });
+    }
+    const interval = subscriptionInterval(current);
+    const product = subscriptionProduct(current);
+    const otherPlan =
+      product &&
+      (await this.prisma.platformPlan.findFirst({
+        where: { stripeProductId: product, id: { not: subscription.planId } },
+        select: { id: true },
+      }));
+    if (
+      !otherPlan &&
+      (!interval || interval === subscription.billingInterval)
+    ) {
+      return;
+    }
     await this.applyStripeSubscription(current);
-    this.assertNoPlanComing({ nextPlanId: coming.planId });
+    this.refuseOutdatedChange();
   }
 
   // Another move that still waits for its charge gives way to the one asked
   // for now: its invoice is voided, so it can no longer be paid. When it was
-  // paid meanwhile, that move stands and this one is refused.
+  // paid meanwhile, that move stands and this one is refused; so is it while a
+  // payment of that invoice may still go through.
   private async dropWaitingMove(current: SwitchedSubscription): Promise<void> {
     if (!current.pending_update) return;
     await this.stripeService.voidOpenInvoices(current.id);
-    const now = await this.currentSubscription({
-      id: current.id,
-    } as StripeSubscriptionState);
+    const { current: now } = await this.subscriptionToChange(current.id);
     const priceOf = (subscription: SubscriptionWithItems) =>
       subscription.items?.data?.[0]?.price?.id;
-    if (priceOf(now) === priceOf(current)) return;
-    await this.applyStripeSubscription(now);
-    this.refuseOutdatedChange();
+    if (priceOf(now) !== priceOf(current)) {
+      await this.applyStripeSubscription(now);
+      this.refuseOutdatedChange();
+    }
+    if (now.pending_update && this.invoiceStatus(now) !== 'void') {
+      this.refuseChangeInProgress();
+    }
+  }
+
+  private invoiceStatus(subscription: SwitchedSubscription) {
+    const invoice = subscription.latest_invoice;
+    return typeof invoice === 'object' ? invoice?.status : undefined;
+  }
+
+  private refuseChangeInProgress(): never {
+    throw AppException.Conflict(
+      ErrorCode.PLAN_CHANGE_IN_PROGRESS,
+      'This plan is already being changed.',
+    );
   }
 
   private refuseOutdatedChange(): never {
@@ -1938,18 +1952,32 @@ export class PaymentsService {
     );
   }
 
-  private assertNotRenewing(periodEnd: number) {
-    if (periodEnd * 1000 - Date.now() > RENEWAL_MARGIN_MS) return;
+  private assertNotRenewing(periodEndMs: number) {
+    if (periodEndMs - Date.now() > RENEWAL_MARGIN_MS) return;
     throw AppException.Conflict(
       ErrorCode.PLAN_RENEWING,
-      'This plan renews in a few minutes. Try again after that.',
+      'This plan is about to renew. Try again after that.',
+    );
+  }
+
+  // A renewal whose invoice is not paid yet: what is left of that period would
+  // be credited though nobody paid it. The invoice of a move that waits for
+  // its charge is another thing.
+  private assertPeriodPaid(current: SwitchedSubscription) {
+    const status = this.invoiceStatus(current);
+    if (current.pending_update || (status !== 'draft' && status !== 'open')) {
+      return;
+    }
+    throw AppException.Conflict(
+      ErrorCode.PLAN_RENEWING,
+      'The renewal of this plan is not paid yet. Try again after that.',
     );
   }
 
   // Runs a change while it holds the row, so a second click or device is
   // refused rather than charged; let go at the end, whatever happened. The
   // row is held only as it was read: one another request has changed since is
-  // not changed again on what it used to be.
+  // not changed again on what it used to be, nor one being withdrawn from.
   private async holdingMove<T>(
     subscription: {
       id: string;
@@ -1966,23 +1994,12 @@ export class PaymentsService {
         planId: subscription.planId,
         billingInterval: subscription.billingInterval,
         nextPlanId: subscription.nextPlanId,
-        OR: [
-          { moveClaimedAt: null },
-          {
-            moveClaimedAt: {
-              lt: new Date(claimedAt.getTime() - MOVE_CLAIM_MS),
-            },
-          },
-        ],
+        withdrawnAt: null,
+        AND: [noMoveHolds(claimedAt), noWithdrawalHolds(claimedAt)],
       },
       data: { moveClaimedAt: claimedAt },
     });
-    if (count === 0) {
-      throw AppException.Conflict(
-        ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-        'This plan is already being changed.',
-      );
-    }
+    if (count === 0) this.refuseChangeInProgress();
     try {
       return await run(claimedAt);
     } finally {
@@ -2020,42 +2037,6 @@ export class PaymentsService {
       }
     }
     return this.refusedByProvider(stripeSubscriptionId, err);
-  }
-
-  // Tells the payer which plan comes at the renewal, and when. Best effort:
-  // the change already stands.
-  private async emailPlanChangeComing(
-    userId: string,
-    profileId: string,
-    {
-      subscription,
-      plan,
-      priceCents,
-    }: Awaited<ReturnType<PaymentsService['planChange']>>,
-  ): Promise<void> {
-    try {
-      const [payer, profile] = await Promise.all([
-        this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { email: true },
-        }),
-        this.prisma.profile.findUnique({
-          where: { id: profileId },
-          select: { username: true },
-        }),
-      ]);
-      if (!payer?.email) return;
-      await this.emailService.sendPlanChangeComingEmail(payer.email, {
-        planName: subscription.plan.name,
-        nextPlanName: plan.name,
-        username: profile?.username ?? '',
-        priceCents,
-        currency: plan.currency,
-        startsAt: subscription.currentPeriodEnd,
-      });
-    } catch (err) {
-      this.logger.error('Failed to send the coming plan email', err);
-    }
   }
 
   // The page to pay the charge a waiting move to a price needs, while that
@@ -2138,7 +2119,7 @@ export class PaymentsService {
       });
       // The add-on held beside a plan that now includes it ends with the
       // plan's row, as when that plan is bought.
-      if (move && row?.profileId) {
+      if (move && move !== 'coming' && row?.profileId) {
         await this.endAddOnsInPlan(tx, row.profileId);
       }
       return { move, row };
@@ -2149,7 +2130,8 @@ export class PaymentsService {
     }
     if (!move || !platformSub) return;
     if (move === 'up') await this.emailPlanChanged(platformSub.id);
-    if (platformSub.profileId) {
+    if (move === 'coming') await this.emailPlanChangeComing(platformSub.id);
+    if (platformSub.profileId && move !== 'coming') {
       await this.settleAddOnsEndedInPlanOf(platformSub.profileId);
     }
   }
@@ -2157,20 +2139,32 @@ export class PaymentsService {
   // The plan of the row follows the one the provider charges, when a change
   // asked for here says so (its marks) and the price is that plan's. A
   // higher-priced plan starts a new contract at the change, and its 14 days
-  // to withdraw; a lower-priced one takes over when its period begins. Which
-  // way it changed, or null: a repeated notice changes nothing.
+  // to withdraw; a lower-priced one is named as the next one, and takes over
+  // when its period begins. What changed, or null: a repeated notice changes
+  // nothing.
   private async keepPlanChange(
     tx: Pick<PrismaService, 'platformPlan' | 'platformSubscription'>,
     subscription: StripeSubscriptionState,
     period: { start: Date },
-  ): Promise<'up' | 'down' | null> {
+  ): Promise<'up' | 'down' | 'coming' | null> {
+    const coming = comingPlan(subscription);
+    if (coming) {
+      const { count } = await tx.platformSubscription.updateMany({
+        where: {
+          stripeSubscriptionId: subscription.id,
+          currentPeriodStart: { lte: period.start },
+          withdrawnAt: null,
+          OR: [{ nextPlanId: null }, { nextPlanId: { not: coming.planId } }],
+        },
+        data: { nextPlanId: coming.planId },
+      });
+      return count > 0 ? 'coming' : null;
+    }
     const product = subscriptionProduct(subscription);
     const { [MOVED_TO_PLAN_KEY]: movedTo, [NEXT_PLAN_KEY]: next } =
       subscription.metadata ?? {};
     const marked = [movedTo, next].filter((id): id is string => !!id);
-    if (!product || marked.length === 0 || comingPlan(subscription)) {
-      return null;
-    }
+    if (!product || marked.length === 0) return null;
     const plan = await tx.platformPlan.findFirst({
       where: { id: { in: marked }, stripeProductId: product },
       select: { id: true },
@@ -2191,6 +2185,36 @@ export class PaymentsService {
     });
     if (count === 0) return null;
     return up ? 'up' : 'down';
+  }
+
+  // Tells the payer which plan comes at the renewal, and when. Best effort:
+  // the change already stands.
+  private async emailPlanChangeComing(subscriptionId: string): Promise<void> {
+    try {
+      const subscription = await this.prisma.platformSubscription.findUnique({
+        where: { id: subscriptionId },
+        include: {
+          plan: { select: { name: true, currency: true } },
+          profile: { select: { username: true } },
+          user: { select: { email: true } },
+        },
+      });
+      const next = subscription && (await this.nextPlanOf(subscription));
+      if (!subscription?.user?.email || !next) return;
+      await this.emailService.sendPlanChangeComingEmail(
+        subscription.user.email,
+        {
+          planName: subscription.plan.name,
+          nextPlanName: next.name,
+          username: subscription.profile?.username ?? '',
+          priceCents: next.priceCents ?? 0,
+          currency: subscription.plan.currency,
+          startsAt: subscription.currentPeriodEnd,
+        },
+      );
+    } catch (err) {
+      this.logger.error('Failed to send the coming plan email', err);
+    }
   }
 
   // Tells the payer their plan is another one now. Best effort: the change
