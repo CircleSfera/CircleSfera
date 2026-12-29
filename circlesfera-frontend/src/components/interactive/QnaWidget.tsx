@@ -3,6 +3,7 @@ import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../services/api';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
 import {
   STICKER_BADGE,
@@ -81,7 +82,8 @@ export const QnaWidget: React.FC<{
   const [answerText, setAnswerText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  const [sendFailed, setSendFailed] = useState(false);
+  // Why the last answer was not taken.
+  const [problem, setProblem] = useState<string | null>(null);
   const [box, setBox] = useState<QnaBoxData | null>(null);
   const [loadingAnswers, setLoadingAnswers] = useState(false);
 
@@ -123,7 +125,7 @@ export const QnaWidget: React.FC<{
 
     try {
       setSubmitting(true);
-      setSendFailed(false);
+      setProblem(null);
       if (stickerId) {
         await apiClient.post(`stories/stickers/${stickerId}/responses`, {
           text: answerText,
@@ -139,7 +141,7 @@ export const QnaWidget: React.FC<{
     } catch (err) {
       logger.error('Failed to submit Q&A answer:', err);
       // What was written stays in the field, to be sent again.
-      setSendFailed(true);
+      setProblem(apiErrorMessage(err, t, 'interactive.qna.send_error'));
     } finally {
       setSubmitting(false);
     }
@@ -218,9 +220,9 @@ export const QnaWidget: React.FC<{
               )}
             </button>
           </form>
-          {sendFailed && (
+          {problem && (
             <p role="alert" className="text-xs font-medium text-rose-400">
-              {t('interactive.qna.send_error')}
+              {problem}
             </p>
           )}
         </div>

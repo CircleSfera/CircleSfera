@@ -305,6 +305,23 @@ describe('CommentList actions', () => {
       expect(commentsApi.create).not.toHaveBeenCalled();
     });
 
+    it('says that the author takes no comments', async () => {
+      vi.mocked(commentsApi.create).mockRejectedValue({
+        status: 403,
+        data: { errorCode: 'COMMENTS_TURNED_OFF' },
+      });
+      show();
+
+      write('Lovely light');
+      fireEvent.submit(field());
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'Comments are turned off for this post.',
+        ),
+      );
+    });
+
     it('keeps what was written and says so when it could not be posted', async () => {
       vi.mocked(commentsApi.create).mockRejectedValue(new Error('down'));
       show();

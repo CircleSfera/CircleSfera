@@ -903,13 +903,16 @@ describe('useCreatePostMutation', () => {
   it('says why the server refused the link of a story', async () => {
     vi.mocked(storiesApi.create).mockRejectedValue({
       status: 400,
-      data: { message: 'LINK_DOMAIN_BLOCKED', errorCode: 'HTTP_EXCEPTION' },
+      data: {
+        message: 'LINK_DOMAIN_BLOCKED',
+        errorCode: 'LINK_DOMAIN_BLOCKED',
+      },
     });
     const { submit } = setup({ mode: 'STORY' });
     await submit();
 
     expect(toast.error).toHaveBeenCalledWith(
-      i18n.t('createPost.storyComposer.link_errors.LINK_DOMAIN_BLOCKED'),
+      i18n.t('errors.codes.LINK_DOMAIN_BLOCKED'),
     );
   });
 

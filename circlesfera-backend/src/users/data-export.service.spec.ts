@@ -5,7 +5,6 @@ import { PassThrough, Writable } from 'node:stream';
 import { getQueueToken } from '@nestjs/bullmq';
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -120,15 +119,16 @@ describe('DataExportService', () => {
       });
     });
 
-    it('should reject with ConflictException if user already has an active export', async () => {
+    it('says a copy is being prepared if user already has an active export', async () => {
       mockPrismaService.dataExportRequest.findFirst.mockResolvedValue({
         id: 'export-pending',
         status: 'PENDING',
       });
 
-      await expect(service.requestDataExport('user-1')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(service.requestDataExport('user-1')).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'DATA_EXPORT_IN_PROGRESS',
+      });
       expect(mockOutboxService.enqueue).not.toHaveBeenCalled();
     });
 
@@ -137,7 +137,10 @@ describe('DataExportService', () => {
       mockPrismaService.dataExportRequest.count.mockResolvedValue(3);
 
       const promise = service.requestDataExport('user-1');
-      await expect(promise).rejects.toThrow(HttpException);
+      await expect(promise).rejects.toMatchObject({
+        errorCode: 'DATA_EXPORT_LIMIT_REACHED',
+        details: { max: 3 },
+      });
 
       try {
         await promise;

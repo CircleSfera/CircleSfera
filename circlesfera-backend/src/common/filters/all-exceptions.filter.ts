@@ -15,6 +15,17 @@ import { CorrelationContext } from '../correlation/correlation.context.js';
 import { redactSensitiveText } from '../utils/redaction.util.js';
 import { sanitizeUrl } from '../utils/url-sanitizer.util.js';
 
+// An error whose message is a code, such as LINK_INVALID, and not a sentence.
+const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
+
+/** The code the app chooses the text by. */
+function codeOf(errorCode: unknown, message: unknown): string {
+  if (typeof errorCode === 'string' && errorCode) return errorCode;
+  return typeof message === 'string' && CODE.test(message)
+    ? message
+    : 'HTTP_EXCEPTION';
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -92,13 +103,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const responseObj = response as Record<string, unknown>;
         responseBody.message =
           (responseObj.message as string) || exception.message;
-        responseBody.errorCode =
-          (responseObj.errorCode as string) || 'HTTP_EXCEPTION';
+        responseBody.errorCode = codeOf(
+          responseObj.errorCode,
+          responseBody.message,
+        );
         responseBody.details =
           responseObj.details || responseObj.errors || null;
       } else {
         responseBody.message = String(response);
-        responseBody.errorCode = 'HTTP_EXCEPTION';
+        responseBody.errorCode = codeOf(undefined, response);
       }
     } else {
       const errorStack =

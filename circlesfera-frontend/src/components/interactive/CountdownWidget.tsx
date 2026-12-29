@@ -1,6 +1,7 @@
 import { Bell, BellRing, Loader2, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
 import { CountdownClock, timeLeft, useNow } from './CountdownClock';
 import {
@@ -31,7 +32,8 @@ export function CountdownWidget({
   const { t } = useTranslation();
   const [countdown, setCountdown] = useState<StickerResults | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // Why the last answer was not taken.
+  const [problem, setProblem] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const now = useNow();
 
@@ -81,12 +83,12 @@ export function CountdownWidget({
 
   const toggle = async () => {
     setBusy(true);
-    setFailed(false);
+    setProblem(null);
     try {
       setCountdown(await answerSticker(stickerId, { remind: !reminded }));
     } catch (err) {
       logger.error('Failed to set the reminder:', err);
-      setFailed(true);
+      setProblem(apiErrorMessage(err, t, 'interactive.countdown.remind_error'));
     } finally {
       setBusy(false);
     }
@@ -124,9 +126,9 @@ export function CountdownWidget({
             : t('interactive.countdown.remind')}
         </button>
       ) : null}
-      {failed ? (
+      {problem ? (
         <p role="alert" className="mt-2 text-xs font-medium text-white/80">
-          {t('interactive.countdown.remind_error')}
+          {problem}
         </p>
       ) : null}
     </div>

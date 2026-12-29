@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../services/api';
 import { renderWithProviders } from '../../test/test-utils';
 import { useTabLeftBehind } from '../../utils/sharedSession';
 import { VoiceRecorder } from './VoiceRecorder';
 
+vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn() } }));
 vi.mock('../../services/api', () => ({ apiClient: { post: vi.fn() } }));
 vi.mock('../../utils/logger', () => ({ logger: { error: vi.fn() } }));
 
@@ -358,6 +360,27 @@ describe('VoiceRecorder', () => {
 
       expect(await screen.findByTitle('Send voice note')).toBeInTheDocument();
       expect(onSendVoice).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith(
+        'The voice note could not be sent. Try again.',
+      );
+    });
+
+    it('says when the note is too long to be sent', async () => {
+      vi.mocked(apiClient.post).mockRejectedValue({
+        status: 413,
+        data: { errorCode: 'VOICE_NOTE_TOO_LARGE' },
+      });
+      show();
+      await start();
+      stop();
+
+      fireEvent.click(screen.getByTitle('Send voice note'));
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          expect.stringContaining('too long'),
+        ),
+      );
     });
   });
 

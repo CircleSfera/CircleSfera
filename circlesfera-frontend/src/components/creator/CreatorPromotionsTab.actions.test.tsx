@@ -322,6 +322,22 @@ describe('CreatorPromotionsTab with campaigns', () => {
       });
     });
 
+    it('says why the end could not be moved', async () => {
+      vi.mocked(creatorApi.updatePromotion).mockRejectedValue({
+        status: 400,
+        data: { errorCode: 'PROMOTION_ENDED' },
+      });
+      await show([promo('a')]);
+      await open('Caption a');
+      fireEvent.click(screen.getByRole('button', { name: '+1 day' }));
+      await waitFor(() =>
+        expect(toastSpy).toHaveBeenCalledWith(
+          'The promotion has ended.',
+          'error',
+        ),
+      );
+    });
+
     it('says so when the end could not be moved, and offers no extra day to one not yet paid', async () => {
       vi.mocked(creatorApi.updatePromotion).mockRejectedValue(
         new Error('down'),

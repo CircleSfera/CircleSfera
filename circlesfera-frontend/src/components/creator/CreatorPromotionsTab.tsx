@@ -20,6 +20,7 @@ import type {
 } from '../../services/creator.service';
 import { creatorApi, NOT_SHOWN } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDate, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import { sellsInApp } from '../../utils/sellsInApp';
@@ -128,7 +129,11 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
       }
       setConfirmCancel(null);
     },
-    onError: () => onToast(t('creator.promotions.error_cancel'), 'error'),
+    onError: (error) =>
+      onToast(
+        apiErrorMessage(error, t, 'creator.promotions.error_cancel'),
+        'error',
+      ),
   });
 
   const pauseMutation = useMutation({
@@ -137,7 +142,11 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
       onToast(t('creator.promotions.paused'), 'success');
     },
-    onError: () => onToast(t('creator.promotions.error_pause'), 'error'),
+    onError: (error) =>
+      onToast(
+        apiErrorMessage(error, t, 'creator.promotions.error_pause'),
+        'error',
+      ),
   });
 
   const resumeMutation = useMutation({
@@ -146,7 +155,11 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
       onToast(t('creator.promotions.resumed'), 'success');
     },
-    onError: () => onToast(t('creator.promotions.error_resume'), 'error'),
+    onError: (error) =>
+      onToast(
+        apiErrorMessage(error, t, 'creator.promotions.error_resume'),
+        'error',
+      ),
   });
 
   const promos = data?.data ?? [];
@@ -185,7 +198,12 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
         queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
         onToast(t('creator.promotions.extended'), 'success');
       })
-      .catch(() => onToast(t('creator.promotions.error_edit'), 'error'));
+      .catch((error) =>
+        onToast(
+          apiErrorMessage(error, t, 'creator.promotions.error_edit'),
+          'error',
+        ),
+      );
   };
 
   const renderDetail = (promo: CreatorPromotion) => {

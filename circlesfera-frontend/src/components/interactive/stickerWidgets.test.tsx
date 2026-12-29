@@ -36,6 +36,23 @@ const quiz = (mine: number | null, withAnswer: boolean) => ({
 });
 
 describe('QuizWidget', () => {
+  it('says why the answer was not taken', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(quiz(null, false));
+    vi.mocked(apiClient.post).mockRejectedValue({
+      status: 400,
+      data: { errorCode: 'STORY_EXPIRED' },
+    });
+    renderWithProviders(<QuizWidget stickerId="qz" />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Answer A: Rome' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This story has ended.',
+    );
+  });
+
   it('takes one answer and then shows the right one and the wrong pick', async () => {
     vi.mocked(apiClient.get).mockResolvedValue(quiz(null, false));
     vi.mocked(apiClient.post).mockResolvedValue(quiz(0, true));

@@ -99,11 +99,17 @@ export function useMediaUpload() {
             // A known error code (for example a video that is too long)
             // explains the failure; otherwise the generic upload message.
             const code = apiErrorCode(error);
-            const displayMessage = code
-              ? i18n.t(`errors.codes.${code}`, { defaultValue: '' })
-              : '';
+            const displayMessage =
+              code && i18n.exists(`errors.codes.${code}`)
+                ? apiErrorMessage(error, i18n.t)
+                : '';
 
-            if (httpStatus === 413 || item.file.size > MAX_UPLOAD_BYTES) {
+            // A refusal for its size with a code of its own is not about the
+            // weight of the file.
+            if (
+              !displayMessage &&
+              (httpStatus === 413 || item.file.size > MAX_UPLOAD_BYTES)
+            ) {
               throw new Error(
                 i18n.t('createPost.upload.file_too_large', {
                   name: item.file.name,

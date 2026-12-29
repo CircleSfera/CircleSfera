@@ -1,9 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {
-  PayloadTooLargeException,
-  UnsupportedMediaTypeException,
-} from '@nestjs/common';
+import { UnsupportedMediaTypeException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The converter program is replaced: what it is asked, and how the service
@@ -127,7 +124,10 @@ describe('VoiceNoteConverter', () => {
   it('refuses a recording over the size of a voice note, without converting it', async () => {
     await expect(
       converter.toM4a(Buffer.alloc(MAX_VOICE_NOTE_BYTES + 1)),
-    ).rejects.toThrow(PayloadTooLargeException);
+    ).rejects.toMatchObject({
+      status: 413,
+      errorCode: 'VOICE_NOTE_TOO_LARGE',
+    });
     expect(run.asked).toEqual([]);
   });
 

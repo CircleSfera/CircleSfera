@@ -281,7 +281,8 @@ export default function CommentList({
       queryClient.invalidateQueries({ queryKey: ['post', postId] });
     },
     // What was written stays in the field, to be sent again.
-    onError: () => toast.error(t('comments.send_error')),
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, t, 'comments.send_error')),
   });
 
   const deleteMutation = useMutation({

@@ -1,4 +1,3 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PromotionStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,12 +55,12 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     vi.clearAllMocks();
   });
 
-  it('throws NotFoundException when the promotion is not owned by the user', async () => {
+  it('says it is not found when the promotion is not owned by the user', async () => {
     mockPrismaService.promotion.findFirst.mockResolvedValue(null);
 
-    await expect(useCase.cancelPromotion('user-1', 'promo-1')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      useCase.cancelPromotion('user-1', 'promo-1'),
+    ).rejects.toMatchObject({ status: 404, errorCode: 'PROMOTION_NOT_FOUND' });
   });
 
   it.each([
@@ -199,15 +198,18 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     },
   );
 
-  it('throws BadRequestException and does not cancel when the refund attempt errors', async () => {
+  it('says so and does not cancel when the refund attempt errors', async () => {
     mockPrismaService.promotion.findFirst.mockResolvedValue(basePromo());
     mockRefundPromotionUseCase.execute.mockRejectedValue(
       new Error('stripe down'),
     );
 
-    await expect(useCase.cancelPromotion('user-1', 'promo-1')).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      useCase.cancelPromotion('user-1', 'promo-1'),
+    ).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'PROMOTION_REFUND_FAILED',
+    });
     expect(mockPrismaService.promotion.updateMany).not.toHaveBeenCalled();
   });
 
@@ -271,9 +273,10 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
         .mockResolvedValueOnce(read(from))
         .mockResolvedValueOnce(read(PromotionStatus.CANCELLED));
       mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 0 });
-      await expect(useCase[action]('user-1', 'promo-1')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(useCase[action]('user-1', 'promo-1')).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'PROMOTION_CHANGED',
+      });
     },
   );
 

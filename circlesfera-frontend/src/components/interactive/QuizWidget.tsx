@@ -1,6 +1,7 @@
 import { BadgeCheck, Check, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
 import {
   answerSticker,
@@ -27,7 +28,8 @@ export function QuizWidget({ stickerId }: { stickerId: string }) {
   const { t } = useTranslation();
   const [quiz, setQuiz] = useState<StickerResults | null>(null);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // Why the last answer was not taken.
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     readSticker(stickerId)
@@ -57,11 +59,11 @@ export function QuizWidget({ stickerId }: { stickerId: string }) {
     if (answered || sending) return;
     try {
       setSending(true);
-      setFailed(false);
+      setProblem(null);
       setQuiz(await answerSticker(stickerId, { optionIndex }));
     } catch (err) {
       logger.error('Failed to answer quiz:', err);
-      setFailed(true);
+      setProblem(apiErrorMessage(err, t, 'interactive.quiz.answer_error'));
     } finally {
       setSending(false);
     }
@@ -117,9 +119,9 @@ export function QuizWidget({ stickerId }: { stickerId: string }) {
           );
         })}
       </div>
-      {failed ? (
+      {problem ? (
         <p role="alert" className="mt-2 text-xs font-medium text-white/80">
-          {t('interactive.quiz.answer_error')}
+          {problem}
         </p>
       ) : null}
       <div className="flex justify-between items-center text-xs text-white/60 pt-2">
