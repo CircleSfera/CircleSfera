@@ -7,6 +7,7 @@ const database = (options: {
   indexes?: string[];
   refuses?: Record<string, Error>;
   locked?: boolean;
+  leftovers?: string[];
 }) => {
   const asked: string[] = [];
   const answer = (text: string): object[] => {
@@ -23,14 +24,19 @@ const database = (options: {
     }
     if (text.includes('pg_try_advisory_lock'))
       return [{ taken: !options.locked }];
-    if (text.includes('NOT i.indisvalid')) return [];
+    if (text.includes('NOT i.indisvalid'))
+      return (options.leftovers ?? []).map((name) => ({ name }));
     if (text.includes('pg_collation'))
       return (options.indexes ?? []).map((name) => ({ name }));
     return [];
   };
   return {
     asked,
-    changes: () => asked.filter((q) => /^(REINDEX|ALTER|DROP|COMMENT)/.test(q)),
+    changes: () =>
+      asked.filter(
+        (q) =>
+          /^(REINDEX|ALTER|DROP|COMMENT)/.test(q) && !q.includes('unfinished'),
+      ),
     client: {
       query: async <Row extends object>(text: string) => {
         asked.push(text);
@@ -155,6 +161,45 @@ describe('followTextOrder', () => {
     ]);
     expect([...problems, ...lines].join()).not.toContain('ana@');
     expect(db.asked.at(-1)).toContain('pg_advisory_unlock');
+  });
+
+  it('marks every index as unfinished, all at once, before building any', async () => {
+    const db = database({ indexes: ['public.a', 'public.b'] });
+    await run(db);
+    const marks =
+      "COMMENT ON INDEX public.a IS 'text order: unfinished'; COMMENT ON INDEX public.b IS 'text order: unfinished'";
+    expect(db.asked).toContain(marks);
+    expect(db.asked.indexOf(marks)).toBeLessThan(
+      db.asked.indexOf('REINDEX INDEX CONCURRENTLY public.a'),
+    );
+  });
+
+  it('builds nothing when the marks cannot be set', async () => {
+    const db = database({
+      indexes: ['public.a'],
+      refuses: { unfinished: new Error('lock timeout') },
+    });
+    expect((await run(db)).problems).toEqual([
+      '"CircleSfera": the indexes could not be marked: lock timeout',
+    ]);
+    expect(db.changes()).toEqual([]);
+  });
+
+  it('builds nothing while what another run left cannot be removed, or there is no time to', async () => {
+    const left = { indexes: ['public.a'], leftovers: ['public.x_ccnew'] };
+    const refused = database({
+      ...left,
+      refuses: { 'EXISTS public.x_ccnew': new Error('lock timeout') },
+    });
+    expect((await run(refused)).problems).toEqual([
+      'public.x_ccnew could not be removed: lock timeout',
+    ]);
+    const late = database(left);
+    expect((await run(late, true, () => true)).problems).toEqual([
+      'public.x_ccnew: no time left to remove it',
+    ]);
+    for (const db of [refused, late])
+      expect(db.asked.join()).not.toContain('REINDEX');
   });
 
   it('leaves it to the run already at work', async () => {

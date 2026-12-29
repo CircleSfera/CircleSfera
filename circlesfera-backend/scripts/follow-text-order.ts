@@ -24,7 +24,10 @@ async function main() {
   for (const database of new Set([own, 'postgres', 'template1'])) {
     const url = new URL(connectionString);
     url.pathname = `/${encodeURIComponent(database)}`;
-    const client = new Client({ connectionString: url.toString() });
+    const client = new Client({
+      connectionString: url.toString(),
+      connectionTimeoutMillis: 15_000,
+    });
     // A connection lost midway also refuses the next query, told below.
     client.on('error', () => {});
     try {

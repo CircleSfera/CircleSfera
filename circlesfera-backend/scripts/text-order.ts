@@ -17,8 +17,10 @@ export interface TextOrderOptions {
 // One run at a time in a database.
 const LOCK = 7_305_118_203;
 
-// Before the library's version, in the comment of an index built again.
+// Before the library's version, in the comment of an index built again. Until
+// it is built it says that it is not finished, which is no version.
 const MARK = "'text order: '";
+const UNFINISHED = "'text order: unfinished'";
 
 // The indexes that keep text in the order of a language, which the system's
 // library decides, still to be built with version $1: those not marked with
@@ -69,7 +71,8 @@ const isDuplicate = (error: unknown) =>
  * in, and PostgreSQL refuses to copy the database. Each index is built again
  * without locking its table and marked with the library it follows, so a run
  * cut short goes on where it stopped, also after going back to the library
- * of before. The database notes the library only when every index follows it.
+ * of before: what another library built is marked as unfinished first, since
+ * rows written meanwhile follow this one. The database notes the library only when every index follows it.
  * Answers what could not be done, already told in the log.
  */
 export async function followTextOrder({
@@ -122,21 +125,38 @@ export async function followTextOrder({
     return problems;
   }
 
-  const dropLeftovers = async () => {
+  // Whether none is left.
+  const dropLeftovers = async (): Promise<boolean> => {
     for (const left of (await client.query<{ name: string }>(LEFTOVERS)).rows) {
+      if (outOfTime()) {
+        problem(`${left.name}: no time left to remove it`);
+        return false;
+      }
       try {
         await client.query(`DROP INDEX CONCURRENTLY IF EXISTS ${left.name}`);
       } catch (error) {
         problem(`${left.name} could not be removed: ${reason(error)}`);
-        return;
+        return false;
       }
     }
+    return true;
   };
   try {
     // A long transaction of somebody else is not waited for without end.
     await client.query("SET lock_timeout = '20s'");
     await client.query("SET statement_timeout = '60s'");
-    await dropLeftovers();
+    if (!(await dropLeftovers())) return problems;
+    // All or none: a run cut after this leaves none that looks finished.
+    try {
+      await client.query(
+        indexes
+          .map((index) => `COMMENT ON INDEX ${index.name} IS ${UNFINISHED}`)
+          .join('; '),
+      );
+    } catch (error) {
+      problem(`${name}: the indexes could not be marked: ${reason(error)}`);
+      return problems;
+    }
     let built = 0;
     for (const [position, index] of indexes.entries()) {
       if (outOfTime()) {
