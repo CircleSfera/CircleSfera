@@ -11,7 +11,12 @@ import { PaidPostsService } from '../src/feed/paid-posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { StoriesService } from '../src/stories/stories.service.js';
 import { StoryStickersService } from '../src/story-stickers/story-stickers.service.js';
-import { createBlock, createFollow, createProfile } from './factories/index.js';
+import {
+  createBlock,
+  createFollow,
+  createPost,
+  createProfile,
+} from './factories/index.js';
 import { createUser, generateTestSuffix } from './factories/user.factory.js';
 
 // A promoted story is given between stories, asked of a real database: the
@@ -98,7 +103,7 @@ describe('Promoted stories between stories (e2e)', () => {
     return { storyId, promotionId };
   }
 
-  const given = async (watching?: string[]) =>
+  const given = async (watching: string[] = []) =>
     (await feed.betweenStories(viewer.profileId, 10, watching)) as Array<
       Record<string, unknown>
     >;
@@ -140,8 +145,9 @@ describe('Promoted stories between stories (e2e)', () => {
       expect(story).not.toHaveProperty(kept);
     }
     expect(story?.profile).not.toHaveProperty('isAccountBanned');
-    // Already among those being watched.
+    // Already among those being watched, or for an app that knows none.
     expect(await promotedIn([storyId])).toEqual([]);
+    expect(await feed.betweenStories(viewer.profileId, 10)).toEqual([]);
 
     // Each kept from this person for a reason of its own.
     await promote(advertiser, { isCloseFriendsOnly: true });
@@ -173,7 +179,7 @@ describe('Promoted stories between stories (e2e)', () => {
 
     // The view of the promotion is one, and that of the story another.
     const views = new RecordPromotionInteractionUseCase(prisma);
-    expect(await views.recordView(promotionId, viewer.userId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: true,
     });
     expect(await prisma.storyView.count({ where: { storyId } })).toBe(0);
@@ -186,7 +192,7 @@ describe('Promoted stories between stories (e2e)', () => {
       where: { id: storyId },
       data: { expiresAt: new Date() },
     });
-    expect(await views.recordView(promotionId, viewer.userId)).toEqual({
+    expect(await views.recordView(promotionId, viewer)).toEqual({
       success: false,
     });
     expect(
@@ -195,5 +201,94 @@ describe('Promoted stories between stories (e2e)', () => {
         select: { reach: true, clicks: true },
       }),
     ).toEqual({ reach: 1, clicks: 1 });
+  });
+
+  it('gives one that shares a post only to who may be shown that post for money', async () => {
+    const author = await person();
+    const { id: postId } = await createPost(prisma, author.profileId);
+    const post = (data: Prisma.PostUpdateInput) =>
+      prisma.post.update({ where: { id: postId }, data });
+    const allows = (
+      contentPreference: 'GENERAL' | 'MATURE',
+      blurSensitiveContent: boolean,
+    ) =>
+      prisma.userSettings.update({
+        where: { userId: viewer.userId },
+        data: { contentPreference, blurSensitiveContent },
+      });
+    const { promotionId } = await promote(author, {
+      stickers: { create: { kind: 'POST', settings: { postId } } },
+    });
+    const isGiven = async () => (await promotedIn()).includes(promotionId);
+
+    await post({ moderationPassedAt: new Date() });
+    expect(await isGiven()).toBe(true);
+
+    await post({ contentRating: 'MATURE' });
+    await allows('GENERAL', false);
+    expect(await isGiven()).toBe(false);
+    await allows('MATURE', true);
+    expect(await isGiven()).toBe(false);
+    await allows('MATURE', false);
+    expect(await isGiven()).toBe(true);
+
+    // Under review its card is still there; hidden or removed it is not.
+    await post({ moderationStatus: 'FLAGGED' });
+    expect(await isGiven()).toBe(false);
+    for (const moderationStatus of ['HIDDEN', 'REMOVED'] as const) {
+      await post({ moderationStatus });
+      expect(await isGiven()).toBe(true);
+    }
+  });
+
+  it('neither gives nor charges it once its author is blocked, muted, suspended or blocks this person', async () => {
+    const author = await person();
+    const { promotionId } = await promote(author);
+    const views = new RecordPromotionInteractionUseCase(prisma);
+    const isGiven = async () => (await promotedIn()).includes(promotionId);
+    const between = (one: typeof viewer, other: typeof viewer) => ({
+      blockerId: one.profileId,
+      blockedId: other.profileId,
+    });
+    const muting = { muterId: viewer.profileId, mutedId: author.profileId };
+    const muted = (expiresAt: Date | null) =>
+      prisma.mute.upsert({
+        where: { muterId_mutedId: muting },
+        create: { ...muting, expiresAt },
+        update: { expiresAt },
+      });
+    const suspended = (suspendedUntil: Date | null) =>
+      prisma.profile.update({
+        where: { id: author.profileId },
+        data: { suspendedUntil },
+      });
+    const refused = async () => {
+      expect(await isGiven()).toBe(false);
+      expect(await views.recordView(promotionId, viewer)).toEqual({
+        success: false,
+      });
+    };
+    // Given before any of it, so only what came later refuses the view.
+    expect(await isGiven()).toBe(true);
+
+    for (const block of [between(viewer, author), between(author, viewer)]) {
+      await createBlock(prisma, block.blockerId, block.blockedId);
+      await refused();
+      await prisma.block.delete({ where: { blockerId_blockedId: block } });
+    }
+    await muted(null);
+    await refused();
+    await muted(new Date(Date.now() + HOUR));
+    await refused();
+    await muted(new Date(Date.now() - HOUR));
+    await suspended(new Date(Date.now() + HOUR));
+    await refused();
+    await suspended(new Date(Date.now() - HOUR));
+
+    // The mute and the suspension are over.
+    expect(await isGiven()).toBe(true);
+    expect(await views.recordView(promotionId, viewer)).toEqual({
+      success: true,
+    });
   });
 });

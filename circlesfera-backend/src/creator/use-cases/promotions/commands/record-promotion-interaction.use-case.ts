@@ -5,6 +5,7 @@ import {
   PROMOTION_VIEWS_PER_PERSON_PER_DAY,
   promotionViewCostCents,
 } from '../../../../common/constants/promotion.constants.js';
+import { paidAuthorFor } from '../../../../common/promotions/paid-author.js';
 import {
   PROMOTABLE_POST_SELECT,
   whyNotPromotable,
@@ -33,8 +34,14 @@ export class RecordPromotionInteractionUseCase {
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
   // payment the bank disputes, whose post or story is no longer shown, whose
-  // advertiser the person has hidden since or that is no longer aimed at them.
-  async recordView(promotionId: string, viewerId: string) {
+  // author they would not be shown any more or that is no longer aimed at them.
+  async recordView(
+    promotionId: string,
+    // The person, who is counted, and the Profile they are on: blocks and mutes
+    // are of a Profile.
+    viewer: { userId: string; profileId: string },
+  ) {
+    const viewerId = viewer.userId;
     if (
       !viewerId ||
       !(await mayBeShownAds(this.prisma, viewerId)) ||
@@ -83,7 +90,7 @@ export class RecordPromotionInteractionUseCase {
         return { success: false };
       }
       // A page opened before it was removed is still on somebody's screen.
-      if (!(await this.isStillShown(tx, promo, viewerId))) {
+      if (!(await this.isStillShown(tx, promo, viewer))) {
         return { success: false };
       }
       const countries = (promo.countries ?? '').split(',').filter(Boolean);
@@ -212,42 +219,26 @@ export class RecordPromotionInteractionUseCase {
   }
 
   // Whether the post or story is still shown to the person: one that may be
-  // promoted, of an account that is not closed or banned, and of a Profile
-  // whose ads they have not hidden.
+  // promoted, of an author they may still be shown for money.
   private async isStillShown(
     tx: Prisma.TransactionClient,
     { targetType, targetId }: { targetType: string; targetId: string },
-    viewerId: string,
+    viewer: { userId: string; profileId: string },
   ): Promise<boolean> {
-    const profile = {
-      select: {
-        privacyLevel: true,
-        isAccountBanned: true,
-        user: { select: { isActive: true } },
-        adsHiddenBy: {
-          where: { userId: viewerId },
-          select: { userId: true },
-        },
-      },
-    } as const;
-    const where = { id: targetId };
-    let author: { user: { isActive: boolean }; adsHiddenBy: object[] };
+    const now = new Date();
+    const where = { id: targetId, profile: paidAuthorFor(viewer, now) };
     if (targetType === 'STORY') {
       const story = await tx.story.findUnique({
         where,
-        select: { ...PROMOTABLE_STORY_SELECT, profile },
+        select: PROMOTABLE_STORY_SELECT,
       });
-      if (!story || whyStoryNotPromotable(story, new Date())) return false;
-      author = story.profile;
-    } else {
-      const post = await tx.post.findUnique({
-        where,
-        select: { ...PROMOTABLE_POST_SELECT, profile },
-      });
-      if (!post || whyNotPromotable(post)) return false;
-      author = post.profile;
+      return !whyStoryNotPromotable(story, now);
     }
-    return author.user.isActive && author.adsHiddenBy.length === 0;
+    const post = await tx.post.findUnique({
+      where,
+      select: PROMOTABLE_POST_SELECT,
+    });
+    return !whyNotPromotable(post);
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and

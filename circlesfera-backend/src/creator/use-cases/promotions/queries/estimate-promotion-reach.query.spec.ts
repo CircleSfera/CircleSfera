@@ -299,6 +299,42 @@ describe('EstimatePromotionReachQuery', () => {
     });
 
     it.each([
+      ['only the people who allow it, for a sensitive one', { id: 'p' }, true],
+      ['everyone, for any other', null, false],
+    ])(
+      'counts for one that shares a post %s',
+      async (_who, sensitivePost, sensitive) => {
+        prisma.story.findFirst.mockResolvedValue(
+          story({ stickers: [{ kind: 'POST', settings: { postId: 'p' } }] }),
+        );
+        prisma.post.findFirst.mockResolvedValue(sensitivePost);
+
+        expect(await estimate(1)).toEqual({
+          peopleRange: { from: 2900, to: 3500 },
+          people: 2900,
+          maxShows: 1000,
+          notPromotable: null,
+          endsAt: inHours(20),
+        });
+        expect(cache.get).toHaveBeenCalledExactlyOnceWith(
+          `promotions:audience-by-country-and-language:of-age-by-profile${
+            sensitive ? ':sensitive' : ''
+          }`,
+        );
+        // Only a post whose card the story still shows.
+        expect(prisma.post.findFirst).toHaveBeenCalledWith({
+          where: expect.objectContaining({
+            id: { in: ['p'] },
+            contentRating: 'MATURE',
+            visibility: 'PUBLIC',
+            moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+          }),
+          select: { id: true },
+        });
+      },
+    );
+
+    it.each([
       ['somebody else’s', null, 1, 'STORY_NOT_FOUND'],
       ['ended', { expiresAt: NOW }, 1, 'STORY_NOT_FOUND'],
       [

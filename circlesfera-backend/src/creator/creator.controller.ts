@@ -226,7 +226,11 @@ export class CreatorController {
   @Post('promotions/:id/view')
   @ApiResponse({ status: 201 })
   async recordPromotionView(@Req() req: AuthRequest, @Param('id') id: string) {
-    return this.recordPromotionInteractionUC.recordView(id, req.user.userId);
+    const { userId, profileId } = req.user;
+    return this.recordPromotionInteractionUC.recordView(id, {
+      userId,
+      profileId,
+    });
   }
 
   @Delete('promotions/:id')

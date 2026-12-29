@@ -20,6 +20,7 @@ import {
   MODERATION_PASSED_STORY,
 } from '../common/policies/removed-content.policy.js';
 import { isTestViewerProfile } from '../common/policies/test-account.policy.js';
+import { paidAuthorFor } from '../common/promotions/paid-author.js';
 import {
   adCountryOf,
   promotionReaches,
@@ -183,28 +184,45 @@ export class PaidPostsService {
     const day = utcDay();
     const [promotedPosts, promotedStories, ads] = await Promise.all([
       placement === 'FEED'
-        ? this.promotionsFor('POST', viewer, pageIds, day)
-        : Promise.resolve<Promotion[]>([]),
+        ? this.orNone(
+            'promotions of posts',
+            this.promotionsFor('POST', viewer, pageIds, day),
+          )
+        : [],
       loadStories
-        ? this.promotionsFor('STORY', viewer, pageIds, day)
-        : Promise.resolve<Promotion[]>([]),
-      this.adDelivery.candidates(viewer, placement, pageIds),
+        ? this.orNone(
+            'promotions of stories',
+            this.promotionsFor('STORY', viewer, pageIds, day),
+          )
+        : [],
+      this.orNone(
+        'ads',
+        this.adDelivery.candidates(viewer, placement, pageIds),
+      ),
     ]);
     const promotions = [...promotedPosts, ...promotedStories];
     if (promotions.length === 0 && ads.length === 0) return [];
 
-    const { posts, stories, content, saysMutedWord } =
+    const { posts, stories, allowed, content, saysMutedWord } =
       await this.shownTo(viewer);
     const postIds = [...promotedPosts, ...ads].map(shownIdOf);
+    const readStories = async (read: LoadStories<S>) =>
+      this.withAllowedCards(
+        await read({
+          ...stories,
+          id: { in: promotedStories.map(shownIdOf) },
+        }),
+        allowed,
+      );
     const [loadedPosts, loadedStories] = await Promise.all([
       postIds.length > 0
-        ? load({ ...posts, id: { in: postIds, ...posts.id } }, content)
+        ? this.orNone(
+            'paid posts',
+            load({ ...posts, id: { in: postIds, ...posts.id } }, content),
+          )
         : [],
       loadStories && promotedStories.length > 0
-        ? loadStories({
-            ...stories,
-            id: { in: promotedStories.map(shownIdOf) },
-          })
+        ? this.orNone('promoted stories', readStories(loadStories))
         : [],
     ]);
     const loaded = new Map<string, T | S>([
@@ -334,29 +352,22 @@ export class PaidPostsService {
     // Their types are written out: a field these do not have would make the
     // whole list fail, and the call alone does not check it.
     const now = new Date();
+    const shownFor = paidAuthorFor({ userId, profileId }, now);
     const author = {
-      privacyLevel: 'PUBLIC',
-      isAccountBanned: false,
-      user: { isActive: true, isTestAccount },
-      blockedBy: { none: { blockerId: profileId } },
-      blocking: { none: { blockedId: profileId } },
-      // Whoever hides an advertiser is shown nothing it pays for.
-      adsHiddenBy: { none: { userId } },
-      // A mute that has ended no longer hides what the author pays for.
-      mutedBy: {
-        none: {
-          muterId: profileId,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-      },
+      ...shownFor,
+      user: { ...shownFor.user, isTestAccount },
     } satisfies Prisma.ProfileWhereInput;
-    const posts = {
+    // Moderation passed it, and it is not one that would show blurred: it
+    // would be paid for unseen.
+    const allowed = {
       ...MODERATION_PASSED_POST,
-      // Not one that would show blurred: it would be paid for unseen.
       ...matureWhere({
         ...content,
         allowMature: content.allowMature && !content.blurSensitiveContent,
       }),
+    } satisfies Prisma.PostWhereInput;
+    const posts = {
+      ...allowed,
       id: { notIn: hidden.hiddenPostIds },
       profileId: { notIn: hidden.hiddenAuthorIds },
       visibility: 'PUBLIC',
@@ -376,7 +387,42 @@ export class PaidPostsService {
     } satisfies Prisma.StoryWhereInput;
     const saysMutedWord = (words: string) =>
       hidden.mutedKeywords.some((word) => words.toLowerCase().includes(word));
-    return { posts, stories, content, saysMutedWord };
+    return { posts, stories, allowed, content, saysMutedWord };
+  }
+
+  // Of these stories, those that show no post this person may not be shown for
+  // money: its card is part of what is paid for. One whose post is gone shows
+  // only that it is not available, so it says nothing against the story.
+  private async withAllowedCards<S extends ListedStory>(
+    stories: S[],
+    allowed: Prisma.PostWhereInput,
+  ): Promise<S[]> {
+    const cardsOf = ({ stickers }: ListedStory) =>
+      stickers.flatMap(({ kind, settings }) => {
+        const card = settings.post as { id: string } | null | undefined;
+        return kind === 'POST' && card ? [card.id] : [];
+      });
+    const ids = stories.flatMap(cardsOf);
+    if (ids.length === 0) return stories;
+    const found = await this.prisma.post.findMany({
+      where: { ...allowed, id: { in: ids } },
+      select: { id: true },
+    });
+    const fine = new Set(found.map(({ id }) => id));
+    return stories.filter((story) =>
+      cardsOf(story).every((id) => fine.has(id)),
+    );
+  }
+
+  // What could be read, or nothing when it could not: one kind of what is paid
+  // for never takes the place of the others away.
+  private async orNone<R>(what: string, reading: Promise<R[]>): Promise<R[]> {
+    try {
+      return await reading;
+    } catch (error) {
+      this.logger.error(`Could not read the ${what} of a list`, error);
+      return [];
+    }
   }
 
   // Kept as shown, not yet seen: a view is only charged to a person the

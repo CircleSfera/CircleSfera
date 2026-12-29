@@ -177,6 +177,17 @@ export function writtenOn(sticker: {
     .filter((words) => typeof words === 'string');
 }
 
+/** The posts and Frames these stickers share, each once. */
+export function sharedPostIds(
+  stickers: { kind: StoryStickerKind; settings: unknown }[],
+): string[] {
+  const ids = stickers.flatMap(({ kind, settings }) => {
+    const { postId } = (settings ?? {}) as { postId?: unknown };
+    return kind === 'POST' && typeof postId === 'string' ? [postId] : [];
+  });
+  return [...new Set(ids)];
+}
+
 /** Kinds a viewer answers, and kinds a viewer answers once. */
 export const ANSWERABLE: ReadonlySet<StoryStickerKind> = new Set([
   'POLL',

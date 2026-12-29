@@ -1,4 +1,5 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Prisma } from '@prisma/client';
 import {
@@ -1708,12 +1709,9 @@ describe('FeedService', () => {
           'viewer-user',
           'STORIES',
         );
-        // Promotions of posts are of the feed only.
-        expect(
-          mockPrismaService.promotion.findMany.mock.calls.map(
-            ([{ where }]) => where.targetType,
-          ),
-        ).toEqual(['STORY']);
+        // Promotions of posts are of the feed only, and those of stories are
+        // looked for only when the app says which are being watched.
+        expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
         expect(mockStories.listFor).not.toHaveBeenCalled();
         const { AND } =
           mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where ?? {};
@@ -1750,16 +1748,34 @@ describe('FeedService', () => {
           promotions = [] as object[],
           ads = [] as ReturnType<typeof adOf>[],
           places = 10,
-          watching = undefined as string[] | undefined,
+          watching = [] as string[],
           user = {} as object,
           stories = (ids: string[]): object[] => ids.map((id) => trayStory(id)),
+          // The posts shared to stories that may be shown for money.
+          allowedCards = [] as string[],
+          // What cannot be read.
+          failing = '' as
+            | ''
+            | 'promotions'
+            | 'stories'
+            | 'cards'
+            | 'ads'
+            | 'posts',
         }) {
-          mockAdDelivery.candidates.mockClear().mockResolvedValueOnce(ads);
+          const read = async <V>(what: typeof failing, value: () => V) => {
+            if (what === failing) throw new Error('no connection');
+            return value();
+          };
+          mockAdDelivery.candidates
+            .mockClear()
+            .mockImplementationOnce(() => read('ads', () => ads));
           mockAdDelivery.keepGiven.mockClear();
           mockPrismaService.promotionView.createMany.mockClear();
           mockStories.listFor
             .mockClear()
-            .mockImplementation(async ({ id }: any) => stories(id.in));
+            .mockImplementation(({ id }: any) =>
+              read('stories', () => stories(id.in)),
+            );
           mockPrismaService.profile.findUnique.mockResolvedValueOnce({
             userId: 'viewer-user',
             user: {
@@ -1772,14 +1788,36 @@ describe('FeedService', () => {
           });
           mockPrismaService.promotion.findMany
             .mockClear()
-            .mockResolvedValueOnce(promotions);
+            .mockImplementationOnce(() => read('promotions', () => promotions));
           mockPrismaService.post.findMany
             .mockClear()
-            .mockResolvedValue(
-              ads.map(({ postId: id }) => ({ id, likes: [], media: [] })),
+            .mockImplementation(({ where: { AND, id } }) =>
+              AND
+                ? read('posts', () =>
+                    ads.map(({ postId }) => ({
+                      id: postId,
+                      likes: [],
+                      media: [],
+                    })),
+                  )
+                : read('cards', () =>
+                    allowedCards
+                      .filter((card) => id.in.includes(card))
+                      .map((card) => ({ id: card })),
+                  ),
             );
           return service.betweenStories('viewer-prof', places, watching);
         }
+        // A sticker sharing a post, with its card or without it once it is
+        // gone.
+        const sharing = (postId: string, hasCard = true) => ({
+          stickers: [
+            {
+              kind: 'POST',
+              settings: { postId, post: hasCard ? { id: postId } : null },
+            },
+          ],
+        });
         const idsOf = (given: any[]) =>
           given.map(({ promotionId, ad }) => promotionId ?? ad.id);
 
@@ -1889,6 +1927,10 @@ describe('FeedService', () => {
             profile: {
               privacyLevel: 'PUBLIC',
               isAccountBanned: false,
+              OR: [
+                { suspendedUntil: null },
+                { suspendedUntil: { lte: TODAY } },
+              ],
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },
               blocking: { none: { blockedId: 'viewer-prof' } },
@@ -1931,9 +1973,110 @@ describe('FeedService', () => {
             'story-of-one',
           ]);
 
-          // An app that does not say what is being watched is given it.
-          expect(await between({ promotions })).toHaveLength(2);
+          // Watching none that is on sale, all of them may be given.
+          expect(await between({ promotions, watching: [] })).toHaveLength(2);
         });
+
+        it('are only for an app that says which stories are being watched: any other keeps the ads', async () => {
+          await between({ ads: [adOf('a'), adOf('b')] });
+          mockAdDelivery.candidates.mockResolvedValueOnce([adOf('a')]);
+          mockPrismaService.promotion.findMany.mockClear();
+          mockStories.listFor.mockClear();
+          mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+            userId: 'viewer-user',
+            user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
+          });
+
+          const given = await service.betweenStories('viewer-prof', 1);
+
+          expect(idsOf(given)).toEqual(['a']);
+          expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+          expect(mockStories.listFor).not.toHaveBeenCalled();
+        });
+
+        it.each([
+          ['promotions', ['a']],
+          ['stories', ['a']],
+          ['cards', ['a']],
+          ['ads', ['p']],
+          ['posts', ['p']],
+        ] as const)(
+          'gives what could be read when the %s could not, and says so in the log',
+          async (failing, ids) => {
+            const log = vi
+              .spyOn(Logger.prototype, 'error')
+              .mockImplementation(() => undefined);
+            try {
+              const given = await between({
+                promotions: [promo('p')],
+                ads: [adOf('a')],
+                stories: ([id]) => [trayStory(id!, sharing('fine'))],
+                allowedCards: ['fine'],
+                failing,
+              });
+              expect(idsOf(given)).toEqual(ids);
+              expect(log).toHaveBeenCalledExactlyOnceWith(
+                expect.any(String),
+                new Error('no connection'),
+              );
+            } finally {
+              log.mockRestore();
+            }
+          },
+        );
+
+        it('gives none that shows a post not to be shown for money, and its place goes to the next', async () => {
+          const shared: Record<string, object> = {
+            'story-of-not': sharing('not-allowed'),
+            'story-of-fine': sharing('allowed'),
+            // Its card says only that the post is not available.
+            'story-of-gone': sharing('gone', false),
+          };
+          const asked = {
+            promotions: [promo('not'), promo('fine'), promo('gone')],
+            stories: (ids: string[]) =>
+              ids.map((id) => trayStory(id, shared[id])),
+            allowedCards: ['allowed'],
+          };
+          const given = await between(asked);
+          expect(idsOf(given).sort()).toEqual(['fine', 'gone']);
+          expect(await between({ ...asked, places: 2 })).toHaveLength(2);
+
+          const { where } =
+            mockPrismaService.post.findMany.mock.calls.at(-1)?.[0] ?? {};
+          // Passed by moderation and not sensitive, as one promoted itself.
+          expect(where).toEqual({
+            id: { in: expect.any(Array) },
+            contentRating: 'GENERAL',
+            moderationStatus: 'VISIBLE',
+            moderationPassedAt: { not: null },
+            deletedAt: null,
+            archivedAt: null,
+          });
+          expect(where.id.in.sort()).toEqual(['allowed', 'not-allowed']);
+        });
+
+        it.each([
+          ['allows it', 'MATURE', false, true],
+          ['allows it blurred', 'MATURE', true, false],
+          ['does not allow it', 'GENERAL', false, false],
+        ])(
+          'asks for a sensitive post in one only for who sees it whole: someone who %s',
+          async (_who, contentPreference, blurSensitiveContent, isAllowed) => {
+            mockPrismaService.userSettings.findUnique.mockResolvedValueOnce({
+              contentPreference,
+              blurSensitiveContent,
+            });
+            await between({
+              promotions: [promo('p')],
+              stories: ([id]) => [trayStory(id!, sharing('shared'))],
+            });
+            const { where } =
+              mockPrismaService.post.findMany.mock.calls.at(-1)?.[0] ?? {};
+            expect(where.id.in).toEqual(['shared']);
+            expect(where.contentRating).toBe(isAllowed ? undefined : 'GENERAL');
+          },
+        );
 
         it('gives none with a word this person muted written on it', async () => {
           mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
@@ -2341,6 +2484,10 @@ describe('FeedService', () => {
             visibility: 'PUBLIC',
             profile: expect.objectContaining({
               isAccountBanned: false,
+              OR: [
+                { suspendedUntil: null },
+                { suspendedUntil: { lte: expect.any(Date) } },
+              ],
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },
               blocking: { none: { blockedId: 'viewer-prof' } },

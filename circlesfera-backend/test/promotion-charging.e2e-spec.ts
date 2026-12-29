@@ -48,6 +48,10 @@ describe('Charging a promotion for its views (e2e)', () => {
     return promotion;
   };
 
+  // They have no Profile here, so there is no block or mute of theirs to find.
+  const view = (id: string, userId: string) =>
+    useCase.recordView(id, { userId, profileId: 'none' });
+
   const state = (id: string) =>
     prisma.promotion.findUniqueOrThrow({
       where: { id },
@@ -82,9 +86,9 @@ describe('Charging a promotion for its views (e2e)', () => {
   it('charges a cent for every two people who see it', async () => {
     const { id } = await running(1000, 500);
 
-    await useCase.recordView(id, viewers[0]);
+    await view(id, viewers[0]);
     expect(await state(id)).toMatchObject({ reach: 1, budgetCents: 1000 });
-    await useCase.recordView(id, viewers[1]);
+    await view(id, viewers[1]);
     expect(await state(id)).toEqual({
       reach: 2,
       budgetCents: 999,
@@ -93,7 +97,7 @@ describe('Charging a promotion for its views (e2e)', () => {
     });
 
     // Seen again the same day: neither counted nor charged.
-    await useCase.recordView(id, viewers[0]);
+    await view(id, viewers[0]);
     expect(await state(id)).toMatchObject({ reach: 2, budgetCents: 999 });
   });
 
@@ -104,7 +108,7 @@ describe('Charging a promotion for its views (e2e)', () => {
       data: { disputedAt: new Date() },
     });
 
-    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+    await Promise.all(viewers.map((viewer) => view(id, viewer)));
 
     expect(await state(id)).toMatchObject({ reach: 0, budgetCents: 1000 });
   });
@@ -112,7 +116,7 @@ describe('Charging a promotion for its views (e2e)', () => {
   it('charges the same when the people see it at once', async () => {
     const { id } = await running(1000, 500);
 
-    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+    await Promise.all(viewers.map((viewer) => view(id, viewer)));
 
     expect(await state(id)).toMatchObject({
       reach: VIEWERS,
@@ -126,7 +130,7 @@ describe('Charging a promotion for its views (e2e)', () => {
 
     const answers = await Promise.all(
       viewers.flatMap((viewer) => [
-        useCase.recordView(id, viewer),
+        view(id, viewer),
         useCase.recordClick(id, viewer),
         useCase.recordClick(id, viewer),
       ]),
@@ -147,7 +151,7 @@ describe('Charging a promotion for its views (e2e)', () => {
   it('never goes past the budget of the day, however many see it at once', async () => {
     const { id } = await running(1000, 5);
 
-    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+    await Promise.all(viewers.map((viewer) => view(id, viewer)));
 
     expect(await state(id)).toEqual({
       reach: 10,
@@ -160,7 +164,7 @@ describe('Charging a promotion for its views (e2e)', () => {
   it('ends when its whole budget is spent, and never owes', async () => {
     const { id } = await running(3, 500);
 
-    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+    await Promise.all(viewers.map((viewer) => view(id, viewer)));
 
     expect(await state(id)).toEqual({
       reach: 6,

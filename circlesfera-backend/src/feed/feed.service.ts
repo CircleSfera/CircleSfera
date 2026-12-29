@@ -907,14 +907,12 @@ export class FeedService {
 
   // The ads and the promoted stories to show between the stories of one person
   // and the next. Not an ad of sensitive content, nor of words alone: a story
-  // is a picture. A promoted story comes as the tray gives it, marked as one.
-  async betweenStories(
-    profileId: string,
-    places: number,
-    watching: string[] = [],
-  ) {
+  // is a picture. A promoted story comes as the tray gives it, marked as one,
+  // and only to an app that says which are being watched: another would drop
+  // it, and lose the place of an ad.
+  async betweenStories(profileId: string, places: number, watching?: string[]) {
     return this.paidPosts.choose(
-      watching,
+      watching ?? [],
       places,
       profileId,
       'STORIES',
@@ -926,11 +924,12 @@ export class FeedService {
           content,
           profileId,
         ),
-      async (where) =>
-        (await this.stories.listFor(where, profileId)).map((story) => ({
-          ...story,
-          isStory: true,
-        })),
+      watching &&
+        (async (where) =>
+          (await this.stories.listFor(where, profileId)).map((story) => ({
+            ...story,
+            isStory: true,
+          }))),
     );
   }
 

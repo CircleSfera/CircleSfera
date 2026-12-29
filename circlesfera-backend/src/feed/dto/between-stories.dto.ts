@@ -23,7 +23,7 @@ const idsIn = ({ value }: { value: unknown }) =>
 export class BetweenStoriesDto {
   @ApiProperty({
     description:
-      'The stories being watched, by id and separated by commas: none of them is given as a promoted one',
+      'The stories being watched, by id and separated by commas: none of them is given as a promoted one. Promoted stories are given only when it is sent, even empty',
     required: false,
     type: String,
   })

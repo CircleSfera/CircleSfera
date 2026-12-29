@@ -400,7 +400,7 @@ describe('CreatorController', () => {
     );
   });
 
-  it('records a promotion view as the session userId', async () => {
+  it('records a promotion view as the person and the Profile of the session', async () => {
     mockRecordPromotionInteractionUC.recordView.mockResolvedValue({
       success: true,
     });
@@ -413,7 +413,7 @@ describe('CreatorController', () => {
     expect(res.body).toEqual({ success: true });
     expect(mockRecordPromotionInteractionUC.recordView).toHaveBeenCalledWith(
       'promo-1',
-      TEST_USER.userId,
+      { userId: TEST_USER.userId, profileId: TEST_USER.profileId },
     );
   });
 
