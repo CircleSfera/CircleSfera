@@ -162,6 +162,21 @@ export function publicSettings(
   return s;
 }
 
+/**
+ * What an author wrote on a sticker, for whoever muted a word: not the name of
+ * a track, a place or a person, which are not the author's words.
+ */
+export function writtenOn(sticker: {
+  kind: StoryStickerKind;
+  settings: Record<string, unknown>;
+}): string[] {
+  if (sticker.kind === 'MUSIC') return [];
+  const { question, options, prompt, tag, title, label } = sticker.settings;
+  return [question, options, prompt, tag, title, label]
+    .flat()
+    .filter((words) => typeof words === 'string');
+}
+
 /** Kinds a viewer answers, and kinds a viewer answers once. */
 export const ANSWERABLE: ReadonlySet<StoryStickerKind> = new Set([
   'POLL',

@@ -1,10 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
+import { PROMOTABLE_POST_SELECT } from '../../../../common/promotions/promotable-post.js';
+import { PROMOTABLE_STORY_SELECT } from '../../../../common/promotions/promotable-story.js';
 import {
-  PROMOTABLE_POST_SELECT,
-  type PromotablePost,
-} from '../../../../common/promotions/promotable-post.js';
-import { whyNotShown } from '../../../../common/promotions/promotion-not-shown.js';
+  type Promoted,
+  whyNotShown,
+} from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ownPromotion, refundOfEnded } from '../own-promotion.js';
 
@@ -53,7 +54,7 @@ export class GetPromotionsQuery {
           thumbnail?: string | null;
           type?: string;
         } | null = null;
-        let promoted: PromotablePost | null = null;
+        let promoted: Promoted = {};
 
         if (promo.targetType === PromotionTargetType.POST) {
           const post = await this.prisma.post.findUnique({
@@ -65,7 +66,7 @@ export class GetPromotionsQuery {
               media: { take: 1, select: { url: true, type: true } },
             },
           });
-          promoted = post;
+          promoted = { post };
           if (post) {
             target = {
               caption: post.caption,
@@ -76,12 +77,17 @@ export class GetPromotionsQuery {
         } else if (promo.targetType === PromotionTargetType.STORY) {
           const story = await this.prisma.story.findUnique({
             where: { id: promo.targetId },
-            select: { url: true, mediaType: true },
+            select: {
+              ...PROMOTABLE_STORY_SELECT,
+              url: true,
+              thumbnailUrl: true,
+            },
           });
+          promoted = { story };
           if (story) {
             target = {
               caption: null,
-              thumbnail: story.url,
+              thumbnail: story.thumbnailUrl ?? story.url,
               type: 'STORY',
             };
           }

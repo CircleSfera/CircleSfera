@@ -15,6 +15,7 @@ describe('TellPromotionsNotShownUseCase', () => {
   const prisma = {
     promotion: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     post: { findMany: vi.fn(), findFirst: vi.fn() },
+    story: { findMany: vi.fn(), findFirst: vi.fn() },
     profile: { findFirst: vi.fn() },
   };
   const notifications = { create: vi.fn() };
@@ -76,6 +77,8 @@ describe('TellPromotionsNotShownUseCase', () => {
     });
     prisma.post.findMany.mockImplementation(async () => (post ? [post] : []));
     prisma.post.findFirst.mockResolvedValue({ profileId: 'profile-shop' });
+    prisma.story.findMany.mockResolvedValue([]);
+    prisma.story.findFirst.mockResolvedValue(null);
     prisma.profile.findFirst.mockResolvedValue({ id: 'profile-first' });
     notifications.create.mockResolvedValue({ id: 'notice-1' });
   });
@@ -263,11 +266,92 @@ describe('TellPromotionsNotShownUseCase', () => {
     expect(notifications.create).not.toHaveBeenCalled();
   });
 
-  it('says nothing of a post when what was promoted was not one', async () => {
-    row.targetType = 'STORY';
+  it('says nothing of a post or story when what was promoted was neither', async () => {
+    row.targetType = 'PROFILE';
     post = null;
     await useCase.execute(NOW);
     expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  describe('of a story', () => {
+    // It lasts an hour more.
+    let story: Record<string, unknown> | null;
+
+    beforeEach(() => {
+      row.targetType = 'STORY';
+      row.targetId = 'story-1';
+      story = {
+        id: 'story-1',
+        moderationStatus: 'VISIBLE',
+        moderationPassedAt: NOW,
+        deletedAt: null,
+        expiresAt: later(60 * MINUTE),
+        scheduledStatus: 'PUBLISHED',
+        isCloseFriendsOnly: false,
+        profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+      };
+      prisma.post.findFirst.mockResolvedValue(null);
+      prisma.story.findMany.mockImplementation(async ({ where }) =>
+        story && where.id.in.includes('story-1') ? [story] : [],
+      );
+      prisma.story.findFirst.mockResolvedValue({ profileId: 'profile-shop' });
+    });
+
+    it('says nothing while it is shown, and looks for no post of its id', async () => {
+      await useCase.execute(NOW);
+      expect(notifications.create).not.toHaveBeenCalled();
+      expect(prisma.post.findMany.mock.calls[0][0].where.id.in).toEqual([]);
+    });
+
+    it.each([
+      ['PROMOTION_CONTENT_NOT_PUBLIC', { isCloseFriendsOnly: true }],
+      ['STORY_NOT_FOUND', { deletedAt: NOW }],
+      ['STORY_NOT_FOUND', { moderationStatus: 'REMOVED' }],
+    ])(
+      'tells its Profile once what stopped it before its end: %s',
+      async (reason, over) => {
+        Object.assign(story as object, over);
+        await useCase.execute(NOW);
+        await useCase.execute(later(10 * MINUTE));
+        // Nor is it news later, once the time of the story is over too.
+        await useCase.execute(later(60 * MINUTE));
+        expect(notifications.create).toHaveBeenCalledExactlyOnceWith({
+          recipientId: 'profile-shop',
+          type: 'PAYMENT',
+          notice: { key: 'promotion_not_shown', reason, ofStory: true },
+          targetType: 'promotion_not_shown',
+          targetId: 'promo-1',
+        });
+      },
+    );
+
+    it('tells that it is gone once it is erased before its end', async () => {
+      story = null;
+      await useCase.execute(NOW);
+      expect(reasons()).toEqual(['STORY_NOT_FOUND']);
+    });
+
+    it('does not tell that it simply ended, with its promotion or before it', async () => {
+      await useCase.execute(later(60 * MINUTE));
+      await useCase.execute(later(90 * MINUTE));
+      expect(notifications.create).not.toHaveBeenCalled();
+      expect(row.notShownReason).toBeNull();
+    });
+
+    it('still tells once it ended that the bank disputes the payment, or that one paid too late is refunded', async () => {
+      row.disputedAt = NOW;
+      await useCase.execute(later(60 * MINUTE));
+      expect(reasons()).toEqual(['PAYMENT_DISPUTED']);
+
+      Object.assign(row, {
+        disputedAt: null,
+        status: 'REJECTED',
+        notShownReason: 'PAID_ONCE_ENDED',
+        notShownTold: null,
+      });
+      await useCase.execute(later(70 * MINUTE));
+      expect(reasons()).toEqual(['PAYMENT_DISPUTED', 'PAID_ONCE_ENDED']);
+    });
   });
 
   it('has nobody to tell once the account is erased, or with no Profile left', async () => {

@@ -57,6 +57,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'bot_labeled' },
   { key: 'promotion_approved' },
   { key: 'promotion_not_shown', reason: 'POST_NOT_FOUND' as never },
+  { key: 'promotion_not_shown', reason: 'STORY_NOT_FOUND' as never },
   { key: 'promotion_rejected', rule: 'MISLEADING', reason: 'No such discount' },
   { key: 'profile_warning', rule: 'SPAM', expires: day },
   {
@@ -89,6 +90,35 @@ describe('renderNotice', () => {
       expect(es).not.toBe(en);
     },
   );
+
+  it.each([
+    'STORY_NOT_FOUND',
+    'PROMOTION_CONTENT_NOT_PUBLIC',
+    'CONTENT_UNDER_REVIEW',
+  ])(
+    'speaks of the story, not of a post, when a promoted one is not shown: %s',
+    (reason) => {
+      const notice = {
+        key: 'promotion_not_shown',
+        reason: reason as never,
+        ofStory: true,
+      } as const;
+      expect(renderNotice('en', notice)).toContain('the story');
+      expect(renderNotice('en', notice)).not.toContain('post');
+      expect(renderNotice('es', notice)).toContain('la historia');
+      expect(renderNotice('es', notice)).not.toContain('publicación');
+    },
+  );
+
+  it('says of a promoted story, as of any other, that its payment is disputed', () => {
+    const notice = {
+      key: 'promotion_not_shown',
+      reason: 'PAYMENT_DISPUTED',
+    } as const;
+    expect(renderNotice('en', { ...notice, ofStory: true })).toBe(
+      renderNotice('en', notice),
+    );
+  });
 
   it('names the scheduled live a reminder is for, in each language', () => {
     const soon = { key: 'live_starting_soon', title: 'Ensayo' } as const;

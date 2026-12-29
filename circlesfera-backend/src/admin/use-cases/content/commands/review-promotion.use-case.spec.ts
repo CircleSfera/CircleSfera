@@ -19,6 +19,7 @@ describe('ReviewPromotionUseCase', () => {
     promotion: { findUnique: vi.fn() },
     $transaction: vi.fn(),
     post: { findFirst: vi.fn() },
+    story: { findFirst: vi.fn() },
     profile: { findFirst: vi.fn() },
   };
   const notifications = { create: vi.fn() };

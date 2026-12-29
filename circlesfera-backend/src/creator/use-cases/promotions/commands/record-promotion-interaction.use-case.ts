@@ -9,6 +9,10 @@ import {
   PROMOTABLE_POST_SELECT,
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
+import {
+  PROMOTABLE_STORY_SELECT,
+  whyStoryNotPromotable,
+} from '../../../../common/promotions/promotable-story.js';
 import { stillReaches } from '../../../../common/promotions/promotion-country.js';
 import {
   dailyBudgetReached,
@@ -28,7 +32,7 @@ export class RecordPromotionInteractionUseCase {
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
-  // payment the bank disputes, whose post is no longer shown, whose
+  // payment the bank disputes, whose post or story is no longer shown, whose
   // advertiser the person has hidden since or that is no longer aimed at them.
   async recordView(promotionId: string, viewerId: string) {
     if (
@@ -45,6 +49,7 @@ export class RecordPromotionInteractionUseCase {
           id: string;
           budgetCents: number;
           userId: string;
+          targetType: string;
           targetId: string;
           status: string;
           endDate: Date;
@@ -57,8 +62,8 @@ export class RecordPromotionInteractionUseCase {
           languages: string[];
         }>
       >`
-        SELECT id, "budgetCents", "userId", "targetId", status::text AS status, "endDate",
-               "disputedAt",
+        SELECT id, "budgetCents", "userId", "targetType"::text AS "targetType",
+               "targetId", status::text AS status, "endDate", "disputedAt",
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
                "spentTodayCents", "reach", "countries", "languages"::text[]
         FROM promotions
@@ -78,7 +83,7 @@ export class RecordPromotionInteractionUseCase {
         return { success: false };
       }
       // A page opened before it was removed is still on somebody's screen.
-      if (!(await this.isStillShown(tx, promo.targetId, viewerId))) {
+      if (!(await this.isStillShown(tx, promo, viewerId))) {
         return { success: false };
       }
       const countries = (promo.countries ?? '').split(',').filter(Boolean);
@@ -149,8 +154,8 @@ export class RecordPromotionInteractionUseCase {
     });
   }
 
-  // A click on a promotion: the person opened the post, its author or a link
-  // of it. A person counts once for each day the feed gave it to them, today
+  // A click on a promotion: the person opened the post or story, its author or
+  // a link of it. A person counts once for each day the feed gave it to them, today
   // or yesterday (a page opened before midnight), also when it has ended
   // since: they were shown it while it ran.
   async recordClick(promotionId: string, viewerId?: string) {
@@ -206,34 +211,43 @@ export class RecordPromotionInteractionUseCase {
     return new Date(`${day}T00:00:00.000Z`);
   }
 
-  // Whether the feed still shows the post to the person: one that may be
+  // Whether the post or story is still shown to the person: one that may be
   // promoted, of an account that is not closed or banned, and of a Profile
   // whose ads they have not hidden.
   private async isStillShown(
     tx: Prisma.TransactionClient,
-    postId: string,
+    { targetType, targetId }: { targetType: string; targetId: string },
     viewerId: string,
   ): Promise<boolean> {
-    const { profile } = PROMOTABLE_POST_SELECT;
-    const post = await tx.post.findUnique({
-      where: { id: postId },
+    const profile = {
       select: {
-        ...PROMOTABLE_POST_SELECT,
-        profile: {
-          select: {
-            ...profile.select,
-            user: { select: { isActive: true } },
-            adsHiddenBy: {
-              where: { userId: viewerId },
-              select: { userId: true },
-            },
-          },
+        privacyLevel: true,
+        isAccountBanned: true,
+        user: { select: { isActive: true } },
+        adsHiddenBy: {
+          where: { userId: viewerId },
+          select: { userId: true },
         },
       },
-    });
-    if (!post || whyNotPromotable(post)) return false;
-    const { user, adsHiddenBy } = post.profile;
-    return user.isActive && adsHiddenBy.length === 0;
+    } as const;
+    const where = { id: targetId };
+    let author: { user: { isActive: boolean }; adsHiddenBy: object[] };
+    if (targetType === 'STORY') {
+      const story = await tx.story.findUnique({
+        where,
+        select: { ...PROMOTABLE_STORY_SELECT, profile },
+      });
+      if (!story || whyStoryNotPromotable(story, new Date())) return false;
+      author = story.profile;
+    } else {
+      const post = await tx.post.findUnique({
+        where,
+        select: { ...PROMOTABLE_POST_SELECT, profile },
+      });
+      if (!post || whyNotPromotable(post)) return false;
+      author = post.profile;
+    }
+    return author.user.isActive && author.adsHiddenBy.length === 0;
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and

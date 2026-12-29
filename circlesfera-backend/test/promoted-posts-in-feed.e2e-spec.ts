@@ -34,6 +34,7 @@ const feed = new FeedService(
       } as never),
     ),
   ),
+  {} as never,
 );
 
 describe('Promoted posts in the feed (e2e)', () => {

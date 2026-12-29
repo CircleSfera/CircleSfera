@@ -61,6 +61,8 @@ const NOT_SHOWN = {
   en: {
     POST_NOT_FOUND:
       'the post is no longer available. If you cancel the campaign, the budget it did not use goes back to you.',
+    STORY_NOT_FOUND:
+      'the story is no longer available. If you cancel the campaign, the budget it did not use goes back to you.',
     PROMOTION_CONTENT_NOT_PUBLIC:
       'the post or the profile is not public. Make them public and it will be shown again, or cancel the campaign and the budget it did not use goes back to you.',
     CONTENT_UNDER_REVIEW:
@@ -73,6 +75,8 @@ const NOT_SHOWN = {
   es: {
     POST_NOT_FOUND:
       'la publicación ya no está disponible. Si cancelas la campaña, te devolvemos el presupuesto que no se ha usado.',
+    STORY_NOT_FOUND:
+      'la historia ya no está disponible. Si cancelas la campaña, te devolvemos el presupuesto que no se ha usado.',
     PROMOTION_CONTENT_NOT_PUBLIC:
       'la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y te devolvemos el presupuesto que no se ha usado.',
     CONTENT_UNDER_REVIEW:
@@ -83,6 +87,31 @@ const NOT_SHOWN = {
       'la habíamos rechazado, o la habías cancelado, cuando nos llegó tu pago. Te devolvemos lo que has pagado.',
   },
 } as const satisfies Record<string, Record<NotShownNotice, string>>;
+
+// The same reasons, said of a story.
+const STORY_NOT_SHOWN: Record<
+  'en' | 'es',
+  Partial<Record<NotShownNotice, string>>
+> = {
+  en: {
+    PROMOTION_CONTENT_NOT_PUBLIC:
+      'not everyone can see the story. If your profile is private, make it public and it will be shown again, or cancel the campaign and the budget it did not use goes back to you.',
+    CONTENT_UNDER_REVIEW:
+      'we are reviewing the story. It will be shown again if it passes before the campaign ends.',
+  },
+  es: {
+    PROMOTION_CONTENT_NOT_PUBLIC:
+      'no todo el mundo puede ver la historia. Si tu perfil es privado, hazlo público para que vuelva a mostrarse, o cancela la campaña y te devolvemos el presupuesto que no se ha usado.',
+    CONTENT_UNDER_REVIEW:
+      'estamos revisando la historia. Volverá a mostrarse si pasa la revisión antes de que acabe la campaña.',
+  },
+};
+
+const notShown = (
+  locale: 'en' | 'es',
+  { reason, ofStory }: { reason: NotShownNotice; ofStory?: true },
+): string =>
+  (ofStory && STORY_NOT_SHOWN[locale][reason]) || NOT_SHOWN[locale][reason];
 
 export type Notice =
   | { key: 'post_liked' }
@@ -120,7 +149,7 @@ export type Notice =
   | { key: 'live_host_warned'; reason: string }
   | { key: 'bot_labeled' }
   | { key: 'promotion_approved' }
-  | { key: 'promotion_not_shown'; reason: NotShownNotice }
+  | { key: 'promotion_not_shown'; reason: NotShownNotice; ofStory?: true }
   | {
       key: 'promotion_rejected';
       rule: AdRejectionRule;
@@ -572,7 +601,7 @@ function renderEn(n: Notice): string {
     case 'promotion_approved':
       return 'Your promotion was approved and is now running.';
     case 'promotion_not_shown':
-      return `Your promotion is not being shown: ${NOT_SHOWN.en[n.reason]}`;
+      return `Your promotion is not being shown: ${notShown('en', n)}`;
     case 'promotion_rejected':
       return `${endSentence(`We rejected the ad of your post: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
     case 'profile_warning':
@@ -727,7 +756,7 @@ function renderEs(n: Notice): string {
     case 'promotion_approved':
       return 'Tu promoción ha sido aprobada y ya está en marcha.';
     case 'promotion_not_shown':
-      return `Tu promoción no se está mostrando: ${NOT_SHOWN.es[n.reason]}`;
+      return `Tu promoción no se está mostrando: ${notShown('es', n)}`;
     case 'promotion_rejected':
       return `${endSentence(
         `Hemos rechazado el anuncio de tu publicación: ${AD_RULE.es[n.rule]}. ${n.reason}`,

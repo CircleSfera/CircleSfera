@@ -15,7 +15,10 @@ import {
   matureWhere,
   type ViewerContent,
 } from '../common/content/viewer-content.js';
-import { MODERATION_PASSED_POST } from '../common/policies/removed-content.policy.js';
+import {
+  MODERATION_PASSED_POST,
+  MODERATION_PASSED_STORY,
+} from '../common/policies/removed-content.policy.js';
 import { isTestViewerProfile } from '../common/policies/test-account.policy.js';
 import {
   adCountryOf,
@@ -28,6 +31,8 @@ import {
 import { inTurn } from '../common/promotions/promotion-turn.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { writtenOn } from '../story-stickers/story-sticker-settings.js';
+import type { FeedSticker } from '../story-stickers/story-stickers.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
 
 // The most promotions looked at to fill the places of a page.
@@ -48,7 +53,14 @@ type LoadPosts<T> = (
   content: ViewerContent,
 ) => Promise<T[]>;
 
-// What says that a post is paid for, and by which ad or promotion.
+// The same of a story, in a list that plays stories.
+interface ListedStory {
+  id: string;
+  stickers: FeedSticker[];
+}
+type LoadStories<S> = (where: Prisma.StoryWhereInput) => Promise<S[]>;
+
+// What says that a post or story is paid for, and by which ad or promotion.
 type Paid = { isPromoted: true } & (
   | { ad: ShownAd }
   // For "Why am I seeing this?": the countries and languages it is aimed at.
@@ -59,11 +71,13 @@ type Paid = { isPromoted: true } & (
     }
 );
 
-const postIdOf = (one: Promotion | AdToShow): string =>
+// The post or story it shows.
+const shownIdOf = (one: Promotion | AdToShow): string =>
   'ad' in one ? one.postId : one.targetId;
 
 // Fills the places of a list with what is paid for: the promotions of posts,
-// in the feed only, and the ads of campaigns wherever they were bought for.
+// in the feed only, those of stories, between stories only, and the ads of
+// campaigns wherever they were bought for.
 @Injectable()
 export class PaidPostsService {
   private readonly logger = new Logger(PaidPostsService.name);
@@ -102,19 +116,21 @@ export class PaidPostsService {
 
   // What is paid for that fills as many places, in its turn. Without it the
   // list is shown all the same.
-  async choose<T extends Listed>(
+  async choose<T extends Listed, S extends ListedStory = never>(
     // What the person is watching: it is not shown to them twice.
     pageIds: string[],
     places: number,
     profileId: string,
     placement: AdPlacement,
     load: LoadPosts<T>,
-  ): Promise<Array<T & Paid>> {
+    // Given by a list that plays stories: promoted ones are among them.
+    loadStories?: LoadStories<S>,
+  ): Promise<Array<(T | S) & Paid>> {
     if (places === 0) return [];
     try {
       const viewer = await this.viewerOf(profileId);
       return viewer
-        ? await this.fill(pageIds, places, viewer, placement, load)
+        ? await this.fill(pageIds, places, viewer, placement, load, loadStories)
         : [];
     } catch (error) {
       this.logger.error('Could not add the paid posts to a list', error);
@@ -156,37 +172,53 @@ export class PaidPostsService {
     };
   }
 
-  private async fill<T extends Listed>(
+  private async fill<T extends Listed, S extends ListedStory>(
     pageIds: string[],
     places: number,
     viewer: AdViewer,
     placement: AdPlacement,
     load: LoadPosts<T>,
-  ): Promise<Array<T & Paid>> {
+    loadStories?: LoadStories<S>,
+  ): Promise<Array<(T | S) & Paid>> {
     const day = utcDay();
-    const [promotions, ads] = await Promise.all([
+    const [promotedPosts, promotedStories, ads] = await Promise.all([
       placement === 'FEED'
-        ? this.promotionsFor(viewer, pageIds, day)
+        ? this.promotionsFor('POST', viewer, pageIds, day)
+        : Promise.resolve<Promotion[]>([]),
+      loadStories
+        ? this.promotionsFor('STORY', viewer, pageIds, day)
         : Promise.resolve<Promotion[]>([]),
       this.adDelivery.candidates(viewer, placement, pageIds),
     ]);
+    const promotions = [...promotedPosts, ...promotedStories];
     if (promotions.length === 0 && ads.length === 0) return [];
 
-    const { where, content, saysMutedWord } = await this.shownTo(viewer);
-    const loaded = await load(
-      {
-        ...where,
-        id: { in: [...promotions, ...ads].map(postIdOf), ...where.id },
-      },
-      content,
-    );
-    const posts = new Map(
-      loaded
+    const { posts, stories, content, saysMutedWord } =
+      await this.shownTo(viewer);
+    const postIds = [...promotedPosts, ...ads].map(shownIdOf);
+    const [loadedPosts, loadedStories] = await Promise.all([
+      postIds.length > 0
+        ? load({ ...posts, id: { in: postIds, ...posts.id } }, content)
+        : [],
+      loadStories && promotedStories.length > 0
+        ? loadStories({
+            ...stories,
+            id: { in: promotedStories.map(shownIdOf) },
+          })
+        : [],
+    ]);
+    const loaded = new Map<string, T | S>([
+      ...loadedPosts
         .filter(({ caption }) => !saysMutedWord(caption ?? ''))
-        .map((post) => [post.id, post]),
-    );
-    // One whose post this person is not shown leaves its place to the next,
-    // a post both promoted and advertised is shown once, and so is each
+        .map((post) => [post.id, post] as const),
+      ...loadedStories
+        .filter(
+          ({ stickers }) => !stickers.flatMap(writtenOn).some(saysMutedWord),
+        )
+        .map((story) => [story.id, story] as const),
+    ]);
+    // One whose post or story this person is not shown leaves its place to the
+    // next, a post both promoted and advertised is shown once, and so is each
     // advertiser.
     const placed = new Set<string>();
     const advertisers = new Set<string>();
@@ -196,13 +228,13 @@ export class PaidPostsService {
       `${viewer.profileId}:${day}:${pageIds[0]}`,
     )
       .filter((one) => {
-        const postId = postIdOf(one);
-        if (placed.has(postId) || !posts.has(postId)) return false;
+        const id = shownIdOf(one);
+        if (placed.has(id) || !loaded.has(id)) return false;
         if ('ad' in one) {
           if (advertisers.has(one.advertiserId)) return false;
           advertisers.add(one.advertiserId);
         }
-        placed.add(postId);
+        placed.add(id);
         return true;
       })
       .slice(0, places);
@@ -220,8 +252,8 @@ export class PaidPostsService {
       day,
     );
     return shown.flatMap((one) => {
-      const post = posts.get(postIdOf(one));
-      if (!post) return [];
+      const listed = loaded.get(shownIdOf(one));
+      if (!listed) return [];
       const paid: Paid = {
         isPromoted: true,
         ...('ad' in one
@@ -232,12 +264,14 @@ export class PaidPostsService {
               promotionLanguages: one.languages,
             }),
       };
-      return [{ ...post, ...paid }];
+      return [{ ...listed, ...paid }];
     });
   }
 
-  // The promotions that may go on a page, in their turn.
+  // The promotions of posts, or of stories, that may go on a page, in their
+  // turn.
   private async promotionsFor(
+    targetType: 'POST' | 'STORY',
     viewer: AdViewer,
     pageIds: string[],
     day: string,
@@ -247,7 +281,7 @@ export class PaidPostsService {
         status: 'ACTIVE',
         chargedAt: { not: null },
         disputedAt: null,
-        targetType: 'POST',
+        targetType,
         budgetCents: { gt: 0 },
         endDate: { gt: new Date() },
         userId: { not: viewer.userId },
@@ -275,7 +309,7 @@ export class PaidPostsService {
         !seenEnough.has(promo.id),
     );
 
-    // Two promotions of one post are one post to who sees it, and one
+    // Two promotions of one post or story are one to who sees it, and one
     // already on this page needs no promoting to them.
     const taken = new Set(pageIds);
     return inTurn(reaching, viewer.profileId, day, pageIds[0])
@@ -287,18 +321,36 @@ export class PaidPostsService {
       .slice(0, PROMOTIONS_CONSIDERED);
   }
 
-  // Which posts this person may be shown for money, as of any other post and
-  // as when it was bought: not one that moderation hid or has yet to check
-  // again, nor one its author deleted, archived or keeps from everyone since.
+  // Which posts and stories this person may be shown for money, as of any other
+  // and as when it was bought: not one that moderation hid or has yet to check
+  // again, nor one its author deleted, archived or keeps from everyone since,
+  // nor a story that ended or that this person has in their own tray.
   private async shownTo({ profileId, userId }: AdViewer) {
     const [content, hidden, isTestAccount] = await Promise.all([
       loadViewerContent(this.prisma, profileId),
       this.feedPreferences.getFilterSets(profileId),
       isTestViewerProfile(this.prisma, profileId),
     ]);
-    // Its type is written out: a field the posts do not have would make the
+    // Their types are written out: a field these do not have would make the
     // whole list fail, and the call alone does not check it.
-    const where = {
+    const now = new Date();
+    const author = {
+      privacyLevel: 'PUBLIC',
+      isAccountBanned: false,
+      user: { isActive: true, isTestAccount },
+      blockedBy: { none: { blockerId: profileId } },
+      blocking: { none: { blockedId: profileId } },
+      // Whoever hides an advertiser is shown nothing it pays for.
+      adsHiddenBy: { none: { userId } },
+      // A mute that has ended no longer hides what the author pays for.
+      mutedBy: {
+        none: {
+          muterId: profileId,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      },
+    } satisfies Prisma.ProfileWhereInput;
+    const posts = {
       ...MODERATION_PASSED_POST,
       // Not one that would show blurred: it would be paid for unseen.
       ...matureWhere({
@@ -308,26 +360,23 @@ export class PaidPostsService {
       id: { notIn: hidden.hiddenPostIds },
       profileId: { notIn: hidden.hiddenAuthorIds },
       visibility: 'PUBLIC',
-      profile: {
-        privacyLevel: 'PUBLIC',
-        isAccountBanned: false,
-        user: { isActive: true, isTestAccount },
-        blockedBy: { none: { blockerId: profileId } },
-        blocking: { none: { blockedId: profileId } },
-        // Whoever hides an advertiser is shown nothing it pays for.
-        adsHiddenBy: { none: { userId } },
-        // A mute that has ended no longer hides what the author pays for.
-        mutedBy: {
-          none: {
-            muterId: profileId,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-        },
-      },
+      profile: author,
     } satisfies Prisma.PostWhereInput;
-    const saysMutedWord = (caption: string) =>
-      hidden.mutedKeywords.some((word) => caption.toLowerCase().includes(word));
-    return { where, content, saysMutedWord };
+    const stories = {
+      ...MODERATION_PASSED_STORY,
+      scheduledStatus: 'PUBLISHED',
+      isCloseFriendsOnly: false,
+      expiresAt: { gt: now },
+      profileId: { notIn: hidden.hiddenAuthorIds },
+      profile: {
+        ...author,
+        // The stories of who they follow are in their tray already.
+        followers: { none: { followerId: profileId, status: 'ACCEPTED' } },
+      },
+    } satisfies Prisma.StoryWhereInput;
+    const saysMutedWord = (words: string) =>
+      hidden.mutedKeywords.some((word) => words.toLowerCase().includes(word));
+    return { posts, stories, content, saysMutedWord };
   }
 
   // Kept as shown, not yet seen: a view is only charged to a person the

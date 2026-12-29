@@ -17,6 +17,7 @@ import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { setAsideMark } from '../common/policies/set-aside.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StoriesService } from '../stories/stories.service.js';
 import { FeedService } from './feed.service.js';
 import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
@@ -127,6 +128,7 @@ describe('FeedService', () => {
     candidates: vi.fn().mockResolvedValue([]),
     keepGiven: vi.fn().mockResolvedValue(undefined),
   };
+  const mockStories = { listFor: vi.fn() };
   const mockRetention = { withholdsFrom: vi.fn().mockResolvedValue(false) };
   const mockExperiments = {
     isFeatureEnabled: vi.fn().mockResolvedValue(false),
@@ -145,6 +147,7 @@ describe('FeedService', () => {
         PaidPostsService,
         { provide: AdDeliveryService, useValue: mockAdDelivery },
         { provide: AdRetentionService, useValue: mockRetention },
+        { provide: StoriesService, useValue: mockStories },
       ],
     }).compile();
 
@@ -1705,8 +1708,13 @@ describe('FeedService', () => {
           'viewer-user',
           'STORIES',
         );
-        // Promotions are of the feed only.
-        expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+        // Promotions of posts are of the feed only.
+        expect(
+          mockPrismaService.promotion.findMany.mock.calls.map(
+            ([{ where }]) => where.targetType,
+          ),
+        ).toEqual(['STORY']);
+        expect(mockStories.listFor).not.toHaveBeenCalled();
         const { AND } =
           mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where ?? {};
         expect(AND).toContainEqual({ contentRating: 'GENERAL' });
@@ -1718,6 +1726,270 @@ describe('FeedService', () => {
         await feedSeenBy('BASIC', false, {}, [], null);
         await feedSeenBy('VERIFIED', false, {}, ['no_promoted_content']);
         expect(mockAdDelivery.candidates).not.toHaveBeenCalled();
+      });
+
+      describe('and promoted stories, between stories', () => {
+        const promo = (id: string, over: object = {}) => ({
+          id,
+          targetType: 'STORY',
+          targetId: `story-of-${id}`,
+          countries: null,
+          languages: [],
+          ...over,
+        });
+        // A story in the shape of the tray, with nothing written on it.
+        const trayStory = (id: string, over: object = {}) => ({
+          id,
+          url: `https://cdn.example/${id}.jpg`,
+          stickers: [],
+          isViewed: false,
+          ...over,
+        });
+        // What is given for the places asked for, of what is on sale.
+        async function between({
+          promotions = [] as object[],
+          ads = [] as ReturnType<typeof adOf>[],
+          places = 10,
+          watching = undefined as string[] | undefined,
+          user = {} as object,
+          stories = (ids: string[]): object[] => ids.map((id) => trayStory(id)),
+        }) {
+          mockAdDelivery.candidates.mockClear().mockResolvedValueOnce(ads);
+          mockAdDelivery.keepGiven.mockClear();
+          mockPrismaService.promotionView.createMany.mockClear();
+          mockStories.listFor
+            .mockClear()
+            .mockImplementation(async ({ id }: any) => stories(id.in));
+          mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+            userId: 'viewer-user',
+            user: {
+              dateOfBirth: OF_AGE,
+              signupCountry: 'ES',
+              locale: 'es',
+              settings: null,
+              ...user,
+            },
+          });
+          mockPrismaService.promotion.findMany
+            .mockClear()
+            .mockResolvedValueOnce(promotions);
+          mockPrismaService.post.findMany
+            .mockClear()
+            .mockResolvedValue(
+              ads.map(({ postId: id }) => ({ id, likes: [], media: [] })),
+            );
+          return service.betweenStories('viewer-prof', places, watching);
+        }
+        const idsOf = (given: any[]) =>
+          given.map(({ promotionId, ad }) => promotionId ?? ad.id);
+
+        it('gives one as the tray does, marked as a story and as paid for, and keeps to whom', async () => {
+          const given = await between({
+            promotions: [promo('p', { countries: 'ES,PT', languages: ['es'] })],
+          });
+
+          expect(given).toEqual([
+            {
+              ...trayStory('story-of-p'),
+              isStory: true,
+              isPromoted: true,
+              promotionId: 'p',
+              promotionCountries: ['ES', 'PT'],
+              promotionLanguages: ['es'],
+            },
+          ]);
+          expect(mockStories.listFor).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            'viewer-prof',
+          );
+          expect(
+            mockPrismaService.promotionView.createMany,
+          ).toHaveBeenCalledWith({
+            data: [
+              {
+                promotionId: 'p',
+                userId: 'viewer-user',
+                day: new Date('2026-06-15T00:00:00.000Z'),
+                views: 0,
+              },
+            ],
+            skipDuplicates: true,
+          });
+          // No ad: no post is looked for.
+          expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+        });
+
+        it('shares the places with the ads, by turns', async () => {
+          const all = {
+            promotions: [promo('p'), promo('q')],
+            ads: [adOf('a'), adOf('b')],
+          };
+          const two = await between({ ...all, places: 2 });
+          expect(two.map((one: any) => !!one.ad).sort()).toEqual([false, true]);
+          const four = await between(all);
+          expect(four).toHaveLength(4);
+          expect(!!four[0].ad).toBe(!!four[2].ad);
+          expect(!!four[0].ad).not.toBe(!!four[1].ad);
+        });
+
+        it('looks only at those paid for, running, and of someone else', async () => {
+          await between({});
+          expect(mockPrismaService.promotion.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                status: 'ACTIVE',
+                chargedAt: { not: null },
+                disputedAt: null,
+                targetType: 'STORY',
+                budgetCents: { gt: 0 },
+                endDate: { gt: TODAY },
+                userId: { not: 'viewer-user' },
+              },
+            }),
+          );
+        });
+
+        it('leaves out those aimed elsewhere, seen enough today or whose day is spent', async () => {
+          mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
+            { promotionId: 'seen' },
+          ]);
+          const given = await between({
+            promotions: [
+              promo('seen'),
+              promo('elsewhere', { countries: 'PT' }),
+              promo('in-english', { languages: ['en'] }),
+              promo('spent', {
+                dailyBudgetCents: 500,
+                spendDay: '2026-06-15',
+                spentTodayCents: 500,
+              }),
+              promo('fresh', { countries: 'ES', languages: ['es'] }),
+            ],
+          });
+          expect(idsOf(given)).toEqual(['fresh']);
+        });
+
+        it('asks only for those this person may be shown, and never one of who they follow', async () => {
+          mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+            hiddenPostIds: ['hidden-post'],
+            hiddenAuthorIds: ['hidden-author'],
+            mutedKeywords: [],
+          });
+          await between({ promotions: [promo('p')] });
+
+          expect(mockStories.listFor.mock.calls[0][0]).toEqual({
+            id: { in: ['story-of-p'] },
+            moderationStatus: 'VISIBLE',
+            moderationPassedAt: { not: null },
+            deletedAt: null,
+            scheduledStatus: 'PUBLISHED',
+            isCloseFriendsOnly: false,
+            expiresAt: { gt: TODAY },
+            profileId: { notIn: ['hidden-author'] },
+            profile: {
+              privacyLevel: 'PUBLIC',
+              isAccountBanned: false,
+              user: { isActive: true, isTestAccount: false },
+              blockedBy: { none: { blockerId: 'viewer-prof' } },
+              blocking: { none: { blockedId: 'viewer-prof' } },
+              adsHiddenBy: { none: { userId: 'viewer-user' } },
+              mutedBy: {
+                none: {
+                  muterId: 'viewer-prof',
+                  OR: [{ expiresAt: null }, { expiresAt: { gt: TODAY } }],
+                },
+              },
+              followers: {
+                none: { followerId: 'viewer-prof', status: 'ACCEPTED' },
+              },
+            },
+          });
+        });
+
+        it('gives the place of one this person is not shown to the next', async () => {
+          const given = await between({
+            promotions: [promo('gone'), promo('next')],
+            places: 1,
+            stories: (ids) =>
+              ids
+                .filter((id) => id !== 'story-of-gone')
+                .map((id) => trayStory(id)),
+          });
+          expect(idsOf(given)).toEqual(['next']);
+        });
+
+        it('gives none of the stories being watched, and each once', async () => {
+          const promotions = [
+            promo('watched'),
+            promo('one'),
+            promo('two', { targetId: 'story-of-one' }),
+          ];
+          const watching = ['story-of-watched', 'another-story'];
+          const given = await between({ promotions, watching });
+          expect(given.map(({ id }: any) => id)).toEqual(['story-of-one']);
+          expect(mockStories.listFor.mock.calls[0][0].id.in).toEqual([
+            'story-of-one',
+          ]);
+
+          // An app that does not say what is being watched is given it.
+          expect(await between({ promotions })).toHaveLength(2);
+        });
+
+        it('gives none with a word this person muted written on it', async () => {
+          mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+            hiddenPostIds: [],
+            hiddenAuthorIds: [],
+            mutedKeywords: ['spoiler'],
+          });
+          const asking = (question: string) => [
+            { kind: 'POLL', settings: { question, options: ['a', 'b'] } },
+          ];
+          const given = await between({
+            promotions: [promo('muted'), promo('fine')],
+            stories: (ids) =>
+              ids.map((id) =>
+                trayStory(id, {
+                  stickers: asking(
+                    id === 'story-of-muted' ? 'A Spoiler?' : 'A beach?',
+                  ),
+                }),
+              ),
+          });
+          expect(idsOf(given)).toEqual(['fine']);
+        });
+
+        it('gives none to who is in the test without ads, and keeps nothing as given', async () => {
+          mockRetention.withholdsFrom.mockResolvedValueOnce(true);
+          expect(await between({ promotions: [promo('p')] })).toEqual([]);
+          expect(
+            mockPrismaService.promotionView.createMany,
+          ).not.toHaveBeenCalled();
+        });
+
+        it.each([
+          ['under 18', { dateOfBirth: MINOR }],
+          ['labelled as automated', { botLabeledAt: TODAY }],
+        ])('looks for none for someone %s', async (_who, user) => {
+          expect(await between({ promotions: [promo('p')], user })).toEqual([]);
+          expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+          expect(mockStories.listFor).not.toHaveBeenCalled();
+          mockPrismaService.promotion.findMany
+            .mockReset()
+            .mockResolvedValue([]);
+          mockAdDelivery.candidates.mockReset().mockResolvedValue([]);
+        });
+
+        it('are never in the feed', async () => {
+          mockStories.listFor.mockClear();
+          mockPrismaService.promotion.findMany.mockClear();
+          await feedSeenBy('BASIC', true);
+          expect(
+            mockPrismaService.promotion.findMany.mock.calls.map(
+              ([{ where }]) => where.targetType,
+            ),
+          ).toEqual(['POST']);
+          expect(mockStories.listFor).not.toHaveBeenCalled();
+        });
       });
     });
 

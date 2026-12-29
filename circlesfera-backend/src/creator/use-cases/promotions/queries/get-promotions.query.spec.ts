@@ -10,6 +10,7 @@ describe('GetPromotionsQuery', () => {
       count: vi.fn(),
     },
     post: { findUnique: vi.fn() },
+    story: { findUnique: vi.fn() },
   };
   const query = new GetPromotionsQuery(prisma as never);
   const promo = (status: string, disputedAt: Date | null = null) => ({
@@ -58,6 +59,74 @@ describe('GetPromotionsQuery', () => {
         type: 'POST',
       },
     });
+  });
+
+  describe('of a story', () => {
+    const HOUR = 3_600_000;
+    const story = (over: Record<string, unknown> = {}) => ({
+      id: 'story-1',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: new Date(),
+      deletedAt: null,
+      expiresAt: new Date(Date.now() + HOUR),
+      scheduledStatus: 'PUBLISHED',
+      isCloseFriendsOnly: false,
+      profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+      url: 'https://cdn.example/1.mp4',
+      thumbnailUrl: 'https://cdn.example/1.jpg',
+      ...over,
+    });
+    const listedStory = async (status: string, found: unknown) => {
+      prisma.promotion.findMany.mockResolvedValue([
+        { ...promo(status), targetType: 'STORY', targetId: 'story-1' },
+      ]);
+      prisma.promotion.count.mockResolvedValue(1);
+      prisma.story.findUnique.mockResolvedValue(found);
+      return (await query.execute('buyer')).data[0];
+    };
+
+    it('gives its cover, or its picture without one', async () => {
+      expect(await listedStory('ACTIVE', story())).toMatchObject({
+        notShown: null,
+        target: {
+          caption: null,
+          thumbnail: 'https://cdn.example/1.jpg',
+          type: 'STORY',
+        },
+      });
+      const picture = story({
+        url: 'https://cdn.example/2.jpg',
+        thumbnailUrl: null,
+      });
+      expect((await listedStory('ACTIVE', picture)).target?.thumbnail).toBe(
+        'https://cdn.example/2.jpg',
+      );
+    });
+
+    it.each([
+      ['it is erased', null, 'STORY_NOT_FOUND'],
+      [
+        'its time is over',
+        story({ expiresAt: new Date(Date.now() - 1) }),
+        'STORY_NOT_FOUND',
+      ],
+      [
+        'its Profile went private',
+        story({ profile: { privacyLevel: 'PRIVATE' } }),
+        'PROMOTION_CONTENT_NOT_PUBLIC',
+      ],
+      [
+        'staff look at it',
+        story({ moderationStatus: 'FLAGGED' }),
+        'CONTENT_UNDER_REVIEW',
+      ],
+    ])(
+      'says why it is shown to nobody while it runs: %s',
+      async (_why, found, reason) => {
+        expect((await listedStory('ACTIVE', found)).notShown).toBe(reason);
+        expect((await listedStory('COMPLETED', found)).notShown).toBeNull();
+      },
+    );
   });
 
   it.each([

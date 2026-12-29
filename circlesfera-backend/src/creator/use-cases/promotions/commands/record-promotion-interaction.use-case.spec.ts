@@ -11,6 +11,7 @@ function promo(over: Record<string, unknown> = {}) {
     id: 'promo-1',
     budgetCents: 3500,
     userId: 'owner',
+    targetType: 'POST',
     targetId: 'post-1',
     status: 'ACTIVE',
     endDate: new Date('2026-10-20T00:00:00Z'),
@@ -43,9 +44,22 @@ const POST = {
   },
 };
 
+// A story that may be promoted, of an open account.
+const STORY = {
+  id: 'story-1',
+  moderationStatus: 'VISIBLE',
+  moderationPassedAt: new Date('2026-10-17T09:00:00Z'),
+  deletedAt: null,
+  expiresAt: new Date('2026-10-18T09:00:00Z'),
+  scheduledStatus: 'PUBLISHED',
+  isCloseFriendsOnly: false,
+  profile: POST.profile,
+};
+
 describe('RecordPromotionInteractionUseCase.recordView', () => {
   let tx: {
     post: { findUnique: ReturnType<typeof vi.fn> };
+    story: { findUnique: ReturnType<typeof vi.fn> };
     user: { findUnique: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
@@ -76,6 +90,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
         }),
       },
       post: { findUnique: vi.fn().mockResolvedValue(POST) },
+      story: { findUnique: vi.fn().mockResolvedValue(STORY) },
       promotion: { update: vi.fn() },
       // Not seen on an earlier day, unless a test says so.
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -280,6 +295,86 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     expect(tx.promotion.update).not.toHaveBeenCalled();
     // Nor does it use up one of the views of the day.
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  describe('of a promoted story', () => {
+    const promoted = (over: Record<string, unknown> = {}) =>
+      promo({ targetType: 'STORY', targetId: 'story-1', ...over });
+
+    it('counts and charges it as that of a post, reading the story', async () => {
+      tx.post.findUnique.mockResolvedValue(null);
+      answers(promoted());
+      expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+        success: true,
+      });
+      expect(tx.promotion.update).toHaveBeenCalledWith({
+        where: { id: 'promo-1' },
+        data: expect.objectContaining({
+          reach: { increment: 1 },
+          budgetCents: 3499,
+          spentTodayCents: 11,
+        }),
+      });
+      expect(tx.story.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'story-1' } }),
+      );
+      // The kind of what is promoted is read with it.
+      expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain(
+        '"targetType"::text',
+      );
+    });
+
+    it('has the same limits: the person, the day and who was shown it', async () => {
+      tx.$queryRaw
+        .mockResolvedValueOnce([promoted()])
+        .mockResolvedValueOnce([]);
+      expect((await useCase.recordView('promo-1', 'viewer')).success).toBe(
+        false,
+      );
+      answers(promoted(), 2);
+      expect((await useCase.recordView('promo-1', 'viewer')).success).toBe(
+        true,
+      );
+      tx.$queryRaw.mockReset();
+      answers(promoted({ spentTodayCents: 500 }));
+      expect((await useCase.recordView('promo-1', 'viewer')).success).toBe(
+        false,
+      );
+      shown.mockResolvedValue(null);
+      expect((await useCase.recordView('promo-1', 'viewer')).success).toBe(
+        false,
+      );
+      expect(tx.promotion.update).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, object | null]>([
+      ['erased', null],
+      ['over', { ...STORY, expiresAt: new Date(`${TODAY}T12:00:00Z`) }],
+      ['removed by staff', { ...STORY, moderationStatus: 'REMOVED' }],
+      ['held by moderation', { ...STORY, moderationPassedAt: null }],
+      ['deleted', { ...STORY, deletedAt: new Date() }],
+      ['for close friends', { ...STORY, isCloseFriendsOnly: true }],
+      [
+        'of a private Profile',
+        { ...STORY, profile: { ...STORY.profile, privacyLevel: 'PRIVATE' } },
+      ],
+      [
+        'of a closed or banned account',
+        { ...STORY, profile: { ...STORY.profile, user: { isActive: false } } },
+      ],
+      [
+        'of an advertiser the person hid',
+        { ...STORY, profile: { ...STORY.profile, adsHiddenBy: [{}] } },
+      ],
+    ])('charges nothing once it is %s', async (_, story) => {
+      tx.story.findUnique.mockResolvedValue(story);
+      answers(promoted());
+      expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+        success: false,
+      });
+      expect(tx.promotion.update).not.toHaveBeenCalled();
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each([
@@ -490,6 +585,32 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     });
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: true,
+    });
+  });
+
+  it('counts the click on a promoted story as that on a post', async () => {
+    prisma.promotion.findUnique.mockResolvedValueOnce({
+      id: 'promo-1',
+      status: 'ACTIVE',
+      endDate: new Date('2026-10-20T00:00:00Z'),
+      userId: 'owner',
+      targetType: 'STORY',
+      targetId: 'story-1',
+    });
+    expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
+      success: true,
+    });
+    expect(tx.promotion.update).toHaveBeenCalledWith({
+      where: { id: 'promo-1' },
+      data: { clicks: { increment: 1 } },
+    });
+    expect(tx.interactionEvent.create).toHaveBeenCalledWith({
+      data: {
+        userId: 'viewer',
+        eventType: 'SPONSORED_PLACEMENT_CLICK',
+        targetId: 'story-1',
+        targetType: 'PROMOTION',
+      },
     });
   });
 
