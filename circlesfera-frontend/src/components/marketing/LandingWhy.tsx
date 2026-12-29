@@ -8,15 +8,14 @@ import { HOME_POSTS, PhoneHome } from './screens/PhoneHome';
 import { SECTION_TITLE } from './titles';
 import { type Motion, useMotion, useNear, wantsStillness } from './useMotion';
 
-// Why each post is shown: the names of reasons the app really gives, and what
-// it fills them with.
+// Why each post is shown: reasons the app really gives.
 const REASONS: Record<
   (typeof HOME_POSTS)[number]['username'],
-  (tags: string[]) => PostWhyReason[]
+  PostWhyReason[]
 > = {
-  marta: () => [{ code: 'following', username: 'marta' }, { code: 'new' }],
-  norte: () => [{ code: 'promoted', username: 'norte', countries: ['ES'] }],
-  sara: (tags) => [{ code: 'liked_similar_tags', tags }, { code: 'popular' }],
+  marta: [{ code: 'following', username: 'marta' }, { code: 'new' }],
+  norte: [{ code: 'promoted', username: 'norte', countries: ['ES'] }],
+  sara: [{ code: 'similar_content' }, { code: 'popular' }],
 };
 
 /**
@@ -96,12 +95,7 @@ export function LandingWhy() {
               {t('post.why_seeing.title')}
             </p>
             <div data-m="reasons">
-              <WhyReasons
-                reasons={REASONS[HOME_POSTS[shown].username]([
-                  t('landing.why.tag_1'),
-                  t('landing.why.tag_2'),
-                ])}
-              />
+              <WhyReasons reasons={REASONS[HOME_POSTS[shown].username]} />
             </div>
           </div>
         </div>

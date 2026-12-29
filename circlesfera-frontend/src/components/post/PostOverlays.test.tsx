@@ -12,12 +12,10 @@ vi.mock('../../services', () => ({
   },
 }));
 
-vi.mock('react-hot-toast', () => ({
-  default: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
+vi.mock('react-hot-toast', () => {
+  const toast = { success: vi.fn(), error: vi.fn() };
+  return { default: toast, toast };
+});
 
 vi.mock('./PostMenu', () => ({
   default: ({ onHidePost }: { onHidePost?: () => void }) => (

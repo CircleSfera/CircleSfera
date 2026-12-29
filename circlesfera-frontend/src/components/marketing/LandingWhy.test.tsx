@@ -56,7 +56,7 @@ describe('LandingWhy', () => {
     expect(pick(/Norte/)).toHaveAttribute('aria-pressed', 'true');
     expect(pick(/Marta/)).toHaveAttribute('aria-pressed', 'false');
     await user.click(pick(/Sara/));
-    expect(answer()).toContain('mountain');
+    expect(answer()).toContain('like posts you liked');
     expect(screen.getByText('Post by @sara')).toBeInTheDocument();
     await user.click(pick(/Marta/));
     expect(answer()).toContain('You follow @marta.');

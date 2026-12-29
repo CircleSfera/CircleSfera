@@ -4,12 +4,12 @@ import { apiClient } from './api';
 
 export type PostWhyReason =
   | { code: 'own' }
+  | { code: 'close_friend'; username: string }
   | { code: 'following'; username: string }
-  | { code: 'engaged_with_author'; username: string }
-  | { code: 'liked_similar_tags'; tags: string[] }
   | { code: 'similar_content' }
   | { code: 'popular' }
   | { code: 'new' }
+  | { code: 'newest_first' }
   | {
       code: 'promoted';
       username: string;
@@ -17,6 +17,9 @@ export type PostWhyReason =
       // Left out by a server from before it could be chosen.
       languages?: AdLanguage[];
     };
+
+/** Where a post was seen, when that place orders posts in its own way. */
+export type PostWhyPlace = 'FRAMES';
 
 export interface PostWhy {
   reasons: PostWhyReason[];
@@ -48,7 +51,8 @@ export const postsApi = {
   getById: (id: string) => apiClient.get<Post>(`posts/${id}`),
 
   // Why the post is shown to the viewer: the reasons the server finds true.
-  getWhy: (id: string) => apiClient.get<PostWhy>(`posts/${id}/why`),
+  getWhy: (id: string, place?: PostWhyPlace) =>
+    apiClient.get<PostWhy>(`posts/${id}/why`, { params: { place } }),
 
   // The caption and, for a frame, the moment of its video used as the cover.
   // The media itself cannot be changed.

@@ -35,6 +35,7 @@ import { FindPostsQueryDto } from './dto/find-posts-query.dto.js';
 import { GetPostsDto } from './dto/get-posts.dto.js';
 import { InviteCollaboratorDto } from './dto/invite-collaborator.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
+import { WhyPostDto } from './dto/why-post.dto.js';
 import { PostCollaboratorsService } from './post-collaborators.service.js';
 import { PostWhyService } from './post-why.service.js';
 import { PostsService } from './posts.service.js';
@@ -147,8 +148,15 @@ export class PostsController {
   @MemberAllowed('browse')
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: Object })
-  async why(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
-    const answer = await this.postWhyService.why(id, user.profileId);
+  async why(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Query() { place }: WhyPostDto,
+  ) {
+    const answer = await this.postWhyService.why(id, user.profileId, {
+      place,
+      isMember: !!user.memberRole,
+    });
     // A team member browses as the Business Profile they work on, whose
     // owner's age and country decide a promotion: the member is shown no
     // promoted post, so the reason is never "promoted" for them.

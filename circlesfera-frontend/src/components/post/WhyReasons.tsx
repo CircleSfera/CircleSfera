@@ -1,14 +1,14 @@
 import {
+  CalendarClock,
   Clock,
-  Hash,
   Heart,
   type LucideIcon,
   Megaphone,
-  MessageCircle,
   Sparkles,
   TrendingUp,
   User,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PostWhyReason } from '../../services/posts.service';
@@ -17,12 +17,12 @@ import { aimedLanguages, languageName } from '../../utils/languages';
 
 const ICONS: Record<PostWhyReason['code'], LucideIcon> = {
   own: User,
+  close_friend: Users,
   following: UserCheck,
-  engaged_with_author: MessageCircle,
-  liked_similar_tags: Hash,
   similar_content: Heart,
   popular: TrendingUp,
   new: Clock,
+  newest_first: CalendarClock,
   promoted: Megaphone,
 };
 
@@ -37,14 +37,10 @@ export function WhyReasons({ reasons }: { reasons: PostWhyReason[] }) {
 
   const sentence = (reason: PostWhyReason): string => {
     switch (reason.code) {
+      case 'close_friend':
       case 'following':
-      case 'engaged_with_author':
         return t(`post.why_seeing.${reason.code}`, {
           username: reason.username,
-        });
-      case 'liked_similar_tags':
-        return t('post.why_seeing.liked_similar_tags', {
-          tags: list(reason.tags.map((tag) => `#${tag}`)),
         });
       case 'promoted': {
         const paid = t('post.why.paid_by', { username: reason.username });

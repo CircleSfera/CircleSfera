@@ -321,6 +321,7 @@ export default function Frames() {
                         post={frame}
                         isActive={isActive}
                         isNext={isNext}
+                        isLinked={frame.id === targetPostId}
                         onCommentsOpen={() => {
                           setShareOpen(false);
                           setSaveOpen(false);

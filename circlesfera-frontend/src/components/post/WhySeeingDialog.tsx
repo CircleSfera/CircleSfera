@@ -1,30 +1,42 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { postsApi } from '../../services/posts.service';
+import { type PostWhyPlace, postsApi } from '../../services/posts.service';
+import { useAuthStore } from '../../stores/authStore';
+import type { Post } from '../../types';
 import { Button } from '../ui';
 import { Dialog } from '../ui/Dialog';
+import { SayNo } from './SayNo';
 import { WhyReasons } from './WhyReasons';
 
 interface Props {
-  postId: string;
+  post: Post;
+  /** Where it was seen, when that place orders posts in its own way. */
+  place?: PostWhyPlace;
   isOpen: boolean;
   onClose: () => void;
 }
 
 /**
  * Why a post or a Frame is shown to the viewer: the reasons the server finds
- * true for them, in words, and how recommendations work in general. The app
- * never guesses a reason.
+ * true for them, in words, how recommendations work in general, and the
+ * buttons to say no to more like it. The app never guesses a reason.
  */
-export default function WhySeeingDialog({ postId, isOpen, onClose }: Props) {
+export default function WhySeeingDialog({
+  post,
+  place,
+  isOpen,
+  onClose,
+}: Props) {
   const { t } = useTranslation();
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['post-why', postId],
-    queryFn: () => postsApi.getWhy(postId).then((res) => res.data),
+    queryKey: ['post-why', post.id, place],
+    queryFn: () => postsApi.getWhy(post.id, place).then((res) => res.data),
     enabled: isOpen,
     staleTime: 0,
   });
+  // What a Profile sets aside is its owner's: a team member cannot change it.
+  const canSayNo = useAuthStore((state) => !state.profile?.memberRole);
   return (
     <Dialog
       isOpen={isOpen}
@@ -70,7 +82,9 @@ export default function WhySeeingDialog({ postId, isOpen, onClose }: Props) {
             >
               {t('post.why_seeing.how_link')}
             </Link>
-            <p className="text-white/60">{t('post.why_seeing.control')}</p>
+            {canSayNo && !data.reasons.some(({ code }) => code === 'own') && (
+              <SayNo post={post} onDone={onClose} />
+            )}
           </>
         )}
       </div>

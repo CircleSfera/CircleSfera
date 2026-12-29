@@ -12,10 +12,10 @@ import { useHideAdvertiser } from '../../hooks/useHideAdvertiser';
 import { usePostInteractionSettings } from '../../hooks/usePostInteractionSettings';
 import type { UsePostInteractionsReturn } from '../../hooks/usePostInteractions';
 import { useProfilePin } from '../../hooks/useProfilePin';
-import { api, archiveApi } from '../../services';
+import { useSetAside } from '../../hooks/useSetAside';
+import { archiveApi } from '../../services';
 import type { Post } from '../../types';
 import { canOfferStoryShare, postStoryCard } from '../../utils/storyShare';
-import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import AddToCollectionModal from '../modals/AddToCollectionModal';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import ReportModal from '../modals/ReportModal';
@@ -117,29 +117,7 @@ export default function PostOverlays({
   const interactionSettings = usePostInteractionSettings(post);
   const profilePin = useProfilePin(post);
 
-  const hidePost = async () => {
-    setShowMenu(false);
-    try {
-      await api.post(`/feed/preferences/hide-post/${post.id}`);
-      toast.success(t('feedPrefs.post_hidden'));
-      refreshSuggestedPosts(queryClient);
-    } catch {
-      toast.error(t('feedPrefs.post_hide_error'));
-    }
-  };
-
-  const hideAuthor = async () => {
-    setShowMenu(false);
-    const authorId = post.profileId || post.profile?.id;
-    if (!authorId) return;
-    try {
-      await api.post(`/feed/preferences/hide-author/${authorId}`);
-      toast.success(t('feedPrefs.author_hidden'));
-      refreshSuggestedPosts(queryClient);
-    } catch {
-      toast.error(t('feedPrefs.author_hide_error'));
-    }
-  };
+  const setAside = useSetAside(post);
 
   return (
     <>
@@ -237,8 +215,22 @@ export default function PostOverlays({
                 : undefined
             }
             onMute={!isOwner ? handleMute : undefined}
-            onHidePost={!isOwner ? hidePost : undefined}
-            onHideAuthor={!isOwner && !isPaid ? hideAuthor : undefined}
+            onHidePost={
+              !isOwner
+                ? () => {
+                    setShowMenu(false);
+                    void setAside.hidePost();
+                  }
+                : undefined
+            }
+            onHideAuthor={
+              !isOwner && !isPaid
+                ? () => {
+                    setShowMenu(false);
+                    void setAside.hideAuthor();
+                  }
+                : undefined
+            }
             onHideAdvertiser={
               !isOwner && isPaid
                 ? () => {
@@ -296,7 +288,7 @@ export default function PostOverlays({
       )}
       {whyOpen && !post.ad && (
         <WhySeeingDialog
-          postId={post.id}
+          post={post}
           isOpen={whyOpen}
           onClose={() => setWhyOpen(false)}
         />
