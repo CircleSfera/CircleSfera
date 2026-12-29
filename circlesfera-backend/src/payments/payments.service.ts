@@ -1322,7 +1322,8 @@ export class PaymentsService {
       earlier: { paymentIntentId: string; refundCents: number }[];
     },
     // Set when it is finished later: when the plan ended, so a refund the team
-    // made by hand since then counts, and whether it is the last try.
+    // made by hand since then, or just before ending it, counts, and whether
+    // it is the last try.
     finishing: { endedAt?: number; lastTry?: boolean } = {},
   ): Promise<SettledWithdrawal> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
@@ -1355,7 +1356,7 @@ export class PaymentsService {
                 platformSubscriptionId: subscription.id,
               },
               ...(finishing.endedAt && {
-                countSince: new Date(finishing.endedAt),
+                countSince: new Date(finishing.endedAt - WITHDRAWAL_CLAIM_MS),
               }),
             }),
           );

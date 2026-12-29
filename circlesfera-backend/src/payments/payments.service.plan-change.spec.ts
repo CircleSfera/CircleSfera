@@ -765,7 +765,9 @@ describe('PaymentsService: changing plan', () => {
         refuseRefundOf('none', null);
         await service.finishWithdrawals();
         for (const [asked] of stripe.refundSubscriptionPayment.mock.calls) {
-          expect(asked.countSince).toEqual(NOW);
+          expect(asked.countSince).toEqual(
+            new Date(NOW.getTime() - 10 * 60_000),
+          );
         }
       });
 
@@ -848,7 +850,8 @@ describe('PaymentsService: changing plan', () => {
         await service.withdrawPlan('u_1', 'prof_1');
         expect(stripe.refundSubscriptionPayment).toHaveBeenCalledWith(
           expect.objectContaining({
-            countSince: new Date(seconds(endedAt) * 1000),
+            // One made just before ending it counts too.
+            countSince: new Date(seconds(endedAt) * 1000 - 10 * 60_000),
           }),
         );
         expect(row().withdrawnAt).toEqual(NOW);
