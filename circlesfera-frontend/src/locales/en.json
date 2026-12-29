@@ -1831,6 +1831,7 @@
     "like": "Like story",
     "position": "Story {{current}} of {{total}} from {{username}}",
     "delete_this": "Delete this story",
+    "promote": "Promote",
     "you": "You",
     "yours": "Your story",
     "view_of": "View {{username}}'s stories",
@@ -3036,8 +3037,10 @@
       "ctr": "Click rate",
       "kind_post": "post",
       "kind_frame": "frame",
+      "kind_story": "story",
       "days_left_one": "{{count}} day left",
       "days_left_other": "{{count}} days left",
+      "ends_on": "ends on {{date}}",
       "left": "{{amount}} left",
       "reached_one": "{{formatted}} person reached",
       "reached_other": "{{formatted}} people reached",
@@ -3047,7 +3050,12 @@
         "state": "Not showing",
         "POST_NOT_FOUND": "It is not being shown to anyone, because the post is no longer available. If you cancel the campaign, the budget it has not used is refunded.",
         "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the post is being checked. It will show again once that is done.",
-        "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because the post or the profile is not public. Make them public to show it again, or cancel the campaign and the budget it has not used is refunded."
+        "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because the post or the profile is not public. Make them public to show it again, or cancel the campaign and the budget it has not used is refunded.",
+        "story": {
+          "STORY_NOT_FOUND": "It is not being shown to anyone, because the story has ended or is no longer available. The budget it has not used is refunded when the campaign ends, or before if you cancel it.",
+          "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the story is being checked. It will show again once that is done.",
+          "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because not everyone can see the story. If your profile is private, make it public to show it again, or cancel the campaign and the budget it has not used is refunded."
+        }
       },
       "state": {
         "PENDING": "Awaiting payment",
@@ -3381,6 +3389,15 @@
       "pay": "Pay {{total}} and promote",
       "terms": "By promoting you accept <terms>section 8 of the Terms</terms>, about promotions.",
       "no_posts": "You have no posts to promote yet.",
+      "story": {
+        "title": "Promote a story",
+        "not_public": "Only a story everyone can see, of a public profile, can be promoted.",
+        "only_one_day": "This story has 24 hours or less left: it can only be promoted for 1 day.",
+        "ends_with_it": "You pay it now, once. It ends with the story, on {{date}}, or before if the budget is spent.",
+        "ends_on": "You pay it now, once. It ends on {{date}}, or before if the budget is spent.",
+        "ends_first_one": "You pay it now, once. It ends when the budget is spent, after {{count}} day or with the story, whichever comes first.",
+        "ends_first_other": "You pay it now, once. It ends when the budget is spent, after {{count}} days or with the story, whichever comes first."
+      },
       "days_one": "{{count}} day",
       "days_other": "{{count}} days"
     },

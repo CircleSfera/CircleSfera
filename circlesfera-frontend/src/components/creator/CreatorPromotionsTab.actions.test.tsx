@@ -27,11 +27,18 @@ vi.mock('./PromoteModal', () => ({
   default: ({
     onClose,
     post,
+    story,
   }: {
     onClose: () => void;
     post?: { id: string; caption?: string | null };
+    story?: { id: string; thumbnail?: string | null };
   }) => (
     <div role="dialog" aria-label="new campaign">
+      {story ? (
+        <p>
+          promoting the story {story.id} of {story.thumbnail}
+        </p>
+      ) : null}
       {post ? (
         <p>
           promoting {post.id}: {post.caption}
@@ -611,5 +618,98 @@ describe('CreatorPromotionsTab with campaigns', () => {
     ).toBeInTheDocument();
     expect(detail).toHaveTextContent(/If the payment stands once the dispute/);
     expect(detail).not.toHaveTextContent(/budget not used will be refunded:/);
+  });
+
+  describe('the campaign of a story', () => {
+    const ofStory = (over: Partial<CreatorPromotion> = {}) =>
+      promo('s', {
+        targetType: 'STORY',
+        targetId: 'story-1',
+        startDate: day(-0.5),
+        createdAt: day(-0.5),
+        endDate: day(0.25),
+        target: {
+          caption: null,
+          thumbnail: 'https://cdn.example/s.jpg',
+          type: 'STORY',
+        },
+        ...over,
+      });
+    const ends = NOW.getTime() + 0.25 * 86_400_000;
+    const at = new Date(ends).toLocaleDateString('en', {
+      day: 'numeric',
+      month: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+
+    it('is named as one of a story, with its picture and the hour it ends', async () => {
+      const { container } = await show([ofStory()]);
+
+      expect(screen.getByText('Campaign of a story')).toBeInTheDocument();
+      const picture = container.querySelector<HTMLElement>(
+        'img[src="https://cdn.example/s.jpg"]',
+      );
+      expect(picture?.parentElement?.style.aspectRatio).toBe('9 / 16');
+      expect(screen.getByText(new RegExp(`· ends on ${at}`))).toBeVisible();
+      // Whole days would say more than the hours it has.
+      expect(screen.queryByText(/day left/)).not.toBeInTheDocument();
+    });
+
+    it('offers no day more, which its story may not reach, and still can be paused or cancelled', async () => {
+      await show([ofStory()]);
+      const detail = within(await open('Campaign of a story'));
+
+      expect(
+        detail.queryByRole('button', { name: '+1 day' }),
+      ).not.toBeInTheDocument();
+      expect(detail.getByText(`ends on ${at}`)).toBeInTheDocument();
+      expect(detail.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+      expect(
+        detail.getByRole('button', { name: 'Cancel the campaign' }),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['STORY_NOT_FOUND', /the story has ended or is no longer available/],
+      ['CONTENT_UNDER_REVIEW', /the story is being checked/],
+      ['PROMOTION_CONTENT_NOT_PUBLIC', /not everyone can see the story/],
+      ['PAYMENT_DISPUTED', /disputes its payment/],
+    ] as const)(
+      'says of a story why it is shown to nobody: %s',
+      async (notShown, words) => {
+        await show([ofStory({ notShown })]);
+
+        expect(await screen.findAllByText('Not showing')).not.toHaveLength(0);
+        const detail = await open('Campaign of a story');
+        expect(detail).toHaveTextContent(words);
+        expect(detail).not.toHaveTextContent(/\bpost\b/);
+      },
+    );
+
+    it('can be repeated while the story may still be shown', async () => {
+      await show([ofStory({ status: 'CANCELLED' })]);
+      await open('Campaign of a story');
+      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+
+      expect(
+        await screen.findByText(
+          'promoting the story story-1 of https://cdn.example/s.jpg',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['the longest a story lasts has passed', { createdAt: day(-2) }],
+      ['the story is erased', { target: null }],
+    ])('cannot be repeated once %s', async (_when, over) => {
+      await show([ofStory({ status: 'COMPLETED', ...over })]);
+      const detail = within(await open('Campaign of a story'));
+
+      expect(detail.getByText('Finished')).toBeInTheDocument();
+      expect(
+        detail.queryByRole('button', { name: 'Repeat' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

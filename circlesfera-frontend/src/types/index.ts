@@ -74,6 +74,8 @@ export type Story = IStory & {
   qnaBox?: StoryStickerRef | null;
   /** Polls, questions and the rest, where the creator placed them. */
   stickers?: FeedSticker[];
+  /** In its author's archive, one still to be published is there too. */
+  scheduledStatus?: string;
   /** The post of an ad that plays between stories, as one more of them. */
   adPost?: Post;
   /** Its author paid for it to play between other people's stories. */

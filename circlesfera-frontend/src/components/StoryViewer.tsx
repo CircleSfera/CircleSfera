@@ -12,7 +12,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import { STORY_MAX_DURATION_SEC } from '../constants/uploadLimits';
 import { useAdEvents } from '../hooks/useAdEvents';
 import { useShownPromotion } from '../hooks/usePromotionEvents';
+import { usePromotionsOnSale } from '../hooks/usePromotionsOnSale';
 import { useStoryPlayback } from '../hooks/useStoryPlayback';
 import { useStoryPress } from '../hooks/useStoryPress';
 import { chatApi, storiesApi } from '../services';
@@ -70,6 +71,9 @@ import { storyStartRoute } from './story/storyStart';
 import UserAvatar from './UserAvatar';
 import { Button } from './ui';
 import VerificationBadge, { type VerificationLevel } from './VerificationBadge';
+
+// Loaded when it is opened: few who watch stories promote one.
+const PromoteModal = lazy(() => import('./creator/PromoteModal'));
 
 const STORY_IMAGE_DURATION_MS = 5000;
 /** How often it is checked that something is still being written, in ms. */
@@ -140,6 +144,7 @@ export default function StoryViewer({
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [viewers, setViewers] = useState<UserWithProfile[]>([]);
+  const [showPromote, setShowPromote] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [isLoadingViewers, setIsLoadingViewers] = useState(false);
   const [reactions, setReactions] = useState<
@@ -165,7 +170,11 @@ export default function StoryViewer({
   // A link of the story being opened: the story waits meanwhile.
   const [leaving, setLeaving] = useState<StoryLink | null>(null);
   const isModalOpen =
-    showDeleteConfirm || showViewers || leaving !== null || paidPanel !== null;
+    showDeleteConfirm ||
+    showPromote ||
+    showViewers ||
+    leaving !== null ||
+    paidPanel !== null;
   // Writing a reply, or the answer to a question.
   const [isWriting, setIsWriting] = useState(false);
   const press = useStoryPress((side) => {
@@ -310,6 +319,16 @@ export default function StoryViewer({
     waitingVideo.current = undefined;
   }, [isWaiting, currentId]);
   const isOwner = profile?.id === currentStory?.profileId;
+  // Offered as a post of one's own is, while the story is shown to everyone:
+  // one that ended may still play here, in a highlight or in the archive.
+  const mayPromote = usePromotionsOnSale();
+  const canPromote =
+    mayPromote &&
+    isOwner &&
+    !isPaid &&
+    !currentStory.isCloseFriendsOnly &&
+    (currentStory.scheduledStatus ?? 'PUBLISHED') === 'PUBLISHED' &&
+    new Date(currentStory.expiresAt).getTime() > Date.now();
 
   // Probe video duration for the active story (and prefetch neighbors lightly).
   useEffect(() => {
@@ -1045,7 +1064,8 @@ export default function StoryViewer({
                     </AnimatePresence>
                   </div>
                 ) : (
-                  <div className="flex justify-between items-center">
+                  // What does not fit beside the views takes a second line.
+                  <div className="flex flex-wrap items-center gap-3">
                     <Button
                       variant="glass"
                       type="button"
@@ -1062,17 +1082,28 @@ export default function StoryViewer({
                         </span>
                       ) : null}
                     </Button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowDeleteConfirm(true);
-                      }}
-                      aria-label={t('story.delete_this')}
-                      className="text-white bg-black/40 backdrop-blur-xl p-3 rounded-full border border-white/20 hover:bg-red-500/80 hover:border-red-500 transition-all shadow-2xl"
-                    >
-                      <Trash2 size={20} />
-                    </button>
+                    <div className="ml-auto flex items-center gap-3">
+                      {canPromote && (
+                        <Button
+                          variant="glass"
+                          type="button"
+                          onClick={() => setShowPromote(true)}
+                        >
+                          {t('story.promote')}
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowDeleteConfirm(true);
+                        }}
+                        aria-label={t('story.delete_this')}
+                        className="text-white bg-black/40 backdrop-blur-xl p-3 rounded-full border border-white/20 hover:bg-red-500/80 hover:border-red-500 transition-all shadow-2xl"
+                      >
+                        <Trash2 size={20} />
+                      </button>
+                    </div>
                   </div>
                 )}
                 {isOwner && reactions.length > 0 && (
@@ -1114,6 +1145,29 @@ export default function StoryViewer({
             setShowDeleteConfirm(false);
           }}
         />
+      )}
+      {showPromote && (
+        <Suspense fallback={null}>
+          <PromoteModal
+            story={{
+              id: currentStory.id,
+              thumbnail:
+                currentStory.thumbnailUrl ||
+                (currentStory.mediaType === 'video'
+                  ? currentStory.url
+                  : currentStory.standardUrl || currentStory.url),
+              isVideo:
+                currentStory.mediaType === 'video' &&
+                !currentStory.thumbnailUrl,
+              expiresAt: currentStory.expiresAt,
+            }}
+            onClose={() => setShowPromote(false)}
+            onToast={(msg, type) => {
+              if (type === 'success') toast.success(msg);
+              else toast.error(msg);
+            }}
+          />
+        </Suspense>
       )}
       {leaving && currentStory ? (
         <LinkLeaveSheet

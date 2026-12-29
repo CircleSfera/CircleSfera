@@ -225,7 +225,7 @@ describe('PromotionsTab', () => {
     expect(
       within(open).getByText('Est. Reach').parentElement,
     ).toHaveTextContent('12,000');
-    expect(within(open).getByText('POST Promoted')).toBeInTheDocument();
+    expect(within(open).getByText('Promoted: Post')).toBeInTheDocument();
     expect(within(open).getByText('Buy a')).toBeInTheDocument();
     expect(within(open).getByText('1/2')).toBeInTheDocument();
     const link = within(open).getByRole('link', { name: 'Open in new tab' });
@@ -256,21 +256,24 @@ describe('PromotionsTab', () => {
     },
   );
 
-  it('plays a promoted video, falls back to the text and links only posts', async () => {
+  it('names a story as such in the list and in its detail, plays its video and links only posts', async () => {
     api.getPromotions.mockResolvedValue(
       list([
         promo('s', {
           targetType: 'STORY',
           target: {
-            text: 'Story text',
-            media: [{ url: 'https://media.test/s.mp4', type: 'video/mp4' }],
+            media: [{ url: 'https://media.test/s.mp4', type: 'video' }],
           },
         }),
+        promo('g', { targetType: 'STORY', target: null }),
         promo('p', { targetType: 'PROFILE', target: null }),
       ]) as never,
     );
     show();
     await screen.findByText('@brand_s');
+    expect(
+      within(rowOf('@brand_s')).getByText('Story · €25.50 · 12,000 reach'),
+    ).toBeInTheDocument();
 
     fireEvent.click(rowOf('@brand_s'));
     let open = detail();
@@ -278,14 +281,20 @@ describe('PromotionsTab', () => {
       'src',
       'https://media.test/s.mp4',
     );
-    expect(within(open).getByText('Story text')).toBeInTheDocument();
-    expect(within(open).getByText('STORY Promoted')).toBeInTheDocument();
+    // A story has no text to say it lacks.
+    expect(within(open).queryByText('No description')).toBeNull();
+    expect(within(open).getByText('Promoted: Story')).toBeInTheDocument();
     expect(within(open).queryByRole('link')).not.toBeInTheDocument();
+
+    fireEvent.click(rowOf('@brand_g'));
+    expect(
+      await within(detail()).findByText('The story no longer exists'),
+    ).toBeInTheDocument();
 
     fireEvent.click(rowOf('@brand_p'));
     await waitFor(() =>
       expect(
-        within(detail()).getByText('PROFILE Promoted'),
+        within(detail()).getByText('Promoted: Profile'),
       ).toBeInTheDocument(),
     );
     open = detail();

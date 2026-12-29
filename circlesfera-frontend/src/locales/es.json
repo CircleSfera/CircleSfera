@@ -1831,6 +1831,7 @@
     "like": "Me gusta esta historia",
     "position": "Historia {{current}} de {{total}} de {{username}}",
     "delete_this": "Eliminar esta historia",
+    "promote": "Promocionar",
     "you": "Tú",
     "yours": "Tu historia",
     "view_of": "Ver historias de {{username}}",
@@ -3036,8 +3037,10 @@
       "ctr": "Tasa de clics",
       "kind_post": "publicación",
       "kind_frame": "frame",
+      "kind_story": "historia",
       "days_left_one": "queda {{count}} día",
       "days_left_other": "quedan {{count}} días",
+      "ends_on": "termina el {{date}}",
       "left": "Quedan {{amount}}",
       "reached_one": "{{formatted}} persona alcanzada",
       "reached_other": "{{formatted}} personas alcanzadas",
@@ -3047,7 +3050,12 @@
         "state": "Sin mostrarse",
         "POST_NOT_FOUND": "Ahora no se muestra a nadie, porque la publicación ya no está disponible. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
         "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la publicación se está revisando. Volverá a mostrarse en cuanto termine.",
-        "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado."
+        "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado.",
+        "story": {
+          "STORY_NOT_FOUND": "Ahora no se muestra a nadie, porque la historia ha terminado o ya no está disponible. El presupuesto que no se ha usado se te devuelve cuando acabe la campaña, o antes si la cancelas.",
+          "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la historia se está revisando. Volverá a mostrarse en cuanto termine.",
+          "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque no todo el mundo puede ver la historia. Si tu perfil es privado, hazlo público para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado."
+        }
       },
       "state": {
         "PENDING": "Pendiente de pago",
@@ -3381,6 +3389,15 @@
       "pay": "Pagar {{total}} y promocionar",
       "terms": "Al promocionar aceptas el <terms>apartado 8 de los Términos</terms>, sobre promociones.",
       "no_posts": "Todavía no tienes publicaciones que promocionar.",
+      "story": {
+        "title": "Promocionar una historia",
+        "not_public": "Solo se puede promocionar una historia que pueda ver todo el mundo, de un perfil público.",
+        "only_one_day": "A esta historia le quedan 24 horas o menos: solo se puede promocionar 1 día.",
+        "ends_with_it": "Lo pagas ahora, una sola vez. Termina con la historia, el {{date}}, o antes si se gasta el presupuesto.",
+        "ends_on": "Lo pagas ahora, una sola vez. Termina el {{date}}, o antes si se gasta el presupuesto.",
+        "ends_first_one": "Lo pagas ahora, una sola vez. Termina cuando se gasta el presupuesto, al cabo de {{count}} día o con la historia, lo que ocurra antes.",
+        "ends_first_other": "Lo pagas ahora, una sola vez. Termina cuando se gasta el presupuesto, al cabo de {{count}} días o con la historia, lo que ocurra antes."
+      },
       "days_one": "{{count}} día",
       "days_other": "{{count}} días"
     },

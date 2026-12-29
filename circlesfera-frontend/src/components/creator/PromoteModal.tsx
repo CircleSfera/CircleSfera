@@ -3,12 +3,20 @@ import { Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import type { CreatorPost } from '../../services/creator.service';
-import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
+import type {
+  CreatorPost,
+  NotPromotable,
+} from '../../services/creator.service';
+import {
+  creatorApi,
+  LONGER_THAN_STORY,
+  NOT_PROMOTABLE,
+  STORY_NOT_PROMOTABLE,
+} from '../../services/creator.service';
 import type { PaginatedResponse, Post } from '../../types';
-import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { toAppLocale } from '../../utils/appLocale';
-import { formatNumber } from '../../utils/format';
+import { formatMoment, formatNumber } from '../../utils/format';
 import { formatWholeEuros } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import { WithdrawalConsentBox } from '../payments/WithdrawalConsent';
@@ -22,10 +30,24 @@ import LanguageChoice from './LanguageChoice';
 // What can be spent each day and for how long: fixed choices, in euros.
 const DAILY_BUDGETS = [5, 10, 25, 50] as const;
 const DURATIONS = [3, 7, 14, 30] as const;
+// A story lasts two days at most, so it has choices of its own.
+const STORY_DURATIONS = [1, 2] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface StoryToPromote {
+  id: string;
+  thumbnail?: string | null;
+  // The thumbnail is the video itself: its first frame shows.
+  isVideo?: boolean;
+  // When it is known, the days it does not reach cannot be chosen.
+  expiresAt?: Date | string;
+}
 
 interface Props {
-  // The post to promote. Without one, choosing it is the first step.
+  // What to promote: a post or a story. With neither, choosing a post is the
+  // first step.
   post?: CreatorPost | Post;
+  story?: StoryToPromote;
   onClose: () => void;
   onToast: (msg: string, type: 'success' | 'error') => void;
 }
@@ -40,16 +62,28 @@ function Thumbnail({ url, type }: { url?: string; type?: string | null }) {
   );
 }
 
-// A campaign for one post: which post, how much each day, for how long and,
-// if wanted, where. Paying happens at the checkout it leads to.
-export default function PromoteModal({ post, onClose, onToast }: Props) {
+// A campaign for one post or story: which, how much each day, for how long
+// and, if wanted, where. Paying happens at the checkout it leads to.
+export default function PromoteModal({ post, story, onClose, onToast }: Props) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const queryClient = useQueryClient();
 
   const [chosen, setChosen] = useState<CreatorPost | Post | null>(post ?? null);
+  const promotedId = story?.id ?? chosen?.id;
   const [dailyBudget, setDailyBudget] = useState<number>(DAILY_BUDGETS[0]);
-  const [durationDays, setDurationDays] = useState<number>(DURATIONS[1]);
+  const [chosenDays, setChosenDays] = useState<number>(
+    story ? STORY_DURATIONS[0] : DURATIONS[1],
+  );
+  // A story with a day or less left is promoted for one day, whatever was
+  // chosen: by the end it is known to have, or as the server says.
+  const [saidTooLong, setSaidTooLong] = useState(false);
+  const onlyOneDay =
+    !!story &&
+    (saidTooLong ||
+      (!!story.expiresAt &&
+        new Date(story.expiresAt).getTime() - Date.now() <= DAY_MS));
+  const durationDays = onlyOneDay ? STORY_DURATIONS[0] : chosenDays;
   const [countries, setCountries] = useState<string[]>([]);
   const [languages, setLanguages] = useState([toAppLocale(language)]);
 
@@ -58,18 +92,32 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
   >({
     queryKey: ['creator', 'posts', 'promo-select'],
     queryFn: () => creatorApi.getPosts(1, 20).then((r) => r.data),
-    enabled: !post,
+    enabled: !post && !story,
   });
+
+  // Why it is not promoted, in words. That of what not everyone sees is not
+  // the same for a story and for a post.
+  const reasons: readonly NotPromotable[] = story
+    ? STORY_NOT_PROMOTABLE
+    : NOT_PROMOTABLE;
+  const refusalWords = (code: NotPromotable) =>
+    story && code === 'PROMOTION_CONTENT_NOT_PUBLIC'
+      ? t('creator.promote.story.not_public')
+      : t(`errors.codes.${code}`);
 
   // Paying needs the consent to start at once and the acknowledgement of
   // losing the withdrawal right; the button waits for the box.
   const [withdrawalConsent, setWithdrawalConsent] = useState(false);
   const mutation = useMutation({
-    mutationFn: (target: CreatorPost | Post) =>
+    mutationFn: (targetId: string) =>
       creatorApi.createPromotion({
         withdrawalConsent: true,
-        targetType: target.type?.toLowerCase() === 'frame' ? 'frame' : 'post',
-        targetId: target.id,
+        targetType: story
+          ? 'story'
+          : chosen?.type?.toLowerCase() === 'frame'
+            ? 'frame'
+            : 'post',
+        targetId,
         dailyBudget,
         durationDays,
         currency: 'EUR',
@@ -87,12 +135,20 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       window.location.href = url;
     },
     // The reason when the server gives one (content still being checked,
-    // not found), else the general message.
-    onError: (err: unknown) =>
+    // not found), else the general message. What can be promoted is asked
+    // again: the window then says it too, or offers only the days left.
+    onError: (err: unknown) => {
+      const refused = reasons.find((reason) => reason === apiErrorCode(err));
       onToast(
-        apiErrorMessage(err, t, 'creator.promotions.error_create'),
+        refused
+          ? refusalWords(refused)
+          : apiErrorMessage(err, t, 'creator.promotions.error_create'),
         'error',
-      ),
+      );
+      queryClient.invalidateQueries({
+        queryKey: ['creator', 'promotions', 'audience'],
+      });
+    },
   });
 
   // What the server works out for the choices: a range of the people it can
@@ -108,7 +164,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       durationDays,
       countries.join(','),
       languages.join(','),
-      chosen?.id,
+      promotedId,
     ],
     queryFn: () =>
       creatorApi
@@ -117,24 +173,47 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
           durationDays,
           countries,
           languages,
-          postId: chosen?.id ?? '',
+          ...(story ? { storyId: story.id } : { postId: chosen?.id ?? '' }),
         })
         .then((r) => r.data),
-    enabled: !!chosen,
+    enabled: !!promotedId,
     // A refusal is asked again each time: the person may have just made the
     // post public, or its check may have ended.
     staleTime: (query) => (query.state.data?.notPromotable ? 0 : 60_000),
   });
-  const refusal = NOT_PROMOTABLE.find(
-    (reason) => reason === audience?.notPromotable,
-  );
+  const refusal = reasons.find((reason) => reason === audience?.notPromotable);
+  if (audience?.notPromotable === LONGER_THAN_STORY && !saidTooLong) {
+    setSaidTooLong(true);
+  }
   // The choices wait for the first answer about the post, which may refuse
   // it. Without one they are shown all the same: the server checks the post
   // again when it is paid. Asked again for other choices, they stay.
   const [answeredFor, setAnsweredFor] = useState<string | null>(null);
-  if (chosen && answeredFor !== chosen.id && (audience || audienceFailed)) {
-    setAnsweredFor(chosen.id);
+  if (
+    promotedId &&
+    answeredFor !== promotedId &&
+    (audience || audienceFailed)
+  ) {
+    setAnsweredFor(promotedId);
   }
+
+  // When what is paid now ends. That of a story is the moment the server
+  // gives, which is the end of the story when it comes first.
+  const endWords = () => {
+    const endsAt = audience?.endsAt;
+    if (!story) return t('creator.promote.total_hint', { count: durationDays });
+    if (!endsAt)
+      return t('creator.promote.story.ends_first', { count: durationDays });
+    const withStory =
+      !!story.expiresAt &&
+      new Date(endsAt).getTime() >= new Date(story.expiresAt).getTime();
+    return t(
+      withStory
+        ? 'creator.promote.story.ends_with_it'
+        : 'creator.promote.story.ends_on',
+      { date: formatMoment(endsAt, language) },
+    );
+  };
 
   const total = formatWholeEuros(dailyBudget * durationDays, language);
   const titleOf = (item: CreatorPost | Post) =>
@@ -145,20 +224,35 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       isOpen
       onClose={onClose}
       title={
-        chosen ? t('creator.promote.title') : t('creator.promote.choose_title')
+        story
+          ? t('creator.promote.story.title')
+          : chosen
+            ? t('creator.promote.title')
+            : t('creator.promote.choose_title')
       }
       maxWidth="md"
       className="max-h-[90vh]"
+      // Over the buttons a highlight keeps over the story it plays.
+      overlayClassName="z-70"
     >
-      {chosen ? (
+      {promotedId ? (
         <div className="space-y-5">
           <div className="flex items-center gap-3">
-            <Thumbnail url={chosen.media?.[0]?.url} type={chosen.type} />
+            {story ? (
+              <MediaThumb
+                src={story.thumbnail}
+                video={story.isVideo}
+                shape="STORY"
+                fallback={<ImageIcon size={18} aria-hidden />}
+              />
+            ) : (
+              <Thumbnail url={chosen?.media?.[0]?.url} type={chosen?.type} />
+            )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-white truncate">
-                {titleOf(chosen)}
+                {chosen ? titleOf(chosen) : t('story.yours')}
               </p>
-              {post ? null : (
+              {post || story ? null : (
                 <button
                   type="button"
                   onClick={() => setChosen(null)}
@@ -172,9 +266,9 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
 
           {refusal ? (
             <p role="alert" className="text-sm text-white/80 leading-relaxed">
-              {t(`errors.codes.${refusal}`)}
+              {refusalWords(refusal)}
             </p>
-          ) : answeredFor !== chosen.id ? (
+          ) : answeredFor !== promotedId ? (
             <div className="space-y-2" data-testid="promote-checking" aria-busy>
               {['budget', 'days', 'countries', 'language', 'total'].map(
                 (id) => (
@@ -210,13 +304,23 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                 <CreatorViewChoice
                   wrap
                   label={t('creator.promote.duration')}
-                  items={DURATIONS.map((value) => ({
+                  items={(story ? STORY_DURATIONS : DURATIONS).map((value) => ({
                     value: String(value),
                     label: t('creator.promote.days', { count: value }),
+                    disabled: onlyOneDay && value > 1,
                   }))}
                   value={String(durationDays)}
-                  onChange={(value) => setDurationDays(Number(value))}
+                  onChange={(value) => setChosenDays(Number(value))}
+                  describedBy={onlyOneDay ? 'promote-days-hint' : undefined}
                 />
+                {onlyOneDay && (
+                  <p
+                    id="promote-days-hint"
+                    className="text-xs text-white/60 leading-relaxed"
+                  >
+                    {t('creator.promote.story.only_one_day')}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -316,7 +420,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   </span>
                 </div>
                 <p className="text-xs text-white/60 leading-relaxed">
-                  {t('creator.promote.total_hint', { count: durationDays })}
+                  {endWords()}
                 </p>
                 <p className="text-xs text-white/60 leading-relaxed">
                   {t('vat.final_price')}
@@ -330,7 +434,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   className="button-alone"
                   disabled={!withdrawalConsent}
                   onClick={() => {
-                    if (withdrawalConsent) mutation.mutate(chosen);
+                    if (withdrawalConsent) mutation.mutate(promotedId);
                   }}
                   isLoading={mutation.isPending}
                 >

@@ -1204,7 +1204,7 @@
     },
     "promotions": {
       "title": "Promociones",
-      "subtitle": "Solicitudes de anuncios y publicaciones patrocinadas",
+      "subtitle": "Publicaciones e historias que se pagan para llegar a más personas",
       "search_placeholder": "Buscar usuario...",
       "filter_status": "Estado",
       "status_all": "Todos los estados",
@@ -1226,7 +1226,13 @@
       "reach_label": "Alcance Est.",
       "start_date_label": "Fecha Inicio",
       "status_label": "Estado",
-      "promoted_type": "{{type}} Promocionado",
+      "promoted_type": "Se promociona: {{type}}",
+      "kind": {
+        "POST": "Publicación",
+        "STORY": "Historia",
+        "PROFILE": "Perfil"
+      },
+      "story_gone": "La historia ya no existe",
       "not_paid_yet": "Su pago no está completo. Se muestra en cuanto se paga, sin que nadie la apruebe.",
       "payment_disputed": "El banco tiene su pago en disputa, o lo devolvió, desde el {{date}}. No se muestra y mientras tanto no se devuelve nada.",
       "no_description": "Sin descripción",

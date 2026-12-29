@@ -1,3 +1,4 @@
+import { STORY_PLUS_HOURS } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
 import {
@@ -17,11 +18,12 @@ import type {
   CancelPromotionResult,
   CreatorPost,
   CreatorPromotion,
+  NotShown,
 } from '../../services/creator.service';
 import { creatorApi, NOT_SHOWN } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
-import { formatDate, formatNumber } from '../../utils/format';
+import { formatDate, formatMoment, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { postThumbShape } from '../common/MediaThumb';
@@ -29,7 +31,7 @@ import { Button, Dialog } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import CreatorEmpty from './CreatorEmpty';
 import { CreatorBadge, CreatorPager, CreatorRow } from './CreatorPieces';
-import PromoteModal from './PromoteModal';
+import PromoteModal, { type StoryToPromote } from './PromoteModal';
 
 function computeProgress(startDate: string, endDate: string): number {
   const start = new Date(startDate).getTime();
@@ -86,6 +88,16 @@ function notShownOf(promo: CreatorPromotion) {
   return NOT_SHOWN.find((reason) => reason === promo.notShown);
 }
 
+const isOfStory = (promo: CreatorPromotion) => promo.targetType === 'STORY';
+
+// Whether the same may be promoted again. A story was on before its promotion
+// was bought, so once the longest one lasts has passed since, it is over.
+function canRepeat(promo: CreatorPromotion): boolean {
+  if (!isOfStory(promo)) return true;
+  const age = Date.now() - new Date(promo.createdAt).getTime();
+  return promo.target != null && age < STORY_PLUS_HOURS * 3_600_000;
+}
+
 interface Props {
   onToast: (msg: string, type: 'success' | 'error' | 'info') => void;
 }
@@ -97,7 +109,10 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
   const { canBuy: onSale, notOnSale } = usePromotionsSale();
   const [page, setPage] = useState(1);
   const [showNewPromo, setShowNewPromo] = useState(false);
-  const [repeatPost, setRepeatPost] = useState<CreatorPost | null>(null);
+  const [repeated, setRepeated] = useState<{
+    post?: CreatorPost;
+    story?: StoryToPromote;
+  } | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -172,21 +187,48 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
     promo.target?.caption ||
     t('creator.promotions.campaign', {
       type: t(
-        promo.targetType === 'FRAME'
-          ? 'creator.promotions.kind_frame'
-          : 'creator.promotions.kind_post',
+        isOfStory(promo)
+          ? 'creator.promotions.kind_story'
+          : promo.targetType === 'FRAME'
+            ? 'creator.promotions.kind_frame'
+            : 'creator.promotions.kind_post',
       ),
     });
 
-  // Promoting the same post again starts a new promotion from the dialog,
-  // with the fixed budgets and lengths.
+  // That of a story lasts hours, not whole days: it is said when it ends.
+  const timeLeft = (promo: CreatorPromotion) =>
+    isOfStory(promo)
+      ? t('creator.promotions.ends_on', {
+          date: formatMoment(promo.endDate, i18n.language),
+        })
+      : t('creator.promotions.days_left', {
+          count: computeDaysLeft(promo.endDate),
+        });
+
+  const notShownWords = (promo: CreatorPromotion, reason: NotShown) =>
+    t(
+      isOfStory(promo) && reason !== 'PAYMENT_DISPUTED'
+        ? `creator.promotions.not_shown.story.${reason}`
+        : `creator.promotions.not_shown.${reason}`,
+    );
+
+  // Promoting the same post or story again starts a new promotion from the
+  // dialog, with the fixed budgets and lengths.
   const handleRepeat = (promo: CreatorPromotion) => {
-    setRepeatPost({
-      id: promo.targetId,
-      type: promo.target?.type ?? promo.targetType,
-      caption: promo.target?.caption ?? null,
-      media: promo.target?.thumbnail ? [{ url: promo.target.thumbnail }] : [],
-    } as CreatorPost);
+    if (isOfStory(promo)) {
+      setRepeated({
+        story: { id: promo.targetId, thumbnail: promo.target?.thumbnail },
+      });
+      return;
+    }
+    setRepeated({
+      post: {
+        id: promo.targetId,
+        type: promo.target?.type ?? promo.targetType,
+        caption: promo.target?.caption ?? null,
+        media: promo.target?.thumbnail ? [{ url: promo.target.thumbnail }] : [],
+      } as CreatorPost,
+    });
   };
 
   const extendPromo = (promo: CreatorPromotion) => {
@@ -208,10 +250,10 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
 
   const renderDetail = (promo: CreatorPromotion) => {
     const pct = computeProgress(promo.startDate, promo.endDate);
-    const daysLeft = computeDaysLeft(promo.endDate);
     const state = stateOf(promo.status);
     const active = isActiveStatus(promo.status);
     const running = state === 'ACTIVE' || state === 'PAUSED';
+    const notShown = notShownOf(promo);
     const clickRate =
       promo.reach > 0 ? ((promo.clicks || 0) / promo.reach) * 100 : 0;
 
@@ -230,9 +272,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
           </span>
         </div>
 
-        {notShownOf(promo) && (
+        {notShown && (
           <p className="text-sm text-white/80 leading-relaxed">
-            {t(`creator.promotions.not_shown.${notShownOf(promo)}`)}
+            {notShownWords(promo, notShown)}
           </p>
         )}
         {!active &&
@@ -308,9 +350,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
 
         {active && (
           <div className="space-y-2">
-            <p className="text-xs text-white/60">
-              {t('creator.promotions.days_left', { count: daysLeft })}
-            </p>
+            <p className="text-xs text-white/60">{timeLeft(promo)}</p>
             <div
               className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden"
               role="progressbar"
@@ -329,7 +369,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
 
         {active ? (
           <div className="flex flex-col gap-2">
-            {running && sellsInApp() && (
+            {/* That of a story ends with it at the latest: a day more may be
+                one it does not reach. */}
+            {running && !isOfStory(promo) && sellsInApp() && (
               <Button
                 variant="secondary"
                 className="button-alone button-alone-wide"
@@ -400,7 +442,8 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             )}
           </div>
         ) : (
-          onSale && (
+          onSale &&
+          canRepeat(promo) && (
             <Button
               variant="secondary"
               className="button-alone button-alone-wide"
@@ -471,7 +514,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
               <CreatorRow
                 key={promo.id}
                 mediaShape={
-                  promo.targetType === 'STORY'
+                  isOfStory(promo)
                     ? 'STORY'
                     : postThumbShape(promo.target?.type)
                 }
@@ -501,9 +544,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                     }),
                   ].join(' · '),
                   isActiveStatus(promo.status)
-                    ? `${started} · ${t('creator.promotions.days_left', {
-                        count: computeDaysLeft(promo.endDate),
-                      })}`
+                    ? `${started} · ${timeLeft(promo)}`
                     : started,
                 ]}
                 state={
@@ -544,10 +585,10 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             onToast={onToast}
           />
         )}
-        {repeatPost && (
+        {repeated && (
           <PromoteModal
-            post={repeatPost}
-            onClose={() => setRepeatPost(null)}
+            {...repeated}
+            onClose={() => setRepeated(null)}
             onToast={onToast}
           />
         )}

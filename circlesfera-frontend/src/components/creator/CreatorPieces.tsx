@@ -186,11 +186,13 @@ export function CreatorRow({
 
 interface ChoiceProps<T extends string> {
   label: string;
-  items: readonly { value: T; label: string }[];
+  items: readonly { value: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   // In a narrow place the choices take a second line instead of scrolling.
   wrap?: boolean;
+  // The id of the words that explain the choices, or why one cannot be made.
+  describedBy?: string;
 }
 
 // A choice between views: separate buttons in one row, the chosen one filled.
@@ -200,12 +202,14 @@ export function CreatorViewChoice<T extends string>({
   value,
   onChange,
   wrap = false,
+  describedBy,
 }: ChoiceProps<T>) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame; this is a group of choices
     <div
       role="group"
       aria-label={label}
+      aria-describedby={describedBy}
       className={clsx(
         'flex gap-2',
         wrap ? 'flex-wrap' : 'overflow-x-auto no-scrollbar',
@@ -218,9 +222,10 @@ export function CreatorViewChoice<T extends string>({
             key={item.value}
             type="button"
             aria-pressed={active}
+            disabled={item.disabled}
             onClick={() => onChange(item.value)}
             className={clsx(
-              'min-h-11 px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors',
+              'min-h-11 px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50',
               active
                 ? 'bg-brand-primary/20 border-brand-primary/40 text-white'
                 : 'bg-white/3 border-white/10 text-white/60 hover:text-white hover:bg-white/5',

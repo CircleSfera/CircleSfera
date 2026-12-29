@@ -4,12 +4,14 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi, creatorApi, reportsApi, storiesApi } from '../services';
 import { apiClient } from '../services/api';
+import { creatorApi as promotionsApi } from '../services/creator.service';
 import { feedApi } from '../services/feed.service';
 import { placementsApi } from '../services/placements.service';
 import { renderWithProviders } from '../test/test-utils';
@@ -18,9 +20,22 @@ import { logger } from '../utils/logger';
 import { useTabLeftBehind } from '../utils/sharedSession';
 import StoryViewer from './StoryViewer';
 
+/** Who is watching, and whether the app they use sells anything. */
+const me = vi.hoisted(() => ({
+  profile: { id: 'me' } as { id: string; accountType?: string },
+  onTheWeb: true,
+}));
 vi.mock('../stores/authStore', () => ({
-  useAuthStore: (selector: (s: { profile: { id: string } }) => unknown) =>
-    selector({ profile: { id: 'me' } }),
+  useAuthStore: (selector: (s: { profile: typeof me.profile }) => unknown) =>
+    selector({ profile: me.profile }),
+}));
+vi.mock('../utils/sellsInApp', () => ({ sellsInApp: () => me.onTheWeb }));
+vi.mock('../services/creator.service', async (original) => ({
+  ...(await original<typeof import('../services/creator.service')>()),
+  creatorApi: {
+    getPromotionsOnSale: vi.fn(),
+    getPromotionAudience: vi.fn(() => new Promise(() => {})),
+  },
 }));
 
 vi.mock('../services', () => ({
@@ -1213,6 +1228,95 @@ describe('StoryViewer', () => {
       expect(log).toHaveBeenCalledWith('Failed to delete story:', failure);
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    describe('promoting it', () => {
+      const HOUR = 3_600_000;
+      const inHours = (hours: number) =>
+        new Date(Date.now() + hours * HOUR).toISOString();
+      const live = (over: Partial<Story> = {}) =>
+        mine({ expiresAt: inHours(10), ...over });
+      const promote = () => screen.queryByRole('button', { name: 'Promote' });
+
+      beforeEach(() => {
+        me.profile = { id: 'me', accountType: 'CREATOR' };
+        me.onTheWeb = true;
+        vi.mocked(promotionsApi.getPromotionsOnSale).mockResolvedValue({
+          data: { onSale: true },
+        } as never);
+      });
+      afterEach(() => {
+        me.profile = { id: 'me' };
+        me.onTheWeb = true;
+      });
+
+      it('opens the window of that story, which waits meanwhile and goes on after', async () => {
+        await show([live(), live({ id: 's2' })]);
+        fireEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Promote a story',
+        });
+        expect(promotionsApi.getPromotionAudience).toHaveBeenCalledWith(
+          expect.objectContaining({ storyId: 's1', durationDays: 1 }),
+        );
+        vi.useFakeTimers();
+        act(() => {
+          vi.advanceTimersByTime(12_000);
+        });
+        expect(position()).toMatch(/^Story 1 of 2/);
+
+        fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        act(() => {
+          vi.advanceTimersByTime(8000);
+        });
+        await settle();
+        expect(position()).toMatch(/^Story 2 of 2/);
+      });
+
+      it.each([
+        ['it has ended', { expiresAt: inHours(-1) }],
+        ['it does not say when it ends', { expiresAt: undefined }],
+        ['it is for close friends', { isCloseFriendsOnly: true }],
+        ['it is still to be published', { scheduledStatus: 'SCHEDULED' }],
+        ['it is of someone else', { profileId: 'author' }],
+      ])('is not offered when %s', async (_why, over) => {
+        await show([live(over as Partial<Story>)]);
+        await waitFor(() =>
+          expect(promotionsApi.getPromotionsOnSale).toHaveBeenCalled(),
+        );
+        await settle();
+        expect(promote()).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['to a personal profile', { accountType: 'PERSONAL' }],
+        ['in the apps', { onTheWeb: false }],
+        ['while they are not on sale', { answer: { onSale: false } }],
+        // The server refuses the question to a member of a team.
+        ['to a member of the team', { refused: true }],
+      ])('is not offered %s', async (_who, of) => {
+        const { accountType, onTheWeb, answer, refused } = of as {
+          accountType?: string;
+          onTheWeb?: boolean;
+          answer?: { onSale: boolean };
+          refused?: boolean;
+        };
+        if (accountType) me.profile = { id: 'me', accountType };
+        if (onTheWeb === false) me.onTheWeb = false;
+        const ask = vi.mocked(promotionsApi.getPromotionsOnSale);
+        if (answer) ask.mockResolvedValue({ data: answer } as never);
+        if (refused) ask.mockRejectedValue({ status: 403 });
+        await show([live()]);
+        await settle();
+
+        expect(promote()).not.toBeInTheDocument();
+        // The rest of what its author does is there all the same.
+        expect(
+          screen.getByRole('button', { name: 'Delete this story' }),
+        ).toBeInTheDocument();
+      });
     });
   });
 

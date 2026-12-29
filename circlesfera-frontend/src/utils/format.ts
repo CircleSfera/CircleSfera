@@ -45,6 +45,16 @@ export function formatDateTime(value: DateInput, language: string): string {
   });
 }
 
+// A moment of the next days, for a sentence: "31 de diciembre a las 9:05".
+export function formatMoment(value: DateInput, language: string): string {
+  return new Date(value).toLocaleDateString(language, {
+    day: 'numeric',
+    month: 'long',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function formatTime(value: DateInput, language: string): string {
   return new Date(value).toLocaleTimeString(language, { timeStyle: 'short' });
 }
