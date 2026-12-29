@@ -2,6 +2,7 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../services';
+import { apiClient } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { usePushNotifications } from './usePushNotifications';
 
@@ -33,9 +34,9 @@ vi.mock('../services', () => ({
   api: {
     get: vi.fn(),
     post: vi.fn(),
-    delete: vi.fn(),
   },
 }));
+vi.mock('../services/api', () => ({ apiClient: { delete: vi.fn() } }));
 
 const mockPushManager = {
   getSubscription: vi.fn(),
@@ -45,15 +46,40 @@ const mockPushManager = {
 function mockServiceWorkerReady(
   registration: Partial<ServiceWorkerRegistration> = {},
 ) {
+  const registered = { pushManager: mockPushManager, ...registration };
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: {
-      ready: Promise.resolve({
-        pushManager: mockPushManager,
-        ...registration,
-      }),
+      ready: Promise.resolve(registered),
+      getRegistration: async () => registered,
     },
   });
+}
+
+// A browser that keeps its subscription until it is undone, across reloads.
+function keepingBrowser(held = false) {
+  const browser = {
+    held,
+    subscription: {
+      endpoint: 'https://push.example.com/abc',
+      toJSON: () => ({ endpoint: 'https://push.example.com/abc' }),
+      unsubscribe: vi.fn(async () => {
+        browser.held = false;
+        return true;
+      }),
+    },
+  };
+  mockPushManager.getSubscription.mockImplementation(async () =>
+    browser.held ? browser.subscription : null,
+  );
+  mockPushManager.subscribe.mockImplementation(async () => {
+    browser.held = true;
+    return browser.subscription;
+  });
+  vi.mocked(api.get).mockResolvedValue({
+    data: { publicKey: 'AQIDBA==' },
+  } as never);
+  return browser;
 }
 
 describe('usePushNotifications (web)', () => {
@@ -75,8 +101,11 @@ describe('usePushNotifications (web)', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    useAuthStore.setState({ isAuthenticated: false, profile: null });
+    localStorage.clear();
   });
 
   it('detects web push support', async () => {
@@ -125,24 +154,7 @@ describe('usePushNotifications (web)', () => {
   });
 
   it('leaves the browser with no subscription when it could not be saved', async () => {
-    // The browser keeps its subscription until it is undone, across reloads.
-    let held: object | null = null;
-    const subscription = {
-      endpoint: 'https://push.example.com/abc',
-      toJSON: () => ({}),
-      unsubscribe: vi.fn(async () => {
-        held = null;
-        return true;
-      }),
-    };
-    mockPushManager.getSubscription.mockImplementation(async () => held);
-    mockPushManager.subscribe.mockImplementation(async () => {
-      held = subscription;
-      return subscription;
-    });
-    vi.mocked(api.get).mockResolvedValue({
-      data: { publicKey: 'AQIDBA==' },
-    } as never);
+    keepingBrowser();
     const failure = new Error('not saved');
     vi.mocked(api.post).mockRejectedValueOnce(failure);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -170,6 +182,87 @@ describe('usePushNotifications (web)', () => {
     );
     await act(async () => undefined);
     expect(result.current.isSubscribed).toBe(false);
+  });
+
+  it('keeps the subscription the browser already had when saving it again fails', async () => {
+    const browser = keepingBrowser(true);
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('not saved'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => usePushNotifications());
+    await waitFor(() => expect(result.current.isSubscribed).toBe(true));
+
+    await act(async () => {
+      expect(await result.current.requestPermission()).toBe(false);
+    });
+
+    expect(browser.held).toBe(true);
+    expect(result.current.isSubscribed).toBe(true);
+  });
+
+  // What signing out does to the browser, without the page that it loads.
+  const signOut = (browser: { held: boolean }) => {
+    useAuthStore.setState({ isAuthenticated: false, profile: null });
+    browser.held = false;
+  };
+
+  it('subscribes the browser again for a person who had push on here, and for nobody else', async () => {
+    const browser = keepingBrowser();
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    signIn('u1');
+    const { result } = renderHook(() => usePushNotifications());
+    await act(async () => {
+      await result.current.requestPermission();
+    });
+    expect(api.post).toHaveBeenCalledTimes(1);
+
+    act(() => signOut(browser));
+    act(() => signIn('u2'));
+    await act(async () => undefined);
+    expect(browser.held).toBe(false);
+
+    act(() => signOut(browser));
+    act(() => signIn('u1'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(browser.held).toBe(true);
+
+    // Turned off here, it stays off.
+    await act(async () => {
+      await result.current.unsubscribeUser();
+    });
+    act(() => signOut(browser));
+    act(() => signIn('u1'));
+    await act(async () => undefined);
+    expect(browser.held).toBe(false);
+    expect(api.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not subscribe again what the browser no longer allows', async () => {
+    const browser = keepingBrowser();
+    localStorage.setItem('cs_browser_push_on:u1', '1');
+    Object.assign(window.Notification, { permission: 'denied' });
+    signIn('u1');
+    renderHook(() => usePushNotifications());
+    await act(async () => undefined);
+    expect(browser.held).toBe(false);
+  });
+
+  it('saves nothing for a person who signed out meanwhile', async () => {
+    const browser = keepingBrowser();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    signIn('u1');
+    const { result } = renderHook(() => usePushNotifications());
+    mockPushManager.subscribe.mockImplementationOnce(async () => {
+      signOut(browser);
+      browser.held = true;
+      return browser.subscription;
+    });
+
+    await act(async () => {
+      expect(await result.current.requestPermission()).toBe(false);
+    });
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(browser.held).toBe(false);
   });
 
   it('returns false when the user denies notification permission', async () => {
@@ -200,12 +293,8 @@ describe('usePushNotifications (web)', () => {
   });
 
   it('unsubscribes and notifies backend', async () => {
-    const unsubscribe = vi.fn().mockResolvedValue(true);
-    mockPushManager.getSubscription.mockResolvedValue({
-      endpoint: 'https://push.example.com/abc',
-      unsubscribe,
-    });
-    vi.mocked(api.delete).mockResolvedValue({} as never);
+    const { subscription } = keepingBrowser(true);
+    vi.mocked(apiClient.delete).mockResolvedValue({} as never);
 
     const { result } = renderHook(() => usePushNotifications());
 
@@ -219,11 +308,26 @@ describe('usePushNotifications (web)', () => {
     });
 
     expect(ok).toBe(true);
-    expect(unsubscribe).toHaveBeenCalled();
-    expect(api.delete).toHaveBeenCalledWith(
+    expect(subscription.unsubscribe).toHaveBeenCalled();
+    expect(apiClient.delete).toHaveBeenCalledWith(
       '/push/unsubscribe?endpoint=https%3A%2F%2Fpush.example.com%2Fabc',
+      expect.anything(),
     );
     expect(result.current.isSubscribed).toBe(false);
+  });
+
+  it('stays on when the browser keeps its subscription', async () => {
+    const { subscription } = keepingBrowser(true);
+    subscription.unsubscribe.mockRejectedValueOnce(new Error('not now'));
+    vi.mocked(apiClient.delete).mockResolvedValue({} as never);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => usePushNotifications());
+    await waitFor(() => expect(result.current.isSubscribed).toBe(true));
+
+    await act(async () => {
+      expect(await result.current.unsubscribeUser()).toBe(false);
+    });
+    expect(result.current.isSubscribed).toBe(true);
   });
 });
 

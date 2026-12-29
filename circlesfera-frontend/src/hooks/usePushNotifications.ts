@@ -9,18 +9,44 @@ import {
   rememberNativePushToken,
   setNativePushOff,
 } from '../utils/nativePush';
+import {
+  browserPushWanted,
+  forgetBrowserPush,
+  setBrowserPushWanted,
+  urlBase64ToUint8Array,
+} from '../utils/pushServiceWorker';
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+// One at a time, whichever screen asks: one that failed would undo the
+// subscription another had just saved.
+let saving: Promise<void> | null = null;
 
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
+// Subscribes this browser and saves it for the person signed in (User.id).
+function saveBrowserPush(account: string | null): Promise<void> {
+  const save = async () => {
+    const { pushManager } = await navigator.serviceWorker.ready;
+    const held = await pushManager.getSubscription();
+    const { data } = await api.get('/push/public-key');
+    const subscription = await pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(data.publicKey),
+    });
+    try {
+      const { profile } = useAuthStore.getState();
+      if ((profile?.userId ?? null) !== account) {
+        throw new Error('Someone else is signed in now');
+      }
+      await api.post('/push/subscribe', subscription.toJSON());
+    } catch (error) {
+      // One made here and not saved is undone, or the switch would show on
+      // for notices that never come. One the browser had before stays.
+      if (!held) await subscription.unsubscribe().catch(() => undefined);
+      throw error;
+    }
+  };
+  saving ??= save().finally(() => {
+    saving = null;
+  });
+  return saving;
 }
 
 // What the phone says about notifications, in the browser's words: allowed,
@@ -127,6 +153,29 @@ export function usePushNotifications() {
     };
   }, [account, isAndroidApp, isAuthenticated, isNative]);
 
+  // Signing out took this browser off too: it is subscribed again for a
+  // person who had push on here, while the browser still allows it.
+  useEffect(() => {
+    if (
+      isNative ||
+      !isAuthenticated ||
+      !browserPushWanted(account) ||
+      !('serviceWorker' in navigator && 'PushManager' in window) ||
+      Notification.permission !== 'granted'
+    ) {
+      return;
+    }
+    const comeBack = async () => {
+      const registration = await navigator.serviceWorker.ready;
+      if (await registration.pushManager.getSubscription()) return;
+      await saveBrowserPush(account);
+      setIsSubscribed(true);
+    };
+    comeBack().catch((error) =>
+      console.error('Error subscribing to push again', error),
+    );
+  }, [account, isAuthenticated, isNative]);
+
   const subscribe = async () => {
     if (isAndroidApp) return false;
     setIsLoading(true);
@@ -152,26 +201,8 @@ export function usePushNotifications() {
           throw new Error('Permission not granted for web push notifications');
         }
 
-        const registration = await navigator.serviceWorker.ready;
-        const { data } = await api.get('/push/public-key');
-        const vapidPublicKey = data.publicKey;
-        const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
-
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: convertedVapidKey,
-        });
-
-        try {
-          await api.post('/push/subscribe', subscription.toJSON());
-        } catch (error) {
-          // The browser holds one subscription, whoever is signed in, and the
-          // switch shows it: one that was not saved is undone, or the switch
-          // would show on for notices that never come.
-          await subscription.unsubscribe().catch(() => undefined);
-          setIsSubscribed(false);
-          throw error;
-        }
+        await saveBrowserPush(account);
+        setBrowserPushWanted(account, true);
         setIsSubscribed(true);
         return true;
       }
@@ -192,17 +223,11 @@ export function usePushNotifications() {
         setIsSubscribed(false);
         return true;
       } else {
-        const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.getSubscription();
-
-        if (subscription) {
-          const endpoint = subscription.endpoint;
-          await subscription.unsubscribe();
-          await api.delete(
-            `/push/unsubscribe?endpoint=${encodeURIComponent(endpoint)}`,
-          );
-          setIsSubscribed(false);
+        setBrowserPushWanted(account, false);
+        if (!(await forgetBrowserPush())) {
+          throw new Error('The browser kept its push subscription');
         }
+        setIsSubscribed(false);
         return true;
       }
     } catch (error) {

@@ -1,10 +1,4 @@
-export type PushSubscribePayload = {
-  endpoint: string;
-  keys: {
-    p256dh: string;
-    auth: string;
-  };
-};
+import { type PushSubscribePayload, pushApi } from '../services/push.service';
 
 export async function getExistingPushRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (!('serviceWorker' in navigator)) return null;
@@ -12,6 +6,70 @@ export async function getExistingPushRegistration(): Promise<ServiceWorkerRegist
     return (await navigator.serviceWorker.getRegistration()) ?? null;
   } catch {
     return null;
+  }
+}
+
+// How long signing out, or turning push off, waits for it to be done.
+const FORGET_WITHIN_MS = 3_000;
+
+/**
+ * Takes this browser off push: its subscription ends and, while there is a
+ * session (`tellServer`), the server forgets it. The two go at once: when the
+ * server cannot be told, it drops the subscription on its next notice, which
+ * the push service answers is gone. Never fails nor takes long. Answers
+ * whether the browser is left with no subscription.
+ */
+export async function forgetBrowserPush(tellServer = true): Promise<boolean> {
+  let ended = false;
+  const forget = async () => {
+    const registration = await getExistingPushRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) {
+      ended = true;
+      return;
+    }
+    const told = tellServer
+      ? pushApi.unsubscribe(subscription.endpoint).catch(() => undefined)
+      : undefined;
+    try {
+      await subscription.unsubscribe();
+      ended = true;
+    } finally {
+      await told;
+    }
+  };
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    forget().catch(() => undefined),
+    new Promise((resolve) => {
+      limit = setTimeout(resolve, FORGET_WITHIN_MS);
+    }),
+  ]);
+  clearTimeout(limit);
+  return ended;
+}
+
+// Set while a person (User.id) wants push on this browser. Signing out ends
+// the browser's subscription; this turns it on again when they come back, and
+// for nobody else who uses the browser.
+const WANTED = 'cs_browser_push_on:';
+
+export function browserPushWanted(account: string | null): boolean {
+  if (!account) return false;
+  try {
+    return localStorage.getItem(WANTED + account) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setBrowserPushWanted(account: string | null, wanted: boolean) {
+  if (!account) return;
+  try {
+    if (wanted) localStorage.setItem(WANTED + account, '1');
+    else localStorage.removeItem(WANTED + account);
+  } catch {
+    // Storage may be unavailable; push is then turned on again by hand.
   }
 }
 

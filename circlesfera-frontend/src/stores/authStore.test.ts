@@ -5,7 +5,12 @@ import {
   msUntilRenewalDue,
 } from '../services/sessionFreshness';
 import type { Profile } from '../types';
+import { forgetBrowserPush } from '../utils/pushServiceWorker';
 import { useAuthStore } from './authStore';
+
+vi.mock('../utils/pushServiceWorker', () => ({
+  forgetBrowserPush: vi.fn(async () => true),
+}));
 
 vi.mock('../services/auth.service', () => ({
   authApi: {
@@ -152,6 +157,16 @@ describe('authStore', () => {
     window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(3));
     expect(assign).toHaveBeenLastCalledWith('/accounts/login');
+  });
+
+  it('takes the browser off push while the session is still open', async () => {
+    await useAuthStore.getState().logout();
+
+    expect(forgetBrowserPush).toHaveBeenCalledTimes(1);
+    expect(forgetBrowserPush).toHaveBeenCalledWith();
+    expect(
+      vi.mocked(forgetBrowserPush).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(authApi.logout).mock.invocationCallOrder[0]);
   });
 
   it('loads the app again even when the server cannot be told', async () => {

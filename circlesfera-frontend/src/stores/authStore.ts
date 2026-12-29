@@ -10,6 +10,7 @@ import type { ProfileWithUser } from '../types';
 import { isCachedAnswer } from '../utils/cachedAnswer';
 import { reloadKeptPageOfAnother } from '../utils/keptPage';
 import { forgetNativePushToken } from '../utils/nativePush';
+import { forgetBrowserPush } from '../utils/pushServiceWorker';
 import {
   followOtherTabs,
   isLeftBehind,
@@ -178,6 +179,9 @@ export const useAuthStore = create<AuthState>()(
         // Nothing was persisted as "logged in" — there is no session to validate.
         if (!state.isAuthenticated) {
           set({ isSessionChecked: true });
+          // With nobody signed in, no one's notices are shown: a session that
+          // ran out may have left the page before the browser was taken off.
+          void forgetBrowserPush(false);
           return;
         }
 
@@ -248,6 +252,7 @@ export const useAuthStore = create<AuthState>()(
                 isSessionChecked: true,
                 isCheckingSession: false,
               });
+              void forgetBrowserPush(false);
               return;
             }
             // The server could not be asked (no connection, or it is down):
@@ -279,9 +284,10 @@ export const useAuthStore = create<AuthState>()(
         });
 
         try {
-          // 2. Take this phone off push while the session still allows it: the
-          // next person to sign in on it must not get this one's notices.
-          await forgetNativePushToken();
+          // 2. Take this phone or browser off push while the session still
+          // allows it: the next person to sign in on it must not get this
+          // one's notices.
+          await Promise.all([forgetNativePushToken(), forgetBrowserPush()]);
 
           try {
             // 3. Tell backend to revoke session cookies
