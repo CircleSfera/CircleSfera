@@ -889,6 +889,75 @@ describe('StoriesService', () => {
     });
   });
 
+  describe('listFor', () => {
+    const later = new Date(Date.now() + 3_600_000);
+    const row = {
+      id: 's-1',
+      profileId: 'author-1',
+      url: 'https://cdn.example.com/full.jpg',
+      standardUrl: null,
+      thumbnailUrl: null,
+      isCloseFriendsOnly: false,
+      profile: {
+        id: 'author-1',
+        isAccountBanned: false,
+        suspendedUntil: later,
+      },
+      stickers: [],
+      media: {
+        url: 'https://cdn.example.com/media.jpg',
+        standardUrl: 'https://cdn.example.com/media-std.jpg',
+        thumbnailUrl: 'https://cdn.example.com/media-thumb.jpg',
+        status: 'READY',
+      },
+      _count: { views: 3 },
+      views: [{ id: 'view-1' }],
+    };
+
+    it('gives the stories a filter names in the shape an app plays them', async () => {
+      mockPrismaService.story.findMany.mockResolvedValue([row]);
+      const where = { id: { in: ['s-1'] } };
+
+      const shown = await service.listFor(where, 'viewer-1');
+
+      // Its files are its own fields, not in `media`: an app tells it from a
+      // post by that.
+      expect(shown).toEqual([
+        {
+          id: 's-1',
+          profileId: 'author-1',
+          url: 'https://cdn.example.com/media.jpg',
+          standardUrl: 'https://cdn.example.com/media-std.jpg',
+          thumbnailUrl: 'https://cdn.example.com/media-thumb.jpg',
+          status: 'READY',
+          isCloseFriendsOnly: false,
+          profile: { id: 'author-1' },
+          stickers: [],
+          poll: null,
+          qnaBox: null,
+          _count: { views: 3 },
+          isViewed: true,
+        },
+      ]);
+      const [asked] = mockPrismaService.story.findMany.mock.calls.at(-1) ?? [];
+      expect(asked.where).toBe(where);
+      expect(asked.include.views).toEqual({ where: { viewerId: 'viewer-1' } });
+      // What moderation wrote is left out by default, and not asked for.
+      expect(asked).not.toHaveProperty('omit');
+    });
+
+    it('gives a story as the tray does', async () => {
+      mockPrismaService.follow.findMany.mockResolvedValue([
+        { followingId: 'author-1' },
+      ]);
+      mockPrismaService.story.findMany.mockResolvedValue([row]);
+
+      expect(await service.listFor({ id: 's-1' }, 'viewer-1')).toEqual(
+        await service.findAll('viewer-1'),
+      );
+    });
+  });
+
   describe('a story that was once priced', () => {
     it('is shown whole, with all its addresses', async () => {
       mockPrismaService.follow.findMany.mockResolvedValue([
@@ -937,6 +1006,19 @@ describe('StoriesService', () => {
         NotFoundException,
       );
       expect(mockPrismaService.storyView.create).not.toHaveBeenCalled();
+    });
+
+    it('counts the view of a public story by someone who does not follow its author', async () => {
+      mockPrismaService.follow.findUnique.mockReset().mockResolvedValue(null);
+      mockPrismaService.storyView.findUnique.mockResolvedValue(null);
+      mockPrismaService.storyView.create.mockResolvedValue({ id: 'view-1' });
+
+      await expect(service.view('story-1', 'stranger')).resolves.toEqual({
+        id: 'view-1',
+      });
+      expect(mockPrismaService.storyView.create).toHaveBeenCalledWith({
+        data: { storyId: 'story-1', viewerId: 'stranger' },
+      });
     });
 
     it('answers NotFound for a missing story', async () => {

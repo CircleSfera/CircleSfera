@@ -4,23 +4,38 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatApi, storiesApi } from '../services';
+import { chatApi, creatorApi, reportsApi, storiesApi } from '../services';
 import { apiClient } from '../services/api';
+import { creatorApi as promotionsApi } from '../services/creator.service';
 import { feedApi } from '../services/feed.service';
 import { placementsApi } from '../services/placements.service';
 import { renderWithProviders } from '../test/test-utils';
-import type { Post, Story } from '../types';
+import type { Post, PromotedStory, Story } from '../types';
 import { logger } from '../utils/logger';
 import { useTabLeftBehind } from '../utils/sharedSession';
 import StoryViewer from './StoryViewer';
 
+/** Who is watching, and whether the app they use sells anything. */
+const me = vi.hoisted(() => ({
+  profile: { id: 'me' } as { id: string; accountType?: string },
+  onTheWeb: true,
+}));
 vi.mock('../stores/authStore', () => ({
-  useAuthStore: (selector: (s: { profile: { id: string } }) => unknown) =>
-    selector({ profile: { id: 'me' } }),
+  useAuthStore: (selector: (s: { profile: typeof me.profile }) => unknown) =>
+    selector({ profile: me.profile }),
+}));
+vi.mock('../utils/sellsInApp', () => ({ sellsInApp: () => me.onTheWeb }));
+vi.mock('../services/creator.service', async (original) => ({
+  ...(await original<typeof import('../services/creator.service')>()),
+  creatorApi: {
+    getPromotionsOnSale: vi.fn(),
+    getPromotionAudience: vi.fn(() => new Promise(() => {})),
+  },
 }));
 
 vi.mock('../services', () => ({
@@ -32,6 +47,8 @@ vi.mock('../services', () => ({
     delete: vi.fn(),
   },
   chatApi: { sendMessage: vi.fn() },
+  creatorApi: { recordPromotionView: vi.fn(), recordPromotionClick: vi.fn() },
+  reportsApi: { create: vi.fn() },
 }));
 
 vi.mock('../services/api', () => ({ apiClient: { get: vi.fn() } }));
@@ -607,7 +624,8 @@ describe('StoryViewer', () => {
 
     it('plays one after the stories of three people, then goes on', async () => {
       await show(people, 0, true);
-      expect(ask).toHaveBeenCalledWith(1);
+      // With the stories being watched, those that play first before.
+      expect(ask).toHaveBeenCalledWith(1, ['ana', 'bea', 'carla', 'dani']);
       for (let at = 0; at < 3; at += 1) {
         expect(isAd()).toBe(false);
         tapAt(250);
@@ -797,6 +815,259 @@ describe('StoryViewer', () => {
     });
   });
 
+  describe('a promoted story between those of others', () => {
+    const people = [...'abcdefg'].map((name) =>
+      story(name, {
+        profileId: name,
+        profile: { id: name, username: name } as Story['profile'],
+      }),
+    );
+    const promoted = (id: string, over: Partial<Story> = {}) =>
+      ({
+        ...story(id, {
+          profileId: 'shop',
+          profile: { id: 'shop', username: 'acme' } as Story['profile'],
+        }),
+        isStory: true,
+        isPromoted: true,
+        promotionId: `promo-${id}`,
+        promotionCountries: ['ES', 'PT'],
+        promotionLanguages: ['en'],
+        ...over,
+      }) as PromotedStory;
+    const link = {
+      id: 'st-l',
+      kind: 'LINK',
+      settings: { url: 'https://shop.example/x', domain: 'shop.example' },
+      x: 0,
+      y: 0,
+      scale: 1,
+      rotation: 0,
+    };
+
+    // The browser says what is on screen, of the element last watched.
+    const watched = new Map<Element, IntersectionObserverCallback>();
+    const threshold = vi.fn();
+    let ask: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      watched.clear();
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          private readonly callback: IntersectionObserverCallback;
+          constructor(
+            callback: IntersectionObserverCallback,
+            options: IntersectionObserverInit,
+          ) {
+            this.callback = callback;
+            threshold(options.threshold);
+          }
+          observe = (element: Element) => watched.set(element, this.callback);
+          disconnect = vi.fn();
+        },
+      );
+      for (const tell of [
+        creatorApi.recordPromotionView,
+        creatorApi.recordPromotionClick,
+      ]) {
+        vi.mocked(tell).mockResolvedValue({} as never);
+      }
+      ask = vi
+        .spyOn(feedApi, 'getBetweenStories')
+        .mockResolvedValue([promoted('p1')]);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const steps = async (count: number, x = 250) => {
+      for (let at = 0; at < count; at += 1) {
+        tapAt(x);
+        await settle();
+      }
+    };
+    const openPromoted = async () => {
+      const shown = await show(people, 0, true);
+      await steps(3);
+      return shown;
+    };
+    const isOnScreen = (
+      isIntersecting: boolean,
+      intersectionRatio = isIntersecting ? 1 : 0,
+    ) => {
+      const frame = screen.getAllByTestId('story-frame').at(-1) as Element;
+      act(() =>
+        watched.get(frame)?.(
+          [{ isIntersecting, intersectionRatio } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        ),
+      );
+    };
+    const last = (all: HTMLElement[]) => all.at(-1) as HTMLElement;
+    const openMenu = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+
+    it('plays after three people as a story of its author, labelled as promoted', async () => {
+      await openPromoted();
+
+      expect(position()).toBe('Story 1 of 1 from acme. Promoted');
+      expect(screen.getByText('Promoted')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'acme' })).toHaveAttribute(
+        'href',
+        '/acme',
+      );
+      // It is seen, liked and answered as any other.
+      expect(storiesApi.markViewed).toHaveBeenLastCalledWith('p1');
+      expect(storiesApi.getReactions).toHaveBeenLastCalledWith('p1');
+      fireEvent.click(last(screen.getAllByRole('button', { name: /^Like/ })));
+      await settle();
+      expect(storiesApi.addReaction).toHaveBeenCalledWith('p1', '❤️');
+      fireEvent.change(last(screen.getAllByPlaceholderText('Reply...')), {
+        target: { value: 'How much is it?' },
+      });
+      fireEvent.click(
+        last(screen.getAllByRole('button', { name: 'Send reply' })),
+      );
+      await settle();
+      expect(chatApi.sendMessage).toHaveBeenCalledWith({
+        recipientId: 'shop',
+        content: 'How much is it?',
+        storyId: 'p1',
+      });
+
+      await steps(1);
+      expect(position()).toBe('Story 1 of 1 from d');
+    });
+
+    it('is told as shown once it is on screen, by the measure of a promoted post, and never again', async () => {
+      ask.mockResolvedValue([
+        promoted('p1'),
+        promoted('p2', { profileId: 'other' }),
+      ]);
+      const told = vi.mocked(creatorApi.recordPromotionView).mock;
+      await openPromoted();
+      expect(threshold).toHaveBeenLastCalledWith(0.3);
+      isOnScreen(false);
+      // Said to be on screen for less than what was asked for.
+      isOnScreen(true, 0.1);
+      expect(told.calls).toEqual([]);
+      isOnScreen(true, 0.2999);
+      expect(told.calls).toEqual([['promo-p1']]);
+
+      // On to the other one, and back past it.
+      await steps(4);
+      isOnScreen(true);
+      expect(told.calls).toEqual([['promo-p1'], ['promo-p2']]);
+      await steps(4, 10);
+      expect(position()).toBe('Story 1 of 1 from acme. Promoted');
+      isOnScreen(true);
+      expect(told.calls).toEqual([['promo-p1'], ['promo-p2']]);
+    });
+
+    it('is told as opened once, by its author or by a link that is really opened', async () => {
+      const leave = vi.spyOn(window, 'open').mockReturnValue(null);
+      ask.mockResolvedValue([
+        promoted('p1', { stickers: [link] as unknown as Story['stickers'] }),
+      ]);
+      const told = vi.mocked(creatorApi.recordPromotionClick).mock;
+      await openPromoted();
+
+      const openLink = () =>
+        fireEvent.click(screen.getByLabelText('Open the link to shop.example'));
+      openLink();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(told.calls).toEqual([]);
+      openLink();
+      fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+      expect(leave).toHaveBeenCalledTimes(1);
+      expect(told.calls).toEqual([['promo-p1']]);
+
+      fireEvent.click(screen.getByRole('link', { name: 'acme' }));
+      expect(told.calls).toEqual([['promo-p1']]);
+    });
+
+    it('is told as opened as its author is', async () => {
+      await openPromoted();
+      expect(creatorApi.recordPromotionClick).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('link', { name: 'acme' }));
+      expect(creatorApi.recordPromotionClick).toHaveBeenCalledWith('promo-p1');
+    });
+
+    it('says why it is shown, of a story, and waits meanwhile', async () => {
+      vi.useFakeTimers();
+      await openPromoted();
+      openMenu();
+      act(() => void vi.advanceTimersByTime(20_000));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Why am I seeing this?' }),
+      );
+
+      expect(
+        screen.getByText('@acme paid to promote this story.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'It is shown to people in Spain and Portugal. Only people who use the app in English see it.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/^Promoted stories are not aimed by your interests/),
+      ).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(20_000));
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from acme. Promoted');
+    });
+
+    it('opens why it is shown from its label too', async () => {
+      await openPromoted();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Promoted. Why am I seeing this?' }),
+      );
+      expect(
+        screen.getByText('@acme paid to promote this story.'),
+      ).toBeInTheDocument();
+    });
+
+    it('goes on once its advertiser is hidden, and passes over all it pays for', async () => {
+      const hide = vi
+        .spyOn(placementsApi, 'hide')
+        .mockResolvedValue({} as never);
+      ask.mockResolvedValue([promoted('p1'), promoted('p2')]);
+      await openPromoted();
+      openMenu();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Hide ads from acme' }),
+      );
+      await settle();
+      expect(hide).toHaveBeenCalledWith('shop');
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining('promoted stories'),
+      );
+      expect(position()).toBe('Story 1 of 1 from d');
+
+      await steps(1, 10);
+      expect(position()).toBe('Story 1 of 1 from c');
+      await steps(1);
+      expect(position()).toBe('Story 1 of 1 from d');
+      // The other one it pays for is next to the last person.
+      await steps(3);
+      expect(position()).toBe('Story 1 of 1 from g');
+    });
+
+    it('is reported as the story it is', async () => {
+      vi.mocked(reportsApi.create).mockResolvedValue({} as never);
+      await openPromoted();
+      openMenu();
+      fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+      fireEvent.click(screen.getByRole('button', { name: "It's spam" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }));
+      await settle();
+      expect(reportsApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ targetType: 'STORY', targetId: 'p1' }),
+      );
+    });
+  });
+
   describe('my own story', () => {
     const mine = (over: Partial<Story> = {}) =>
       story('s1', { profileId: 'me', ...over });
@@ -962,6 +1233,95 @@ describe('StoryViewer', () => {
       expect(log).toHaveBeenCalledWith('Failed to delete story:', failure);
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    describe('promoting it', () => {
+      const HOUR = 3_600_000;
+      const inHours = (hours: number) =>
+        new Date(Date.now() + hours * HOUR).toISOString();
+      const live = (over: Partial<Story> = {}) =>
+        mine({ expiresAt: inHours(10), ...over });
+      const promote = () => screen.queryByRole('button', { name: 'Promote' });
+
+      beforeEach(() => {
+        me.profile = { id: 'me', accountType: 'CREATOR' };
+        me.onTheWeb = true;
+        vi.mocked(promotionsApi.getPromotionsOnSale).mockResolvedValue({
+          data: { onSale: true },
+        } as never);
+      });
+      afterEach(() => {
+        me.profile = { id: 'me' };
+        me.onTheWeb = true;
+      });
+
+      it('opens the window of that story, which waits meanwhile and goes on after', async () => {
+        await show([live(), live({ id: 's2' })]);
+        fireEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Promote a story',
+        });
+        expect(promotionsApi.getPromotionAudience).toHaveBeenCalledWith(
+          expect.objectContaining({ storyId: 's1', durationDays: 1 }),
+        );
+        vi.useFakeTimers();
+        act(() => {
+          vi.advanceTimersByTime(12_000);
+        });
+        expect(position()).toMatch(/^Story 1 of 2/);
+
+        fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        act(() => {
+          vi.advanceTimersByTime(8000);
+        });
+        await settle();
+        expect(position()).toMatch(/^Story 2 of 2/);
+      });
+
+      it.each([
+        ['it has ended', { expiresAt: inHours(-1) }],
+        ['it does not say when it ends', { expiresAt: undefined }],
+        ['it is for close friends', { isCloseFriendsOnly: true }],
+        ['it is still to be published', { scheduledStatus: 'SCHEDULED' }],
+        ['it is of someone else', { profileId: 'author' }],
+      ])('is not offered when %s', async (_why, over) => {
+        await show([live(over as Partial<Story>)]);
+        await waitFor(() =>
+          expect(promotionsApi.getPromotionsOnSale).toHaveBeenCalled(),
+        );
+        await settle();
+        expect(promote()).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['to a personal profile', { accountType: 'PERSONAL' }],
+        ['in the apps', { onTheWeb: false }],
+        ['while they are not on sale', { answer: { onSale: false } }],
+        // The server refuses the question to a member of a team.
+        ['to a member of the team', { refused: true }],
+      ])('is not offered %s', async (_who, of) => {
+        const { accountType, onTheWeb, answer, refused } = of as {
+          accountType?: string;
+          onTheWeb?: boolean;
+          answer?: { onSale: boolean };
+          refused?: boolean;
+        };
+        if (accountType) me.profile = { id: 'me', accountType };
+        if (onTheWeb === false) me.onTheWeb = false;
+        const ask = vi.mocked(promotionsApi.getPromotionsOnSale);
+        if (answer) ask.mockResolvedValue({ data: answer } as never);
+        if (refused) ask.mockRejectedValue({ status: 403 });
+        await show([live()]);
+        await settle();
+
+        expect(promote()).not.toBeInTheDocument();
+        // The rest of what its author does is there all the same.
+        expect(
+          screen.getByRole('button', { name: 'Delete this story' }),
+        ).toBeInTheDocument();
+      });
     });
   });
 

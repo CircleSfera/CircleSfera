@@ -1,10 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
+import { PROMOTABLE_POST_SELECT } from '../../../../common/promotions/promotable-post.js';
+import { PROMOTABLE_STORY_SELECT } from '../../../../common/promotions/promotable-story.js';
 import {
-  PROMOTABLE_POST_SELECT,
-  type PromotablePost,
-} from '../../../../common/promotions/promotable-post.js';
-import { whyNotShown } from '../../../../common/promotions/promotion-not-shown.js';
+  type Promoted,
+  whyNotShown,
+} from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ownPromotion, refundOfEnded } from '../own-promotion.js';
 
@@ -51,9 +52,14 @@ export class GetPromotionsQuery {
         let target: {
           caption?: string | null;
           thumbnail?: string | null;
+          // The thumbnail is the video itself, which has no cover: it cannot
+          // be drawn as a picture.
+          isVideo?: boolean;
           type?: string;
+          // When a story ends: until then it may be promoted again.
+          expiresAt?: Date;
         } | null = null;
-        let promoted: PromotablePost | null = null;
+        let promoted: Promoted = {};
 
         if (promo.targetType === PromotionTargetType.POST) {
           const post = await this.prisma.post.findUnique({
@@ -62,27 +68,40 @@ export class GetPromotionsQuery {
               ...PROMOTABLE_POST_SELECT,
               caption: true,
               type: true,
-              media: { take: 1, select: { url: true, type: true } },
+              media: {
+                take: 1,
+                select: { url: true, thumbnailUrl: true, type: true },
+              },
             },
           });
-          promoted = post;
+          promoted = { post };
           if (post) {
+            const media = post.media[0];
             target = {
               caption: post.caption,
-              thumbnail: post.media?.[0]?.url || null,
+              thumbnail: media?.thumbnailUrl || media?.url || null,
+              isVideo: media?.type === 'video' && !media.thumbnailUrl,
               type: post.type,
             };
           }
         } else if (promo.targetType === PromotionTargetType.STORY) {
           const story = await this.prisma.story.findUnique({
             where: { id: promo.targetId },
-            select: { url: true, mediaType: true },
+            select: {
+              ...PROMOTABLE_STORY_SELECT,
+              url: true,
+              thumbnailUrl: true,
+              mediaType: true,
+            },
           });
+          promoted = { story };
           if (story) {
             target = {
               caption: null,
-              thumbnail: story.url,
+              thumbnail: story.thumbnailUrl || story.url,
+              isVideo: story.mediaType === 'video' && !story.thumbnailUrl,
               type: 'STORY',
+              expiresAt: story.expiresAt,
             };
           }
         } else if (promo.targetType === PromotionTargetType.PROFILE) {

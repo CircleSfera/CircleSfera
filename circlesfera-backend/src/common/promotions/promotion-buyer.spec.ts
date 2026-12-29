@@ -25,26 +25,37 @@ const meets = (
     !profile.suspendedUntil ||
     profile.suspendedUntil <= where.OR[1].suspendedUntil.lte);
 
-// The Profiles of the person, oldest first, and the one whose post it is.
-const told = (author: Profile | null, profiles: Profile[]) =>
-  promotionBuyerProfile(
+// The Profiles of the person, oldest first, and the one whose post, or story,
+// it is.
+const told = (
+  author: Profile | null,
+  profiles: Profile[],
+  promoted: 'post' | 'story' = 'post',
+) => {
+  const written = (what: 'post' | 'story') => ({
+    findFirst: vi.fn(async ({ where }) =>
+      what === promoted &&
+      where.id === 'target-1' &&
+      author &&
+      meets(author, where.profile)
+        ? { profileId: author.id }
+        : null,
+    ),
+  });
+  return promotionBuyerProfile(
     {
-      post: {
-        findFirst: vi.fn(async ({ where }) =>
-          author && meets(author, where.profile)
-            ? { profileId: author.id }
-            : null,
-        ),
-      },
+      post: written('post'),
+      story: written('story'),
       profile: {
         findFirst: vi.fn(
           async ({ where }) => profiles.find((p) => meets(p, where)) ?? null,
         ),
       },
     } as never,
-    { userId: 'buyer', targetId: 'post-1' },
+    { userId: 'buyer', targetId: 'target-1' },
     NOW,
   );
+};
 
 const PERSONAL = {
   id: 'personal',
@@ -63,6 +74,13 @@ const SUSPENDED = {
 describe('promotionBuyerProfile', () => {
   it('is the Profile whose post is promoted', async () => {
     await expect(told(PERSONAL, [SHOP, PERSONAL])).resolves.toBe('personal');
+  });
+
+  it('is the Profile whose story is promoted, unless nobody can open it', async () => {
+    await expect(told(PERSONAL, [SHOP, PERSONAL], 'story')).resolves.toBe(
+      'personal',
+    );
+    await expect(told(BANNED, [BANNED, SHOP], 'story')).resolves.toBe('shop');
   });
 
   it.each([BANNED, SUSPENDED])(

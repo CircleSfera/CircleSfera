@@ -51,9 +51,21 @@ export class GetPromotionsQuery {
             include: { media: true },
           });
         } else if (promo.targetType === 'STORY') {
-          target = await this.prisma.story.findUnique({
+          const story = await this.prisma.story.findUnique({
             where: { id: promo.targetId },
           });
+          // What it shows is listed as that of a post: one picture or video.
+          target = story && {
+            ...story,
+            media: [
+              {
+                type: story.mediaType,
+                url: story.url,
+                standardUrl: story.standardUrl,
+                thumbnailUrl: story.thumbnailUrl,
+              },
+            ],
+          };
         }
         return {
           ...promo,

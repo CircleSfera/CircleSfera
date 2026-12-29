@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { prepareComposerSession } from './composer';
-import { testProfile } from './session';
+import { type TestAccountType, testProfile } from './session';
 
 /** A drawn scene in the shape of a story. */
 const SCENE = path.join('e2e', 'fixtures', 'camera-9x16.jpg');
@@ -29,8 +29,9 @@ export function feedStory(id: string, over: Record<string, unknown> = {}) {
 export async function openHomeWithStories(
   page: Page,
   stories: Record<string, unknown>[],
+  options: { accountType?: TestAccountType } = {},
 ) {
-  await prepareComposerSession(page);
+  await prepareComposerSession(page, options);
   await page.route('https://cdn.example.com/uploads/**', (route) =>
     route.fulfill({ path: SCENE }),
   );

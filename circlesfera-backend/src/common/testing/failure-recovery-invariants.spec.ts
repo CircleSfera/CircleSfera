@@ -506,6 +506,7 @@ describe('Failure Injection & Recovery Invariants', () => {
         mockFeedPreferences as never,
         mockExperiments as never,
         { among: async (posts: unknown[]) => posts } as never,
+        {} as never,
       );
     });
 

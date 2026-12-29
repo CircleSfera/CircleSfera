@@ -30,6 +30,7 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
+    story: { findUnique: vi.fn() },
   };
   const mockStripeService = {
     expireCheckoutSession: vi.fn(),
@@ -335,5 +336,56 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     expect(written()).toEqual({ languages: ['en'] });
     await useCase.updatePromotion('user-1', 'promo-1', { countries: ['ES'] });
     expect(written()).toEqual({ countries: 'ES', languages: undefined });
+  });
+
+  describe('a new end date', () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    const edit = (endDate: Date) =>
+      useCase.updatePromotion('user-1', 'promo-1', {
+        endDate: endDate.toISOString(),
+      });
+    const written = () =>
+      mockPrismaService.promotion.update.mock.lastCall?.[0].data;
+    const promotes = (targetType: string, story: unknown = null) => {
+      const promo = basePromo({ targetType, targetId: 'target-1' });
+      mockPrismaService.promotion.findFirst.mockResolvedValue(promo);
+      mockPrismaService.promotion.update.mockResolvedValue(promo);
+      mockPrismaService.story.findUnique.mockResolvedValue(story);
+    };
+
+    it('is never after the story it promotes ends', async () => {
+      const expiresAt = inHours(10);
+      promotes('STORY', { expiresAt });
+      await edit(inHours(30));
+      expect(written()).toEqual({ languages: undefined, endDate: expiresAt });
+      expect(mockPrismaService.story.findUnique).toHaveBeenCalledWith({
+        where: { id: 'target-1' },
+        select: { expiresAt: true },
+      });
+
+      const sooner = inHours(5);
+      await edit(sooner);
+      expect(written().endDate).toEqual(sooner);
+    });
+
+    it.each([
+      ['has ended', { expiresAt: inHours(-1) }, 'PROMOTION_ENDED'],
+      ['is gone', null, 'STORY_NOT_FOUND'],
+    ])(
+      'does not bring back one whose story %s',
+      async (_what, story, errorCode) => {
+        promotes('STORY', story);
+        await expect(edit(inHours(5))).rejects.toMatchObject({ errorCode });
+        expect(mockPrismaService.promotion.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is the one asked for when it promotes a post', async () => {
+      promotes('POST');
+      const later = inHours(24 * 60);
+      await edit(later);
+      expect(written().endDate).toEqual(later);
+      expect(mockPrismaService.story.findUnique).not.toHaveBeenCalled();
+    });
   });
 });

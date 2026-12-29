@@ -8,18 +8,29 @@ import {
 import { apiErrorMessage } from '../utils/apiErrorMessage';
 import { refreshSuggestedPosts } from '../utils/suggestedPosts';
 
+interface Hidden {
+  profileId: string;
+  username: string;
+  /** It was hidden from a story, which is what the person is told of. */
+  isStory?: boolean;
+}
+
 /**
- * Hides everything an advertiser pays to show, its ads and its promoted posts,
- * and takes it off the feeds on screen, which are read again without it.
+ * Hides everything an advertiser pays to show, its ads and its promoted posts
+ * and stories, and takes it off the feeds on screen, which are read again
+ * without it.
  */
 export function useHideAdvertiser() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { mutate, isPending } = useMutation({
-    mutationFn: ({ profileId }: { profileId: string; username: string }) =>
-      placementsApi.hide(profileId),
-    onSuccess: (_answer, { username }) => {
-      toast.success(t('hiddenAdvertisers.hidden', { username }));
+    mutationFn: ({ profileId }: Hidden) => placementsApi.hide(profileId),
+    onSuccess: (_answer, { username, isStory }) => {
+      toast.success(
+        isStory
+          ? t('hiddenAdvertisers.hidden_story', { username })
+          : t('hiddenAdvertisers.hidden', { username }),
+      );
       refreshSuggestedPosts(queryClient);
       void queryClient.invalidateQueries({
         queryKey: HIDDEN_ADVERTISERS_QUERY_KEY,

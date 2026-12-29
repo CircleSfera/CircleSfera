@@ -19,13 +19,15 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { PROMOTION_DAILY_BUDGETS_EUROS } from '../../common/constants/promotion.constants.js';
 import {
-  PROMOTION_DAILY_BUDGETS_EUROS,
-  PROMOTION_DURATIONS_DAYS,
-} from '../../common/constants/promotion.constants.js';
+  ALL_PROMOTION_DURATIONS_DAYS,
+  IsDurationOnSale,
+} from './promotion-duration.validator.js';
 
-// What can be promoted: only what a feed shows as promoted.
-export const PROMOTION_TARGETS = ['post', 'frame'] as const;
+// What can be promoted: only what is shown as promoted, a post or a frame in
+// the feeds and a story between stories.
+export const PROMOTION_TARGETS = ['post', 'frame', 'story'] as const;
 
 const lowerCase = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.toLowerCase() : value;
@@ -51,14 +53,15 @@ export class CreatePromotionDto {
   @MaxLength(64)
   targetId!: string;
 
-  // One of the fixed lengths and budgets per day; the server works out the
-  // whole budget, the amount charged.
+  // One of the fixed lengths of what is promoted (1 or 2 days for a story, 3
+  // or more for the rest) and budgets per day; the server works out the whole
+  // budget, the amount charged.
   @ApiProperty({
     required: true,
     type: () => Number,
-    enum: PROMOTION_DURATIONS_DAYS,
+    enum: ALL_PROMOTION_DURATIONS_DAYS,
   })
-  @IsIn(PROMOTION_DURATIONS_DAYS)
+  @IsDurationOnSale<CreatePromotionDto>((dto) => dto.targetType === 'story')
   durationDays!: number;
 
   @ApiProperty({

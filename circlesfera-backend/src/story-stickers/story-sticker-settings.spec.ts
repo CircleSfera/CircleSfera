@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseStickerSettings,
   publicSettings,
+  writtenOn,
 } from './story-sticker-settings.js';
 
 describe('what each sticker holds', () => {
@@ -183,5 +184,29 @@ describe('what a viewer sees of a sticker', () => {
     expect(
       publicSettings('POLL', { question: 'Q', options: ['a', 'b'] }, false),
     ).toEqual({ question: 'Q', options: ['a', 'b'] });
+  });
+});
+
+describe('what an author wrote on a sticker', () => {
+  it.each([
+    [
+      'POLL',
+      { question: 'Beach?', options: ['Yes', 'No'] },
+      ['Beach?', 'Yes', 'No'],
+    ],
+    ['QUESTION', { prompt: 'Ask me' }, ['Ask me']],
+    ['HASHTAG', { tag: 'summer' }, ['summer']],
+    ['COUNTDOWN', { title: 'Party', endsAt: '2026-01-01' }, ['Party']],
+    [
+      'LINK',
+      { url: 'https://a.example', domain: 'a.example', label: 'Shop' },
+      ['Shop'],
+    ],
+    // Names of a track, a place or a person are not the author's words.
+    ['MUSIC', { title: 'Luz', artist: 'Ana' }, []],
+    ['LOCATION', { name: 'Madrid' }, []],
+    ['MENTION', { profileId: 'p-ana', username: 'ana' }, []],
+  ] as const)('is read of a %s', (kind, settings, words) => {
+    expect(writtenOn({ kind, settings })).toEqual(words);
   });
 });

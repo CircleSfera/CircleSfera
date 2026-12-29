@@ -57,6 +57,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'bot_labeled' },
   { key: 'promotion_approved' },
   { key: 'promotion_not_shown', reason: 'POST_NOT_FOUND' as never },
+  { key: 'promotion_not_shown', reason: 'STORY_NOT_FOUND' as never },
   { key: 'promotion_rejected', rule: 'MISLEADING', reason: 'No such discount' },
   { key: 'profile_warning', rule: 'SPAM', expires: day },
   {
@@ -89,6 +90,48 @@ describe('renderNotice', () => {
       expect(es).not.toBe(en);
     },
   );
+
+  it.each([
+    'STORY_NOT_FOUND',
+    'PROMOTION_CONTENT_NOT_PUBLIC',
+    'CONTENT_UNDER_REVIEW',
+  ])(
+    'speaks of the story, not of a post, when a promoted one is not shown: %s',
+    (reason) => {
+      const notice = {
+        key: 'promotion_not_shown',
+        reason: reason as never,
+        ofStory: true,
+      } as const;
+      expect(renderNotice('en', notice)).toContain('the story');
+      expect(renderNotice('en', notice)).not.toContain('post');
+      expect(renderNotice('es', notice)).toContain('la historia');
+      expect(renderNotice('es', notice)).not.toContain('publicación');
+    },
+  );
+
+  it.each(['PAYMENT_DISPUTED', 'PROFILE_SUSPENDED'] as const)(
+    'says of a promoted story the same as of a post: %s',
+    (reason) => {
+      const notice = { key: 'promotion_not_shown', reason } as const;
+      expect(renderNotice('en', { ...notice, ofStory: true })).toBe(
+        renderNotice('en', notice),
+      );
+    },
+  );
+
+  it('says of a suspended Profile when its campaign is shown again, and what cancelling gives back', () => {
+    const notice = {
+      key: 'promotion_not_shown',
+      reason: 'PROFILE_SUSPENDED',
+    } as const;
+    expect(renderNotice('en', notice)).toMatch(
+      /the profile is suspended\. It will be shown again when the suspension ends, if .* cancel .* goes back to you/,
+    );
+    expect(renderNotice('es', notice)).toMatch(
+      /el perfil está suspendido\. Volverá a mostrarse cuando acabe la suspensión, si .* cancelas .* te devolvemos/,
+    );
+  });
 
   it('names the scheduled live a reminder is for, in each language', () => {
     const soon = { key: 'live_starting_soon', title: 'Ensayo' } as const;
@@ -194,6 +237,21 @@ describe('renderNotice', () => {
       }),
     ).toBe(
       'Hemos rechazado el anuncio de tu publicación: es engañoso. No existe ese descuento. Te estamos devolviendo lo que no se haya gastado. Puedes apelar esta decisión una vez, en los seis meses siguientes. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
+    );
+  });
+
+  it('says that a rejected ad was of a story when it was', () => {
+    const notice = {
+      key: 'promotion_rejected',
+      rule: 'MISLEADING',
+      reason: 'No such discount',
+      ofStory: true,
+    } as const;
+    expect(renderNotice('en', notice)).toMatch(
+      /^We rejected the ad of your story: it is misleading\. No such discount\. You can appeal/,
+    );
+    expect(renderNotice('es', notice)).toMatch(
+      /^Hemos rechazado el anuncio de tu historia: es engañoso\. No such discount\. Puedes apelar/,
     );
   });
 

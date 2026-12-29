@@ -27,16 +27,39 @@ vi.mock('./PromoteModal', () => ({
   default: ({
     onClose,
     post,
+    story,
   }: {
     onClose: () => void;
-    post?: { id: string; caption?: string | null };
+    post?: {
+      id: string;
+      caption?: string | null;
+      media?: { url: string; type?: string }[];
+    };
+    story?: {
+      id: string;
+      thumbnail?: string | null;
+      isVideo?: boolean;
+      expiresAt?: string;
+    };
   }) => (
     <div role="dialog" aria-label="new campaign">
+      {story ? (
+        <p>
+          promoting the story {story.id} of {story.thumbnail}
+          {story.isVideo ? ', a video' : ''}
+        </p>
+      ) : null}
+      {story ? <p>until {story.expiresAt}</p> : null}
       {post ? (
         <p>
           promoting {post.id}: {post.caption}
         </p>
       ) : null}
+      {post?.media?.map(({ url, type }) => (
+        <p key={url}>
+          with the {type} {url}
+        </p>
+      ))}
       <button type="button" onClick={onClose}>
         close new campaign
       </button>
@@ -491,6 +514,32 @@ describe('CreatorPromotionsTab with campaigns', () => {
     });
   });
 
+  it.each([
+    ['video', true],
+    ['image', false],
+  ])(
+    'draws what a post shows as the %s it is, also when repeating it',
+    async (type, isVideo) => {
+      const thumbnail = `https://cdn.example/a.${type}`;
+      const { container } = await show([
+        promo('a', {
+          status: 'COMPLETED',
+          target: { caption: 'Caption a', thumbnail, isVideo, type: 'FRAME' },
+        }),
+      ]);
+
+      expect(
+        container.querySelector(isVideo ? 'video' : 'img'),
+      ).toHaveAttribute('src', thumbnail);
+      expect(container.querySelector(isVideo ? 'img' : 'video')).toBeNull();
+      await open('Caption a');
+      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+      expect(
+        await screen.findByText(`with the ${type} ${thumbnail}`),
+      ).toBeInTheDocument();
+    },
+  );
+
   describe('repeating a finished campaign', () => {
     it('opens a new promotion of the same post, to choose its budget and days', async () => {
       await show([promo('d', { status: 'COMPLETED', budgetCents: 1550 })]);
@@ -564,6 +613,7 @@ describe('CreatorPromotionsTab with campaigns', () => {
     ['PROMOTION_CONTENT_NOT_PUBLIC', /is not public/],
     ['CONTENT_UNDER_REVIEW', /being checked/],
     ['POST_NOT_FOUND', /no longer available/],
+    ['PROFILE_SUSPENDED', /the profile is suspended\. .* budget .* refunded/],
     ['PAYMENT_DISPUTED', /disputes its payment/],
   ] as const)(
     'says why a campaign that runs is shown to nobody: %s',
@@ -611,5 +661,143 @@ describe('CreatorPromotionsTab with campaigns', () => {
     ).toBeInTheDocument();
     expect(detail).toHaveTextContent(/If the payment stands once the dispute/);
     expect(detail).not.toHaveTextContent(/budget not used will be refunded:/);
+  });
+
+  describe('the campaign of a story', () => {
+    const ofStory = (over: Partial<CreatorPromotion> = {}) =>
+      promo('s', {
+        targetType: 'STORY',
+        targetId: 'story-1',
+        startDate: day(-0.5),
+        createdAt: day(-0.5),
+        endDate: day(0.25),
+        target: {
+          caption: null,
+          thumbnail: 'https://cdn.example/s.jpg',
+          type: 'STORY',
+          expiresAt: day(0.25),
+        },
+        ...over,
+      });
+    const ends = NOW.getTime() + 0.25 * 86_400_000;
+    const at = new Date(ends).toLocaleDateString('en', {
+      day: 'numeric',
+      month: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+
+    it('is named as one of a story, with its picture and the hour it ends', async () => {
+      const { container } = await show([ofStory()]);
+
+      expect(screen.getByText('Campaign of a story')).toBeInTheDocument();
+      const picture = container.querySelector<HTMLElement>(
+        'img[src="https://cdn.example/s.jpg"]',
+      );
+      expect(picture?.parentElement?.style.aspectRatio).toBe('9 / 16');
+      expect(screen.getByText(new RegExp(`· ends on ${at}`))).toBeVisible();
+      // Whole days would say more than the hours it has.
+      expect(screen.queryByText(/day left/)).not.toBeInTheDocument();
+    });
+
+    it('offers no day more, which its story may not reach, and still can be paused or cancelled', async () => {
+      await show([ofStory()]);
+      const detail = within(await open('Campaign of a story'));
+
+      expect(
+        detail.queryByRole('button', { name: '+1 day' }),
+      ).not.toBeInTheDocument();
+      expect(detail.getByText(`ends on ${at}`)).toBeInTheDocument();
+      expect(detail.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+      expect(
+        detail.getByRole('button', { name: 'Cancel the campaign' }),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['STORY_NOT_FOUND', /the story has ended or is no longer available/],
+      ['CONTENT_UNDER_REVIEW', /the story is being checked/],
+      ['PROMOTION_CONTENT_NOT_PUBLIC', /not everyone can see the story/],
+      ['PROFILE_SUSPENDED', /the profile is suspended/],
+      ['PAYMENT_DISPUTED', /disputes its payment/],
+    ] as const)(
+      'says of a story why it is shown to nobody: %s',
+      async (notShown, words) => {
+        await show([ofStory({ notShown })]);
+
+        expect(await screen.findAllByText('Not showing')).not.toHaveLength(0);
+        const detail = await open('Campaign of a story');
+        expect(detail).toHaveTextContent(words);
+        expect(detail).not.toHaveTextContent(/\bpost\b/);
+      },
+    );
+
+    it('shows the first frame of a video with no cover, also when repeating it', async () => {
+      const video = 'https://cdn.example/s.mp4';
+      const { container } = await show([
+        ofStory({
+          status: 'CANCELLED',
+          target: {
+            thumbnail: video,
+            isVideo: true,
+            type: 'STORY',
+            expiresAt: day(1),
+          },
+        }),
+      ]);
+
+      expect(container.querySelector('video')).toHaveAttribute('src', video);
+      expect(container.querySelector('img')).toBeNull();
+      await open('Campaign of a story');
+      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+      expect(
+        await screen.findByText(
+          `promoting the story story-1 of ${video}, a video`,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    const HOUR = 1 / 24;
+    const lasting = (days: number) => ({
+      target: {
+        thumbnail: 'https://cdn.example/s.jpg',
+        type: 'STORY',
+        expiresAt: day(days),
+      },
+    });
+
+    it.each([
+      ['six hours', {}, day(0.25)],
+      // As long as a purchase needs, however old the campaign is.
+      ['an hour', { ...lasting(HOUR), createdAt: day(-3) }, day(HOUR)],
+    ])(
+      'can be repeated while the story has %s left, and says when it ends',
+      async (_left, over, expiresAt) => {
+        await show([ofStory({ status: 'CANCELLED', ...over })]);
+        await open('Campaign of a story');
+        fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+
+        expect(
+          await screen.findByText(
+            'promoting the story story-1 of https://cdn.example/s.jpg',
+          ),
+        ).toBeInTheDocument();
+        expect(screen.getByText(`until ${expiresAt}`)).toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      ['the story has less than an hour left', lasting(HOUR * 0.99)],
+      ['the story ended', lasting(-HOUR)],
+      ['the story is erased', { target: null }],
+    ])('cannot be repeated once %s', async (_when, over) => {
+      await show([ofStory({ status: 'COMPLETED', ...over })]);
+      const detail = within(await open('Campaign of a story'));
+
+      expect(detail.getByText('Finished')).toBeInTheDocument();
+      expect(
+        detail.queryByRole('button', { name: 'Repeat' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

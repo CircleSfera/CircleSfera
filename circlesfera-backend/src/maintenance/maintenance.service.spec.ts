@@ -4,6 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
+import { PaymentEventsService } from '../payments/payment-events.service.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
@@ -50,8 +51,10 @@ describe('MaintenanceService', () => {
     transaction: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
+      findUnique: vi.fn(),
       create: vi.fn(),
     },
+    paymentDispute: { findMany: vi.fn() },
     searchHistory: {
       deleteMany: vi.fn(),
     },
@@ -234,6 +237,7 @@ describe('MaintenanceService', () => {
             return same(value, cond);
           }
           if ('in' in cond) return cond.in.includes(value);
+          if ('notIn' in cond) return !cond.notIn.includes(value);
           if ('not' in cond) return cond.not === null && value !== null;
           return (
             (cond.lt === undefined || (value !== null && value < cond.lt)) &&
@@ -386,6 +390,53 @@ describe('MaintenanceService', () => {
           mockStripe.createRefundFromCheckoutSession,
         ).toHaveBeenCalledTimes(1);
         expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('gives back all of a payment that came once the promotion had ended with its story', async () => {
+        rows = [
+          promo({
+            id: 'late',
+            status: 'PENDING',
+            budgetCents: 2000,
+            chargedAt: null,
+          }),
+        ];
+        // The real handler of the payment notice, on the same table.
+        mockPrismaService.transaction.findUnique.mockResolvedValue(null);
+        mockPrismaService.paymentDispute.findMany.mockResolvedValue([]);
+        await new PaymentEventsService(
+          mockPrismaService as never,
+        ).handleCheckoutSessionCompleted({
+          id: 'cs_1',
+          amount_total: 2000,
+          currency: 'eur',
+          payment_intent: 'pi_late',
+          metadata: { type: 'PROMOTION', promotionId: 'late' },
+        } as never);
+        // Its end is not moved by the payment: nothing shows it meanwhile, as
+        // what is shown and what is charged both ask for an end to come.
+        expect(rows[0].chargedAt).toEqual(expect.any(Date));
+        expect(rows[0].endDate).toEqual(hourAgo());
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].status).toBe('COMPLETED');
+        expect(rows[0].refundedAt).toEqual(expect.any(Date));
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            checkoutSessionId: 'cs_1',
+            amountInCents: 2000,
+          }),
+        );
+        expect(mockPrismaService.transaction.create).toHaveBeenLastCalledWith({
+          data: expect.objectContaining({
+            amount: -2000,
+            vatCents: -347,
+            status: 'REFUNDED',
+          }),
+        });
       });
 
       it('refunds nothing for a promotion that spent its whole budget', async () => {

@@ -9,11 +9,18 @@ import { Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { ENTITLED_STATUSES } from '../../../../common/constants/plan-features.constants.js';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
+import { OPEN_POST } from '../../../../common/policies/story-share.policy.js';
 import {
   type NotPromotable,
   PROMOTABLE_POST_SELECT,
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
+import {
+  PROMOTABLE_STORY_SELECT,
+  type StoryNotSold,
+  whyStoryNotSold,
+} from '../../../../common/promotions/promotable-story.js';
+import { promotionEndDate } from '../../../../common/promotions/promotion-end.js';
 import {
   PROMOTION_AUDIENCE_ACTIVE_DAYS,
   PROMOTION_AUDIENCE_MINIMUM,
@@ -22,6 +29,7 @@ import {
 } from '../../../../common/promotions/promotion-reach.js';
 import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { sharedPostIds } from '../../../../story-stickers/story-sticker-settings.js';
 
 // The people there are to reach, by country and language, counted at most every ten
 // minutes for every buyer instead of on each choice. Only people 18 or older,
@@ -49,12 +57,15 @@ type PeopleByLanguage = Partial<Record<AdLanguage, number>>;
  * those languages, no range is given.
  * With the post to promote, `notPromotable` says why it cannot be, if so, and
  * the people of a sensitive one are only those who allow that content.
+ * With a story instead, sensitive when it shares a sensitive post, it also says
+ * when the promotion would end if bought now: none when it cannot be.
  */
 export interface PromotionReach {
   peopleRange: { from: number; to: number } | null;
   people: number | null;
   maxShows: number;
-  notPromotable: NotPromotable | null;
+  notPromotable: NotPromotable | StoryNotSold | null;
+  endsAt?: Date | null;
 }
 
 /** Counts the audience a promotion can reach, by country and language. */
@@ -70,30 +81,29 @@ export class EstimatePromotionReachQuery {
     durationDays: number,
     countries: string[] = [],
     languages?: readonly AdLanguage[],
-    promoted?: { postId?: string; userId: string },
+    promoted?: { postId?: string; storyId?: string; userId: string },
   ): Promise<PromotionReach> {
+    const now = new Date();
+    // As when buying: only of a Profile in good standing.
+    const own = {
+      userId: promoted?.userId,
+      isAccountBanned: false,
+      OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+    };
     const post = promoted?.postId
       ? await this.prisma.post.findFirst({
-          where: {
-            id: promoted.postId,
-            // As when buying: only of a Profile in good standing.
-            profile: {
-              userId: promoted.userId,
-              isAccountBanned: false,
-              OR: [
-                { suspendedUntil: null },
-                { suspendedUntil: { lte: new Date() } },
-              ],
-            },
-          },
+          where: { id: promoted.postId, profile: own },
           select: PROMOTABLE_POST_SELECT,
         })
       : null;
-    const notPromotable = promoted?.postId ? whyNotPromotable(post) : null;
+    const { sensitive, ...about } = promoted?.storyId
+      ? await this.aboutStory(promoted.storyId, own, durationDays, now)
+      : {
+          sensitive: post?.contentRating === 'MATURE',
+          notPromotable: promoted?.postId ? whyNotPromotable(post) : null,
+        };
     const maxShows = promotionMaxShows(eurosToCents(dailyBudget), durationDays);
-    const byCountry = await this.audienceByCountry(
-      post?.contentRating === 'MATURE',
-    );
+    const byCountry = await this.audienceByCountry(sensitive);
     const spoken = languages ?? (await this.languagesOf(promoted?.userId));
     const inThem = (people: PeopleByLanguage = {}) =>
       spoken.reduce((sum, one) => sum + (people[one] ?? 0), 0);
@@ -102,7 +112,7 @@ export class EstimatePromotionReachQuery {
         ? [Object.values(byCountry).reduce((sum, n) => sum + inThem(n), 0)]
         : countries.map((code) => inThem(byCountry[code]));
     if (counts.some((n) => n < PROMOTION_AUDIENCE_MINIMUM)) {
-      return { peopleRange: null, people: null, maxShows, notPromotable };
+      return { peopleRange: null, people: null, maxShows, ...about };
     }
     const peopleRange = promotionAudienceRange(
       counts.reduce((sum, n) => sum + n, 0),
@@ -113,7 +123,43 @@ export class EstimatePromotionReachQuery {
       peopleRange,
       people: peopleRange.from,
       maxShows,
+      ...about,
+    };
+  }
+
+  // Whether a story can be promoted for these days, by the rule it is bought
+  // with, when it would end if bought now, and whether it shows a sensitive
+  // post: one it shares that is still open to everyone.
+  private async aboutStory(
+    id: string,
+    profile: Prisma.ProfileWhereInput,
+    durationDays: number,
+    now: Date,
+  ): Promise<
+    Pick<PromotionReach, 'notPromotable' | 'endsAt'> & { sensitive: boolean }
+  > {
+    const story = await this.prisma.story.findFirst({
+      where: { id, profile },
+      select: {
+        ...PROMOTABLE_STORY_SELECT,
+        stickers: {
+          where: { kind: 'POST' },
+          select: { kind: true, settings: true },
+        },
+      },
+    });
+    const notPromotable = whyStoryNotSold(story, durationDays, now);
+    const shared = sharedPostIds(story?.stickers ?? []);
+    const sensitive =
+      shared.length > 0 &&
+      !!(await this.prisma.post.findFirst({
+        where: { ...OPEN_POST, id: { in: shared }, contentRating: 'MATURE' },
+        select: { id: true },
+      }));
+    return {
+      sensitive,
       notPromotable,
+      endsAt: notPromotable ? null : promotionEndDate(durationDays, now, story),
     };
   }
 

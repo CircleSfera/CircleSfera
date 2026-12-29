@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Post, Story } from '../types';
-import { adPlaces, withAds } from './storyAds';
+import type { Post, PromotedStory, Story } from '../types';
+import { adPlaces, payerOf, withAds } from './storyAds';
 
 // Each letter is a story of the person it names.
 const stories = (people: string) =>
@@ -75,5 +75,50 @@ describe('the ads between stories', () => {
     const audio = { id: 't', url: 'song.mp3' };
     expect(shown(video, { audio }).audio).toBe(audio);
     expect(shown(video, { audio, audioInVideo: true }).audio).toBeNull();
+  });
+});
+
+describe('the promoted stories among them', () => {
+  const promoted = (id: string, profileId = 'shop') =>
+    ({
+      id,
+      profileId,
+      isStory: true,
+      isPromoted: true,
+      promotionId: `promo-${id}`,
+    }) as PromotedStory;
+
+  it('take a place as an ad does, as the story they are', () => {
+    const one = promoted('s9');
+    const all = withAds(stories('abcdefg'), 0, [one, ad('1')], 0);
+    expect(all.map(({ profileId }) => profileId)).toEqual([
+      'a',
+      'b',
+      'c',
+      'shop',
+      'd',
+      'e',
+      'f',
+      'ad-1',
+      'g',
+    ]);
+    expect(all[3]).toBe(one);
+    expect(all[3].adPost).toBeUndefined();
+  });
+
+  it('leave their place to the next when their author has stories there already', () => {
+    const all = withAds(
+      stories('abcd'),
+      0,
+      [promoted('s8', 'd'), promoted('s9')],
+      0,
+    );
+    expect(all.map(({ profileId }) => profileId).join()).toBe('a,b,c,shop,d');
+  });
+
+  it('are paid for by their author, as an ad is by the one of its post', () => {
+    expect(payerOf(promoted('s9'))).toBe('shop');
+    expect(payerOf(withAds(stories('abcd'), 0, [ad('1')], 0)[3])).toBe('shop');
+    expect(payerOf(stories('a')[0])).toBeUndefined();
   });
 });

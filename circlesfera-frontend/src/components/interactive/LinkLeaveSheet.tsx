@@ -51,10 +51,13 @@ export function LinkSticker({
 export function LinkLeaveSheet({
   link,
   storyId,
+  onOpened,
   onClose,
 }: {
   link: StoryLink;
   storyId: string;
+  /** The link was opened, not only read. */
+  onOpened?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -71,6 +74,7 @@ export function LinkLeaveSheet({
 
   const open = () => {
     window.open(link.url, '_blank', 'noopener,noreferrer');
+    onOpened?.();
     onClose();
   };
 

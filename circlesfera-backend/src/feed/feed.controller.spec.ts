@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
@@ -15,6 +16,10 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
+import {
+  STORIES_WATCHED_MAX,
+  STORIES_WATCHED_TEXT_MAX,
+} from './dto/between-stories.dto.js';
 import { FeedController } from './feed.controller.js';
 import { FeedService } from './feed.service.js';
 
@@ -67,10 +72,55 @@ describe('FeedController', () => {
     mockService.betweenStories.mockResolvedValue([{ id: 'ad-post' }]);
     const { body } = await ask('2').set(BEARER).expect(200);
     expect(body).toEqual({ data: [{ id: 'ad-post' }] });
+    // An app that does not say which stories are being watched is answered.
     expect(mockService.betweenStories).toHaveBeenCalledWith(
       TEST_USER.profileId,
       2,
+      undefined,
     );
+  });
+
+  it('takes the stories being watched, separated by commas, no more than fit in an address', async () => {
+    const ids = Array.from({ length: STORIES_WATCHED_MAX + 1 }, () =>
+      randomUUID(),
+    );
+    const ask = (watching: string | string[]) =>
+      request(app.getHttpServer())
+        .get('/api/v1/feed/between-stories')
+        .query({ places: '2', watching })
+        .set(BEARER);
+    for (const wrong of [
+      ids.join(','),
+      `,,${ids.join(',')}`,
+      'not-an-id',
+      `${ids[0]},x`,
+    ]) {
+      await ask(wrong).expect(400);
+    }
+    // A text far longer than any list of them is not read, even with none.
+    // It is written as it is: encoded, no server would take it.
+    const commas = ','.repeat(STORIES_WATCHED_TEXT_MAX + 1);
+    await request(app.getHttpServer())
+      .get(`/api/v1/feed/between-stories?places=2&watching=${commas}`)
+      .set(BEARER)
+      .expect(400);
+    expect(mockService.betweenStories).not.toHaveBeenCalled();
+
+    mockService.betweenStories.mockResolvedValue([]);
+    for (const [watching, asked] of [
+      [ids.slice(1).join(','), ids.slice(1)],
+      // Empty entries take the place of none.
+      [`,,${ids.slice(1).join(',')}`, ids.slice(1)],
+      [ids[0], [ids[0]]],
+      ['', []],
+    ] as const) {
+      await ask(watching).expect(200);
+      expect(mockService.betweenStories).toHaveBeenLastCalledWith(
+        TEST_USER.profileId,
+        2,
+        asked,
+      );
+    }
   });
 
   it('gives a team member none, and looks for none', async () => {

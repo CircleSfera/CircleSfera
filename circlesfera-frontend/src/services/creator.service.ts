@@ -68,11 +68,29 @@ export const NOT_PROMOTABLE = [
   'CONTENT_UNDER_REVIEW',
   'PROMOTION_CONTENT_NOT_PUBLIC',
 ] as const;
-export type NotPromotable = (typeof NOT_PROMOTABLE)[number];
+// The same of a story, which may also be too close to its end to be promoted.
+export const STORY_NOT_PROMOTABLE = [
+  'STORY_NOT_FOUND',
+  'CONTENT_UNDER_REVIEW',
+  'PROMOTION_CONTENT_NOT_PUBLIC',
+  'PROMOTION_STORY_ENDING_SOON',
+] as const;
+// A story that ends before the last of the days chosen begins: it can still
+// be promoted for fewer.
+export const LONGER_THAN_STORY = 'PROMOTION_LONGER_THAN_STORY';
+export type NotPromotable =
+  | (typeof NOT_PROMOTABLE)[number]
+  | (typeof STORY_NOT_PROMOTABLE)[number]
+  | typeof LONGER_THAN_STORY;
 
-// Why a promotion that runs is shown to nobody: its post cannot be promoted
-// now, or the bank disputes its payment.
-export const NOT_SHOWN = [...NOT_PROMOTABLE, 'PAYMENT_DISPUTED'] as const;
+// Why a promotion that runs is shown to nobody: its post or its story cannot
+// be promoted now, its Profile is suspended, or the bank disputes its payment.
+export const NOT_SHOWN = [
+  ...NOT_PROMOTABLE,
+  'STORY_NOT_FOUND',
+  'PROFILE_SUSPENDED',
+  'PAYMENT_DISPUTED',
+] as const;
 export type NotShown = (typeof NOT_SHOWN)[number];
 
 export interface CreatorPromotion {
@@ -108,7 +126,11 @@ export interface CreatorPromotion {
   target?: {
     caption?: string | null;
     thumbnail?: string | null;
+    // The thumbnail is the video itself: its first frame shows.
+    isVideo?: boolean;
     type?: string;
+    // When a story ends.
+    expiresAt?: string;
   } | null;
 }
 
@@ -164,24 +186,33 @@ export const creatorApi = {
   // too few to say), and the exact most times its budget can show it.
   // `people` is the low end of the range, kept for older app bundles; the
   // app reads `peopleRange`. What is delivered is counted exactly afterwards.
-  getPromotionAudience: (params: {
-    dailyBudget: number;
-    durationDays: number;
-    countries: string[];
-    languages: AdLanguage[];
-    postId: string;
-  }) =>
+  // It is asked of a post or of a story, never of both.
+  getPromotionAudience: (
+    params: {
+      dailyBudget: number;
+      durationDays: number;
+      countries: string[];
+      languages: AdLanguage[];
+    } & (
+      | { postId: string; storyId?: undefined }
+      | { storyId: string; postId?: undefined }
+    ),
+  ) =>
     apiClient.get<{
       peopleRange: { from: number; to: number } | null;
       people: number | null;
       maxShows: number;
-      // Why this post cannot be promoted, by its error code.
+      // Why this post or story cannot be promoted, by its error code.
       notPromotable?: NotPromotable | null;
+      // Of a story, when its promotion would end if it were bought now.
+      endsAt?: string | null;
     }>('creator/promotions/audience', {
       params: {
         dailyBudget: params.dailyBudget,
         durationDays: params.durationDays,
-        postId: params.postId,
+        ...(params.storyId
+          ? { storyId: params.storyId }
+          : { postId: params.postId }),
         languages: params.languages.join(','),
         ...(params.countries.length
           ? { countries: params.countries.join(',') }

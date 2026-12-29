@@ -864,15 +864,19 @@ export class AppealsService {
     if (appeal.targetType === 'PROMOTION_REJECTION' && appeal.targetId) {
       const promotion = await this.prisma.promotion.findUnique({
         where: { id: appeal.targetId },
-        select: { targetId: true },
+        select: { targetType: true, targetId: true },
       });
-      const post = promotion
-        ? await this.prisma.post.findUnique({
-            where: { id: promotion.targetId },
-            select: { profileId: true },
-          })
-        : null;
-      if (post) return { id: post.profileId };
+      if (promotion) {
+        const promoted = {
+          where: { id: promotion.targetId },
+          select: { profileId: true },
+        } as const;
+        const target =
+          promotion.targetType === 'STORY'
+            ? await this.prisma.story.findUnique(promoted)
+            : await this.prisma.post.findUnique(promoted);
+        if (target) return { id: target.profileId };
+      }
     }
     if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
       const ad = await this.prisma.ad.findUnique({

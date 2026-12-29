@@ -1204,7 +1204,7 @@
     },
     "promotions": {
       "title": "Promotions",
-      "subtitle": "Ad requests and sponsored posts",
+      "subtitle": "Posts and stories paid to reach more people",
       "search_placeholder": "Search user...",
       "filter_status": "Status",
       "status_all": "All states",
@@ -1226,7 +1226,13 @@
       "reach_label": "Est. Reach",
       "start_date_label": "Start Date",
       "status_label": "Status",
-      "promoted_type": "{{type}} Promoted",
+      "promoted_type": "Promoted: {{type}}",
+      "kind": {
+        "POST": "Post",
+        "STORY": "Story",
+        "PROFILE": "Profile"
+      },
+      "story_gone": "The story no longer exists",
       "not_paid_yet": "Its payment is not complete. It is shown as soon as it is paid, without anyone approving it.",
       "payment_disputed": "The bank disputes its payment, or took it back, since {{date}}. It is not shown, and nothing is refunded meanwhile.",
       "no_description": "No description",

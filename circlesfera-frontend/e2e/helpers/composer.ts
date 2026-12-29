@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import es from '../../src/locales/es.json' with { type: 'json' };
-import { prepareAuthenticatedSession } from './session';
+import { prepareAuthenticatedSession, type TestAccountType } from './session';
 
 /** Product fixtures for composer E2E (visible content, not solid color). */
 export const FIXTURES = {
@@ -23,7 +23,7 @@ export type ComposerMode = 'post' | 'frame';
  */
 export async function prepareComposerSession(
   page: Page,
-  options: { scenario?: string } = {},
+  options: { scenario?: string; accountType?: TestAccountType } = {},
 ): Promise<void> {
   await prepareAuthenticatedSession(page, options);
 

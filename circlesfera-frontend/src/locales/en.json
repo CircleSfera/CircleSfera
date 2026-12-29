@@ -1687,10 +1687,12 @@
       "open": "Promoted. Why am I seeing this?",
       "title": "Why am I seeing this?",
       "paid_by": "@{{username}} paid to promote this post.",
+      "paid_by_story": "@{{username}} paid to promote this story.",
       "countries": "It is shown to people in {{list}}.",
       "everywhere": "It is shown to people everywhere.",
       "language": "Only people who use the app in {{language}} see it.",
       "nothing_else": "Promoted posts are not aimed by your interests or what you do in CircleSfera. The same promotion is shown to you at most three times a day.",
+      "nothing_else_story": "Promoted stories are not aimed by your interests or what you do in CircleSfera. The same promotion is shown to you at most three times a day.",
       "your_country": "Your country is the one you chose in settings, or the one you signed up from.",
       "change_country": "Change it"
     },
@@ -1829,6 +1831,7 @@
     "like": "Like story",
     "position": "Story {{current}} of {{total}} from {{username}}",
     "delete_this": "Delete this story",
+    "promote": "Promote",
     "you": "You",
     "yours": "Your story",
     "view_of": "View {{username}}'s stories",
@@ -3034,18 +3037,26 @@
       "ctr": "Click rate",
       "kind_post": "post",
       "kind_frame": "frame",
+      "kind_story": "story",
       "days_left_one": "{{count}} day left",
       "days_left_other": "{{count}} days left",
+      "ends_on": "ends on {{date}}",
       "left": "{{amount}} left",
       "reached_one": "{{formatted}} person reached",
       "reached_other": "{{formatted}} people reached",
       "open_this": "Open the campaign: {{name}}",
       "not_shown": {
         "PAYMENT_DISPUTED": "It is not being shown to anyone, because the bank disputes its payment. It will show again if the payment stands. If it has ended by then, the budget it has not used is refunded. If the bank gives the money back, the campaign ends.",
+        "PROFILE_SUSPENDED": "It is not being shown to anyone, because the profile is suspended. It will show again when the suspension ends, if the campaign has not ended by then. If you cancel the campaign, the budget it has not used is refunded.",
         "state": "Not showing",
         "POST_NOT_FOUND": "It is not being shown to anyone, because the post is no longer available. If you cancel the campaign, the budget it has not used is refunded.",
         "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the post is being checked. It will show again once that is done.",
-        "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because the post or the profile is not public. Make them public to show it again, or cancel the campaign and the budget it has not used is refunded."
+        "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because the post or the profile is not public. Make them public to show it again, or cancel the campaign and the budget it has not used is refunded.",
+        "story": {
+          "STORY_NOT_FOUND": "It is not being shown to anyone, because the story has ended or is no longer available. The budget it has not used is refunded when the campaign ends, or before if you cancel it.",
+          "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the story is being checked. It will show again once that is done.",
+          "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because not everyone can see the story. If your profile is private, make it public to show it again, or cancel the campaign and the budget it has not used is refunded."
+        }
       },
       "state": {
         "PENDING": "Awaiting payment",
@@ -3379,6 +3390,15 @@
       "pay": "Pay {{total}} and promote",
       "terms": "By promoting you accept <terms>section 8 of the Terms</terms>, about promotions.",
       "no_posts": "You have no posts to promote yet.",
+      "story": {
+        "title": "Promote a story",
+        "not_public": "Only a story everyone can see, of a public profile, can be promoted.",
+        "only_one_day": "This story has 24 hours or less left: it can only be promoted for 1 day.",
+        "ends_with_it": "You pay it now, once. It ends with the story, on {{date}}, or before if the budget is spent.",
+        "ends_on": "You pay it now, once. It ends on {{date}}, or before if the budget is spent.",
+        "ends_first_one": "You pay it now, once. It ends when the budget is spent, after {{count}} day or with the story, whichever comes first.",
+        "ends_first_other": "You pay it now, once. It ends when the budget is spent, after {{count}} days or with the story, whichever comes first."
+      },
       "days_one": "{{count}} day",
       "days_other": "{{count}} days"
     },
@@ -4960,6 +4980,8 @@
       "PROMOTION_CHANGED": "The promotion has changed meanwhile. Open it again.",
       "PROMOTION_CLOSED": "This promotion can no longer be changed.",
       "PROMOTION_END_DATE_PAST": "Choose an end date that has not passed.",
+      "PROMOTION_STORY_ENDING_SOON": "This story has less than an hour left. It can no longer be promoted.",
+      "PROMOTION_LONGER_THAN_STORY": "This story has 24 hours or less left. Choose 1 day.",
       "PROMOTION_REFUND_FAILED": "We could not finish the refund, so the promotion was not cancelled. Try again.",
       "SIGN_IN_EMAIL_TAKEN": "That email is already used to sign in. Choose another.",
       "SIGN_IN_PROOF_INVALID": "The password is not correct.",
@@ -5089,10 +5111,11 @@
   },
   "hiddenAdvertisers": {
     "title": "Hidden advertisers",
-    "description": "We show you none of their ads or promoted posts on any of your profiles. Everything else they post stays the same.",
+    "description": "We show you none of their ads, promoted posts or promoted stories on any of your profiles. Everything else they post stays the same.",
     "none": "You have not hidden any advertiser. You can do it from the menu of any ad.",
     "load_error": "The advertisers you hid could not be loaded.",
     "hidden": "You will not see ads or promoted posts from {{username}} any more. You can change this in Settings > Ads.",
+    "hidden_story": "You will not see ads, promoted stories or promoted posts from {{username}} any more. You can change this in Settings > Ads.",
     "show": "Show",
     "hide_error": "The advertiser could not be hidden. Try again.",
     "shown": "You will see ads from {{username}} again",

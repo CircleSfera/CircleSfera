@@ -32,6 +32,7 @@ import {
   parseStickerSettings,
   publicSettings,
   STICKER_LIMITS,
+  sharedPostIds,
 } from './story-sticker-settings.js';
 
 /** Polls, questions, quizzes and sliders keep the sizes the editor gives. */
@@ -261,14 +262,7 @@ export class StoryStickersService {
     stickers: { kind: StoryStickerKind; settings: Prisma.JsonValue }[],
     viewerProfileId: string | undefined,
   ): Promise<Map<string, SharedPostCard>> {
-    const ids = [
-      ...new Set(
-        stickers
-          .filter((s) => s.kind === 'POST')
-          .map((s) => (s.settings as { postId?: string })?.postId)
-          .filter((id): id is string => typeof id === 'string'),
-      ),
-    ];
+    const ids = sharedPostIds(stickers);
     if (ids.length === 0) return new Map();
     const posts = await this.prisma.post.findMany({
       where: {
