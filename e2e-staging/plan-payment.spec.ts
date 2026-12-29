@@ -132,7 +132,7 @@ async function changePlan(
   });
   expect(back.ok(), await back.text()).toBe(true);
   // Asked again for a while: a notice of the charge may still be on its way.
-  const shown = (what: object) =>
+  const shown = (what: Record<string, unknown>) =>
     expect(async () =>
       expect((await billing(session)).subscription).toMatchObject(what),
     ).toPass({ timeout: 60_000, intervals: [3_000] });

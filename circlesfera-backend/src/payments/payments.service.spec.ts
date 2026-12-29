@@ -4436,7 +4436,9 @@ describe('PaymentsService', () => {
         prisma.platformSubscription.findFirst = vi.fn(async (args: any) => {
           const where = args.where;
           return where.addOn === true &&
-            where.status.in.includes(addOnRow.status) &&
+            (!where.status || where.status.in.includes(addOnRow.status)) &&
+            // Nor as a withdrawal that stopped half-way.
+            (where.endedInPlanAt !== null || !addOnRow.endedInPlanAt) &&
             (where.withdrawnAt !== null || !addOnRow.withdrawnAt)
             ? { ...addOnRow, userId: 'user1' }
             : null;

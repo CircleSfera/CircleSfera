@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { SubscriptionStatus } from '@prisma/client';
+import { type PlatformSubscription, SubscriptionStatus } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import {
@@ -117,6 +117,20 @@ function addOnInPlanRefundKey(
 // stopped half-way, and no longer holds back the end of the add-on in a
 // plan (whose refund counts any refund that request made).
 const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
+
+// How long the refunds of a withdrawal that stopped half-way are tried again
+// before what is left is the team's to pay back. Longer than the provider
+// keeps the answer of a key: a stored failure is asked again.
+const WITHDRAWAL_TRIES_MS = 3 * 24 * 60 * 60 * 1000;
+
+// A withdrawal that started settling at the provider and was never marked.
+const UNFINISHED_WITHDRAWAL = {
+  withdrawnAt: null,
+  endedInPlanAt: null,
+  withdrawalClaimedAt: { not: null },
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // How many times refunding an add-on ended in a plan is tried (the notice,
 // then the hourly job) before a refund that keeps failing is left to staff.
@@ -957,13 +971,14 @@ export class PaymentsService {
   //    can be repeated (an ended plan counts as ended, and the refund is
   //    looked for by its metadata before one is made), so when one fails
   //    nothing is marked here, the person is told to try again, and trying
-  //    again finishes it without refunding twice.
+  //    again finishes it without refunding twice. One the provider has ended
+  //    is also finished by the hourly job (finishWithdrawals).
   // 3. Marked, in one conditional write: withdrawn, CANCELLED, what was
   //    refunded and what the team owes, so the benefits stop. A second
   //    request at the same time finds the row marked and tells no one.
   // 4. The team told what it owes; the payer emailed.
-  // The request acts on the running plan only: an older withdrawal not
-  // finished yet is the reconcile job's, never taken for this one.
+  // The request acts on the running plan; with none running, on a withdrawal
+  // of it that stopped half-way.
   async withdrawPlan(userId: string, profileId: string, addOn = false) {
     const subscription = await this.prisma.platformSubscription.findFirst({
       where: {
@@ -982,10 +997,25 @@ export class PaymentsService {
       orderBy: { updatedAt: 'desc' },
     });
     if (!subscription) {
-      throw AppException.NotFound(
-        ErrorCode.SUBSCRIPTION_NOT_FOUND,
-        'This profile has no plan to withdraw from',
-      );
+      const unfinished = await this.prisma.platformSubscription.findFirst({
+        where: {
+          userId,
+          profileId: profileId || '__no_profile__',
+          addOn,
+          ...UNFINISHED_WITHDRAWAL,
+        },
+        orderBy: { withdrawalClaimedAt: 'desc' },
+      });
+      if (!unfinished) {
+        throw AppException.NotFound(
+          ErrorCode.SUBSCRIPTION_NOT_FOUND,
+          'This profile has no plan to withdraw from',
+        );
+      }
+      if (!(await this.finishWithdrawal(unfinished))) {
+        this.withdrawalNotCompleted();
+      }
+      return this.getBillingStatus(userId, profileId);
     }
 
     // Claimed before anything is worked out, in one conditional write: an
@@ -1027,11 +1057,103 @@ export class PaymentsService {
         throw err;
       },
     );
-    const { refunds, refundedCents, currency } = await this.settleWithdrawal(
+    await this.recordWithdrawal(
       subscription,
       owed,
+      await this.settleWithdrawal(subscription, owed),
     );
+    return this.getBillingStatus(userId, profileId);
+  }
 
+  // The withdrawals that stopped half-way, once the provider has ended the
+  // plan: the person finds no plan to withdraw from any more, so what is left
+  // to refund is refunded here, and they are told. The ones that started
+  // longest ago first.
+  @Cron(CronExpression.EVERY_HOUR)
+  async finishWithdrawals(limit = 25): Promise<number> {
+    const unfinished = await this.prisma.platformSubscription.findMany({
+      where: {
+        ...UNFINISHED_WITHDRAWAL,
+        withdrawalClaimedAt: { lt: new Date(Date.now() - WITHDRAWAL_CLAIM_MS) },
+      },
+      orderBy: { withdrawalClaimedAt: 'asc' },
+      take: limit,
+    });
+    let finished = 0;
+    for (const subscription of unfinished) {
+      if (await this.finishWithdrawal(subscription)) finished++;
+    }
+    return finished;
+  }
+
+  // Whether the withdrawal was finished now: as it stood when the provider
+  // ended the plan. A plan still running there, or ended later by something
+  // else, was never withdrawn from (the person was told so), and a claim made
+  // after the 14 days was refused: these are let go. Never throws: a failure
+  // is tried again on the next run.
+  private async finishWithdrawal(
+    subscription: PlatformSubscription,
+  ): Promise<boolean> {
+    // Only claimed rows come here (UNFINISHED_WITHDRAWAL).
+    const claimedAt = subscription.withdrawalClaimedAt as Date;
+    try {
+      const current = await this.stripeService.getSubscription(
+        subscription.stripeSubscriptionId,
+      );
+      const startedAt =
+        subscription.providerStartedAt ?? subscription.createdAt;
+      const endedAt = current.ended_at
+        ? current.ended_at * 1000
+        : claimedAt.getTime();
+      if (
+        !ENDED_AT_PROVIDER.includes(current.status) ||
+        endedAt > claimedAt.getTime() + WITHDRAWAL_CLAIM_MS ||
+        !this.withdrawalOpen(
+          subscription.contractStartedAt ?? startedAt,
+          claimedAt.getTime(),
+        )
+      ) {
+        await this.prisma.platformSubscription.updateMany({
+          where: { id: subscription.id, withdrawalClaimedAt: claimedAt },
+          data: { withdrawalClaimedAt: null },
+        });
+        return false;
+      }
+      const owed = {
+        ...(await this.unusedPartOwed(subscription, endedAt)),
+        startedAt,
+      };
+      const settled = await this.settleWithdrawal(
+        subscription,
+        owed,
+        Date.now() - claimedAt.getTime() > WITHDRAWAL_TRIES_MS,
+      );
+      await this.recordWithdrawal(subscription, owed, settled);
+      return true;
+    } catch (err) {
+      this.logger.warn(
+        `The withdrawal of subscription ${subscription.id} is still not finished (${classifyStripeError(err)})`,
+      );
+      return false;
+    }
+  }
+
+  // Writes down a withdrawal settled at the provider, once, and tells the
+  // team what it owes and the payer what was refunded.
+  private async recordWithdrawal(
+    subscription: PlatformSubscription,
+    owed: {
+      refundCents: number;
+      owedByStaffCents: number;
+      paymentIntentId: string | null;
+      startedAt: Date;
+    },
+    {
+      refunds,
+      refundedCents,
+      currency,
+    }: { refunds: string[]; refundedCents: number; currency: string | null },
+  ): Promise<void> {
     // What the cards could not take is the team's to pay back.
     const owedByStaffCents = Math.max(
       0,
@@ -1057,7 +1179,7 @@ export class PaymentsService {
       },
     });
     // Marked by another request at the same time: that one tells everyone.
-    if (count === 0) return this.getBillingStatus(userId, profileId);
+    if (count === 0) return;
 
     if (subscription.userId)
       await this.syncBenefitsOfWithdrawn(subscription.userId);
@@ -1083,15 +1205,22 @@ export class PaymentsService {
       currency,
       owedByStaffCents,
     );
-    return this.getBillingStatus(userId, profileId);
+  }
+
+  private withdrawalNotCompleted(): never {
+    throw new AppException(
+      ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
+      HttpStatus.SERVICE_UNAVAILABLE,
+      'The withdrawal could not be completed right now. Try again in a moment.',
+    );
   }
 
   // Ends the plan at the provider, voids its open invoices and refunds the
   // unused part to the card: from the last payment and, when a change of plan
   // took off what an earlier one had paid, from that one too. When a step
   // fails nothing is marked: it is reported, and the person is told to try
-  // again, which finishes it. An earlier payment that can no longer be
-  // refunded is left to staff.
+  // again, which finishes it. A payment that can no longer be refunded, or
+  // not on the last try, is left to staff.
   private async settleWithdrawal(
     subscription: { id: string; stripeSubscriptionId: string },
     owed: {
@@ -1099,6 +1228,7 @@ export class PaymentsService {
       paymentIntentId: string | null;
       earlier: { paymentIntentId: string; refundCents: number }[];
     },
+    lastTry = false,
   ): Promise<{
     refunds: string[];
     refundedCents: number;
@@ -1109,37 +1239,35 @@ export class PaymentsService {
       await this.endAtProvider(stripeSubscriptionId);
       await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
       const key = withdrawalRefundKey(stripeSubscriptionId);
-      const refundTo = (
-        paymentIntentId: string,
-        amountInCents: number,
-        idempotencyKey: string,
-      ) =>
-        this.stripeService.refundSubscriptionPayment({
-          paymentIntentId,
-          amountInCents,
-          idempotencyKey,
-          metadata: {
-            reason: 'withdrawal',
-            platformSubscriptionId: subscription.id,
-          },
-        });
-      const made: SubscriptionPaymentRefund[] = [];
+      const parts = owed.earlier.map((part) => ({
+        ...part,
+        idempotencyKey: `${key}-${part.paymentIntentId}`,
+      }));
       if (owed.refundCents > 0 && owed.paymentIntentId) {
-        made.push(await refundTo(owed.paymentIntentId, owed.refundCents, key));
+        parts.unshift({
+          paymentIntentId: owed.paymentIntentId,
+          refundCents: owed.refundCents,
+          idempotencyKey: key,
+        });
       }
-      for (const part of owed.earlier) {
+      const made: SubscriptionPaymentRefund[] = [];
+      for (const part of parts) {
         try {
           made.push(
-            await refundTo(
-              part.paymentIntentId,
-              part.refundCents,
-              `${key}-${part.paymentIntentId}`,
-            ),
+            await this.stripeService.refundSubscriptionPayment({
+              paymentIntentId: part.paymentIntentId,
+              amountInCents: part.refundCents,
+              idempotencyKey: part.idempotencyKey,
+              metadata: {
+                reason: 'withdrawal',
+                platformSubscriptionId: subscription.id,
+              },
+            }),
           );
         } catch (err) {
-          if (!refundRefusedForGood(err)) throw err;
+          if (!lastTry && !refundRefusedForGood(err)) throw err;
           this.logger.warn(
-            `An earlier payment of subscription ${subscription.id} could not be refunded (${classifyStripeError(err)}); it is left to staff`,
+            `A payment of subscription ${subscription.id} could not be refunded (${classifyStripeError(err)}); it is left to staff`,
           );
         }
       }
@@ -1163,11 +1291,7 @@ export class PaymentsService {
           refundCents: owed.refundCents,
         },
       });
-      throw new AppException(
-        ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
-        HttpStatus.SERVICE_UNAVAILABLE,
-        'The withdrawal could not be completed right now. Try again in a moment.',
-      );
+      this.withdrawalNotCompleted();
     }
   }
 
@@ -1800,8 +1924,8 @@ export class PaymentsService {
       priceCents,
       currency: plan.currency,
     };
-    this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
     if (direction === 'down') {
+      this.assertNotRenewing(subscription.currentPeriodEnd.getTime());
       return {
         ...preview,
         amountDueCents: 0,
@@ -1812,6 +1936,7 @@ export class PaymentsService {
       subscription.stripeSubscriptionId,
     );
     await this.refuseIfRowIsBehind(subscription, held.current);
+    this.assertNotRenewing(held.periodEnd * 1000);
     await this.assertPeriodPaid(held);
     return {
       ...preview,
@@ -2051,13 +2176,17 @@ export class PaymentsService {
 
   // A period nobody paid (its invoice still waits for the charge, or staff
   // gave it up at the provider) is running all the same: what is left of it
-  // would be credited. The last paid invoice has to reach its end.
+  // would be credited. The last paid invoice has to reach its end, give or
+  // take a day: a change paid later than it was asked for may count its period
+  // from either moment.
   private async assertPeriodPaid(held: {
     current: SwitchedSubscription;
     periodEnd: number;
   }) {
     const paid = await this.stripeService.latestPaidInvoice(held.current.id);
-    if (paid && paid.periodEnd.getTime() >= held.periodEnd * 1000) return;
+    if (paid && paid.periodEnd.getTime() + DAY_MS >= held.periodEnd * 1000) {
+      return;
+    }
     throw AppException.Conflict(
       ErrorCode.PLAN_RENEWING,
       'The current period of this plan is not paid. Try again after that.',
