@@ -1,4 +1,3 @@
-import { STORY_PLUS_HOURS } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
 import {
@@ -90,12 +89,18 @@ function notShownOf(promo: CreatorPromotion) {
 
 const isOfStory = (promo: CreatorPromotion) => promo.targetType === 'STORY';
 
-// Whether the same may be promoted again. A story was on before its promotion
-// was bought, so once the longest one lasts has passed since, it is over.
+// What a story must have left for a promotion of it to be sold: time to pay and
+// to be seen. The server decides; this only keeps from offering in vain.
+const STORY_MIN_LEFT_MS = 60 * 60 * 1000;
+
+// Whether the same may be promoted again.
 function canRepeat(promo: CreatorPromotion): boolean {
   if (!isOfStory(promo)) return true;
-  const age = Date.now() - new Date(promo.createdAt).getTime();
-  return promo.target != null && age < STORY_PLUS_HOURS * 3_600_000;
+  const { expiresAt } = promo.target ?? {};
+  return (
+    !!expiresAt &&
+    new Date(expiresAt).getTime() - Date.now() >= STORY_MIN_LEFT_MS
+  );
 }
 
 interface Props {
@@ -223,6 +228,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
           id: promo.targetId,
           thumbnail: promo.target?.thumbnail,
           isVideo: promo.target?.isVideo,
+          expiresAt: promo.target?.expiresAt,
         },
       });
       return;

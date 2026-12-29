@@ -41,7 +41,7 @@ const post = (over: Partial<Post> = {}): Post =>
   }) as Post;
 
 /** The browser says whether the post is on screen. */
-let onScreen: (visible: boolean) => void;
+let onScreen: (visible: boolean, intersectionRatio?: number) => void;
 
 function setup(current: Post = post()) {
   const client = createTestQueryClient();
@@ -87,9 +87,14 @@ describe('usePostInteractions', () => {
         observe = vi.fn();
         disconnect = vi.fn();
         constructor(callback: IntersectionObserverCallback) {
-          onScreen = (visible) =>
+          onScreen = (visible, intersectionRatio = visible ? 0.3 : 0) =>
             callback(
-              [{ isIntersecting: visible } as IntersectionObserverEntry],
+              [
+                {
+                  isIntersecting: visible,
+                  intersectionRatio,
+                } as IntersectionObserverEntry,
+              ],
               {} as IntersectionObserver,
             );
         }
@@ -188,6 +193,19 @@ describe('usePostInteractions', () => {
 
       expect(creatorApi.recordPromotionView).toHaveBeenCalledTimes(1);
       expect(creatorApi.recordPromotionView).toHaveBeenCalledWith('promo-1');
+    });
+
+    it('counts a promoted post as seen only with enough of it on screen, and its impression as ever', () => {
+      setup(post({ isPromoted: true, promotionId: 'promo-1' } as never));
+
+      // Said to be on screen for less than what was asked for.
+      act(() => onScreen(true, 0.05));
+      expect(tracked().map((event) => event.eventType)).toEqual(['IMPRESSION']);
+      expect(creatorApi.recordPromotionView).not.toHaveBeenCalled();
+
+      // As much as was asked for, less what rounding takes.
+      act(() => onScreen(true, 0.2999));
+      expect(creatorApi.recordPromotionView).toHaveBeenCalledTimes(1);
     });
 
     it('tells anew another promotion shown in its place', () => {

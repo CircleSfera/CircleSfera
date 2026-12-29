@@ -134,10 +134,12 @@ describe('GetPromotionsQuery', () => {
       return (await query.execute('buyer')).data[0];
     };
 
-    it('gives its cover, or its picture or video without one', async () => {
-      expect(await listedStory('ACTIVE', story())).toMatchObject({
+    it('gives its cover, or its picture or video without one, and when it ends', async () => {
+      const expiresAt = new Date(Date.now() + HOUR);
+      expect(await listedStory('ACTIVE', story({ expiresAt }))).toMatchObject({
         notShown: null,
         target: {
+          expiresAt,
           caption: null,
           thumbnail: 'https://cdn.example/1.jpg',
           isVideo: false,

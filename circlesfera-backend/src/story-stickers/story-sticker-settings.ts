@@ -168,10 +168,11 @@ export function publicSettings(
  */
 export function writtenOn(sticker: {
   kind: StoryStickerKind;
-  settings: Record<string, unknown>;
+  settings: unknown;
 }): string[] {
   if (sticker.kind === 'MUSIC') return [];
-  const { question, options, prompt, tag, title, label } = sticker.settings;
+  const { question, options, prompt, tag, title, label } = (sticker.settings ??
+    {}) as Record<string, unknown>;
   return [question, options, prompt, tag, title, label]
     .flat()
     .filter((words) => typeof words === 'string');

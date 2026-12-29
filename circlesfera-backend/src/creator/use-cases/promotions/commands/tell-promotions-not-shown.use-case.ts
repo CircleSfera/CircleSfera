@@ -62,8 +62,6 @@ export class TellPromotionsNotShownUseCase {
   @Cron(CronExpression.EVERY_10_MINUTES)
   async execute(now = new Date()): Promise<void> {
     let running: Running[];
-    let posts: Map<string, PromotablePost>;
-    let stories: Map<string, PromotableStory>;
     try {
       running = await this.prisma.promotion.findMany({
         where: {
@@ -96,36 +94,43 @@ export class TellPromotionsNotShownUseCase {
           notShownTold: true,
         },
       });
-      if (running.length === 0) return;
-      const promoted = (type: string) => ({
-        id: {
-          in: running.flatMap(({ targetType, targetId }) =>
-            targetType === type ? [targetId] : [],
-          ),
-        },
-      });
-      const [foundPosts, foundStories] = await Promise.all([
-        this.prisma.post.findMany({
-          where: promoted('POST'),
-          select: PROMOTABLE_POST_SELECT,
-        }),
-        this.prisma.story.findMany({
-          where: promoted('STORY'),
-          select: PROMOTABLE_STORY_SELECT,
-        }),
-      ]);
-      posts = new Map(foundPosts.map((post) => [post.id, post]));
-      stories = new Map(foundStories.map((story) => [story.id, story]));
     } catch (error) {
       this.logger.error('Could not look at the running promotions', error);
       return;
     }
+    if (running.length === 0) return;
+    const promoted = (type: string) => ({
+      id: {
+        in: running.flatMap(({ targetType, targetId }) =>
+          targetType === type ? [targetId] : [],
+        ),
+      },
+    });
+    const [posts, stories] = await Promise.all([
+      this.byId<PromotablePost>(
+        'posts',
+        this.prisma.post.findMany({
+          where: promoted('POST'),
+          select: PROMOTABLE_POST_SELECT,
+        }),
+      ),
+      this.byId<PromotableStory>(
+        'stories',
+        this.prisma.story.findMany({
+          where: promoted('STORY'),
+          select: PROMOTABLE_STORY_SELECT,
+        }),
+      ),
+    ]);
     // Each on its own: one that fails is looked at again on the next run.
     for (const promotion of running) {
+      // What could not be read is not gone: nothing is said of it this time.
+      if (promotion.targetType === 'POST' && !posts) continue;
+      if (promotion.targetType === 'STORY' && !stories) continue;
       try {
         const isRunning = RUNNING.includes(promotion.status);
-        const post = posts.get(promotion.targetId);
-        const story = stories.get(promotion.targetId);
+        const post = posts?.get(promotion.targetId);
+        const story = stories?.get(promotion.targetId);
         // The end of its story is no news. A payment in dispute still is.
         const hasEnded = !!story && story.expiresAt <= now;
         if (isRunning && hasEnded && !promotion.disputedAt) continue;
@@ -139,6 +144,20 @@ export class TellPromotionsNotShownUseCase {
           error,
         );
       }
+    }
+  }
+
+  // What was found, or null when it could not be read: posts and stories are
+  // read each on their own, so that one kind never stops the other.
+  private async byId<T extends { id: string }>(
+    what: string,
+    reading: Promise<T[]>,
+  ): Promise<Map<string, T> | null> {
+    try {
+      return new Map((await reading).map((one) => [one.id, one]));
+    } catch (error) {
+      this.logger.error(`Could not read the promoted ${what}`, error);
+      return null;
     }
   }
 
@@ -214,28 +233,35 @@ export class TellPromotionsNotShownUseCase {
     });
     // Nobody to tell once the account is erased.
     if (count === 0 || !userId) return;
-    const recipientId = await promotionBuyerProfile(
-      this.prisma,
-      { userId, targetId },
-      now,
-    );
-    if (!recipientId) return;
-    const told = await this.notifications.create({
-      recipientId,
-      type: NotificationType.PAYMENT,
-      notice: {
-        key: 'promotion_not_shown',
-        reason,
-        ...(targetType === 'STORY' && { ofStory: true }),
-      },
-      targetType: 'promotion_not_shown',
-      targetId: id,
-    });
-    if (told) return;
-    // It could not be written: the next run tries again.
-    await this.prisma.promotion.updateMany({
-      where: { id, notShownTold: reason },
-      data: { notShownTold },
-    });
+    let isDone = false;
+    try {
+      const recipientId = await promotionBuyerProfile(
+        this.prisma,
+        { userId, targetId },
+        now,
+      );
+      isDone =
+        !recipientId ||
+        !!(await this.notifications.create({
+          recipientId,
+          type: NotificationType.PAYMENT,
+          notice: {
+            key: 'promotion_not_shown',
+            reason,
+            ...(targetType === 'STORY' && { ofStory: true }),
+          },
+          targetType: 'promotion_not_shown',
+          targetId: id,
+        }));
+    } finally {
+      // It could not be written, or failed on the way: the next run tries
+      // again.
+      if (!isDone) {
+        await this.prisma.promotion.updateMany({
+          where: { id, notShownTold: reason },
+          data: { notShownTold },
+        });
+      }
+    }
   }
 }

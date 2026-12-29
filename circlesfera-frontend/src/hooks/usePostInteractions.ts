@@ -5,7 +5,11 @@ import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
 import { telemetry } from '../utils/telemetry';
 import { useAdEvents } from './useAdEvents';
-import { PROMOTION_SHOWN_AT, usePromotionEvents } from './usePromotionEvents';
+import {
+  isPromotionShown,
+  PROMOTION_SHOWN_AT,
+  usePromotionEvents,
+} from './usePromotionEvents';
 import { usePromotionsOnSale } from './usePromotionsOnSale';
 
 export function usePostInteractions(post: Post) {
@@ -53,6 +57,7 @@ export function usePostInteractions(post: Post) {
     let visibleStartTime = 0;
     const observer = new IntersectionObserver(
       (entries) => {
+        if (entries.some(isPromotionShown)) recordShown();
         const [entry] = entries;
         if (entry.isIntersecting) {
           visibleStartTime = Date.now();
@@ -61,8 +66,6 @@ export function usePostInteractions(post: Post) {
             targetId: post.id,
             targetType: 'POST',
           });
-
-          recordShown();
         } else if (visibleStartTime > 0) {
           const duration = Date.now() - visibleStartTime;
           if (duration > 500) {

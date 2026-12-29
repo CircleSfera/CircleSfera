@@ -4,6 +4,15 @@ import { tellOnceADay } from '../utils/tellOnceADay';
 
 // How much of what is promoted has to be on screen to count as shown.
 export const PROMOTION_SHOWN_AT = 0.3;
+// What rounding may take from the part a browser reports: one told of a little
+// less than what it was asked for would not be told again.
+const ROUNDING = 0.001;
+
+// Whether enough of it is on screen. Some browsers say of an element that it
+// is on screen as soon as any of it is, whatever part they were asked for.
+export const isPromotionShown = (entry: IntersectionObserverEntry) =>
+  entry.isIntersecting &&
+  entry.intersectionRatio >= PROMOTION_SHOWN_AT - ROUNDING;
 
 // What was told of each promotion shown in one place: going back to one of
 // them tells nothing again.
@@ -46,8 +55,8 @@ export function useShownPromotion(
   useEffect(() => {
     if (!promotionId || !element.current) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) recordShown();
+      (entries) => {
+        if (entries.some(isPromotionShown)) recordShown();
       },
       { threshold: PROMOTION_SHOWN_AT },
     );

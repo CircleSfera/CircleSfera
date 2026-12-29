@@ -35,7 +35,12 @@ vi.mock('./PromoteModal', () => ({
       caption?: string | null;
       media?: { url: string; type?: string }[];
     };
-    story?: { id: string; thumbnail?: string | null; isVideo?: boolean };
+    story?: {
+      id: string;
+      thumbnail?: string | null;
+      isVideo?: boolean;
+      expiresAt?: string;
+    };
   }) => (
     <div role="dialog" aria-label="new campaign">
       {story ? (
@@ -44,6 +49,7 @@ vi.mock('./PromoteModal', () => ({
           {story.isVideo ? ', a video' : ''}
         </p>
       ) : null}
+      {story ? <p>until {story.expiresAt}</p> : null}
       {post ? (
         <p>
           promoting {post.id}: {post.caption}
@@ -669,6 +675,7 @@ describe('CreatorPromotionsTab with campaigns', () => {
           caption: null,
           thumbnail: 'https://cdn.example/s.jpg',
           type: 'STORY',
+          expiresAt: day(0.25),
         },
         ...over,
       });
@@ -730,7 +737,12 @@ describe('CreatorPromotionsTab with campaigns', () => {
       const { container } = await show([
         ofStory({
           status: 'CANCELLED',
-          target: { thumbnail: video, isVideo: true, type: 'STORY' },
+          target: {
+            thumbnail: video,
+            isVideo: true,
+            type: 'STORY',
+            expiresAt: day(1),
+          },
         }),
       ]);
 
@@ -745,20 +757,38 @@ describe('CreatorPromotionsTab with campaigns', () => {
       ).toBeInTheDocument();
     });
 
-    it('can be repeated while the story may still be shown', async () => {
-      await show([ofStory({ status: 'CANCELLED' })]);
-      await open('Campaign of a story');
-      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
-
-      expect(
-        await screen.findByText(
-          'promoting the story story-1 of https://cdn.example/s.jpg',
-        ),
-      ).toBeInTheDocument();
+    const HOUR = 1 / 24;
+    const lasting = (days: number) => ({
+      target: {
+        thumbnail: 'https://cdn.example/s.jpg',
+        type: 'STORY',
+        expiresAt: day(days),
+      },
     });
 
     it.each([
-      ['the longest a story lasts has passed', { createdAt: day(-2) }],
+      ['six hours', {}, day(0.25)],
+      // As long as a purchase needs, however old the campaign is.
+      ['an hour', { ...lasting(HOUR), createdAt: day(-3) }, day(HOUR)],
+    ])(
+      'can be repeated while the story has %s left, and says when it ends',
+      async (_left, over, expiresAt) => {
+        await show([ofStory({ status: 'CANCELLED', ...over })]);
+        await open('Campaign of a story');
+        fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+
+        expect(
+          await screen.findByText(
+            'promoting the story story-1 of https://cdn.example/s.jpg',
+          ),
+        ).toBeInTheDocument();
+        expect(screen.getByText(`until ${expiresAt}`)).toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      ['the story has less than an hour left', lasting(HOUR * 0.99)],
+      ['the story ended', lasting(-HOUR)],
       ['the story is erased', { target: null }],
     ])('cannot be repeated once %s', async (_when, over) => {
       await show([ofStory({ status: 'COMPLETED', ...over })]);

@@ -400,6 +400,53 @@ describe('TellPromotionsNotShownUseCase', () => {
     expect(row.notShownTold).toBe('POST_NOT_FOUND');
   });
 
+  it.each([
+    ['who to tell', () => prisma.post.findFirst],
+    ['the notice', () => notifications.create],
+  ])('tries again on the next run when %s fails', async (_what, failing) => {
+    post = null;
+    failing().mockRejectedValueOnce(new Error('no connection'));
+    await useCase.execute(NOW);
+    expect(row).toMatchObject({
+      notShownReason: 'POST_NOT_FOUND',
+      notShownTold: null,
+    });
+    await useCase.execute(later(10 * MINUTE));
+    expect(row.notShownTold).toBe('POST_NOT_FOUND');
+    expect(notifications.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetId: 'promo-1' }),
+    );
+  });
+
+  it.each([
+    ['stories', 'story', 'promo-post'],
+    ['posts', 'post', 'promo-story'],
+  ] as const)(
+    'when the %s cannot be read, says nothing of theirs and goes on with the others',
+    async (_what, unread, told) => {
+      prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
+      prisma.promotion.findMany.mockResolvedValue([
+        { ...row, id: 'promo-post' },
+        {
+          ...row,
+          id: 'promo-story',
+          targetType: 'STORY',
+          targetId: 'story-1',
+        },
+      ]);
+      // Neither is there, so both would be told as gone.
+      post = null;
+      prisma[unread].findMany.mockRejectedValue(new Error('no connection'));
+      await useCase.execute(NOW);
+      expect(notifications.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ targetId: told }),
+      );
+      expect(prisma.promotion.update).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ where: { id: told } }),
+      );
+    },
+  );
+
   it('goes on with the others when one fails, and waits when nothing can be read', async () => {
     const other = { ...row, id: 'promo-2' };
     prisma.promotion.updateMany.mockResolvedValue({ count: 1 });

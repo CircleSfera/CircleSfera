@@ -129,6 +129,8 @@ export interface CreatorPromotion {
     // The thumbnail is the video itself: its first frame shows.
     isVideo?: boolean;
     type?: string;
+    // When a story ends.
+    expiresAt?: string;
   } | null;
 }
 

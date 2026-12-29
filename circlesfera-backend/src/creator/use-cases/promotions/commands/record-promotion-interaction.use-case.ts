@@ -5,8 +5,8 @@ import {
   PROMOTION_VIEWS_PER_PERSON_PER_DAY,
   promotionViewCostCents,
 } from '../../../../common/constants/promotion.constants.js';
-import { paidAuthorFor } from '../../../../common/promotions/paid-author.js';
 import {
+  type PaidContent,
   paidContentFor,
   sharesNotPaidFor,
 } from '../../../../common/promotions/paid-content.js';
@@ -25,7 +25,10 @@ import {
   utcDay,
 } from '../../../../common/promotions/promotion-pacing.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { sharedPostIds } from '../../../../story-stickers/story-sticker-settings.js';
+import {
+  sharedPostIds,
+  writtenOn,
+} from '../../../../story-stickers/story-sticker-settings.js';
 
 @Injectable()
 export class RecordPromotionInteractionUseCase {
@@ -38,9 +41,9 @@ export class RecordPromotionInteractionUseCase {
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
-  // payment the bank disputes, whose post or story is no longer shown, whose
-  // author, or a post it shares, they would not be shown any more, or that is
-  // no longer aimed at them.
+  // payment the bank disputes, whose post or story is no longer shown, that they
+  // would not be shown any more by what they hid, muted or blocked since, or
+  // that is no longer aimed at them.
   async recordView(
     promotionId: string,
     // The person, who is counted, and the Profile they are on: blocks and mutes
@@ -55,6 +58,10 @@ export class RecordPromotionInteractionUseCase {
     ) {
       return { success: false };
     }
+
+    // What they chose to see does not depend on the promotion: it is read
+    // before its row is locked, so that other views wait for less.
+    const paid = await paidContentFor(this.prisma, viewer, new Date());
 
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
@@ -96,7 +103,7 @@ export class RecordPromotionInteractionUseCase {
         return { success: false };
       }
       // A page opened before it was removed is still on somebody's screen.
-      if (!(await this.isStillShown(tx, promo, viewer))) {
+      if (!(await this.isStillShown(tx, promo, paid))) {
         return { success: false };
       }
       const countries = (promo.countries ?? '').split(',').filter(Boolean);
@@ -225,41 +232,37 @@ export class RecordPromotionInteractionUseCase {
   }
 
   // Whether the post or story is still shown to the person: one that may be
-  // promoted, of an author they may still be shown for money. So is any post
-  // the story shares.
+  // promoted, of an author they may still be shown for money, that they did not
+  // hide and with no word they muted. So is any post the story shares.
   private async isStillShown(
     tx: Prisma.TransactionClient,
     { targetType, targetId }: { targetType: string; targetId: string },
-    viewer: { userId: string; profileId: string },
+    paid: PaidContent,
   ): Promise<boolean> {
-    const now = new Date();
-    const where = { id: targetId, profile: paidAuthorFor(viewer, now) };
     if (targetType === 'STORY') {
-      const story = await tx.story.findUnique({
-        where,
+      const story = await tx.story.findFirst({
+        where: {
+          id: targetId,
+          profileId: { notIn: paid.hiddenAuthorIds },
+          profile: paid.author,
+        },
         select: {
           ...PROMOTABLE_STORY_SELECT,
-          stickers: {
-            where: { kind: 'POST' },
-            select: { kind: true, settings: true },
-          },
+          stickers: { select: { kind: true, settings: true } },
         },
       });
-      if (!story || whyStoryNotPromotable(story, now)) return false;
+      if (!story || whyStoryNotPromotable(story, new Date())) return false;
+      if (story.stickers.flatMap(writtenOn).some(paid.saysMutedWord)) {
+        return false;
+      }
       const shared = sharedPostIds(story.stickers);
-      if (shared.length === 0) return true;
-      const refused = await sharesNotPaidFor(
-        tx,
-        shared,
-        await paidContentFor(tx, viewer, now),
-      );
-      return refused.size === 0;
+      return (await sharesNotPaidFor(tx, shared, paid)).size === 0;
     }
-    const post = await tx.post.findUnique({
-      where,
-      select: PROMOTABLE_POST_SELECT,
+    const post = await tx.post.findFirst({
+      where: { ...paid.posts, id: { ...paid.posts.id, equals: targetId } },
+      select: { ...PROMOTABLE_POST_SELECT, caption: true },
     });
-    return !whyNotPromotable(post);
+    return !whyNotPromotable(post) && !paid.saysMutedWord(post?.caption ?? '');
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and

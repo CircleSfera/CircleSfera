@@ -891,11 +891,14 @@ describe('StoryViewer', () => {
       await steps(3);
       return shown;
     };
-    const isOnScreen = (isIntersecting: boolean) => {
+    const isOnScreen = (
+      isIntersecting: boolean,
+      intersectionRatio = isIntersecting ? 1 : 0,
+    ) => {
       const frame = screen.getAllByTestId('story-frame').at(-1) as Element;
       act(() =>
         watched.get(frame)?.(
-          [{ isIntersecting } as IntersectionObserverEntry],
+          [{ isIntersecting, intersectionRatio } as IntersectionObserverEntry],
           {} as IntersectionObserver,
         ),
       );
@@ -945,8 +948,10 @@ describe('StoryViewer', () => {
       await openPromoted();
       expect(threshold).toHaveBeenLastCalledWith(0.3);
       isOnScreen(false);
+      // Said to be on screen for less than what was asked for.
+      isOnScreen(true, 0.1);
       expect(told.calls).toEqual([]);
-      isOnScreen(true);
+      isOnScreen(true, 0.2999);
       expect(told.calls).toEqual([['promo-p1']]);
 
       // On to the other one, and back past it.

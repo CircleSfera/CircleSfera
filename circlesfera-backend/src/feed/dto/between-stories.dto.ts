@@ -14,10 +14,13 @@ import {
 // As many as fit in an address without a server on the way refusing it.
 export const STORIES_WATCHED_MAX = 100;
 
-// Read no further than the first one too many.
+// Twice what as many ids take, with their commas: room for empty entries. A
+// longer text is not read, and is refused as no list.
+export const STORIES_WATCHED_TEXT_MAX = STORIES_WATCHED_MAX * 2 * 37;
+
 const idsIn = ({ value }: { value: unknown }) =>
-  typeof value === 'string'
-    ? value.split(',', STORIES_WATCHED_MAX + 1).filter(Boolean)
+  typeof value === 'string' && value.length <= STORIES_WATCHED_TEXT_MAX
+    ? value.split(',').filter(Boolean)
     : value;
 
 export class BetweenStoriesDto {

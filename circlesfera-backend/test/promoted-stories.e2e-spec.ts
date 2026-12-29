@@ -310,9 +310,16 @@ describe('Promoted stories between stories (e2e)', () => {
     });
   });
 
-  it('neither gives nor charges it once its author is blocked, muted, suspended or blocks this person', async () => {
+  it('neither gives nor charges it once its author is blocked, muted, hidden, suspended or blocks this person, or they mute a word on it', async () => {
     const author = await person();
-    const { promotionId } = await promote(author);
+    const { promotionId } = await promote(author, {
+      stickers: {
+        create: {
+          kind: 'POLL',
+          settings: { question: 'A Volcano?', options: ['Yes', 'No'] },
+        },
+      },
+    });
     const views = new RecordPromotionInteractionUseCase(prisma);
     const isGiven = async () => (await promotedIn()).includes(promotionId);
     const between = (one: typeof viewer, other: typeof viewer) => ({
@@ -345,6 +352,17 @@ describe('Promoted stories between stories (e2e)', () => {
       await refused();
       await prisma.block.delete({ where: { blockerId_blockedId: block } });
     }
+    const own = { profileId: viewer.profileId };
+    await prisma.feedHiddenAuthor.create({
+      data: { ...own, authorId: author.profileId },
+    });
+    await refused();
+    await prisma.feedHiddenAuthor.deleteMany({ where: own });
+    await prisma.feedMutedKeyword.create({
+      data: { ...own, keyword: 'volcano' },
+    });
+    await refused();
+    await prisma.feedMutedKeyword.deleteMany({ where: own });
     await muted(null);
     await refused();
     await muted(new Date(Date.now() + HOUR));

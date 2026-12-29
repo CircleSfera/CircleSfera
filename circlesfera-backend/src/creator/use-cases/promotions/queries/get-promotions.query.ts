@@ -56,6 +56,8 @@ export class GetPromotionsQuery {
           // be drawn as a picture.
           isVideo?: boolean;
           type?: string;
+          // When a story ends: until then it may be promoted again.
+          expiresAt?: Date;
         } | null = null;
         let promoted: Promoted = {};
 
@@ -99,6 +101,7 @@ export class GetPromotionsQuery {
               thumbnail: story.thumbnailUrl || story.url,
               isVideo: story.mediaType === 'video' && !story.thumbnailUrl,
               type: 'STORY',
+              expiresAt: story.expiresAt,
             };
           }
         } else if (promo.targetType === PromotionTargetType.PROFILE) {

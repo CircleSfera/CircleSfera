@@ -29,6 +29,8 @@ function promo(over: Record<string, unknown> = {}) {
 // A post that may be promoted, of an open account.
 const POST = {
   id: 'post-1',
+  profileId: 'author',
+  caption: 'By the Sea' as string | null,
   moderationStatus: 'VISIBLE',
   moderationPassedAt: new Date('2026-10-01T00:00:00Z'),
   deletedAt: null,
@@ -40,7 +42,7 @@ const POST = {
     privacyLevel: 'PUBLIC',
     isAccountBanned: false,
     suspendedUntil: null as Date | null,
-    user: { isActive: true },
+    user: { isActive: true, isTestAccount: false },
     adsHiddenBy: [] as object[],
     // Who blocked it, and whom it blocked.
     blockedBy: [] as object[],
@@ -61,22 +63,25 @@ const fits = (row: Row, where: Row): boolean =>
     if (wanted.none) return !value.some((one: Row) => fits(one, wanted.none));
     if (wanted.in || wanted.notIn)
       return (
-        (wanted.in?.includes(value) ?? true) && !wanted.notIn?.includes(value)
+        (wanted.in?.includes(value) ?? true) &&
+        !wanted.notIn?.includes(value) &&
+        (wanted.equals ?? value) === value
       );
     if (wanted.not === null) return value !== null;
     if (wanted.lte) return value !== null && value <= wanted.lte;
     if (wanted.gt) return value !== null && value > wanted.gt;
     return fits(value, wanted);
   });
-// A post or story, read only with an author the filter names.
+// A post or story, read only by a filter that names it.
 const holding =
   (row: Row | null) =>
-  async ({ where }: { where: { profile: Row } }) =>
-    row && fits(row.profile, where.profile) ? row : null;
+  async ({ where }: { where: Row }) =>
+    row && fits(row, where) ? row : null;
 
 // A story that may be promoted, of an open account.
 const STORY = {
   id: 'story-1',
+  profileId: 'author',
   moderationStatus: 'VISIBLE',
   moderationPassedAt: new Date('2026-10-17T09:00:00Z'),
   deletedAt: null,
@@ -89,20 +94,20 @@ const STORY = {
 
 describe('RecordPromotionInteractionUseCase.recordView', () => {
   let tx: {
-    post: Record<'findUnique' | 'findMany', ReturnType<typeof vi.fn>>;
-    story: { findUnique: ReturnType<typeof vi.fn> };
-    user: Record<'findUnique' | 'findMany', ReturnType<typeof vi.fn>>;
-    profile: { findUnique: ReturnType<typeof vi.fn> };
-    userSettings: { findUnique: ReturnType<typeof vi.fn> };
-    feedHiddenPost: { findMany: ReturnType<typeof vi.fn> };
-    feedHiddenAuthor: { findMany: ReturnType<typeof vi.fn> };
-    feedMutedKeyword: { findMany: ReturnType<typeof vi.fn> };
+    post: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
+    story: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
     promotionView: { findFirst: ReturnType<typeof vi.fn> };
   };
+  // What the person chose to see, read before the promotion is locked.
+  let chosen: Record<
+    'feedHiddenPost' | 'feedHiddenAuthor' | 'feedMutedKeyword',
+    { findMany: ReturnType<typeof vi.fn> }
+  >;
   let useCase: RecordPromotionInteractionUseCase;
-  let user: { findUnique: ReturnType<typeof vi.fn> };
+  let user: Record<'findUnique' | 'findMany', ReturnType<typeof vi.fn>>;
   // What the feed kept as shown.
   let shown: ReturnType<typeof vi.fn>;
 
@@ -124,25 +129,33 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
           settings: null,
           adContextObjection: null,
         }),
-        findMany: vi.fn().mockResolvedValue([]),
       },
-      post: { findUnique: vi.fn(holding(POST)), findMany: vi.fn() },
-      story: { findUnique: vi.fn(holding(STORY)) },
-      // What the person chose to see: nothing hidden, unless a test says so.
-      profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'viewer' }) },
-      userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
-      feedHiddenPost: { findMany: vi.fn().mockResolvedValue([]) },
-      feedHiddenAuthor: { findMany: vi.fn().mockResolvedValue([]) },
-      feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
+      post: {
+        findFirst: vi.fn(holding(POST)),
+        findMany: vi.fn(async () => []),
+      },
+      story: { findFirst: vi.fn(holding(STORY)) },
       promotion: { update: vi.fn() },
       // Not seen on an earlier day, unless a test says so.
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
     };
     // A viewer 18 or older, unless a test says otherwise.
-    user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }) };
+    user = {
+      findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }),
+      findMany: vi.fn().mockResolvedValue([]),
+    };
+    // Nothing hidden, unless a test says so.
+    chosen = {
+      feedHiddenPost: { findMany: vi.fn().mockResolvedValue([]) },
+      feedHiddenAuthor: { findMany: vi.fn().mockResolvedValue([]) },
+      feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
+    };
     shown = vi.fn().mockResolvedValue({ day: new Date(TODAY) });
     const prisma = {
+      ...chosen,
       user,
+      profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'viewer' }) },
+      userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
       promotionView: { findFirst: shown },
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
     };
@@ -338,7 +351,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       },
     ],
   ])('charges nothing once its post is %s', async (_, post) => {
-    tx.post.findUnique.mockImplementation(holding(post));
+    tx.post.findFirst.mockImplementation(holding(post));
     answers(promo());
     expect(await useCase.recordView('promo-1', VIEWER)).toEqual({
       success: false,
@@ -353,7 +366,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       promo({ targetType: 'STORY', targetId: 'story-1', ...over });
 
     it('counts and charges it as that of a post, reading the story', async () => {
-      tx.post.findUnique.mockResolvedValue(null);
+      tx.post.findFirst.mockResolvedValue(null);
       answers(promoted());
       expect(await useCase.recordView('promo-1', VIEWER)).toEqual({
         success: true,
@@ -366,7 +379,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
           spentTodayCents: 11,
         }),
       });
-      expect(tx.story.findUnique).toHaveBeenCalledWith(
+      expect(tx.story.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ id: 'story-1' }),
         }),
@@ -415,7 +428,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
         },
       ],
     ])('charges nothing once it is %s', async (_, story) => {
-      tx.story.findUnique.mockImplementation(holding(story));
+      tx.story.findFirst.mockImplementation(holding(story));
       answers(promoted());
       expect(await useCase.recordView('promo-1', VIEWER)).toEqual({
         success: false,
@@ -425,22 +438,12 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     });
 
     describe('that shares a post', () => {
-      const author = {
-        ...POST.profile,
-        user: { isActive: true, isTestAccount: false },
-      };
-      const SHARED = {
-        ...POST,
-        id: 'shared',
-        profileId: 'author',
-        caption: 'By the Sea',
-        profile: author,
-      };
-      const by = (about: Row) => ({ profile: { ...author, ...about } });
+      const SHARED = { ...POST, id: 'shared', profileId: 'sharer' };
+      const by = (about: Row) => ({ profile: { ...POST.profile, ...about } });
       // Its view, with the shared post as the database holds it.
       const charged = async (about: Row) => {
         const row = { ...SHARED, ...about };
-        tx.story.findUnique.mockImplementation(
+        tx.story.findFirst.mockImplementation(
           holding({
             ...STORY,
             stickers: [{ kind: 'POST', settings: { postId: 'shared' } }],
@@ -459,16 +462,10 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
 
       it('is charged while the person could be shown that post for money', async () => {
         expect(await charged({})).toBe(true);
-        expect(tx.story.findUnique).toHaveBeenCalledWith(
-          expect.objectContaining({
-            select: expect.objectContaining({
-              stickers: {
-                where: { kind: 'POST' },
-                select: { kind: true, settings: true },
-              },
-            }),
-          }),
-        );
+        // Every sticker is read: any of them may carry words.
+        expect(tx.story.findFirst.mock.calls[0][0].select.stickers).toEqual({
+          select: { kind: true, settings: true },
+        });
       });
 
       it.each<[string, Row]>([
@@ -502,12 +499,12 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
 
       it.each([
         ['hid that post', 'feedHiddenPost', { postId: 'shared' }],
-        ['hid its author', 'feedHiddenAuthor', { authorId: 'author' }],
+        ['hid its author', 'feedHiddenAuthor', { authorId: 'sharer' }],
         ['muted a word of its caption', 'feedMutedKeyword', { keyword: 'sea' }],
       ] as const)(
         'is not charged once the person %s',
         async (_, table, row) => {
-          tx[table].findMany.mockResolvedValue([row]);
+          chosen[table].findMany.mockResolvedValue([row]);
           expect(await charged({})).toBe(false);
         },
       );
@@ -559,9 +556,11 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       'charges its view by whether they may still be shown its author: one that %s',
       async (_, about, success) => {
         const profile = { ...POST.profile, ...about };
-        tx.post.findUnique.mockImplementation(holding({ ...POST, profile }));
-        tx.story.findUnique.mockImplementation(holding({ ...STORY, profile }));
-        answers(promo({ targetType: type }));
+        tx.post.findFirst.mockImplementation(holding({ ...POST, profile }));
+        tx.story.findFirst.mockImplementation(holding({ ...STORY, profile }));
+        answers(
+          promo({ targetType: type, targetId: `${type.toLowerCase()}-1` }),
+        );
         expect(await useCase.recordView('promo-1', VIEWER)).toEqual({
           success,
         });
@@ -570,6 +569,53 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
         expect(tx.$queryRaw).toHaveBeenCalledTimes(success ? 2 : 1);
       },
     );
+
+    // The word is in the caption of the post and on a sticker of the story.
+    const asking = {
+      kind: 'POLL',
+      settings: { question: 'Lake or Sea?', options: ['Lake', 'Sea'] },
+    };
+    it.each([
+      ['hid its author', 'feedHiddenAuthor', { authorId: 'author' }, false],
+      ['hid another author', 'feedHiddenAuthor', { authorId: 'other' }, true],
+      ['muted a word of it', 'feedMutedKeyword', { keyword: 'sea' }, false],
+      ['muted another word', 'feedMutedKeyword', { keyword: 'desert' }, true],
+    ] as const)(
+      'charges its view by what they chose to see since: one who %s',
+      async (_, table, row, success) => {
+        chosen[table].findMany.mockResolvedValue([row]);
+        tx.story.findFirst.mockImplementation(
+          holding({ ...STORY, stickers: [asking] }),
+        );
+        answers(
+          promo({ targetType: type, targetId: `${type.toLowerCase()}-1` }),
+        );
+        expect(await useCase.recordView('promo-1', VIEWER)).toEqual({
+          success,
+        });
+        expect(tx.promotion.update).toHaveBeenCalledTimes(success ? 1 : 0);
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(success ? 2 : 1);
+        // Read once, and by the Profile they are on.
+        expect(chosen[table].findMany).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ where: { profileId: 'viewer-prof' } }),
+        );
+      },
+    );
+  });
+
+  it('charges nothing for a post hidden, or sensitive for them, since it was given', async () => {
+    chosen.feedHiddenPost.findMany.mockResolvedValueOnce([
+      { postId: 'post-1' },
+    ]);
+    answers(promo());
+    expect((await useCase.recordView('promo-1', VIEWER)).success).toBe(false);
+    tx.$queryRaw.mockReset();
+    tx.post.findFirst.mockImplementation(
+      holding({ ...POST, contentRating: 'MATURE' }),
+    );
+    answers(promo());
+    expect((await useCase.recordView('promo-1', VIEWER)).success).toBe(false);
+    expect(tx.promotion.update).not.toHaveBeenCalled();
   });
 
   it.each([
