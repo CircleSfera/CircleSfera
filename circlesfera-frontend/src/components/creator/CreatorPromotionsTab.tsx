@@ -207,7 +207,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
 
   const notShownWords = (promo: CreatorPromotion, reason: NotShown) =>
     t(
-      isOfStory(promo) && reason !== 'PAYMENT_DISPUTED'
+      isOfStory(promo) &&
+        reason !== 'PAYMENT_DISPUTED' &&
+        reason !== 'PROFILE_SUSPENDED'
         ? `creator.promotions.not_shown.story.${reason}`
         : `creator.promotions.not_shown.${reason}`,
     );
@@ -217,7 +219,11 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
   const handleRepeat = (promo: CreatorPromotion) => {
     if (isOfStory(promo)) {
       setRepeated({
-        story: { id: promo.targetId, thumbnail: promo.target?.thumbnail },
+        story: {
+          id: promo.targetId,
+          thumbnail: promo.target?.thumbnail,
+          isVideo: promo.target?.isVideo,
+        },
       });
       return;
     }
@@ -226,7 +232,14 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
         id: promo.targetId,
         type: promo.target?.type ?? promo.targetType,
         caption: promo.target?.caption ?? null,
-        media: promo.target?.thumbnail ? [{ url: promo.target.thumbnail }] : [],
+        media: promo.target?.thumbnail
+          ? [
+              {
+                url: promo.target.thumbnail,
+                type: promo.target.isVideo ? 'video' : 'image',
+              },
+            ]
+          : [],
       } as CreatorPost,
     });
   };
@@ -519,7 +532,15 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                     : postThumbShape(promo.target?.type)
                 }
                 media={
-                  promo.target?.thumbnail ? (
+                  promo.target?.thumbnail && promo.target.isVideo ? (
+                    <video
+                      src={promo.target.thumbnail}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : promo.target?.thumbnail ? (
                     <img
                       src={promo.target.thumbnail}
                       alt=""

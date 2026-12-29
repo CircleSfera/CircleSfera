@@ -7,6 +7,11 @@ import {
 } from './promotable-story.js';
 
 const NOW = new Date('2026-06-15T12:00:00Z');
+const profile: PromotableStory['profile'] = {
+  privacyLevel: 'PUBLIC',
+  isAccountBanned: false,
+  suspendedUntil: null,
+};
 const story = (over: Partial<PromotableStory> = {}): PromotableStory => ({
   id: 'story-1',
   moderationStatus: 'VISIBLE',
@@ -15,7 +20,7 @@ const story = (over: Partial<PromotableStory> = {}): PromotableStory => ({
   expiresAt: new Date(NOW.getTime() + 1),
   scheduledStatus: 'PUBLISHED',
   isCloseFriendsOnly: false,
-  profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
+  profile,
   ...over,
 });
 
@@ -31,7 +36,7 @@ describe('whyStoryNotPromotable', () => {
     ['one whose time is over', story({ expiresAt: NOW })],
     [
       'one of a banned Profile',
-      story({ profile: { privacyLevel: 'PUBLIC', isAccountBanned: true } }),
+      story({ profile: { ...profile, isAccountBanned: true } }),
     ],
     [
       'one deleted while it waited for the check',
@@ -56,7 +61,7 @@ describe('whyStoryNotPromotable', () => {
     ['not published yet', story({ scheduledStatus: 'SCHEDULED' })],
     [
       'of a private Profile',
-      story({ profile: { privacyLevel: 'PRIVATE', isAccountBanned: false } }),
+      story({ profile: { ...profile, privacyLevel: 'PRIVATE' } }),
     ],
   ])('says one %s is not public', (_what, given) => {
     expect(whyStoryNotPromotable(given, NOW)).toBe(

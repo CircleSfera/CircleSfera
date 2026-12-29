@@ -241,6 +241,75 @@ describe('Promoted stories between stories (e2e)', () => {
     }
   });
 
+  it('neither gives nor charges one that shares a post its viewer could not be shown for money', async () => {
+    // The story is of one person, and the post it shares of another.
+    const [teller, author] = await Promise.all([person(), person()]);
+    const { id: postId } = await createPost(prisma, author.profileId, {
+      caption: 'A Lighthouse',
+    });
+    const post = (data: Prisma.PostUpdateInput) =>
+      prisma.post.update({ where: { id: postId }, data });
+    await post({ moderationPassedAt: new Date() });
+    const { promotionId } = await promote(teller, {
+      stickers: { create: { kind: 'POST', settings: { postId } } },
+    });
+    const views = new RecordPromotionInteractionUseCase(prisma);
+    const isGiven = async () => (await promotedIn()).includes(promotionId);
+    const refused = async () => {
+      expect(await isGiven()).toBe(false);
+      expect(await views.recordView(promotionId, viewer)).toEqual({
+        success: false,
+      });
+    };
+    const own = { profileId: viewer.profileId };
+    const suspended = (suspendedUntil: Date | null) =>
+      prisma.profile.update({
+        where: { id: author.profileId },
+        data: { suspendedUntil },
+      });
+    // Given before any of it, so only what came later refuses the view.
+    expect(await isGiven()).toBe(true);
+
+    for (const [blocker, blocked] of [
+      [viewer, author],
+      [author, viewer],
+    ] as const) {
+      await createBlock(prisma, blocker.profileId, blocked.profileId);
+      await refused();
+      await prisma.block.deleteMany({
+        where: { blockerId: blocker.profileId, blockedId: blocked.profileId },
+      });
+    }
+    const muting = { muterId: viewer.profileId, mutedId: author.profileId };
+    await prisma.mute.create({ data: muting });
+    await refused();
+    await prisma.mute.deleteMany({ where: muting });
+    await prisma.feedHiddenPost.create({ data: { ...own, postId } });
+    await refused();
+    await prisma.feedHiddenPost.deleteMany({ where: own });
+    await prisma.feedHiddenAuthor.create({
+      data: { ...own, authorId: author.profileId },
+    });
+    await refused();
+    await prisma.feedHiddenAuthor.deleteMany({ where: own });
+    await prisma.feedMutedKeyword.create({
+      data: { ...own, keyword: 'lighthouse' },
+    });
+    await refused();
+    await prisma.feedMutedKeyword.deleteMany({ where: own });
+    await suspended(new Date(Date.now() + HOUR));
+    await refused();
+    await suspended(null);
+    await post({ moderationStatus: 'FLAGGED' });
+    await refused();
+    await post({ moderationStatus: 'VISIBLE' });
+
+    expect(await isGiven()).toBe(true);
+    expect(await views.recordView(promotionId, viewer)).toEqual({
+      success: true,
+    });
+  });
+
   it('neither gives nor charges it once its author is blocked, muted, suspended or blocks this person', async () => {
     const author = await person();
     const { promotionId } = await promote(author);

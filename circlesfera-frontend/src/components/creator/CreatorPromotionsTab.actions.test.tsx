@@ -30,13 +30,18 @@ vi.mock('./PromoteModal', () => ({
     story,
   }: {
     onClose: () => void;
-    post?: { id: string; caption?: string | null };
-    story?: { id: string; thumbnail?: string | null };
+    post?: {
+      id: string;
+      caption?: string | null;
+      media?: { url: string; type?: string }[];
+    };
+    story?: { id: string; thumbnail?: string | null; isVideo?: boolean };
   }) => (
     <div role="dialog" aria-label="new campaign">
       {story ? (
         <p>
           promoting the story {story.id} of {story.thumbnail}
+          {story.isVideo ? ', a video' : ''}
         </p>
       ) : null}
       {post ? (
@@ -44,6 +49,11 @@ vi.mock('./PromoteModal', () => ({
           promoting {post.id}: {post.caption}
         </p>
       ) : null}
+      {post?.media?.map(({ url, type }) => (
+        <p key={url}>
+          with the {type} {url}
+        </p>
+      ))}
       <button type="button" onClick={onClose}>
         close new campaign
       </button>
@@ -498,6 +508,32 @@ describe('CreatorPromotionsTab with campaigns', () => {
     });
   });
 
+  it.each([
+    ['video', true],
+    ['image', false],
+  ])(
+    'draws what a post shows as the %s it is, also when repeating it',
+    async (type, isVideo) => {
+      const thumbnail = `https://cdn.example/a.${type}`;
+      const { container } = await show([
+        promo('a', {
+          status: 'COMPLETED',
+          target: { caption: 'Caption a', thumbnail, isVideo, type: 'FRAME' },
+        }),
+      ]);
+
+      expect(
+        container.querySelector(isVideo ? 'video' : 'img'),
+      ).toHaveAttribute('src', thumbnail);
+      expect(container.querySelector(isVideo ? 'img' : 'video')).toBeNull();
+      await open('Caption a');
+      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+      expect(
+        await screen.findByText(`with the ${type} ${thumbnail}`),
+      ).toBeInTheDocument();
+    },
+  );
+
   describe('repeating a finished campaign', () => {
     it('opens a new promotion of the same post, to choose its budget and days', async () => {
       await show([promo('d', { status: 'COMPLETED', budgetCents: 1550 })]);
@@ -571,6 +607,7 @@ describe('CreatorPromotionsTab with campaigns', () => {
     ['PROMOTION_CONTENT_NOT_PUBLIC', /is not public/],
     ['CONTENT_UNDER_REVIEW', /being checked/],
     ['POST_NOT_FOUND', /no longer available/],
+    ['PROFILE_SUSPENDED', /the profile is suspended\. .* budget .* refunded/],
     ['PAYMENT_DISPUTED', /disputes its payment/],
   ] as const)(
     'says why a campaign that runs is shown to nobody: %s',
@@ -674,6 +711,7 @@ describe('CreatorPromotionsTab with campaigns', () => {
       ['STORY_NOT_FOUND', /the story has ended or is no longer available/],
       ['CONTENT_UNDER_REVIEW', /the story is being checked/],
       ['PROMOTION_CONTENT_NOT_PUBLIC', /not everyone can see the story/],
+      ['PROFILE_SUSPENDED', /the profile is suspended/],
       ['PAYMENT_DISPUTED', /disputes its payment/],
     ] as const)(
       'says of a story why it is shown to nobody: %s',
@@ -686,6 +724,26 @@ describe('CreatorPromotionsTab with campaigns', () => {
         expect(detail).not.toHaveTextContent(/\bpost\b/);
       },
     );
+
+    it('shows the first frame of a video with no cover, also when repeating it', async () => {
+      const video = 'https://cdn.example/s.mp4';
+      const { container } = await show([
+        ofStory({
+          status: 'CANCELLED',
+          target: { thumbnail: video, isVideo: true, type: 'STORY' },
+        }),
+      ]);
+
+      expect(container.querySelector('video')).toHaveAttribute('src', video);
+      expect(container.querySelector('img')).toBeNull();
+      await open('Campaign of a story');
+      fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+      expect(
+        await screen.findByText(
+          `promoting the story story-1 of ${video}, a video`,
+        ),
+      ).toBeInTheDocument();
+    });
 
     it('can be repeated while the story may still be shown', async () => {
       await show([ofStory({ status: 'CANCELLED' })]);

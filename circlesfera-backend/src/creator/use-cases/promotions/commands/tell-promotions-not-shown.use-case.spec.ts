@@ -160,6 +160,20 @@ describe('TellPromotionsNotShownUseCase', () => {
     ]);
   });
 
+  it('tells once that the Profile is suspended, and nothing once the suspension ends', async () => {
+    post!.profile = {
+      privacyLevel: 'PUBLIC',
+      isAccountBanned: false,
+      suspendedUntil: later(30 * MINUTE),
+    };
+    await useCase.execute(NOW);
+    await useCase.execute(later(10 * MINUTE));
+    expect(reasons()).toEqual(['PROFILE_SUSPENDED']);
+    await useCase.execute(later(30 * MINUTE));
+    expect(reasons()).toEqual(['PROFILE_SUSPENDED']);
+    expect(row).toMatchObject({ notShownReason: null, notShownTold: null });
+  });
+
   it('does not repeat a reason after a short review between', async () => {
     post!.visibility = 'PRIVATE';
     await useCase.execute(NOW);
@@ -305,6 +319,16 @@ describe('TellPromotionsNotShownUseCase', () => {
 
     it.each([
       ['PROMOTION_CONTENT_NOT_PUBLIC', { isCloseFriendsOnly: true }],
+      [
+        'PROFILE_SUSPENDED',
+        {
+          profile: {
+            privacyLevel: 'PUBLIC',
+            isAccountBanned: false,
+            suspendedUntil: later(24 * 60 * MINUTE),
+          },
+        },
+      ],
       ['STORY_NOT_FOUND', { deletedAt: NOW }],
       ['STORY_NOT_FOUND', { moderationStatus: 'REMOVED' }],
     ])(

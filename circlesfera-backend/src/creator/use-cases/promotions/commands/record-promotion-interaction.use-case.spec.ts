@@ -59,6 +59,11 @@ const fits = (row: Row, where: Row): boolean =>
     const value = row[field];
     if (wanted === null || typeof wanted !== 'object') return value === wanted;
     if (wanted.none) return !value.some((one: Row) => fits(one, wanted.none));
+    if (wanted.in || wanted.notIn)
+      return (
+        (wanted.in?.includes(value) ?? true) && !wanted.notIn?.includes(value)
+      );
+    if (wanted.not === null) return value !== null;
     if (wanted.lte) return value !== null && value <= wanted.lte;
     if (wanted.gt) return value !== null && value > wanted.gt;
     return fits(value, wanted);
@@ -79,13 +84,19 @@ const STORY = {
   scheduledStatus: 'PUBLISHED',
   isCloseFriendsOnly: false,
   profile: POST.profile,
+  stickers: [] as object[],
 };
 
 describe('RecordPromotionInteractionUseCase.recordView', () => {
   let tx: {
-    post: { findUnique: ReturnType<typeof vi.fn> };
+    post: Record<'findUnique' | 'findMany', ReturnType<typeof vi.fn>>;
     story: { findUnique: ReturnType<typeof vi.fn> };
-    user: { findUnique: ReturnType<typeof vi.fn> };
+    user: Record<'findUnique' | 'findMany', ReturnType<typeof vi.fn>>;
+    profile: { findUnique: ReturnType<typeof vi.fn> };
+    userSettings: { findUnique: ReturnType<typeof vi.fn> };
+    feedHiddenPost: { findMany: ReturnType<typeof vi.fn> };
+    feedHiddenAuthor: { findMany: ReturnType<typeof vi.fn> };
+    feedMutedKeyword: { findMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
     promotionView: { findFirst: ReturnType<typeof vi.fn> };
@@ -113,9 +124,16 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
           settings: null,
           adContextObjection: null,
         }),
+        findMany: vi.fn().mockResolvedValue([]),
       },
-      post: { findUnique: vi.fn(holding(POST)) },
+      post: { findUnique: vi.fn(holding(POST)), findMany: vi.fn() },
       story: { findUnique: vi.fn(holding(STORY)) },
+      // What the person chose to see: nothing hidden, unless a test says so.
+      profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'viewer' }) },
+      userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+      feedHiddenPost: { findMany: vi.fn().mockResolvedValue([]) },
+      feedHiddenAuthor: { findMany: vi.fn().mockResolvedValue([]) },
+      feedMutedKeyword: { findMany: vi.fn().mockResolvedValue([]) },
       promotion: { update: vi.fn() },
       // Not seen on an earlier day, unless a test says so.
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -404,6 +422,104 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       });
       expect(tx.promotion.update).not.toHaveBeenCalled();
       expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    describe('that shares a post', () => {
+      const author = {
+        ...POST.profile,
+        user: { isActive: true, isTestAccount: false },
+      };
+      const SHARED = {
+        ...POST,
+        id: 'shared',
+        profileId: 'author',
+        caption: 'By the Sea',
+        profile: author,
+      };
+      const by = (about: Row) => ({ profile: { ...author, ...about } });
+      // Its view, with the shared post as the database holds it.
+      const charged = async (about: Row) => {
+        const row = { ...SHARED, ...about };
+        tx.story.findUnique.mockImplementation(
+          holding({
+            ...STORY,
+            stickers: [{ kind: 'POST', settings: { postId: 'shared' } }],
+          }),
+        );
+        tx.post.findMany.mockImplementation(async ({ where }) =>
+          fits(row, where) ? [row] : [],
+        );
+        answers(promoted());
+        const { success } = await useCase.recordView('promo-1', VIEWER);
+        expect(tx.promotion.update).toHaveBeenCalledTimes(success ? 1 : 0);
+        // Refused, it does not use up one of the views of the day.
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(success ? 2 : 1);
+        return success;
+      };
+
+      it('is charged while the person could be shown that post for money', async () => {
+        expect(await charged({})).toBe(true);
+        expect(tx.story.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({
+            select: expect.objectContaining({
+              stickers: {
+                where: { kind: 'POST' },
+                select: { kind: true, settings: true },
+              },
+            }),
+          }),
+        );
+      });
+
+      it.each<[string, Row]>([
+        ['is looked at by staff', { moderationStatus: 'FLAGGED' }],
+        ['was not checked yet', { moderationPassedAt: null }],
+        ['became sensitive', { contentRating: 'MATURE' }],
+        [
+          'is of someone they muted',
+          by({ mutedBy: [{ muterId: 'viewer-prof', expiresAt: null }] }),
+        ],
+        [
+          'is of someone they blocked',
+          by({ blockedBy: [{ blockerId: 'viewer-prof' }] }),
+        ],
+        [
+          'is of someone who blocked them',
+          by({ blocking: [{ blockedId: 'viewer-prof' }] }),
+        ],
+        [
+          'is of an advertiser they hid',
+          by({ adsHiddenBy: [{ userId: 'viewer' }] }),
+        ],
+        [
+          'is of someone suspended',
+          by({ suspendedUntil: new Date(`${TODAY}T13:00:00Z`) }),
+        ],
+        ['is of someone banned', by({ isAccountBanned: true })],
+      ])('is not charged once that post %s', async (_, about) => {
+        expect(await charged(about)).toBe(false);
+      });
+
+      it.each([
+        ['hid that post', 'feedHiddenPost', { postId: 'shared' }],
+        ['hid its author', 'feedHiddenAuthor', { authorId: 'author' }],
+        ['muted a word of its caption', 'feedMutedKeyword', { keyword: 'sea' }],
+      ] as const)(
+        'is not charged once the person %s',
+        async (_, table, row) => {
+          tx[table].findMany.mockResolvedValue([row]);
+          expect(await charged({})).toBe(false);
+        },
+      );
+
+      // It is not available to anyone: the story says so, and nothing more.
+      it.each<[string, Row]>([
+        ['deleted', { deletedAt: new Date() }],
+        ['removed by staff', { moderationStatus: 'REMOVED' }],
+        ['kept for followers', { visibility: 'FOLLOWERS' }],
+      ])('is charged all the same once that post is %s', async (_, about) => {
+        expect(await charged(about)).toBe(true);
+      });
     });
   });
 

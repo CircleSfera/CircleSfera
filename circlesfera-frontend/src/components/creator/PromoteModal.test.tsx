@@ -131,6 +131,39 @@ describe('PromoteModal', () => {
     );
   });
 
+  it.each([
+    ['a picture', { url: '/a.jpg', type: 'image' }, 'img', '/a.jpg'],
+    ['a video', { url: '/a.mp4', type: 'video' }, 'video', '/a.mp4'],
+    [
+      'a video with a cover',
+      { url: '/a.mp4', type: 'video', thumbnailUrl: '/cover.jpg' },
+      'img',
+      '/cover.jpg',
+    ],
+  ])(
+    'draws %s as what it is, on its settings and in the list to choose from',
+    async (_what, media, tag, src) => {
+      const shown = { ...frame, media: [media] };
+      const drawn = () => {
+        const all = document.querySelectorAll('img, video');
+        expect(all).toHaveLength(1);
+        expect(all[0]?.tagName.toLowerCase()).toBe(tag);
+        expect(all[0]).toHaveAttribute('src', src);
+      };
+      vi.mocked(creatorApi.getPosts).mockResolvedValue({
+        data: { data: [shown], meta: { total: 1 } },
+      } as never);
+      await open();
+      const inList = await screen.findByRole('button', {
+        name: /Morning frame/,
+      });
+      drawn();
+      await userEvent.setup().click(inList);
+      await screen.findByRole('button', { name: 'Choose another' });
+      drawn();
+    },
+  );
+
   it('sends the chosen budget and days, the countries chosen from the list and the language', async () => {
     const user = userEvent.setup();
     await open(frame);

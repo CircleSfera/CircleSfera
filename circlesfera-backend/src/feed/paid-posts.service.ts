@@ -10,17 +10,13 @@ import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { byTurns } from '../ad-delivery/ad-turn.js';
 import { AD_VIEWER_SELECT, isAdViewer } from '../common/ads/ad-viewer.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
+import type { ViewerContent } from '../common/content/viewer-content.js';
+import { MODERATION_PASSED_STORY } from '../common/policies/removed-content.policy.js';
 import {
-  loadViewerContent,
-  matureWhere,
-  type ViewerContent,
-} from '../common/content/viewer-content.js';
-import {
-  MODERATION_PASSED_POST,
-  MODERATION_PASSED_STORY,
-} from '../common/policies/removed-content.policy.js';
-import { isTestViewerProfile } from '../common/policies/test-account.policy.js';
-import { paidAuthorFor } from '../common/promotions/paid-author.js';
+  type PaidContent,
+  paidContentFor,
+  sharesNotPaidFor,
+} from '../common/promotions/paid-content.js';
 import {
   adCountryOf,
   promotionReaches,
@@ -32,7 +28,10 @@ import {
 import { inTurn } from '../common/promotions/promotion-turn.js';
 import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { writtenOn } from '../story-stickers/story-sticker-settings.js';
+import {
+  sharedPostIds,
+  writtenOn,
+} from '../story-stickers/story-sticker-settings.js';
 import type { FeedSticker } from '../story-stickers/story-stickers.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
 
@@ -203,16 +202,16 @@ export class PaidPostsService {
     const promotions = [...promotedPosts, ...promotedStories];
     if (promotions.length === 0 && ads.length === 0) return [];
 
-    const { posts, stories, allowed, content, saysMutedWord } =
-      await this.shownTo(viewer);
+    const paidContent = await this.shownTo(viewer);
+    const { posts, stories, content, saysMutedWord } = paidContent;
     const postIds = [...promotedPosts, ...ads].map(shownIdOf);
     const readStories = async (read: LoadStories<S>) =>
-      this.withAllowedCards(
+      this.withAllowedShares(
         await read({
           ...stories,
           id: { in: promotedStories.map(shownIdOf) },
         }),
-        allowed,
+        paidContent,
       );
     const [loadedPosts, loadedStories] = await Promise.all([
       postIds.length > 0
@@ -344,73 +343,41 @@ export class PaidPostsService {
   // again, nor one its author deleted, archived or keeps from everyone since,
   // nor a story that ended or that this person has in their own tray.
   private async shownTo({ profileId, userId }: AdViewer) {
-    const [content, hidden, isTestAccount] = await Promise.all([
-      loadViewerContent(this.prisma, profileId),
-      this.feedPreferences.getFilterSets(profileId),
-      isTestViewerProfile(this.prisma, profileId),
-    ]);
-    // Their types are written out: a field these do not have would make the
-    // whole list fail, and the call alone does not check it.
     const now = new Date();
-    const shownFor = paidAuthorFor({ userId, profileId }, now);
-    const author = {
-      ...shownFor,
-      user: { ...shownFor.user, isTestAccount },
-    } satisfies Prisma.ProfileWhereInput;
-    // Moderation passed it, and it is not one that would show blurred: it
-    // would be paid for unseen.
-    const allowed = {
-      ...MODERATION_PASSED_POST,
-      ...matureWhere({
-        ...content,
-        allowMature: content.allowMature && !content.blurSensitiveContent,
-      }),
-    } satisfies Prisma.PostWhereInput;
-    const posts = {
-      ...allowed,
-      id: { notIn: hidden.hiddenPostIds },
-      profileId: { notIn: hidden.hiddenAuthorIds },
-      visibility: 'PUBLIC',
-      profile: author,
-    } satisfies Prisma.PostWhereInput;
+    const paid = await paidContentFor(
+      this.prisma,
+      { userId, profileId },
+      now,
+      this.feedPreferences.getFilterSets(profileId),
+    );
     const stories = {
       ...MODERATION_PASSED_STORY,
       scheduledStatus: 'PUBLISHED',
       isCloseFriendsOnly: false,
       expiresAt: { gt: now },
-      profileId: { notIn: hidden.hiddenAuthorIds },
+      profileId: { notIn: paid.hiddenAuthorIds },
       profile: {
-        ...author,
+        ...paid.author,
         // The stories of who they follow are in their tray already.
         followers: { none: { followerId: profileId, status: 'ACCEPTED' } },
       },
     } satisfies Prisma.StoryWhereInput;
-    const saysMutedWord = (words: string) =>
-      hidden.mutedKeywords.some((word) => words.toLowerCase().includes(word));
-    return { posts, stories, allowed, content, saysMutedWord };
+    return { ...paid, stories };
   }
 
-  // Of these stories, those that show no post this person may not be shown for
-  // money: its card is part of what is paid for. One whose post is gone shows
-  // only that it is not available, so it says nothing against the story.
-  private async withAllowedCards<S extends ListedStory>(
+  // Of these stories, those that share no post this person may not be shown
+  // for money.
+  private async withAllowedShares<S extends ListedStory>(
     stories: S[],
-    allowed: Prisma.PostWhereInput,
+    paid: PaidContent,
   ): Promise<S[]> {
-    const cardsOf = ({ stickers }: ListedStory) =>
-      stickers.flatMap(({ kind, settings }) => {
-        const card = settings.post as { id: string } | null | undefined;
-        return kind === 'POST' && card ? [card.id] : [];
-      });
-    const ids = stories.flatMap(cardsOf);
-    if (ids.length === 0) return stories;
-    const found = await this.prisma.post.findMany({
-      where: { ...allowed, id: { in: ids } },
-      select: { id: true },
-    });
-    const fine = new Set(found.map(({ id }) => id));
-    return stories.filter((story) =>
-      cardsOf(story).every((id) => fine.has(id)),
+    const refused = await sharesNotPaidFor(
+      this.prisma,
+      sharedPostIds(stories.flatMap(({ stickers }) => stickers)),
+      paid,
+    );
+    return stories.filter(
+      ({ stickers }) => !sharedPostIds(stickers).some((id) => refused.has(id)),
     );
   }
 

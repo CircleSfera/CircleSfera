@@ -7,6 +7,10 @@ import {
 } from '../../../../common/constants/promotion.constants.js';
 import { paidAuthorFor } from '../../../../common/promotions/paid-author.js';
 import {
+  paidContentFor,
+  sharesNotPaidFor,
+} from '../../../../common/promotions/paid-content.js';
+import {
   PROMOTABLE_POST_SELECT,
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
@@ -21,6 +25,7 @@ import {
   utcDay,
 } from '../../../../common/promotions/promotion-pacing.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { sharedPostIds } from '../../../../story-stickers/story-sticker-settings.js';
 
 @Injectable()
 export class RecordPromotionInteractionUseCase {
@@ -34,7 +39,8 @@ export class RecordPromotionInteractionUseCase {
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
   // payment the bank disputes, whose post or story is no longer shown, whose
-  // author they would not be shown any more or that is no longer aimed at them.
+  // author, or a post it shares, they would not be shown any more, or that is
+  // no longer aimed at them.
   async recordView(
     promotionId: string,
     // The person, who is counted, and the Profile they are on: blocks and mutes
@@ -219,7 +225,8 @@ export class RecordPromotionInteractionUseCase {
   }
 
   // Whether the post or story is still shown to the person: one that may be
-  // promoted, of an author they may still be shown for money.
+  // promoted, of an author they may still be shown for money. So is any post
+  // the story shares.
   private async isStillShown(
     tx: Prisma.TransactionClient,
     { targetType, targetId }: { targetType: string; targetId: string },
@@ -230,9 +237,23 @@ export class RecordPromotionInteractionUseCase {
     if (targetType === 'STORY') {
       const story = await tx.story.findUnique({
         where,
-        select: PROMOTABLE_STORY_SELECT,
+        select: {
+          ...PROMOTABLE_STORY_SELECT,
+          stickers: {
+            where: { kind: 'POST' },
+            select: { kind: true, settings: true },
+          },
+        },
       });
-      return !whyStoryNotPromotable(story, now);
+      if (!story || whyStoryNotPromotable(story, now)) return false;
+      const shared = sharedPostIds(story.stickers);
+      if (shared.length === 0) return true;
+      const refused = await sharesNotPaidFor(
+        tx,
+        shared,
+        await paidContentFor(tx, viewer, now),
+      );
+      return refused.size === 0;
     }
     const post = await tx.post.findUnique({
       where,

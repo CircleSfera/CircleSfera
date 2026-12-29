@@ -10,7 +10,7 @@ import {
 } from './promotable-story.js';
 
 export type NotShownReason =
-  NotPromotable | StoryNotPromotable | 'PAYMENT_DISPUTED';
+  NotPromotable | StoryNotPromotable | 'PROFILE_SUSPENDED' | 'PAYMENT_DISPUTED';
 
 // Kept on one whose payment arrives when it is already rejected or cancelled:
 // it is never shown, and all of the payment goes back.
@@ -29,7 +29,9 @@ export type Promoted = {
  * Why a promotion that runs, or is paused, is shown to nobody, or null when
  * nothing keeps it from being shown. A payment the bank disputes comes first:
  * it stops it whatever it promotes. Only a post or a story says more: a
- * Profile is not promoted any more.
+ * Profile is not promoted any more. The suspension of its author is said once
+ * nothing about the post or story itself keeps it from being shown, as it ends
+ * by itself.
  */
 export function whyNotShown(
   promotion: { targetType: string; disputedAt: Date | null },
@@ -37,8 +39,18 @@ export function whyNotShown(
   now = new Date(),
 ): NotShownReason | null {
   if (promotion.disputedAt) return 'PAYMENT_DISPUTED';
-  if (promotion.targetType === 'POST') return whyNotPromotable(post);
+  if (promotion.targetType === 'POST')
+    return whyNotPromotable(post) ?? whileSuspended(post, now);
   if (promotion.targetType === 'STORY')
-    return whyStoryNotPromotable(story, now);
+    return whyStoryNotPromotable(story, now) ?? whileSuspended(story, now);
   return null;
+}
+
+// A suspension that has ended says nothing.
+function whileSuspended(
+  promoted: PromotablePost | PromotableStory | null | undefined,
+  now: Date,
+): 'PROFILE_SUSPENDED' | null {
+  const until = promoted?.profile.suspendedUntil;
+  return until && until > now ? 'PROFILE_SUSPENDED' : null;
 }

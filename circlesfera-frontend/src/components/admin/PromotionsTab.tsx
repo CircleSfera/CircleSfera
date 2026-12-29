@@ -249,6 +249,10 @@ export default function PromotionsTab({ onToast }: Props) {
                           promo.target?.media?.[0]?.url ||
                           promo.target?.url
                         }
+                        video={
+                          promo.target?.media?.[0]?.type === 'video' &&
+                          !promo.target.media[0].thumbnailUrl
+                        }
                         shape={
                           promo.targetType === 'STORY'
                             ? 'STORY'

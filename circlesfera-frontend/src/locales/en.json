@@ -3047,6 +3047,7 @@
       "open_this": "Open the campaign: {{name}}",
       "not_shown": {
         "PAYMENT_DISPUTED": "It is not being shown to anyone, because the bank disputes its payment. It will show again if the payment stands. If it has ended by then, the budget it has not used is refunded. If the bank gives the money back, the campaign ends.",
+        "PROFILE_SUSPENDED": "It is not being shown to anyone, because the profile is suspended. It will show again when the suspension ends, if the campaign has not ended by then. If you cancel the campaign, the budget it has not used is refunded.",
         "state": "Not showing",
         "POST_NOT_FOUND": "It is not being shown to anyone, because the post is no longer available. If you cancel the campaign, the budget it has not used is refunded.",
         "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the post is being checked. It will show again once that is done.",

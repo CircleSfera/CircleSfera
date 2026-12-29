@@ -52,11 +52,16 @@ interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
 }
 
-function Thumbnail({ url, type }: { url?: string; type?: string | null }) {
+// The first picture of a post. A video with no cover shows its first frame.
+function PostThumbnail({ post }: { post: CreatorPost | Post | null }) {
+  const first:
+    | { url: string; thumbnailUrl?: string | null; type?: string }
+    | undefined = post?.media?.[0];
   return (
     <MediaThumb
-      src={url}
-      shape={postThumbShape(type)}
+      src={first?.thumbnailUrl || first?.url}
+      video={first?.type === 'video' && !first.thumbnailUrl}
+      shape={postThumbShape(post?.type)}
       fallback={<ImageIcon size={18} aria-hidden />}
     />
   );
@@ -246,7 +251,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
                 fallback={<ImageIcon size={18} aria-hidden />}
               />
             ) : (
-              <Thumbnail url={chosen?.media?.[0]?.url} type={chosen?.type} />
+              <PostThumbnail post={chosen} />
             )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-white truncate">
@@ -476,7 +481,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
                 onClick={() => setChosen(item)}
                 className="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
               >
-                <Thumbnail url={item.media?.[0]?.url} type={item.type} />
+                <PostThumbnail post={item} />
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-medium text-white truncate">
                     {titleOf(item)}

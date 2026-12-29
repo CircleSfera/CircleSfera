@@ -274,6 +274,11 @@ describe('PromotionsTab', () => {
     expect(
       within(rowOf('@brand_s')).getByText('Story · €25.50 · 12,000 reach'),
     ).toBeInTheDocument();
+    // With no cover, its first frame: a video is not drawn as a picture.
+    expect(rowOf('@brand_s').querySelector('video')).toHaveAttribute(
+      'src',
+      'https://media.test/s.mp4',
+    );
 
     fireEvent.click(rowOf('@brand_s'));
     let open = detail();

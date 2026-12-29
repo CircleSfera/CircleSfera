@@ -67,6 +67,8 @@ const NOT_SHOWN = {
       'the post or the profile is not public. Make them public and it will be shown again, or cancel the campaign and the budget it did not use goes back to you.',
     CONTENT_UNDER_REVIEW:
       'we are reviewing the post. It will be shown again if it passes before the campaign ends.',
+    PROFILE_SUSPENDED:
+      'the profile is suspended. It will be shown again when the suspension ends, if the campaign has not ended by then. If you cancel the campaign, the budget it did not use goes back to you.',
     PAYMENT_DISPUTED:
       'the bank is disputing its payment. If the payment stands, the campaign can go on or, if it has ended by then, the budget it did not use goes back to you.',
     PAID_ONCE_ENDED:
@@ -81,6 +83,8 @@ const NOT_SHOWN = {
       'la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y te devolvemos el presupuesto que no se ha usado.',
     CONTENT_UNDER_REVIEW:
       'estamos revisando la publicación. Volverá a mostrarse si pasa la revisión antes de que acabe la campaña.',
+    PROFILE_SUSPENDED:
+      'el perfil está suspendido. Volverá a mostrarse cuando acabe la suspensión, si la campaña no ha acabado para entonces. Si cancelas la campaña, te devolvemos el presupuesto que no se ha usado.',
     PAYMENT_DISPUTED:
       'el banco tiene su pago en disputa. Si el pago se mantiene, la campaña podrá seguir o, si para entonces ya ha acabado, te devolvemos el presupuesto que no se ha usado.',
     PAID_ONCE_ENDED:

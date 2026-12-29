@@ -16,6 +16,7 @@ import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { setAsideMark } from '../common/policies/set-aside.policy.js';
+import { paidAuthorFor } from '../common/promotions/paid-author.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoriesService } from '../stories/stories.service.js';
@@ -1751,8 +1752,10 @@ describe('FeedService', () => {
           watching = [] as string[],
           user = {} as object,
           stories = (ids: string[]): object[] => ids.map((id) => trayStory(id)),
-          // The posts shared to stories that may be shown for money.
-          allowedCards = [] as string[],
+          // The posts shared to stories that are open to anyone, and those that
+          // may be shown for money with their caption.
+          openPosts = [] as string[],
+          allowedPosts = {} as Record<string, string | null>,
           // What cannot be read.
           failing = '' as
             | ''
@@ -1791,7 +1794,7 @@ describe('FeedService', () => {
             .mockImplementationOnce(() => read('promotions', () => promotions));
           mockPrismaService.post.findMany
             .mockClear()
-            .mockImplementation(({ where: { AND, id } }) =>
+            .mockImplementation(({ where: { AND, id, moderationStatus } }) =>
               AND
                 ? read('posts', () =>
                     ads.map(({ postId }) => ({
@@ -1801,23 +1804,29 @@ describe('FeedService', () => {
                     })),
                   )
                 : read('cards', () =>
-                    allowedCards
-                      .filter((card) => id.in.includes(card))
-                      .map((card) => ({ id: card })),
+                    (moderationStatus.in
+                      ? openPosts
+                      : Object.keys(allowedPosts)
+                    )
+                      .filter((shared) => id.in.includes(shared))
+                      .map((shared) => ({
+                        id: shared,
+                        caption: allowedPosts[shared],
+                      })),
                   ),
             );
           return service.betweenStories('viewer-prof', places, watching);
         }
-        // A sticker sharing a post, with its card or without it once it is
-        // gone.
-        const sharing = (postId: string, hasCard = true) => ({
-          stickers: [
-            {
-              kind: 'POST',
-              settings: { postId, post: hasCard ? { id: postId } : null },
-            },
-          ],
+        // A sticker sharing a post, with no card: whoever its author blocked
+        // is given none, and the post is looked at all the same.
+        const sharing = (postId: string) => ({
+          stickers: [{ kind: 'POST', settings: { postId, post: null } }],
         });
+        // What is asked of the shared posts to be shown for money.
+        const askedOfShared = () =>
+          mockPrismaService.post.findMany.mock.calls
+            .map(([{ where }]) => where)
+            .find(({ moderationStatus }) => moderationStatus === 'VISIBLE');
         const idsOf = (given: any[]) =>
           given.map(({ promotionId, ad }) => promotionId ?? ad.id);
 
@@ -2011,7 +2020,8 @@ describe('FeedService', () => {
                 promotions: [promo('p')],
                 ads: [adOf('a')],
                 stories: ([id]) => [trayStory(id!, sharing('fine'))],
-                allowedCards: ['fine'],
+                openPosts: ['fine'],
+                allowedPosts: { fine: null },
                 failing,
               });
               expect(idsOf(given)).toEqual(ids);
@@ -2025,35 +2035,60 @@ describe('FeedService', () => {
           },
         );
 
-        it('gives none that shows a post not to be shown for money, and its place goes to the next', async () => {
+        it('gives none that shares a post not to be shown for money, and its place goes to the next', async () => {
+          mockFeedPreferences.getFilterSets.mockResolvedValue({
+            hiddenPostIds: ['hidden-post'],
+            hiddenAuthorIds: ['hidden-author'],
+            mutedKeywords: ['spoiler'],
+          });
           const shared: Record<string, object> = {
             'story-of-not': sharing('not-allowed'),
+            'story-of-muted': sharing('with-muted-word'),
             'story-of-fine': sharing('allowed'),
-            // Its card says only that the post is not available.
-            'story-of-gone': sharing('gone', false),
+            // Open to nobody: the story says only that it is not available.
+            'story-of-gone': sharing('gone'),
           };
           const asked = {
-            promotions: [promo('not'), promo('fine'), promo('gone')],
+            promotions: ['not', 'muted', 'fine', 'gone'].map((id) => promo(id)),
             stories: (ids: string[]) =>
               ids.map((id) => trayStory(id, shared[id])),
-            allowedCards: ['allowed'],
+            openPosts: ['not-allowed', 'with-muted-word', 'allowed'],
+            allowedPosts: { 'with-muted-word': 'A Spoiler', allowed: null },
           };
           const given = await between(asked);
           expect(idsOf(given).sort()).toEqual(['fine', 'gone']);
           expect(await between({ ...asked, places: 2 })).toHaveLength(2);
 
-          const { where } =
-            mockPrismaService.post.findMany.mock.calls.at(-1)?.[0] ?? {};
-          // Passed by moderation and not sensitive, as one promoted itself.
+          // All that is asked of a post promoted by itself.
+          const where = askedOfShared();
           expect(where).toEqual({
-            id: { in: expect.any(Array) },
+            id: { in: expect.any(Array), notIn: ['hidden-post'] },
             contentRating: 'GENERAL',
             moderationStatus: 'VISIBLE',
             moderationPassedAt: { not: null },
             deletedAt: null,
             archivedAt: null,
+            visibility: 'PUBLIC',
+            profileId: { notIn: ['hidden-author'] },
+            profile: {
+              ...paidAuthorFor(
+                { userId: 'viewer-user', profileId: 'viewer-prof' },
+                TODAY,
+              ),
+              user: { isActive: true, isTestAccount: false },
+            },
           });
-          expect(where.id.in.sort()).toEqual(['allowed', 'not-allowed']);
+          expect(where.id.in.sort()).toEqual([
+            'allowed',
+            'gone',
+            'not-allowed',
+            'with-muted-word',
+          ]);
+          mockFeedPreferences.getFilterSets.mockResolvedValue({
+            hiddenPostIds: [],
+            hiddenAuthorIds: [],
+            mutedKeywords: [],
+          });
         });
 
         it.each([
@@ -2071,8 +2106,7 @@ describe('FeedService', () => {
               promotions: [promo('p')],
               stories: ([id]) => [trayStory(id!, sharing('shared'))],
             });
-            const { where } =
-              mockPrismaService.post.findMany.mock.calls.at(-1)?.[0] ?? {};
+            const where = askedOfShared();
             expect(where.id.in).toEqual(['shared']);
             expect(where.contentRating).toBe(isAllowed ? undefined : 'GENERAL');
           },

@@ -84,10 +84,11 @@ export type NotPromotable =
   | typeof LONGER_THAN_STORY;
 
 // Why a promotion that runs is shown to nobody: its post or its story cannot
-// be promoted now, or the bank disputes its payment.
+// be promoted now, its Profile is suspended, or the bank disputes its payment.
 export const NOT_SHOWN = [
   ...NOT_PROMOTABLE,
   'STORY_NOT_FOUND',
+  'PROFILE_SUSPENDED',
   'PAYMENT_DISPUTED',
 ] as const;
 export type NotShown = (typeof NOT_SHOWN)[number];
@@ -125,6 +126,8 @@ export interface CreatorPromotion {
   target?: {
     caption?: string | null;
     thumbnail?: string | null;
+    // The thumbnail is the video itself: its first frame shows.
+    isVideo?: boolean;
     type?: string;
   } | null;
 }

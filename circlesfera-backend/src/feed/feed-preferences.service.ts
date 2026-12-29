@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  type FeedFilters,
+  loadFeedFilters,
+} from '../common/content/feed-filters.js';
+import {
   decodeKeysetCursor,
   encodeKeysetCursor,
   type KeysetCursor,
@@ -257,26 +261,7 @@ export class FeedPreferencesService {
   }
 
   // IDs / keywords used by feed SQL filters.
-  async getFilterSets(profileId: string) {
-    const [hiddenPosts, hiddenAuthors, mutedKeywords] = await Promise.all([
-      this.prisma.feedHiddenPost.findMany({
-        where: { profileId },
-        select: { postId: true },
-      }),
-      this.prisma.feedHiddenAuthor.findMany({
-        where: { profileId },
-        select: { authorId: true },
-      }),
-      this.prisma.feedMutedKeyword.findMany({
-        where: { profileId },
-        select: { keyword: true },
-      }),
-    ]);
-
-    return {
-      hiddenPostIds: hiddenPosts.map((p) => p.postId),
-      hiddenAuthorIds: hiddenAuthors.map((a) => a.authorId),
-      mutedKeywords: mutedKeywords.map((k) => k.keyword),
-    };
+  async getFilterSets(profileId: string): Promise<FeedFilters> {
+    return loadFeedFilters(this.prisma, profileId);
   }
 }

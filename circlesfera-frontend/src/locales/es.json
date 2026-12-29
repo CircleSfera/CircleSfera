@@ -3047,6 +3047,7 @@
       "open_this": "Abrir la campaña: {{name}}",
       "not_shown": {
         "PAYMENT_DISPUTED": "Ahora no se muestra a nadie, porque el banco tiene el pago en disputa. Volverá a mostrarse si el pago se mantiene. Si para entonces ya ha terminado, se te devuelve el presupuesto que no se ha usado. Si el banco devuelve el dinero, la campaña termina.",
+        "PROFILE_SUSPENDED": "Ahora no se muestra a nadie, porque el perfil está suspendido. Volverá a mostrarse cuando acabe la suspensión, si la campaña no ha terminado para entonces. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
         "state": "Sin mostrarse",
         "POST_NOT_FOUND": "Ahora no se muestra a nadie, porque la publicación ya no está disponible. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
         "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la publicación se está revisando. Volverá a mostrarse en cuanto termine.",

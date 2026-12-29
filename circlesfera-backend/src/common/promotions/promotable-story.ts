@@ -10,7 +10,13 @@ export const PROMOTABLE_STORY_SELECT = {
   expiresAt: true,
   scheduledStatus: true,
   isCloseFriendsOnly: true,
-  profile: { select: { privacyLevel: true, isAccountBanned: true } },
+  profile: {
+    select: {
+      privacyLevel: true,
+      isAccountBanned: true,
+      suspendedUntil: true,
+    },
+  },
 } as const satisfies Prisma.StorySelect;
 
 export type PromotableStory = Prisma.StoryGetPayload<{

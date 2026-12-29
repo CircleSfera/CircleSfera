@@ -110,13 +110,26 @@ describe('renderNotice', () => {
     },
   );
 
-  it('says of a promoted story, as of any other, that its payment is disputed', () => {
+  it.each(['PAYMENT_DISPUTED', 'PROFILE_SUSPENDED'] as const)(
+    'says of a promoted story the same as of a post: %s',
+    (reason) => {
+      const notice = { key: 'promotion_not_shown', reason } as const;
+      expect(renderNotice('en', { ...notice, ofStory: true })).toBe(
+        renderNotice('en', notice),
+      );
+    },
+  );
+
+  it('says of a suspended Profile when its campaign is shown again, and what cancelling gives back', () => {
     const notice = {
       key: 'promotion_not_shown',
-      reason: 'PAYMENT_DISPUTED',
+      reason: 'PROFILE_SUSPENDED',
     } as const;
-    expect(renderNotice('en', { ...notice, ofStory: true })).toBe(
-      renderNotice('en', notice),
+    expect(renderNotice('en', notice)).toMatch(
+      /the profile is suspended\. It will be shown again when the suspension ends, if .* cancel .* goes back to you/,
+    );
+    expect(renderNotice('es', notice)).toMatch(
+      /el perfil está suspendido\. Volverá a mostrarse cuando acabe la suspensión, si .* cancelas .* te devolvemos/,
     );
   });
 

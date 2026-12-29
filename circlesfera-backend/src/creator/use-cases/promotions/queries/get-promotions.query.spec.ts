@@ -56,9 +56,57 @@ describe('GetPromotionsQuery', () => {
       target: {
         caption: 'Hello',
         thumbnail: 'https://cdn.example/1.jpg',
+        isVideo: false,
         type: 'POST',
       },
     });
+  });
+
+  it('gives the cover of a video, or says that what it gives is the video itself', async () => {
+    const video = (thumbnailUrl: string | null) =>
+      post({
+        media: [
+          { url: 'https://cdn.example/1.mp4', type: 'video', thumbnailUrl },
+        ],
+      });
+    const cover = 'https://cdn.example/cover.jpg';
+    expect((await listed('ACTIVE', video(cover))).target).toMatchObject({
+      thumbnail: cover,
+      isVideo: false,
+    });
+    expect((await listed('ACTIVE', video(null))).target).toMatchObject({
+      thumbnail: 'https://cdn.example/1.mp4',
+      isVideo: true,
+    });
+    expect((await listed('ACTIVE', post({ media: [] }))).target).toMatchObject({
+      thumbnail: null,
+      isVideo: false,
+    });
+  });
+
+  it('says that its Profile is suspended while it runs, until the suspension ends', async () => {
+    const until = (ms: number) =>
+      post({
+        profile: {
+          privacyLevel: 'PUBLIC',
+          suspendedUntil: new Date(Date.now() + ms),
+        },
+      });
+    expect((await listed('ACTIVE', until(60_000))).notShown).toBe(
+      'PROFILE_SUSPENDED',
+    );
+    expect((await listed('ACTIVE', until(-60_000))).notShown).toBeNull();
+    // Its buyer stopped it: that is all there is to say.
+    expect((await listed('PAUSED', until(60_000))).notShown).toBeNull();
+    expect(prisma.post.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          profile: {
+            select: expect.objectContaining({ suspendedUntil: true }),
+          },
+        }),
+      }),
+    );
   });
 
   describe('of a story', () => {
@@ -73,6 +121,7 @@ describe('GetPromotionsQuery', () => {
       isCloseFriendsOnly: false,
       profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
       url: 'https://cdn.example/1.mp4',
+      mediaType: 'video',
       thumbnailUrl: 'https://cdn.example/1.jpg',
       ...over,
     });
@@ -85,22 +134,30 @@ describe('GetPromotionsQuery', () => {
       return (await query.execute('buyer')).data[0];
     };
 
-    it('gives its cover, or its picture without one', async () => {
+    it('gives its cover, or its picture or video without one', async () => {
       expect(await listedStory('ACTIVE', story())).toMatchObject({
         notShown: null,
         target: {
           caption: null,
           thumbnail: 'https://cdn.example/1.jpg',
+          isVideo: false,
           type: 'STORY',
         },
       });
       const picture = story({
         url: 'https://cdn.example/2.jpg',
+        mediaType: 'image',
         thumbnailUrl: null,
       });
-      expect((await listedStory('ACTIVE', picture)).target?.thumbnail).toBe(
-        'https://cdn.example/2.jpg',
-      );
+      expect((await listedStory('ACTIVE', picture)).target).toMatchObject({
+        thumbnail: 'https://cdn.example/2.jpg',
+        isVideo: false,
+      });
+      const video = story({ thumbnailUrl: null });
+      expect((await listedStory('ACTIVE', video)).target).toMatchObject({
+        thumbnail: 'https://cdn.example/1.mp4',
+        isVideo: true,
+      });
     });
 
     it.each([
@@ -119,6 +176,16 @@ describe('GetPromotionsQuery', () => {
         'staff look at it',
         story({ moderationStatus: 'FLAGGED' }),
         'CONTENT_UNDER_REVIEW',
+      ],
+      [
+        'its Profile is suspended',
+        story({
+          profile: {
+            privacyLevel: 'PUBLIC',
+            suspendedUntil: new Date(Date.now() + HOUR),
+          },
+        }),
+        'PROFILE_SUSPENDED',
       ],
     ])(
       'says why it is shown to nobody while it runs: %s',

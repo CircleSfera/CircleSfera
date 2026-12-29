@@ -52,6 +52,9 @@ export class GetPromotionsQuery {
         let target: {
           caption?: string | null;
           thumbnail?: string | null;
+          // The thumbnail is the video itself, which has no cover: it cannot
+          // be drawn as a picture.
+          isVideo?: boolean;
           type?: string;
         } | null = null;
         let promoted: Promoted = {};
@@ -63,14 +66,19 @@ export class GetPromotionsQuery {
               ...PROMOTABLE_POST_SELECT,
               caption: true,
               type: true,
-              media: { take: 1, select: { url: true, type: true } },
+              media: {
+                take: 1,
+                select: { url: true, thumbnailUrl: true, type: true },
+              },
             },
           });
           promoted = { post };
           if (post) {
+            const media = post.media[0];
             target = {
               caption: post.caption,
-              thumbnail: post.media?.[0]?.url || null,
+              thumbnail: media?.thumbnailUrl || media?.url || null,
+              isVideo: media?.type === 'video' && !media.thumbnailUrl,
               type: post.type,
             };
           }
@@ -81,13 +89,15 @@ export class GetPromotionsQuery {
               ...PROMOTABLE_STORY_SELECT,
               url: true,
               thumbnailUrl: true,
+              mediaType: true,
             },
           });
           promoted = { story };
           if (story) {
             target = {
               caption: null,
-              thumbnail: story.thumbnailUrl ?? story.url,
+              thumbnail: story.thumbnailUrl || story.url,
+              isVideo: story.mediaType === 'video' && !story.thumbnailUrl,
               type: 'STORY',
             };
           }
