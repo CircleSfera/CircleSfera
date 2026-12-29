@@ -103,6 +103,12 @@ describe('PushController', () => {
     );
   });
 
+  it('limits how often a browser is saved', () => {
+    const { subscribe } = PushController.prototype;
+    expect(Reflect.getMetadata('THROTTLER:LIMITshort', subscribe)).toBe(10);
+    expect(Reflect.getMetadata('THROTTLER:TTLshort', subscribe)).toBe(60_000);
+  });
+
   it('takes off a device of the person signed in only', async () => {
     mockService.unsubscribe.mockResolvedValue({ ok: true });
 

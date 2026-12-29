@@ -6,12 +6,15 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as webpush from 'web-push';
-import { SsrfBlockedError } from '../common/utils/ssrf.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApnsSender } from './apns.sender.js';
 import type { SubscribePushDto } from './dto/subscribe.dto.js';
 import type { SubscribeNativeDto } from './dto/subscribe-native.dto.js';
-import { leadsToPublicHost, pushHost, sendToBrowser } from './push-endpoint.js';
+import {
+  maySavePushEndpoint,
+  pushHost,
+  sendToBrowser,
+} from './push-endpoint.js';
 import { PUSH_GROUP_COLUMN, type PushGroup } from './push-groups.js';
 
 const endpointRefused = () =>
@@ -48,7 +51,7 @@ export class PushService {
   // for as long as the address does. The address alone moves nothing.
   async subscribe(userId: string, dto: SubscribePushDto) {
     const { endpoint } = dto;
-    if (!(await leadsToPublicHost(endpoint))) throw endpointRefused();
+    if (!(await maySavePushEndpoint(endpoint))) throw endpointRefused();
     const { p256dh, auth } = dto.keys;
     const save = () =>
       this.prisma.pushSubscription.upsert({
@@ -125,43 +128,27 @@ export class PushService {
 
     const results = await Promise.allSettled(
       subscriptions.map(async (sub) => {
-        try {
-          await sendToBrowser(
-            {
-              endpoint: sub.endpoint,
-              keys: {
-                p256dh: sub.p256dh,
-                auth: sub.auth,
-              },
+        // Only the host is written to the log, and of an error what it says.
+        const host = pushHost(sub.endpoint);
+        const stands = await sendToBrowser(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.p256dh,
+              auth: sub.auth,
             },
-            JSON.stringify(payload),
-          );
-        } catch (error: unknown) {
-          // One that expired, or whose address is not that of a public push
-          // service, is removed. After any other failure it stays, also when
-          // its name could not be resolved: that may pass. Only the host is
-          // written, and of the error only what it says: the error itself
-          // names the whole address.
-          const { statusCode, message } = error as {
-            statusCode?: number;
-            message?: string;
-          };
-          const host = pushHost(sub.endpoint);
-          if (
-            statusCode === 404 ||
-            statusCode === 410 ||
-            error instanceof SsrfBlockedError
-          ) {
-            await this.prisma.pushSubscription.deleteMany({
-              where: { endpoint: sub.endpoint },
-            });
-            this.logger.log(`Removed a push subscription of ${host}`);
-          } else {
-            this.logger.error(
-              `Failed to send push to ${host}: ${statusCode ?? message}`,
-            );
-          }
-        }
+          },
+          JSON.stringify(payload),
+        ).catch((error: Error) => {
+          // It stays: what failed may pass.
+          this.logger.error(`Failed to send push to ${host}: ${error.message}`);
+          return true;
+        });
+        if (stands) return;
+        await this.prisma.pushSubscription.deleteMany({
+          where: { endpoint: sub.endpoint },
+        });
+        this.logger.log(`Removed a push subscription of ${host}`);
       }),
     );
 

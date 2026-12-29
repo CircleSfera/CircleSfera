@@ -124,6 +124,54 @@ describe('usePushNotifications (web)', () => {
     });
   });
 
+  it('leaves the browser with no subscription when it could not be saved', async () => {
+    // The browser keeps its subscription until it is undone, across reloads.
+    let held: object | null = null;
+    const subscription = {
+      endpoint: 'https://push.example.com/abc',
+      toJSON: () => ({}),
+      unsubscribe: vi.fn(async () => {
+        held = null;
+        return true;
+      }),
+    };
+    mockPushManager.getSubscription.mockImplementation(async () => held);
+    mockPushManager.subscribe.mockImplementation(async () => {
+      held = subscription;
+      return subscription;
+    });
+    vi.mocked(api.get).mockResolvedValue({
+      data: { publicKey: 'AQIDBA==' },
+    } as never);
+    const failure = new Error('not saved');
+    vi.mocked(api.post).mockRejectedValueOnce(failure);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const first = renderHook(() => usePushNotifications());
+    await waitFor(() => expect(first.result.current.isSupported).toBe(true));
+    let ok = true;
+    await act(async () => {
+      ok = await first.result.current.requestPermission();
+    });
+
+    expect(ok).toBe(false);
+    expect(first.result.current.isSubscribed).toBe(false);
+    expect(logged).toHaveBeenCalledWith(
+      'Failed to subscribe to push notifications',
+      failure,
+    );
+
+    // The page is loaded again, by whoever is signed in then.
+    first.unmount();
+    mockPushManager.getSubscription.mockClear();
+    const { result } = renderHook(() => usePushNotifications());
+    await waitFor(() =>
+      expect(mockPushManager.getSubscription).toHaveBeenCalled(),
+    );
+    await act(async () => undefined);
+    expect(result.current.isSubscribed).toBe(false);
+  });
+
   it('returns false when the user denies notification permission', async () => {
     vi.mocked(window.Notification.requestPermission).mockResolvedValueOnce(
       'denied',

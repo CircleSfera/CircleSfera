@@ -4,10 +4,10 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { PushService } from '../src/push/push.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
-// No name is looked up here: every address leads to a public host.
+// No name is looked up here: every address may be saved.
 vi.mock('../src/push/push-endpoint.js', async (actual) => ({
   ...(await actual<typeof import('../src/push/push-endpoint.js')>()),
-  leadsToPublicHost: async () => true,
+  maySavePushEndpoint: async () => true,
 }));
 
 // Whose a saved address is, only the database can tell.

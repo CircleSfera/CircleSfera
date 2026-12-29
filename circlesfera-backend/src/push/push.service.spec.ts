@@ -1,4 +1,3 @@
-import { Agent } from 'node:https';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -8,17 +7,15 @@ import { SsrfBlockedError } from '../common/utils/ssrf.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApnsSender } from './apns.sender.js';
 import { PushService } from './push.service.js';
-import { leadsToPublicHost } from './push-endpoint.js';
+import { maySavePushEndpoint, sendToBrowser } from './push-endpoint.js';
 
-vi.mock('web-push', () => ({
-  setVapidDetails: vi.fn(),
-  sendNotification: vi.fn(),
-}));
+vi.mock('web-push', () => ({ setVapidDetails: vi.fn() }));
 
-// Every name leads to a public host unless a test says so.
+// Every address may be saved and takes a notice, unless a test says so.
 vi.mock('./push-endpoint.js', async (actual) => ({
   ...(await actual<typeof import('./push-endpoint.js')>()),
-  leadsToPublicHost: vi.fn(async () => true),
+  maySavePushEndpoint: vi.fn(async () => true),
+  sendToBrowser: vi.fn(async () => true),
 }));
 
 describe('PushService', () => {
@@ -115,13 +112,13 @@ describe('PushService', () => {
       keys: { p256dh: 'key_p256dh', auth: 'key_auth' },
     };
 
-    it('saves no address that leads to a private host', async () => {
-      vi.mocked(leadsToPublicHost).mockResolvedValueOnce(false);
+    it('saves no address that is not allowed', async () => {
+      vi.mocked(maySavePushEndpoint).mockResolvedValueOnce(false);
       await expect(service.subscribe('user-1', dto)).rejects.toMatchObject({
         status: 400,
         message: 'PUSH_ENDPOINT_NOT_ALLOWED',
       });
-      expect(leadsToPublicHost).toHaveBeenCalledWith(dto.endpoint);
+      expect(maySavePushEndpoint).toHaveBeenCalledWith(dto.endpoint);
       expect(mockPrismaService.pushSubscription.upsert).not.toHaveBeenCalled();
     });
 
@@ -180,7 +177,6 @@ describe('PushService', () => {
       mockPrismaService.pushSubscription.findMany.mockResolvedValue([
         device('https://push.example.com/sub-1'),
       ]);
-      vi.mocked(webpush.sendNotification).mockResolvedValueOnce({} as any);
 
       const result = await service.sendNotification(
         'profile-1',
@@ -199,7 +195,7 @@ describe('PushService', () => {
       expect(mockPrismaService.pushSubscription.findMany).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
       });
-      expect(webpush.sendNotification).toHaveBeenCalledWith(
+      expect(sendToBrowser).toHaveBeenCalledWith(
         {
           endpoint: 'https://push.example.com/sub-1',
           keys: { p256dh: 'p256', auth: 'auth_secret' },
@@ -208,8 +204,10 @@ describe('PushService', () => {
           title: 'New Post',
           body: 'User posted a new story',
         }),
-        { agent: expect.any(Agent) },
       );
+      expect(
+        mockPrismaService.pushSubscription.deleteMany,
+      ).not.toHaveBeenCalled();
       expect(result).toHaveLength(1);
     });
 
@@ -233,7 +231,7 @@ describe('PushService', () => {
       expect(
         mockPrismaService.pushSubscription.findMany,
       ).not.toHaveBeenCalled();
-      expect(webpush.sendNotification).not.toHaveBeenCalled();
+      expect(sendToBrowser).not.toHaveBeenCalled();
     });
 
     it('sends nothing for a group the Profile switched off, and reads only that group', async () => {
@@ -267,7 +265,6 @@ describe('PushService', () => {
       mockPrismaService.pushSubscription.findMany.mockResolvedValue([
         device('https://push.example.com/sub-1'),
       ]);
-      vi.mocked(webpush.sendNotification).mockResolvedValueOnce({} as any);
 
       await service.sendNotification(
         'profile-1',
@@ -275,7 +272,7 @@ describe('PushService', () => {
         'messages',
       );
 
-      expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+      expect(sendToBrowser).toHaveBeenCalledTimes(1);
     });
 
     it('a pause stops every push, also one with no group', async () => {
@@ -310,12 +307,11 @@ describe('PushService', () => {
       expect(result).toBeUndefined();
     });
 
-    it('removes a device the push service says is gone', async () => {
+    it('removes a device whose subscription no longer stands', async () => {
       mockPrismaService.pushSubscription.findMany.mockResolvedValue([
         device('https://push.example.com/expired-sub'),
       ]);
-      const error410 = Object.assign(new Error('Gone'), { statusCode: 410 });
-      vi.mocked(webpush.sendNotification).mockRejectedValueOnce(error410);
+      vi.mocked(sendToBrowser).mockResolvedValueOnce(false);
 
       await service.sendNotification(
         'profile-1',
@@ -333,28 +329,6 @@ describe('PushService', () => {
       });
     });
 
-    it.each([
-      ['whose name leads to a private host by then', 'https://push.example/a'],
-      ['saved with an address that is not https', 'http://push.example/a'],
-      ['saved with an address of a private host', 'https://10.0.0.5/a'],
-    ])('removes a device %s', async (_what, endpoint) => {
-      mockPrismaService.pushSubscription.findMany.mockResolvedValue([
-        device(endpoint),
-      ]);
-      vi.mocked(webpush.sendNotification).mockRejectedValueOnce(
-        new SsrfBlockedError('private', 'PRIVATE_IP_RESOLVED'),
-      );
-      await service.sendNotification(
-        'profile-1',
-        { title: 't', body: 'b' },
-        null,
-      );
-      expect(
-        mockPrismaService.pushSubscription.deleteMany,
-      ).toHaveBeenCalledWith({ where: { endpoint } });
-      vi.mocked(webpush.sendNotification).mockReset();
-    });
-
     it('writes to the log the host of a device only, whether it is removed or kept', async () => {
       const written: unknown[] = [];
       const spies = (['log', 'error'] as const).map((level) =>
@@ -368,10 +342,12 @@ describe('PushService', () => {
       mockPrismaService.pushSubscription.findMany.mockResolvedValue([
         device(endpoint),
       ]);
-      for (const statusCode of [410, 302, undefined]) {
-        vi.mocked(webpush.sendNotification).mockRejectedValueOnce(
-          Object.assign(new Error('refused'), { statusCode, endpoint }),
+      vi.mocked(sendToBrowser)
+        .mockResolvedValueOnce(false)
+        .mockRejectedValueOnce(
+          Object.assign(new Error('status 302'), { endpoint }),
         );
+      for (let sent = 0; sent < 2; sent++) {
         await service.sendNotification(
           'profile-1',
           { title: 't', body: 'b' },
@@ -382,21 +358,24 @@ describe('PushService', () => {
 
       expect(written).toEqual([
         'Removed a push subscription of push.example.com',
-        'Failed to send push to push.example.com: 302',
-        'Failed to send push to push.example.com: refused',
+        'Failed to send push to push.example.com: status 302',
       ]);
       expect(
         mockPrismaService.pushSubscription.deleteMany,
       ).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps a device after any other failure', async () => {
+    it.each([
+      ['the network fails', new Error('Network failure')],
+      [
+        'its name led to a private host for a moment',
+        new SsrfBlockedError('private', 'PRIVATE_IP_RESOLVED'),
+      ],
+    ])('keeps a device when %s', async (_what, failure) => {
       mockPrismaService.pushSubscription.findMany.mockResolvedValue([
         device('https://push.example.com/error-sub'),
       ]);
-      vi.mocked(webpush.sendNotification).mockRejectedValueOnce(
-        new Error('Network failure'),
-      );
+      vi.mocked(sendToBrowser).mockRejectedValueOnce(failure);
 
       await service.sendNotification(
         'profile-1',
@@ -535,7 +514,7 @@ describe('PushService', () => {
         null,
       );
 
-      expect(webpush.sendNotification).toHaveBeenCalled();
+      expect(sendToBrowser).toHaveBeenCalled();
     });
   });
 });

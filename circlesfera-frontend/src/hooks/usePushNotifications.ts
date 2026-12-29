@@ -162,7 +162,16 @@ export function usePushNotifications() {
           applicationServerKey: convertedVapidKey,
         });
 
-        await api.post('/push/subscribe', subscription.toJSON());
+        try {
+          await api.post('/push/subscribe', subscription.toJSON());
+        } catch (error) {
+          // The browser holds one subscription, whoever is signed in, and the
+          // switch shows it: one that was not saved is undone, or the switch
+          // would show on for notices that never come.
+          await subscription.unsubscribe().catch(() => undefined);
+          setIsSubscribed(false);
+          throw error;
+        }
         setIsSubscribed(true);
         return true;
       }
