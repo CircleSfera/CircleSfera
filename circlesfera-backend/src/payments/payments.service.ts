@@ -1148,9 +1148,8 @@ export class PaymentsService {
     // Only claimed rows come here (UNFINISHED_WITHDRAWAL).
     const claimedAt = subscription.withdrawalClaimedAt as Date;
     const tries = (subscription.withdrawalTries ?? 0) + 1;
-    const lastTry = byJob && tries >= WITHDRAWAL_TRIES;
     const tooOld = Date.now() - claimedAt.getTime() > WITHDRAWAL_TOO_OLD_MS;
-    let leftToTeam = lastTry;
+    let leftToTeam = byJob && tries >= WITHDRAWAL_TRIES;
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1190,7 +1189,6 @@ export class PaymentsService {
       };
       const settled = await this.settleWithdrawal(subscription, owed, {
         endedAt,
-        lastTry,
       });
       await this.recordWithdrawal(subscription, owed, settled);
       return 'finished';
@@ -1312,8 +1310,9 @@ export class PaymentsService {
   // unused part to the card: from the last payment and, when a change of plan
   // took off what an earlier one had paid, from that one too. When a step
   // fails nothing is marked: it is reported, and the person is told to try
-  // again, which finishes it. A payment that can no longer be refunded, or
-  // not on the last try, is left to staff.
+  // again, which finishes it. A payment that can no longer be refunded is left
+  // to staff; one the provider does not answer about is never taken for not
+  // refunded.
   private async settleWithdrawal(
     subscription: { id: string; stripeSubscriptionId: string },
     owed: {
@@ -1322,9 +1321,8 @@ export class PaymentsService {
       earlier: { paymentIntentId: string; refundCents: number }[];
     },
     // Set when it is finished later: when the plan ended, so a refund the team
-    // made by hand since then, or just before ending it, counts, and whether
-    // it is the last try.
-    finishing: { endedAt?: number; lastTry?: boolean } = {},
+    // made by hand since then, or just before ending it, counts.
+    finishing: { endedAt?: number } = {},
   ): Promise<SettledWithdrawal> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     try {
@@ -1361,7 +1359,7 @@ export class PaymentsService {
             }),
           );
         } catch (err) {
-          if (!finishing.lastTry && !refundRefusedForGood(err)) throw err;
+          if (!refundRefusedForGood(err)) throw err;
           refused.push(part.paymentIntentId);
           this.logger.warn(
             `A payment of subscription ${subscription.id} could not be refunded (${classifyStripeError(err)}); it is left to staff`,

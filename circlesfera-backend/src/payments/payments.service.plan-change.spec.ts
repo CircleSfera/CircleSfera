@@ -930,10 +930,31 @@ describe('PaymentsService: changing plan', () => {
         expect(row().withdrawalClaimedAt).toBeNull();
       });
 
-      it('a refund that keeps failing is left to staff in the end', async () => {
+      it('a refund the provider never answers about is left to staff in the end, with no figure written down', async () => {
         await stopHalfWay();
         later(3_600_000);
         row().withdrawalTries = 71;
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(row()).toMatchObject({
+          withdrawnAt: null,
+          withdrawalFinishedAt: new Date(),
+        });
+        expect(row().withdrawalRefundCents ?? null).toBeNull();
+        expect(row().withdrawalOwedByStaffCents ?? 0).toBe(0);
+        expect(emails.sendPlanWithdrawnEmail).not.toHaveBeenCalled();
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining('check whether it was already paid back'),
+          expect.objectContaining({
+            extra: expect.objectContaining({ why: 'every try failed' }),
+          }),
+        );
+      });
+
+      it('a refund refused for good is left to staff, with what they owe', async () => {
+        await stopHalfWay();
+        refuseRefundOf('pi_1', { type: 'StripeInvalidRequestError' });
+        later(3_600_000);
         await expect(service.finishWithdrawals()).resolves.toBe(1);
         expect(row()).toMatchObject({
           withdrawalRefundCents: 1233,
