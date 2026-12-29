@@ -801,12 +801,21 @@ jobs:
             # drill) is installed from the repository on every deploy
             # so a change to it needs no manual run. Idempotent; a
             # failure alerts and never rolls back.
-            if ./scripts/install-backup-cron.sh > /dev/null; then
+            # Code 3: the cron is installed, and only its note in the
+            # database failed.
+            CRON_RESULT=0
+            ./scripts/install-backup-cron.sh > /dev/null || CRON_RESULT=$?
+            case "$CRON_RESULT" in
+              0) CRON_PROBLEM="" ;;
+              3) CRON_PROBLEM="the backup cron is installed, but the database could not note it" ;;
+              *) CRON_PROBLEM="the backup cron could not be installed" ;;
+            esac
+            if [ -z "$CRON_PROBLEM" ]; then
               echo "  OK  backup cron and weekly restore drill installed"
             else
-              echo "  FAIL installing the backup cron"
+              echo "  FAIL $CRON_PROBLEM"
               if [ -n "$DEPLOY_WEBHOOK" ]; then
-                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment done*: the backup cron could not be installed. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ *Deployment done*: $CRON_PROBLEM. See the deploy log.\"}" "$DEPLOY_WEBHOOK" || true
               fi
             fi
 

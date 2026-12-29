@@ -56,6 +56,12 @@ export const RESTORE_DRILL_POLICY = {
   /** Automated drill cadence in days (weekly). */
   AUTOMATED_CADENCE_DAYS: 7,
 
+  /**
+   * How long the copies may go without a drill that passed: two missed in a
+   * row and a day of margin. One alone may only have met a deploy.
+   */
+  MAX_DRILL_STALENESS_HOURS: 15 * 24,
+
   /** Manual full cold recovery simulation (Game Day) cadence in days (quarterly). */
   MANUAL_GAME_DAY_CADENCE_DAYS: 90,
 

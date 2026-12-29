@@ -52,6 +52,12 @@ updates:
       # @types/node tracks the runtime: production runs Node 26 LTS.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Prisma 8 is another client, with every query to rewrite: it moves on
+      # purpose, while Prisma 7 still receives fixes.
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /circlesfera-frontend
@@ -118,6 +124,12 @@ updates:
     # @types/node tracks the runtime: production runs Node 26 LTS.
     ignore:
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Prisma 8 is another client, with every query to rewrite: it moves on
+      # purpose, while Prisma 7 still receives fixes.
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions

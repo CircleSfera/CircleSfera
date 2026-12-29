@@ -48,7 +48,13 @@ jobs:
           script: |
             set -euo pipefail
             cd /srv/circlesfera
-            ./scripts/install-backup-cron.sh
+            # 3: the cron is installed and only its note in the database failed.
+            # The backup is made all the same, and the run ends as failed.
+            INSTALLED=0
+            ./scripts/install-backup-cron.sh || INSTALLED=$?
+            if [ "$INSTALLED" -ne 0 ] && [ "$INSTALLED" -ne 3 ]; then
+              exit "$INSTALLED"
+            fi
             LOG=/srv/circlesfera/backups/backup.log
             START=$(wc -l < "$LOG" 2>/dev/null || echo 0)
             ./scripts/.run-daily-backups.sh
@@ -58,3 +64,4 @@ jobs:
               echo "A backup step failed."
               exit 1
             fi
+            exit "$INSTALLED"

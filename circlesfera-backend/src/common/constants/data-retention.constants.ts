@@ -26,3 +26,7 @@ export const COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS = 12;
 // An email left on the Waitlist, counted from when it was left. It goes
 // earlier when its person confirms the email of their account.
 export const WAITLIST_RETENTION_MONTHS = 12;
+
+// How a task of the server's cron ended, while it still works. It holds no
+// person's data.
+export const SERVER_TASK_RUN_RETENTION_DAYS = 90;

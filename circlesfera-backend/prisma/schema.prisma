@@ -4414,3 +4414,34 @@ model FoundingCreatorApplication {
   @@map("founding_creator_applications")
   @@ignore
 }
+
+// The tasks of the server's cron (scripts/install-backup-cron.sh).
+enum ServerTask {
+  DATABASE_BACKUP
+  MEDIA_BACKUP
+  RESTORE_DRILL
+}
+
+// EXPECTED: the cron was installed and the task has not run yet, so one that
+// never does is noticed.
+enum ServerTaskOutcome {
+  EXPECTED
+  WORKED
+  FAILED
+}
+
+// How each run of a task of the server's cron ended. Written on the server by
+// scripts/record-server-task.sh, never by the backend, which reads it for the
+// Operations page and its alerts. Kept 90 days, and for as long as the task
+// has not worked since.
+model ServerTaskRun {
+  id         String            @id @default(dbgenerated("(gen_random_uuid())::text"))
+  task       ServerTask
+  outcome    ServerTaskOutcome
+  // Size of the copy made; null when it failed and for the drill.
+  sizeBytes  BigInt?
+  finishedAt DateTime          @default(now())
+
+  @@index([task, finishedAt])
+  @@map("server_task_runs")
+}
