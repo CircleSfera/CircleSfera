@@ -20,14 +20,17 @@ import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { planFeatureLabel } from '../../utils/planFeatures';
 import {
+  type HeldSubscription,
   heldPlan,
   isAddOnPlan,
   planFitsProfile,
   planOfLevel,
+  plansToChangeTo,
   studioProState,
 } from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { OtherPlanHeld } from '../payments/OtherPlanHeld';
+import { usePlanChange } from '../payments/PlanChange';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
@@ -40,11 +43,7 @@ interface Props {
 
 interface BillingStatus {
   hasActiveSubscription?: boolean;
-  subscription?: {
-    planName?: string;
-    status?: string;
-    cancelAtPeriodEnd?: boolean;
-  };
+  subscription?: HeldSubscription & { status?: string };
   studioPro?: {
     includedInPlan?: boolean;
     subscription?: { status?: string } | null;
@@ -108,6 +107,13 @@ export default function CreatorPlansTab({ onToast }: Props) {
   };
 
   const held = heldPlan(billingStatus);
+  // The plans the one held can be changed for, as the server would.
+  const change = usePlanChange();
+  const changeableTo = plansToChangeTo(
+    billingStatus?.subscription,
+    plans,
+    profile?.accountType,
+  );
   // The plan of the subscription when there is one; otherwise the plan the
   // level stands for.
   const isTierActive = (plan: PlatformPlanDto) => {
@@ -135,6 +141,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
   return (
     <div className="space-y-6 pb-8">
       {consent.dialog}
+      {change.dialog}
       <div className="space-y-6">
         <Card
           variant="glass"
@@ -277,7 +284,19 @@ export default function CreatorPlansTab({ onToast }: Props) {
                       {t('pricingPage.not_in_app')}
                     </p>
                   )}
-                {anotherHeld && sellsInApp() && <OtherPlanHeld held={held} />}
+                {anotherHeld &&
+                  sellsInApp() &&
+                  (changeableTo.includes(plan) ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => change.ask(plan)}
+                      className="button-alone"
+                    >
+                      {t('payments.plan_change.open', { name: plan.name })}
+                    </Button>
+                  ) : (
+                    <OtherPlanHeld held={held} />
+                  ))}
                 {!active &&
                   !included &&
                   !notForThisProfile &&

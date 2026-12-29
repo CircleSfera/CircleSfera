@@ -22,6 +22,7 @@ import {
 } from '../../components/marketing';
 import { SECTION_TITLE } from '../../components/marketing/titles';
 import { OtherPlanHeld } from '../../components/payments/OtherPlanHeld';
+import { usePlanChange } from '../../components/payments/PlanChange';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
@@ -45,6 +46,7 @@ import {
   isAddOnPlan,
   planFitsProfile,
   planOfLevel,
+  plansToChangeTo,
   studioProState,
 } from '../../utils/plans';
 import { sellsInApp } from '../../utils/sellsInApp';
@@ -191,7 +193,14 @@ export default function Pricing() {
     return planOfLevel(currentUser?.verificationLevel, plans)?.id === plan.id;
   };
 
-  // One plan at a time: with one held, no other can be bought.
+  // One plan at a time: with one held, no other is bought; the one held is
+  // changed for it, when the server would.
+  const change = usePlanChange();
+  const changeableTo = plansToChangeTo(
+    billingStatus?.subscription,
+    plans,
+    currentUser?.accountType,
+  );
   const isAnotherHeld = (plan: PlatformPlanDto) =>
     !!held && !isAddOnPlan(plan) && !isPlanActive(plan);
 
@@ -287,6 +296,7 @@ export default function Pricing() {
   return (
     <MarketingPage withFooter={!isAuthenticated}>
       {consent.dialog}
+      {change.dialog}
       <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
@@ -448,6 +458,14 @@ export default function Pricing() {
                     <p className="mt-6 text-center text-sm text-white/60">
                       {t('pricingPage.not_in_app')}
                     </p>
+                  ) : anotherHeld && changeableTo.includes(plan) ? (
+                    <MarketingCTA
+                      variant={isRecommended ? 'primary' : 'secondary'}
+                      className={`mt-6 self-center ${BUTTON_FIT}`}
+                      onClick={() => change.ask(plan)}
+                    >
+                      {t('payments.plan_change.open', { name: plan.name })}
+                    </MarketingCTA>
                   ) : anotherHeld && held ? (
                     <OtherPlanHeld held={held} className="mt-6 text-center" />
                   ) : (

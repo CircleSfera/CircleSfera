@@ -10,6 +10,7 @@ import {
   InternalServerErrorException,
   Logger,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -23,6 +24,7 @@ import {
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { IdentityVerifiedGuard } from '../auth/guards/identity-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { ChangePlanDto, PlanChangeQueryDto } from './dto/change-plan.dto.js';
 import { CheckoutDto } from './dto/checkout.dto.js';
 import { SwitchToYearlyDto } from './dto/switch-to-yearly.dto.js';
 import { PaymentsService } from './payments.service.js';
@@ -106,6 +108,45 @@ export class PaymentsController {
       req.user.userId,
       req.user.profileId,
     );
+  }
+
+  // What changing the plan of the Profile in use for another one means: when
+  // it starts and what is paid today. Nothing is changed.
+  @Get('plan/change')
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async previewPlanChange(
+    @Req() req: RequestWithUser,
+    @Query() query: PlanChangeQueryDto,
+  ) {
+    return this.paymentsService.previewPlanChange(
+      req.user.userId,
+      req.user.profileId,
+      query.planId,
+    );
+  }
+
+  // Changes it: a higher-priced plan starts now, a lower-priced one at the
+  // next renewal.
+  @Post('plan/change')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async changePlan(@Req() req: RequestWithUser, @Body() body: ChangePlanDto) {
+    return this.paymentsService.changePlan(
+      req.user.userId,
+      req.user.profileId,
+      body,
+    );
+  }
+
+  // Takes back a change that waits for the next renewal.
+  @Post('plan/change/undo')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async keepPlan(@Req() req: RequestWithUser) {
+    return this.paymentsService.keepPlan(req.user.userId, req.user.profileId);
   }
 
   // The same for the Profile's Edits Studio Pro add-on, which is kept

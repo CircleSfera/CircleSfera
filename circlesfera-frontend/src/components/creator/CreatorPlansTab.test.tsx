@@ -27,6 +27,7 @@ vi.mock('../../services/payments.service', () => ({
     getBillingStatus: vi.fn(),
     createSubscriptionCheckout: vi.fn(),
     getBillingPortalUrl: vi.fn(),
+    previewPlanChange: vi.fn(),
   },
 }));
 
@@ -140,6 +141,26 @@ describe('CreatorPlansTab', () => {
         name: i18n!.t('creator.plans.upgrade_now'),
       }),
     ).toBeNull();
+  });
+
+  it('with a plan that can be changed, offers to change it, asking first', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      plan('Plus', 'plan-1', 399),
+      plan('Creator', 'plan-2', 1499),
+    ] as never);
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planId: 'plan-1', planName: 'Plus', changeable: true },
+    } as never);
+    vi.mocked(paymentsApi.previewPlanChange).mockReturnValue(
+      new Promise(() => {}),
+    );
+    renderWithProviders(<CreatorPlansTab onToast={onToast} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change to Creator' }),
+    );
+    expect(paymentsApi.previewPlanChange).toHaveBeenCalledWith('plan-2');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
   it('renders the plan chrome from the catalog, not Spanish fallbacks', async () => {

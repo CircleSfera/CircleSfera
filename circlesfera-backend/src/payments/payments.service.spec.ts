@@ -37,8 +37,8 @@ const asEvent = (event: unknown) => event as unknown as Stripe.Event;
 const written = (stripeSubscriptionId: string) => ({
   stripeSubscriptionId,
   OR: [
-    { yearlyStartedAt: null },
-    { yearlyStartedAt: { lte: expect.any(Date) } },
+    { contractStartedAt: null },
+    { contractStartedAt: { lte: expect.any(Date) } },
   ],
 });
 
@@ -1829,7 +1829,8 @@ describe('PaymentsService', () => {
           message: expect.stringContaining('2026-11-10'),
         },
       );
-      expect(stripeService.getSubscription).not.toHaveBeenCalled();
+      // Read once, for a move just paid; the purchase kept is not read.
+      expect(stripeService.getSubscription).toHaveBeenCalledTimes(1);
       expect(markCall()).toBeUndefined();
       expect(stripeService.endSubscriptionNow).not.toHaveBeenCalled();
 
@@ -2130,7 +2131,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'year',
-          yearlyStartedAt: movedAt,
+          contractStartedAt: movedAt,
           currentPeriodStart: movedAt,
           currentPeriodEnd: yearEnd,
         });
@@ -2175,13 +2176,13 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi.fn().mockResolvedValue(yearly());
 
         await service.withdrawPlan('u_1', 'prof_1');
 
-        expect(row.yearlyStartedAt).toEqual(movedAt);
+        expect(row.contractStartedAt).toEqual(movedAt);
         expect(markCall()).toBeDefined();
       });
 
@@ -2190,7 +2191,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi
           .fn()
@@ -2199,7 +2200,7 @@ describe('PaymentsService', () => {
         await expect(
           service.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
-        expect(row.yearlyStartedAt).toBeNull();
+        expect(row.contractStartedAt).toBeNull();
         expect(markCall()).toBeUndefined();
       });
 
@@ -2208,7 +2209,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi
           .fn()
@@ -2642,7 +2643,7 @@ describe('PaymentsService', () => {
           stripeSubscriptionId: 'stripe_sub_1',
           billingInterval: 'month',
         },
-        data: { yearlyStartedAt: new Date(periodStart * 1000) },
+        data: { contractStartedAt: new Date(periodStart * 1000) },
       });
       expect(result.paymentUrl).toBeNull();
       expect(result.subscription).toMatchObject({
@@ -2793,11 +2794,11 @@ describe('PaymentsService', () => {
           id: 'sub_1',
           billingInterval: 'month',
           OR: [
-            { yearlyMoveClaimedAt: null },
-            { yearlyMoveClaimedAt: { lt: expect.any(Date) } },
+            { moveClaimedAt: null },
+            { moveClaimedAt: { lt: expect.any(Date) } },
           ],
         },
-        data: { yearlyMoveClaimedAt: expect.any(Date) },
+        data: { moveClaimedAt: expect.any(Date) },
       });
       expect(stripeService.getSubscriptionWithInvoice).not.toHaveBeenCalled();
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
@@ -2943,7 +2944,7 @@ describe('PaymentsService', () => {
           .mockResolvedValueOnce(
             row({
               billingInterval: 'year',
-              yearlyStartedAt: movedAt,
+              contractStartedAt: movedAt,
               createdAt: new Date('2026-01-01T00:00:00.000Z'),
             }),
           )
@@ -3677,7 +3678,7 @@ describe('PaymentsService', () => {
       // Set while the row is still monthly, before it takes the interval.
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: { stripeSubscriptionId: 'sub_moved', billingInterval: 'month' },
-        data: { yearlyStartedAt: new Date(start * 1000) },
+        data: { contractStartedAt: new Date(start * 1000) },
       });
       expect(
         vi.mocked(prisma.platformSubscription.updateMany).mock
@@ -3745,7 +3746,7 @@ describe('PaymentsService', () => {
         .mock.calls.find(
           ([args]) =>
             (args as { data?: Record<string, unknown> }).data
-              ?.yearlyStartedAt !== undefined,
+              ?.contractStartedAt !== undefined,
         );
       expect(yearlyStart).toBeUndefined();
     });
@@ -4527,7 +4528,7 @@ describe('PaymentsService', () => {
             planId: 'plan_studio',
             providerStartedAt: addOnStart,
             createdAt: addOnStart,
-            yearlyStartedAt: null,
+            contractStartedAt: null,
             billingInterval: 'month',
             plan: {
               id: 'plan_studio',
@@ -5030,6 +5031,8 @@ describe('PaymentsService', () => {
           currentPeriodStart: new Date(1_796_061_164_000),
           currentPeriodEnd: new Date(1_798_653_164_000),
           cancelAtPeriodEnd: false,
+          nextPlanId: null,
+          nextPriceCents: null,
         },
       });
 

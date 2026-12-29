@@ -39,6 +39,9 @@ describe('PaymentsController', () => {
     resumePlan: vi.fn(),
     withdrawPlan: vi.fn(),
     switchPlanToYearly: vi.fn(),
+    previewPlanChange: vi.fn(),
+    changePlan: vi.fn(),
+    keepPlan: vi.fn(),
     getLedgerCsv: vi.fn(),
     constructEvent: vi.fn(),
     processWebhookEvent: vi.fn(),
@@ -409,6 +412,87 @@ describe('PaymentsController', () => {
       .send({ withdrawalConsent: true })
       .expect(401);
     expect(mockService.switchPlanToYearly).not.toHaveBeenCalled();
+  });
+
+  it('says what a change of plan means for the plan of the session Profile', async () => {
+    mockService.previewPlanChange.mockResolvedValue({ amountDueCents: 1233 });
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1/payments/plan/change?planId=${TEST_UUID}`)
+      .set(BEARER)
+      .expect(200);
+    expect(res.body).toEqual({ amountDueCents: 1233 });
+    expect(mockService.previewPlanChange).toHaveBeenCalledWith(
+      TEST_USER.userId,
+      TEST_USER.profileId,
+      TEST_UUID,
+    );
+    await request(app.getHttpServer())
+      .get('/api/v1/payments/plan/change?planId=x')
+      .set(BEARER)
+      .expect(400);
+    await request(app.getHttpServer())
+      .get(`/api/v1/payments/plan/change?planId=${TEST_UUID}`)
+      .expect(401);
+  });
+
+  it('changes the plan of the session Profile, a higher-priced one only with the amount shown and the consent', async () => {
+    mockService.changePlan.mockResolvedValue({ pending: false });
+    const now = {
+      planId: TEST_UUID,
+      direction: 'up',
+      amountDueCents: 1233,
+      withdrawalConsent: true,
+    };
+    const later = { planId: TEST_UUID, direction: 'down' };
+    for (const body of [now, later]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/payments/plan/change')
+        .set(BEARER)
+        .send(body)
+        .expect(200);
+      expect(mockService.changePlan).toHaveBeenLastCalledWith(
+        TEST_USER.userId,
+        TEST_USER.profileId,
+        expect.objectContaining(body),
+      );
+    }
+    mockService.changePlan.mockClear();
+    for (const body of [
+      { ...now, withdrawalConsent: false },
+      { ...now, withdrawalConsent: undefined },
+      { ...now, amountDueCents: undefined },
+      { ...now, amountDueCents: -1 },
+      { ...now, amountDueCents: 1.5 },
+      { ...later, direction: 'sideways' },
+      { ...later, planId: 'x' },
+      { ...now, priceCents: 1 },
+    ]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/payments/plan/change')
+        .set(BEARER)
+        .send(body)
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/change')
+      .send(now)
+      .expect(401);
+    expect(mockService.changePlan).not.toHaveBeenCalled();
+  });
+
+  it('takes back the coming plan of the session Profile', async () => {
+    mockService.keepPlan.mockResolvedValue({ hasActiveSubscription: true });
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/change/undo')
+      .set(BEARER)
+      .expect(200);
+    expect(mockService.keepPlan).toHaveBeenCalledWith(
+      TEST_USER.userId,
+      TEST_USER.profileId,
+    );
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/change/undo')
+      .expect(401);
   });
 
   it('refuses a plan checkout without the withdrawal consent', async () => {

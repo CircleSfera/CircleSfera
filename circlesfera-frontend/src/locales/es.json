@@ -447,6 +447,12 @@
       "resume_hint": "Tu plan está cancelado y termina el {{date}}. Si lo reanudas, se renovará ese día como antes y hoy no se cobra nada.",
       "resume_done": "Plan reanudado. Se renovará en su fecha.",
       "resume_error": "No se pudo reanudar el plan. Inténtalo de nuevo.",
+      "change": {
+        "title": "Cambiar de plan",
+        "coming": "Tu plan pasa a {{next}} el {{date}}, por {{price}}. Hasta entonces mantienes {{plan}} y no pagas nada más.",
+        "keep": "Seguir con {{plan}}",
+        "kept": "Sigues con {{plan}}."
+      },
       "yearly": {
         "hint": "Paga por año: {{yearly}} al año en lugar de {{monthly}} al mes.",
         "hint_saving": "Paga por año: {{yearly}} al año en lugar de {{monthly}} al mes, un {{percent}}% menos.",
@@ -1381,7 +1387,7 @@
         "s5_title": "5. Moderación, sanciones y apelaciones",
         "s5_content": "• Puedes denunciar contenido o perfiles. Una persona de nuestro equipo revisa las denuncias.\n• Una primera infracción leve recibe un aviso sin consecuencias; las siguientes reciben strikes. Con 2 strikes activos el perfil queda suspendido 7 días, y con 3 queda bloqueado. Cada aviso y cada strike caduca a los 90 días. Las infracciones graves pueden suponer un bloqueo inmediato.\n• Las sanciones se aplican al perfil que incumplió las normas, no a tus otros perfiles, salvo en casos graves (contenido ilegal, eludir un bloqueo anterior o una orden de una autoridad).\n• Un sistema automático detecta actividad de spam y puede limitar temporalmente, durante un máximo de 72 horas, a cuántas cuentas puedes seguir y a cuántas personas puedes escribir mientras una persona lo revisa.\n• Siempre explicamos el motivo de cada decisión, y puedes apelarla desde Ajustes → Apelaciones.",
         "s6_title": "6. Planes de pago",
-        "s6_content": "Ofrecemos los planes Plus, Creator y Business, con las funciones y los precios que se muestran en la app. Quien ya tuviera un plan anterior lo conserva, con su precio y sus funciones, hasta que lo cancele. Solo pueden pagar las personas de 18 años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe. Se cobran por adelantado a través de Stripe y se pagan por mes; los planes que muestran un precio anual también se pueden pagar por año. Un plan se renueva al final de cada periodo pagado hasta que lo canceles; si cancelas, sigue activo hasta el final del periodo pagado. Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Plus, Creator o Business, el perfil no ve contenido promocionado ni anuncios. Un plan mensual puede pasar a anual mientras está en vigor, en Ajustes → Suscripción en la web: lo que queda del mes pagado se descuenta del precio del año, que empieza ese día. En los 14 días siguientes a la compra de un plan, o a su paso a anual, puedes desistir del contrato en Ajustes → Suscripción: el plan termina entonces y se te devuelve la parte de lo pagado por el tiempo no usado.",
+        "s6_content": "Ofrecemos los planes Plus, Creator y Business, con las funciones y los precios que se muestran en la app. Quien ya tuviera un plan anterior lo conserva, con su precio y sus funciones, hasta que lo cancele. Solo pueden pagar las personas de 18 años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe. Se cobran por adelantado a través de Stripe y se pagan por mes; los planes que muestran un precio anual también se pueden pagar por año. Un plan se renueva al final de cada periodo pagado hasta que lo canceles; si cancelas, sigue activo hasta el final del periodo pagado. Si falla el cobro de una renovación, mantienes el plan mientras Stripe vuelve a intentarlo; si no lo consigue, pierdes sus ventajas. Con Plus, Creator o Business, el perfil no ve contenido promocionado ni anuncios. Un plan mensual puede pasar a anual mientras está en vigor, en Ajustes → Suscripción en la web: lo que queda del mes pagado se descuenta del precio del año, que empieza ese día. Puedes cambiar de plan en Ajustes → Suscripción en la web. Si pasas a uno de precio mayor, empieza ese día: lo que queda del periodo pagado se descuenta de su precio, y tienes 14 días para desistir. Si pasas a uno de precio menor, el cambio llega con la siguiente renovación, y hasta entonces no pagas nada más. En los 14 días siguientes a la compra de un plan, o a su paso a anual, puedes desistir del contrato en Ajustes → Suscripción: el plan termina entonces y se te devuelve la parte de lo pagado por el tiempo no usado.",
         "s7_title": "7. Pagos entre usuarios",
         "s7_content": "• CircleSfera no procesa pagos entre usuarios: nadie puede comprar contenido ni pagar a otro usuario a través de CircleSfera, y CircleSfera no cobra comisión sobre las ventas de nadie.\n• Los únicos pagos en CircleSfera son los de sus propios planes y promociones.\n• Stripe, nuestro proveedor de pagos, puede revisar cómo aplicamos estas normas, para cumplir sus propias obligaciones legales y de supervisión. Para ello le damos un acceso de solo lectura que termina en una fecha fijada y registra cada página que abre.",
         "s8_title": "8. Promociones",
@@ -3559,8 +3565,9 @@
       "support_title": "Soporte para todos",
       "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Creator o Business, te respondemos antes."
     },
-    "other_plan": "Este perfil ya tiene {{plan}}. Podrás elegir este plan cuando lo canceles en <settings>Ajustes</settings> y termine.",
-    "other_plan_ending": "Este perfil tiene {{plan}} hasta que termine el periodo pagado. Después podrás elegir este plan.",
+    "other_plan": "Este perfil ya tiene {{plan}}. Podrás cambiar a este plan cuando su pago esté al día. Míralo en <settings>Ajustes</settings>.",
+    "other_plan_ending": "Este perfil tiene {{plan}} hasta que termine el periodo pagado. Después podrás elegir este plan, o reanuda antes el tuyo en <settings>Ajustes</settings> para cambiarlo.",
+    "other_plan_changing": "Este perfil pasa de {{plan}} a {{next}} con la próxima renovación. Para elegir otro plan, quédate antes con {{plan}} en <settings>Ajustes</settings>.",
     "for_profile": {
       "CREATOR": "Para perfiles de creador. Cambia el tipo de este perfil en Ajustes para elegirlo.",
       "BUSINESS": "Para perfiles Business. Cambia el tipo de este perfil en Ajustes para elegirlo."
@@ -4756,6 +4763,9 @@
       "PASSWORD_UNCHANGED": "Elige una contraseña distinta de la actual.",
       "PASSWORD_CHANGE_LIMIT_REACHED": "Demasiados intentos de cambiar la contraseña. Espera unos minutos y vuelve a intentarlo.",
       "SESSION_NOT_KNOWN": "No hemos podido confirmar esta sesión. Vuelve a iniciar sesión para cambiar tu contraseña.",
+      "PLAN_CHANGE_OUTDATED": "Lo que cuesta hoy este cambio ya no es lo que veías. Revísalo y acéptalo otra vez.",
+      "PLAN_CHANGE_COMING": "Tu plan ya cambia con la próxima renovación. Para elegir otro, quédate antes con el que tienes, en Ajustes → Suscripción.",
+      "PLAN_RENEWING": "Tu plan se renueva dentro de unos minutos. Vuelve a intentarlo después.",
       "PLAN_NOT_FOR_PROFILE_TYPE": "Este plan es para otro tipo de perfil.",
       "INTERNAL_SERVER_ERROR": "Algo ha fallado por nuestra parte. Inténtalo de nuevo.",
       "NOT_FOUND": "No hemos encontrado lo que buscas.",
@@ -4987,6 +4997,19 @@
     "error": "No se pudo enviar el aviso. Comprueba que la dirección es de CircleSfera e inténtalo de nuevo."
   },
   "payments": {
+    "plan_change": {
+      "open": "Cambiar a {{name}}",
+      "title": "¿Cambiar a {{name}}?",
+      "explain_now": "{{name}} empieza hoy, por {{price}}. Lo que queda del periodo que ya pagaste se descuenta: hoy pagas {{today}}, en la tarjeta de tu plan. Tienes 14 días para desistir.",
+      "explain_later": "{{name}} empieza el {{date}}, cuando se renueve tu plan, por {{price}}. Hasta entonces mantienes {{held}} y no pagas nada más.",
+      "confirm_now": "Pagar {{today}}",
+      "confirm": "Cambiar",
+      "keep": "Ahora no",
+      "pending": "Tu pago se está procesando. {{name}} empieza en cuanto se pague.",
+      "done_now": "Ya tienes {{name}}.",
+      "done_later": "Tu plan cambiará a {{name}} con la próxima renovación.",
+      "error": "No se pudo cambiar tu plan. Revísalo en Ajustes → Suscripción antes de volver a intentarlo."
+    },
     "withdrawal": {
       "title": "Antes de pagar",
       "consent": "Quiero que el acceso empiece ya, y entiendo que pierdo mi derecho de desistimiento de 14 días en cuanto empiece.",

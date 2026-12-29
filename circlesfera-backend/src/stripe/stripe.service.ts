@@ -859,7 +859,48 @@ export class StripeService implements OnModuleInit {
     });
   }
 
-  // Moves a subscription to another price now (monthly to yearly).
+  // What moving a subscription to another price now would charge today: the
+  // price of the new period less what is left of the one paid. Nothing is
+  // changed.
+  async previewSubscriptionPrice(params: {
+    subscriptionId: string;
+    itemId: string;
+    priceId: string;
+  }): Promise<number> {
+    const invoice = await this.stripe.invoices.createPreview({
+      subscription: params.subscriptionId,
+      subscription_details: {
+        items: [{ id: params.itemId, price: params.priceId }],
+        proration_behavior: 'always_invoice',
+        billing_cycle_anchor: { type: 'now' },
+      },
+    });
+    return invoice.amount_due;
+  }
+
+  // Gives a subscription another price from its next renewal: the period paid
+  // stays as it is and nothing is invoiced now. Both prices are of the same
+  // interval; with another one the provider would start a new period.
+  async setNextSubscriptionPrice(params: {
+    subscriptionId: string;
+    itemId: string;
+    priceId: string;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+  }): Promise<Stripe.Subscription> {
+    return this.stripe.subscriptions.update(
+      params.subscriptionId,
+      {
+        items: [{ id: params.itemId, price: params.priceId }],
+        proration_behavior: 'none',
+        metadata: params.metadata,
+      },
+      { idempotencyKey: params.idempotencyKey },
+    );
+  }
+
+  // Moves a subscription to another price now (to the yearly one, or to a
+  // higher-priced plan).
   // What is left of the period paid is credited, the new period starts
   // today and the difference is invoiced and charged at once. The change
   // applies only once that invoice is paid: while it is not, the

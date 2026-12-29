@@ -26,7 +26,7 @@ const client = {
     retrieve: vi.fn(),
   },
   paymentIntents: { retrieve: vi.fn() },
-  invoices: { list: vi.fn(), voidInvoice: vi.fn() },
+  invoices: { list: vi.fn(), voidInvoice: vi.fn(), createPreview: vi.fn() },
   invoicePayments: { list: vi.fn() },
   customers: {
     create: vi.fn(),
@@ -352,6 +352,50 @@ describe('StripeService checkout, customers and subscriptions', () => {
         expand: ['latest_invoice'],
       },
       { idempotencyKey: 'plan_yearly_key' },
+    );
+  });
+});
+
+describe('StripeService change of plan', () => {
+  const { service } = serviceWith();
+
+  it('works out what moving to another price now would charge, changing nothing', async () => {
+    client.subscriptions.update.mockClear();
+    client.invoices.createPreview.mockResolvedValue({ amount_due: 1233 });
+    await expect(
+      service.previewSubscriptionPrice({
+        subscriptionId: 'sub_1',
+        itemId: 'si_1',
+        priceId: 'price_creator',
+      }),
+    ).resolves.toBe(1233);
+    expect(client.invoices.createPreview).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      subscription_details: {
+        items: [{ id: 'si_1', price: 'price_creator' }],
+        proration_behavior: 'always_invoice',
+        billing_cycle_anchor: { type: 'now' },
+      },
+    });
+    expect(client.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('gives another price from the next renewal, invoicing nothing now', async () => {
+    await service.setNextSubscriptionPrice({
+      subscriptionId: 'sub_1',
+      itemId: 'si_1',
+      priceId: 'price_plus',
+      metadata: { next_plan: 'plus' },
+      idempotencyKey: 'plan_change_key',
+    });
+    expect(client.subscriptions.update).toHaveBeenCalledWith(
+      'sub_1',
+      {
+        items: [{ id: 'si_1', price: 'price_plus' }],
+        proration_behavior: 'none',
+        metadata: { next_plan: 'plus' },
+      },
+      { idempotencyKey: 'plan_change_key' },
     );
   });
 });

@@ -19,6 +19,8 @@ import { EMAIL_COPY } from './email-copy.js';
 import {
   type EmailContext,
   EmailTemplates,
+  type PlanChangeComing,
+  type PlanChanged,
   type RenderedEmail,
 } from './email-templates.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
@@ -598,6 +600,18 @@ export class EmailService {
       email,
       EmailTemplates.planCancelled(ctx, planName, username, endsAt),
     );
+  }
+
+  // The plan is a higher-priced one from today.
+  async sendPlanChangedEmail(email: string, change: PlanChanged) {
+    const ctx = await this.contextFor(email);
+    await this.send(email, EmailTemplates.planChanged(ctx, change));
+  }
+
+  // A lower-priced plan comes at the next renewal.
+  async sendPlanChangeComingEmail(email: string, change: PlanChangeComing) {
+    const ctx = await this.contextFor(email);
+    await this.send(email, EmailTemplates.planChangeComing(ctx, change));
   }
 
   async sendPlanResumedEmail(

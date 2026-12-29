@@ -202,6 +202,52 @@ describe('EmailTemplates', () => {
     ).toContain('1 de noviembre de 2026');
   });
 
+  it('a changed plan says its price, when it renews and until when it can be withdrawn from, in each language', () => {
+    const change = {
+      planName: '<b>Creator</b>',
+      username: 'ana',
+      priceCents: 1499,
+      currency: 'eur',
+      renewsAt: new Date('2026-12-11T00:00:00.000Z'),
+      withdrawableUntil: new Date('2026-11-25T00:00:00.000Z'),
+    };
+    const mail = EmailTemplates.planChanged(en, change);
+    expect(mail.subject).toBe('Your plan is now <b>Creator</b>');
+    expect(mail.html).toContain('&lt;b&gt;Creator&lt;/b&gt;');
+    expect(mail.html).toContain(
+      'renews on <strong>11 December 2026</strong> for <strong>€14.99</strong>',
+    );
+    expect(mail.html).toContain('until <strong>25 November 2026</strong>');
+    expect(mail.html).toContain(
+      'href="https://circlesfera.com/accounts/billing"',
+    );
+    const inSpanish = EmailTemplates.planChanged(es, change);
+    expect(inSpanish.subject).toBe('Tu plan ahora es <b>Creator</b>');
+    expect(inSpanish.html).toContain('25 de noviembre de 2026');
+    expect(inSpanish.html).toMatch(/14,99\s€/);
+  });
+
+  it('a plan that comes at the renewal says which, when and for how much, in each language', () => {
+    const change = {
+      planName: 'Creator',
+      nextPlanName: '<b>Plus</b>',
+      username: 'ana',
+      priceCents: 399,
+      currency: 'eur',
+      startsAt: new Date('2026-12-01T00:00:00.000Z'),
+    };
+    const mail = EmailTemplates.planChangeComing(en, change);
+    expect(mail.subject).toBe('Your plan changes to <b>Plus</b>');
+    expect(mail.html).toContain(
+      'from <strong>Creator</strong> to <strong>&lt;b&gt;Plus&lt;/b&gt;</strong> on <strong>1 December 2026</strong>',
+    );
+    expect(mail.html).toContain('€3.99');
+    const inSpanish = EmailTemplates.planChangeComing(es, change);
+    expect(inSpanish.subject).toBe('Tu plan cambia a <b>Plus</b>');
+    expect(inSpanish.html).toContain('1 de diciembre de 2026');
+    expect(inSpanish.html).toContain('Hasta entonces mantienes Creator');
+  });
+
   it('a resumed plan says when it renews, in each language, and links to the plan', () => {
     const renewsAt = new Date('2026-11-01T00:00:00.000Z');
     const mail = EmailTemplates.planResumed(en, '<b>Pro</b>', 'ana', renewsAt);

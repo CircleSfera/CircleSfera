@@ -286,6 +286,24 @@ const cases: Case[] = [
     ['/payments/plan/yearly', { withdrawalConsent: true }],
   ],
   [
+    'payments.previewPlanChange',
+    () => paymentsApi.previewPlanChange('p1'),
+    'get',
+    ['/payments/plan/change', { params: { planId: 'p1' } }],
+  ],
+  [
+    'payments.changePlan',
+    () => paymentsApi.changePlan({ planId: 'p1', direction: 'down' }),
+    'post',
+    ['/payments/plan/change', { planId: 'p1', direction: 'down' }],
+  ],
+  [
+    'payments.keepPlan',
+    () => paymentsApi.keepPlan(),
+    'post',
+    ['/payments/plan/change/undo'],
+  ],
+  [
     'payments.withdrawPlan',
     () => paymentsApi.withdrawPlan(),
     'post',

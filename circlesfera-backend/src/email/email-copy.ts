@@ -132,6 +132,20 @@ export interface EmailCopy {
     body: string;
     button: string;
   };
+  // The plan is a higher-priced one from today.
+  planChanged: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+  };
+  // A lower-priced plan comes at the next renewal.
+  planChangeComing: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+  };
   planCancelled: {
     subject: string;
     title: string;
@@ -320,6 +334,18 @@ const en: EmailCopy = {
     title: 'Subscription receipt',
     body: 'Thank you for subscribing to CircleSfera.<br><br>You now have the <strong>{plan}</strong> plan.<br>The charge of <strong>{amount}</strong> was processed and your plan features are active.',
     button: 'Manage my plan',
+  },
+  planChanged: {
+    subject: 'Your plan is now {plan}',
+    title: 'Plan changed',
+    body: 'The plan of @{username} is <strong>{plan}</strong> from today. What was left of the period you had paid for was taken off its price.<br><br>It renews on <strong>{date}</strong> for <strong>{price}</strong>. You can withdraw from this change until <strong>{withdrawUntil}</strong>, in Settings → Subscription.<br><br>If you did not change it, write to support@circlesfera.com.',
+    button: 'See my plan',
+  },
+  planChangeComing: {
+    subject: 'Your plan changes to {next}',
+    title: 'Your plan will change',
+    body: 'The plan of @{username} changes from <strong>{plan}</strong> to <strong>{next}</strong> on <strong>{date}</strong>, when it renews, for <strong>{price}</strong>. Until then you keep {plan} and pay nothing more.<br><br>You can keep {plan} before that day in Settings → Subscription. If you did not ask for this change, write to support@circlesfera.com.',
+    button: 'See my plan',
   },
   planCancelled: {
     subject: 'Your {plan} plan is cancelled',
@@ -515,6 +541,18 @@ const es: EmailCopy = {
     title: 'Recibo de suscripción',
     body: 'Gracias por suscribirte a CircleSfera.<br><br>Ya tienes el plan <strong>{plan}</strong>.<br>El cargo de <strong>{amount}</strong> se ha procesado y las funciones de tu plan ya están activas.',
     button: 'Gestionar mi plan',
+  },
+  planChanged: {
+    subject: 'Tu plan ahora es {plan}',
+    title: 'Plan cambiado',
+    body: 'El plan de @{username} es <strong>{plan}</strong> desde hoy. Lo que quedaba del periodo que habías pagado se ha descontado de su precio.<br><br>Se renueva el <strong>{date}</strong> por <strong>{price}</strong>. Puedes desistir de este cambio hasta el <strong>{withdrawUntil}</strong>, en Ajustes → Suscripción.<br><br>Si no lo has cambiado tú, escribe a support@circlesfera.com.',
+    button: 'Ver mi plan',
+  },
+  planChangeComing: {
+    subject: 'Tu plan cambia a {next}',
+    title: 'Tu plan va a cambiar',
+    body: 'El plan de @{username} pasa de <strong>{plan}</strong> a <strong>{next}</strong> el <strong>{date}</strong>, cuando se renueve, por <strong>{price}</strong>. Hasta entonces mantienes {plan} y no pagas nada más.<br><br>Puedes quedarte con {plan} antes de ese día en Ajustes → Suscripción. Si no has pedido este cambio, escribe a support@circlesfera.com.',
+    button: 'Ver mi plan',
   },
   planCancelled: {
     subject: 'Has cancelado tu plan {plan}',
