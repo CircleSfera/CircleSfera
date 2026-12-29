@@ -124,6 +124,10 @@ const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
 // again.
 const WITHDRAWAL_TRIES = 72;
 
+// One that started longer ago than this is not refunded on its own: the team
+// may have paid it back in a way the provider does not know of.
+const WITHDRAWAL_TOO_OLD_MS = 7 * 24 * 60 * 60 * 1000;
+
 // A withdrawal that started settling at the provider and was never marked, nor
 // left to the team (finished with no withdrawal written down).
 const UNFINISHED_WITHDRAWAL = {
@@ -1122,7 +1126,7 @@ export class PaymentsService {
     });
     let finished = 0;
     for (const subscription of unfinished) {
-      if ((await this.finishWithdrawal(subscription)) === 'finished') {
+      if ((await this.finishWithdrawal(subscription, true)) === 'finished') {
         finished++;
       }
     }
@@ -1133,15 +1137,18 @@ export class PaymentsService {
   // still running there, or ended later by something else, was never withdrawn
   // from (the person was told so), and a claim made after the 14 days was
   // refused: these are let go, once no request can still be at work on them.
-  // Never throws: a failure is tried again on the next run, and left to the
-  // team, told once, when the tries end.
+  // Never throws: a failure is tried again on the next run of the job, which
+  // leaves it to the team, told once, when its tries end or it is too old.
   private async finishWithdrawal(
     subscription: PlatformSubscription,
+    byJob = false,
   ): Promise<'finished' | 'let go' | 'failed'> {
     // Only claimed rows come here (UNFINISHED_WITHDRAWAL).
     const claimedAt = subscription.withdrawalClaimedAt as Date;
     const tries = (subscription.withdrawalTries ?? 0) + 1;
-    const lastTry = tries >= WITHDRAWAL_TRIES;
+    const lastTry = byJob && tries >= WITHDRAWAL_TRIES;
+    const tooOld = Date.now() - claimedAt.getTime() > WITHDRAWAL_TOO_OLD_MS;
+    let leftToTeam = lastTry;
     try {
       const current = await this.stripeService.getSubscription(
         subscription.stripeSubscriptionId,
@@ -1171,6 +1178,10 @@ export class PaymentsService {
         });
         return 'let go';
       }
+      if (tooOld) {
+        leftToTeam = true;
+        throw new Error('Started too long ago to be refunded on its own');
+      }
       const owed = {
         ...(await this.unusedPartOwed(subscription, endedAt)),
         startedAt,
@@ -1185,7 +1196,9 @@ export class PaymentsService {
       this.logger.warn(
         `The withdrawal of subscription ${subscription.id} is still not finished (${classifyStripeError(err)})`,
       );
-      if (lastTry) {
+      // The tries are the job's: asking again uses none of them up.
+      if (!byJob) return 'failed';
+      if (leftToTeam) {
         Sentry.captureMessage(
           `The withdrawal of subscription ${subscription.id} could not be finished: staff must finish it`,
           {
@@ -1209,7 +1222,7 @@ export class PaymentsService {
           },
           data: {
             withdrawalTries: tries,
-            ...(lastTry && { withdrawalFinishedAt: new Date() }),
+            ...(leftToTeam && { withdrawalFinishedAt: new Date() }),
           },
         })
         .catch(() => undefined);

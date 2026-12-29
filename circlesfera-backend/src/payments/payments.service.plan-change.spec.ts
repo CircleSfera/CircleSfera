@@ -837,12 +837,45 @@ describe('PaymentsService: changing plan', () => {
         expect(row().withdrawalRefundCents).toBe(1499);
       });
 
-      it('one from long ago that no run has seen is still finished', async () => {
+      it('one from long ago is refunded by nobody but the team, told once', async () => {
         await stopHalfWay();
         refuseRefundOf('none', null);
-        later(30 * DAY);
+        stripe.refundSubscriptionPayment.mockClear();
+        later(8 * DAY);
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        expect(stripe.refundSubscriptionPayment).not.toHaveBeenCalled();
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(row()).toMatchObject({
+          withdrawnAt: null,
+          withdrawalFinishedAt: new Date(),
+        });
+      });
+
+      it('one of a few days that no run has seen is still finished', async () => {
+        await stopHalfWay();
+        refuseRefundOf('none', null);
+        later(5 * DAY);
         await expect(service.finishWithdrawals()).resolves.toBe(1);
         expect(row().withdrawalRefundCents).toBe(1499);
+      });
+
+      it('asking again uses up none of the tries of the job', async () => {
+        await stopHalfWay();
+        row().withdrawalTries = 71;
+        later(3_600_000);
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+        expect(row()).toMatchObject({
+          withdrawalTries: 71,
+          withdrawalFinishedAt: null,
+        });
       });
 
       it('a request that may still be at work keeps its claim when another one looks', async () => {
