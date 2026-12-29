@@ -96,6 +96,12 @@ const cases: Case[] = [
     ['/admin/operations/lives'],
   ],
   [
+    'getOperationsBackups',
+    () => adminApi.getOperationsBackups(),
+    'get',
+    ['/admin/operations/backups'],
+  ],
+  [
     'getActivityChart',
     () => adminApi.getActivityChart(),
     'get',

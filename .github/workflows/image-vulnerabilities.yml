@@ -26,6 +26,7 @@ on:
       - 'scripts/use-own-base-images.sh'
       - 'scripts/backup-*'
       - 'scripts/install-backup-cron.sh'
+      - 'scripts/record-server-task*'
       - '.github/workflows/image-vulnerabilities.yml'
   workflow_dispatch:
 
@@ -84,3 +85,7 @@ jobs:
         env:
           MEDIA_IMAGE: circlesfera-backend:scan
         run: node --test scripts/backup-media.test.mjs
+
+      - name: Test what the server's cron notes of its tasks
+        if: ${{ !cancelled() }}
+        run: node --test scripts/record-server-task.test.mjs

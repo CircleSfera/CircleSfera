@@ -12,6 +12,7 @@ import {
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
   SENT_POST_TASK_RETENTION_DAYS,
+  SERVER_TASK_RUN_RETENTION_DAYS,
   SETTLED_PROMOTION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
@@ -794,6 +795,25 @@ export class MaintenanceService {
           this.prisma.waitlist.deleteMany({
             where: { createdAt: { lt: monthsAgo(WAITLIST_RETENTION_MONTHS) } },
           }),
+      ],
+      [
+        "results of the server's tasks",
+        async () => {
+          const cutoff = daysAgo(SERVER_TASK_RUN_RETENTION_DAYS);
+          // What is left of a task that stopped working stays, so that its
+          // alert does not end with it.
+          const working = await this.prisma.serverTaskRun.findMany({
+            where: { outcome: 'WORKED', finishedAt: { gte: cutoff } },
+            distinct: ['task'],
+            select: { task: true },
+          });
+          return this.prisma.serverTaskRun.deleteMany({
+            where: {
+              task: { in: working.map(({ task }) => task) },
+              finishedAt: { lt: cutoff },
+            },
+          });
+        },
       ],
       // Its documents go with it (a cascade of their foreign key). The
       // status is checked as the row is deleted, so one sent meanwhile is

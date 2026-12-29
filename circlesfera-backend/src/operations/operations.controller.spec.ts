@@ -21,6 +21,7 @@ import { CspReportStore } from '../security-reports/csp-report.store.js';
 import { OperationsController } from './operations.controller.js';
 import { OrphanFilesReportService } from './orphan-files-report.service.js';
 import { ServerResourcesService } from './server-resources.service.js';
+import { ServerTasksService } from './server-tasks.service.js';
 import { WarehouseReportService } from './warehouse-report.service.js';
 
 const ROUTES = [
@@ -29,6 +30,7 @@ const ROUTES = [
   ['csp', 'summary'],
   ['orphan-files', 'report'],
   ['lives', 'report'],
+  ['backups', 'report'],
 ] as const;
 
 const staff = (permissions: string[]): CurrentAdminData => ({
@@ -47,12 +49,14 @@ describe('OperationsController', () => {
   const csp = { summary: vi.fn() };
   const orphans = { report: vi.fn() };
   const lives = { report: vi.fn() };
+  const backups = { report: vi.fn() };
   const services: Record<string, Record<string, ReturnType<typeof vi.fn>>> = {
     resources,
     warehouse,
     csp,
     'orphan-files': orphans,
     lives,
+    backups,
   };
 
   // The real AdminGuard: only the staff session itself is stubbed.
@@ -65,6 +69,7 @@ describe('OperationsController', () => {
         { provide: CspReportStore, useValue: csp },
         { provide: OrphanFilesReportService, useValue: orphans },
         { provide: LiveCapacityService, useValue: lives },
+        { provide: ServerTasksService, useValue: backups },
       ],
       guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
       admin,
