@@ -924,12 +924,18 @@ export class MediaAuthService {
     // it was taken from. A highlight is shown to whoever sees one of its
     // stories.
     const highlights = await this.prisma.highlight.findMany({
-      where: { profileId: story.profileId, coverUrl: address },
-      select: { stories: { select: { storyId: true } } },
+      where: {
+        profileId: story.profileId,
+        coverUrl: { endsWith: address },
+      },
+      select: { coverUrl: true, stories: { select: { storyId: true } } },
     });
-    const held = highlights.flatMap(({ stories }) =>
-      stories.map(({ storyId }) => storyId),
-    );
+    const held = highlights
+      .filter(
+        ({ coverUrl }) =>
+          coverUrl && uploadAddressHere(coverUrl, this.ownHosts) === address,
+      )
+      .flatMap(({ stories }) => stories.map(({ storyId }) => storyId));
     return (await openStories(this.prisma, viewerProfileId, held)).size > 0;
   }
 

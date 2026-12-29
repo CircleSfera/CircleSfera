@@ -1615,9 +1615,9 @@ describe('MediaAuthService', () => {
       });
 
       it('opens as the cover of a highlight its author shows the viewer, though the story is no longer in it', async () => {
-        const covers = (storyIds: string[]) =>
+        const covers = (storyIds: string[], coverUrl = '/uploads/x.jpg') =>
           mockPrismaService.highlight.findMany.mockResolvedValue([
-            { stories: storyIds.map((storyId) => ({ storyId })) },
+            { coverUrl, stories: storyIds.map((storyId) => ({ storyId })) },
           ]);
         const held = (over = {}) =>
           mockPrismaService.story.findMany
@@ -1633,9 +1633,22 @@ describe('MediaAuthService', () => {
         held();
         expect(await asked('viewer')).toBe(true);
         expect(mockPrismaService.highlight.findMany).toHaveBeenCalledWith({
-          where: { profileId: 'author', coverUrl: '/uploads/x.jpg' },
-          select: { stories: { select: { storyId: true } } },
+          where: {
+            profileId: 'author',
+            coverUrl: { endsWith: '/uploads/x.jpg' },
+          },
+          select: { coverUrl: true, stories: { select: { storyId: true } } },
         });
+
+        // Saved with this server's own host, it is the same file; with
+        // another's, it is not.
+        covers(['in-it'], 'https://app.example/uploads/x.jpg');
+        held();
+        expect(await asked('viewer')).toBe(true);
+        covers(['in-it'], 'https://elsewhere.example/uploads/x.jpg');
+        stories(row());
+        expect(await asked('viewer')).toBe(false);
+        covers(['in-it']);
 
         // One that shows the viewer nothing is not shown to them.
         held({ moderationStatus: 'HIDDEN' });
