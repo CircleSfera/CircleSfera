@@ -25,6 +25,7 @@ import type {
   User as IUser,
   PostShape,
   ShownAd,
+  StoryLengthHours,
   StoryStickerInput,
 } from '@circlesfera/shared';
 import type { ChatGif } from '../services/gifs.service';
@@ -216,6 +217,8 @@ export type CreateStoryDto = {
   thumbnailUrl?: string;
   mediaType?: string;
   isCloseFriendsOnly?: boolean;
+  /** Hours it is shown; a day when not given. */
+  lastsHours?: StoryLengthHours;
   audioId?: string;
   audioStartMs?: number;
   location?: string;

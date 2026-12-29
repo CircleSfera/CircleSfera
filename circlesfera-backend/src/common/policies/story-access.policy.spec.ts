@@ -17,6 +17,7 @@ describe('assertCanAccessStory', () => {
     expiresAt,
     isCloseFriendsOnly: false,
     moderationStatus: 'VISIBLE',
+    scheduledStatus: 'PUBLISHED',
     profile: { privacyLevel: 'PUBLIC' },
     ...over,
   });
@@ -43,6 +44,18 @@ describe('assertCanAccessStory', () => {
       await expect(
         assertCanAccessStory(prisma as never, 's1', 'viewer'),
       ).rejects.toThrow(NotFoundException);
+    }
+  });
+
+  it('a story still to be published is found by its author only', async () => {
+    for (const scheduledStatus of ['SCHEDULED', 'CANCELLED']) {
+      prisma.story.findUnique.mockResolvedValue(story({ scheduledStatus }));
+      await expect(
+        assertCanAccessStory(prisma as never, 's1', 'viewer'),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        assertCanAccessStory(prisma as never, 's1', 'author'),
+      ).resolves.toEqual({ profileId: 'author', expiresAt });
     }
   });
 

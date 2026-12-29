@@ -587,6 +587,20 @@ describe('useCreatePostMutation', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
 
+  it('asks for a longer story only when it was chosen', async () => {
+    const usual = setup({ mode: 'STORY', storyHours: 24 });
+    await usual.submit();
+    expect(vi.mocked(storiesApi.create).mock.lastCall?.[0]).not.toHaveProperty(
+      'lastsHours',
+    );
+
+    const longer = setup({ mode: 'STORY', storyHours: 48 });
+    await longer.submit();
+    expect(vi.mocked(storiesApi.create).mock.lastCall?.[0]).toMatchObject({
+      lastsHours: 48,
+    });
+  });
+
   it('publishes a story with its poll and question as stickers, where they sit', async () => {
     const { submit } = setup({
       mode: 'STORY',

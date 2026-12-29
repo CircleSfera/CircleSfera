@@ -42,8 +42,13 @@ const stored = (over: Partial<StoredPlan>): StoredPlan => ({
   name: 'Plus',
   priceCents: 399,
   description:
-    'Verified badge, no ads or promoted posts, and a Profile colour.',
-  features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+    'Verified badge, no ads or promoted posts, a Profile colour and Stories Plus.',
+  features: [
+    'verified_badge',
+    'no_promoted_content',
+    'profile_colour',
+    'stories_plus',
+  ],
   currency: 'EUR',
   interval: 'month',
   stripeProductId: 'prod_1',
@@ -72,6 +77,7 @@ describe('the plan catalog', () => {
       'verified_badge',
       'no_promoted_content',
       'profile_colour',
+      'stories_plus',
     ]);
     expect(plan('Creator').features).toEqual([
       ...plan('Plus').features,
@@ -535,7 +541,12 @@ describe('planUpdate', () => {
         null,
       ),
     ).toEqual({
-      features: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+      features: [
+        'verified_badge',
+        'no_promoted_content',
+        'profile_colour',
+        'stories_plus',
+      ],
     });
   });
 });

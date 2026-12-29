@@ -3,10 +3,12 @@ import {
   AlignLeft,
   AlignRight,
   CaseSensitive,
+  Lock,
   Palette,
   Type,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../types';
 import StoryTextSizeSlider from './StoryTextSizeSlider';
@@ -44,6 +46,8 @@ interface StoryTextTakeoverChromeProps {
   fonts: readonly StoryFontOption[];
   fontFamily: string;
   onFontChange: (font: string) => void;
+  /** The font comes with a plan the Profile does not have. */
+  isFontLocked?: (font: string) => boolean;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
   letterSpacing: number;
@@ -109,6 +113,7 @@ export default function StoryTextTakeoverChrome({
   fonts,
   fontFamily,
   onFontChange,
+  isFontLocked,
   fontSize,
   onFontSizeChange,
   letterSpacing,
@@ -274,19 +279,40 @@ export default function StoryTextTakeoverChrome({
 
         <div className="px-3 py-2 flex items-center lg:justify-center gap-2 overflow-x-auto no-scrollbar">
           {row === 'fonts'
-            ? fonts.map((font) => (
-                <button
-                  type="button"
-                  key={font.name}
-                  {...keepKeyboard}
-                  onClick={() => onFontChange(font.name)}
-                  className={chip(fontFamily === font.name)}
-                  style={{ fontFamily: `"${font.name}", ${font.style}` }}
-                  aria-pressed={fontFamily === font.name}
-                >
-                  {font.label}
-                </button>
-              ))
+            ? fonts.map((font) => {
+                // Tapped, it says which plans it comes with: there is no room
+                // for it beside the keyboard.
+                const locked = isFontLocked?.(font.name) ?? false;
+                return (
+                  <button
+                    type="button"
+                    key={font.name}
+                    {...keepKeyboard}
+                    onClick={() =>
+                      locked
+                        ? toast(t('createPost.storyComposer.plus_note'), {
+                            id: 'stories-plus',
+                          })
+                        : onFontChange(font.name)
+                    }
+                    className={`${chip(fontFamily === font.name)} ${
+                      locked ? 'inline-flex items-center gap-1.5' : ''
+                    }`}
+                    style={{ fontFamily: `"${font.name}", ${font.style}` }}
+                    aria-pressed={fontFamily === font.name}
+                    aria-label={
+                      locked
+                        ? t('createPost.storyComposer.plus_font', {
+                            font: font.label,
+                          })
+                        : undefined
+                    }
+                  >
+                    {font.label}
+                    {locked ? <Lock size={12} aria-hidden /> : null}
+                  </button>
+                );
+              })
             : row === 'colors'
               ? TEXT_COLORS.map((c) => (
                   <button

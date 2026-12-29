@@ -568,7 +568,7 @@ model Profile {
   pushFollows          Boolean             @default(true) // new followers and requests
   pushMessages         Boolean             @default(true)
   pushLive             Boolean             @default(true) // live broadcasts
-  // Whether a story is kept in the archive when its 24 hours end. Off, a
+  // Whether a story is kept in the archive when it ends. Off, a
   // story that ends while it is off is erased, unless it is in a highlight;
   // storyArchiveOffAt is when it was turned off.
   saveStoriesToArchive Boolean             @default(true)
@@ -944,6 +944,9 @@ model Story {
   /// The painted layer of a video story (text, emoji, drawing) while it waits
   /// to be joined to its video; empty once joined.
   overlayUrl   String?
+  /// Hours it is shown from the moment it is published; `expiresAt` follows
+  /// from it.
+  lastsHours   Int      @default(24)
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 

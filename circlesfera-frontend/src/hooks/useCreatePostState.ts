@@ -3,6 +3,8 @@ import {
   DEFAULT_POST_SHAPE,
   type PlaceInput,
   type PostShape,
+  STORY_HOURS,
+  type StoryLengthHours,
 } from '@circlesfera/shared';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -145,6 +147,8 @@ export function useCreatePostState() {
   const [storyCanvasSize, setStoryCanvasSize] =
     useState<StoryCanvasSize | null>(null);
   const [storyBgStyle, setStoryBgStyle] = useState<string>('');
+  // How long the story is shown; longer than a day comes with a plan.
+  const [storyHours, setStoryHours] = useState<StoryLengthHours>(STORY_HOURS);
   const [isComposed, setIsComposed] = useState(false);
   // What is painted over a video story, with the video it was painted on,
   // joined to it by the server.
@@ -210,6 +214,8 @@ export function useCreatePostState() {
     storyCanvasSize,
     setStoryCanvasSize,
     storyBgStyle,
+    storyHours,
+    setStoryHours,
     setStoryBgStyle,
     isComposed,
     setIsComposed,

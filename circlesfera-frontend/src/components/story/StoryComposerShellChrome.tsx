@@ -163,6 +163,7 @@ export default function StoryComposerShellChrome(
               onQnaPromptChange={p.setQnaPrompt}
               onAddQna={p.addQna}
               onApplyTemplate={p.applyTemplate}
+              plus={p.share?.plus}
               place={
                 p.share
                   ? {

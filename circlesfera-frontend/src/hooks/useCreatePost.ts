@@ -1,3 +1,4 @@
+import { STORY_HOURS } from '@circlesfera/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -137,6 +138,7 @@ export function useCreatePost() {
     storyElements: state.storyElements,
     storyCanvasSize: state.storyCanvasSize,
     storyOverlay: state.storyOverlay,
+    storyHours: state.storyHours,
     mediaFiles: media.mediaFiles,
     altTextMap: media.altTextMap,
     tagsMap: media.tagsMap,
@@ -204,6 +206,7 @@ export function useCreatePost() {
     state.setOriginalStoryMedia(null);
     state.setStoryElements([]);
     state.setStoryBgStyle('');
+    state.setStoryHours(STORY_HOURS);
     state.setStoryOverlay(null);
     state.setIsComposed(false);
     state.setStep('upload');

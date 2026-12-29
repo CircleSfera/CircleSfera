@@ -6,6 +6,7 @@ import {
   FRAME_MIN_DURATION_SEC,
 } from '../../constants/uploadLimits';
 import { useCloseFriendsList } from '../../hooks/useCloseFriendsList';
+import { useStoriesPlus } from '../../hooks/useStoriesPlus';
 import { defaultFrameWindow } from '../../utils/frameClip';
 import { parseFilter } from '../../utils/styleUtils';
 import type { PhotoEditorTab } from '../photo-editor/photoEditor.types';
@@ -49,6 +50,8 @@ export default function EditorOverlayManager({
     setOriginalStoryMedia,
     storyElements,
     storyBgStyle,
+    storyHours,
+    setStoryHours,
     setStoryElements,
     setStoryCanvasSize,
     setStoryBgStyle,
@@ -63,6 +66,7 @@ export default function EditorOverlayManager({
     isPending,
   } = useComposer();
   const { closeFriendsCount } = useCloseFriendsList(mode === 'STORY');
+  const storiesPlus = useStoriesPlus(mode === 'STORY');
   // The composed picture of a story shared from its editor, until it is the
   // media of the composer and can be sent.
   const [pendingShare, setPendingShare] = useState<File | null>(null);
@@ -156,6 +160,12 @@ export default function EditorOverlayManager({
           onPost={handleComposerSave}
           share={{
             closeFriendsCount,
+            plus: {
+              has: storiesPlus.plus,
+              known: storiesPlus.known,
+              hours: storyHours,
+              onHoursChange: setStoryHours,
+            },
             onManageCloseFriends: () => setSubScreen('close_friends'),
             isSharing: isPending || pendingShare !== null,
             musicTitle: selectedAudio?.title ?? null,

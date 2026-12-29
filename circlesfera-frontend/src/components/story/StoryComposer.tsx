@@ -225,6 +225,7 @@ export default function StoryComposer(props: StoryComposerProps) {
           setTextLetterSpacing={s.setTextLetterSpacing}
           setTextWidth={s.setTextWidth}
           updateElement={s.updateElement}
+          plus={props.share?.plus}
         />
       )}
 

@@ -8,6 +8,7 @@ import { stepOffBackGuard, useBackGuard } from '../hooks/useBackGuard';
 import { useCloseFriendsList } from '../hooks/useCloseFriendsList';
 import { type MediaFile, useCreatePost } from '../hooks/useCreatePost';
 import { useLeaveGuard, useUnloadGuard } from '../hooks/useLeaveGuard';
+import { useStoriesPlus } from '../hooks/useStoriesPlus';
 import { useWideScreen } from '../hooks/useWideScreen';
 import { hasDeviceGallery } from '../utils/photoLibrary';
 import SEO from './common/SEO';
@@ -141,6 +142,8 @@ export default function ContentComposerPage() {
     setSelectedAudio,
     setAudioStartMs,
     isCloseFriendsOnly,
+    storyHours,
+    setStoryHours,
     setIsCloseFriendsOnly,
     fileInputRef,
     handleFileSelect,
@@ -218,6 +221,7 @@ export default function ContentComposerPage() {
   ]);
 
   const { closeFriendsCount } = useCloseFriendsList(isStoryMode);
+  const storiesPlus = useStoriesPlus(isStoryMode);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -695,6 +699,11 @@ export default function ContentComposerPage() {
               setIsCloseFriendsOnly={setIsCloseFriendsOnly}
               closeFriendsCount={closeFriendsCount}
               onManageCloseFriends={handleManageCloseFriends}
+              length={
+                storiesPlus.plus
+                  ? { hours: storyHours, onChange: setStoryHours }
+                  : undefined
+              }
             />
           )}
         </AnimatePresence>

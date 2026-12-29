@@ -13,12 +13,13 @@ import type {
   StoryComposerTab,
 } from '../storyComposer.types';
 import { isLiveElement } from '../storyInteractive';
-import type { MusicTrack } from '../storyShare.types';
+import type { MusicTrack, StoryPlusOptions } from '../storyShare.types';
 import StoryBackgroundPanel from './StoryBackgroundPanel';
 import StoryCountdownPanel from './StoryCountdownPanel';
 import StoryDrawPanel from './StoryDrawPanel';
 import StoryElementEditPanel from './StoryElementEditPanel';
 import StoryHashtagPanel from './StoryHashtagPanel';
+import StoryLengthPanel from './StoryLengthPanel';
 import StoryLinkPanel from './StoryLinkPanel';
 import StoryLocationPanel from './StoryLocationPanel';
 import StoryMentionPanel from './StoryMentionPanel';
@@ -83,6 +84,8 @@ export interface StoryDockContentProps {
   place?: { name: string | null; onOpen: () => void };
   /** The song of the story, when the editor shares it itself. */
   music?: { track: MusicTrack | null; onOpen: () => void };
+  /** How long the story lasts and what comes with a plan. */
+  plus?: StoryPlusOptions;
 }
 
 export default function StoryDockContent({
@@ -130,6 +133,7 @@ export default function StoryDockContent({
   onApplyTemplate,
   place,
   music,
+  plus,
   frame = 'STORY',
   paintOnly = false,
 }: StoryDockContentProps) {
@@ -176,7 +180,12 @@ export default function StoryDockContent({
           onSelectGradient={onSelectGradient}
           onBgBlurChange={onBgBlurChange}
           onBgDarkenChange={onBgDarkenChange}
+          plus={plus}
         />
+      )}
+
+      {!selectedElementId && activeTab === 'length' && plus && (
+        <StoryLengthPanel plus={plus} />
       )}
 
       {!selectedElementId && activeTab === 'stickers' && (

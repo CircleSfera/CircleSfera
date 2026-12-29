@@ -4,8 +4,15 @@ import StoryTextTakeoverChrome from './StoryTextTakeoverChrome';
 import {
   FONTS,
   GRADIENT_PRESETS,
+  PLUS_FONTS,
   TAKEOVER_TEXT_STYLES,
 } from './storyComposer.constants';
+import type { StoryPlusOptions } from './storyShare.types';
+
+const ALL_FONTS = [...FONTS, ...PLUS_FONTS];
+const PLUS_FONT_NAMES: ReadonlySet<string> = new Set(
+  PLUS_FONTS.map((font) => font.name),
+);
 
 interface StoryComposerTextChromeProps {
   textTakeover: 'create' | 'edit';
@@ -28,6 +35,8 @@ interface StoryComposerTextChromeProps {
   setTextLetterSpacing: (n: number) => void;
   setTextWidth: (n: number) => void;
   updateElement: (id: string, updates: Partial<StoryElement>) => void;
+  /** The fonts that come with a plan, for a story only. */
+  plus?: StoryPlusOptions;
 }
 
 /** Live-binds takeover chrome → draft state (+ selected text element while editing). */
@@ -52,6 +61,7 @@ export default function StoryComposerTextChrome({
   setTextLetterSpacing,
   setTextWidth,
   updateElement,
+  plus,
 }: StoryComposerTextChromeProps) {
   const { t } = useTranslation();
   const editing = textTakeover === 'edit' && selectedElementId;
@@ -83,7 +93,8 @@ export default function StoryComposerTextChrome({
         id: style.id,
         label: t(`createPost.storyComposer.${style.labelKey}`),
       }))}
-      fonts={FONTS}
+      fonts={plus?.known ? ALL_FONTS : FONTS}
+      isFontLocked={(font) => !plus?.has && PLUS_FONT_NAMES.has(font)}
       fontFamily={textFont}
       onFontChange={(font) => {
         setTextFont(font);

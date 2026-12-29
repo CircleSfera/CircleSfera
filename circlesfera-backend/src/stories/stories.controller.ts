@@ -35,7 +35,17 @@ export class StoriesController {
     private readonly stickers: StoryStickersService,
   ) {}
 
-  // Create a new 24-hour ephemeral story.
+  // Whether the Profile in use has Stories Plus, decided here and never by
+  // the app.
+  @Get('plus')
+  @UseGuards(JwtAuthGuard)
+  @MemberAllowed('content.manage')
+  @ApiResponse({ status: 200 })
+  plus(@CurrentUser() user: CurrentUserData) {
+    return this.storiesService.plus(user.profileId);
+  }
+
+  // Create a new ephemeral story.
   @Post()
   @UseGuards(JwtAuthGuard, EmailVerifiedGuard)
   @MemberAllowed('content.manage')

@@ -56,6 +56,17 @@ test('the story editor fonts load from CircleSfera', async ({ page }) => {
   expect(
     await loadedFamilies(page, ['Bebas Neue', 'Pacifico', 'Caveat']),
   ).toEqual([true, true, true]);
+  // Those of Stories Plus too.
+  expect(
+    await loadedFamilies(page, [
+      'Abril Fatface',
+      'Righteous',
+      'Bungee Inline',
+      'Great Vibes',
+      'Pirata One',
+      'Press Start 2P',
+    ]),
+  ).toEqual([true, true, true, true, true, true]);
 
   expect(outside).toEqual([]);
   expect(local.length).toBeGreaterThan(0);

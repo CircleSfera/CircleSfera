@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Story } from '@prisma/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeKeysetCursor } from '../common/pagination/keyset.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoryStickersService } from '../story-stickers/story-stickers.service.js';
@@ -103,6 +103,7 @@ describe('StoriesService', () => {
     media: {
       create: vi.fn().mockResolvedValue({ id: 'media-1' }),
     },
+    platformSubscription: { count: vi.fn(async () => 0) },
   };
 
   let module: TestingModule;
@@ -350,6 +351,73 @@ describe('StoriesService', () => {
         null,
         null,
       );
+    });
+
+    describe('how long it is shown', () => {
+      const HOUR = 60 * 60 * 1000;
+      const story = { url: 'https://cdn.example.com/story.png' };
+      const created = () =>
+        mockPrismaService.story.create.mock.calls.at(-1)?.[0].data;
+
+      beforeEach(() => {
+        vi.useFakeTimers({ now: new Date('2027-01-10T10:00:00Z') });
+        mockPrismaService.story.create.mockResolvedValue({
+          id: 'story-1',
+          ...story,
+        } as unknown as Story);
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('is a day when nothing is asked, with no plan looked at', async () => {
+        await service.create('user-1', story);
+
+        expect(created()).toMatchObject({
+          lastsHours: 24,
+          expiresAt: new Date(Date.now() + 24 * HOUR),
+        });
+        expect(
+          mockPrismaService.platformSubscription.count,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('is two days when asked for with a plan that includes it', async () => {
+        mockPrismaService.platformSubscription.count.mockResolvedValueOnce(1);
+
+        await service.create('user-1', { ...story, lastsHours: 48 });
+
+        expect(created()).toMatchObject({
+          lastsHours: 48,
+          expiresAt: new Date(Date.now() + 48 * HOUR),
+        });
+        expect(
+          mockPrismaService.platformSubscription.count,
+        ).toHaveBeenCalledWith({
+          where: expect.objectContaining({
+            profileId: 'user-1',
+            plan: { features: { has: 'stories_plus' } },
+          }),
+        });
+      });
+
+      it('is refused past a day without such a plan, before anything is stored', async () => {
+        await expect(
+          service.create('user-1', { ...story, lastsHours: 48 }),
+        ).rejects.toMatchObject({
+          errorCode: 'STORY_LENGTH_NEEDS_PLAN',
+          status: 403,
+        });
+
+        expect(mockPrismaService.media.create).not.toHaveBeenCalled();
+        expect(mockPrismaService.story.create).not.toHaveBeenCalled();
+      });
+
+      it('tells whether the Profile has Stories Plus', async () => {
+        await expect(service.plus('user-1')).resolves.toEqual({ plus: false });
+        mockPrismaService.platformSubscription.count.mockResolvedValueOnce(1);
+        await expect(service.plus('user-1')).resolves.toEqual({ plus: true });
+      });
     });
 
     it('checks the hosts of its links before the transaction opens', async () => {
@@ -709,6 +777,18 @@ describe('StoriesService', () => {
       expect(result[0].id).toBe('public-1');
     });
 
+    it('shows a story until it ends, however long ago it was shared', async () => {
+      mockPrismaService.follow.findMany.mockResolvedValue([]);
+      mockPrismaService.story.findMany.mockResolvedValue([]);
+
+      await service.findAll('user-1');
+
+      const where =
+        mockPrismaService.story.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where.expiresAt).toEqual({ gt: expect.any(Date) });
+      expect(where).not.toHaveProperty('createdAt');
+    });
+
     it('sends each story with its stickers, and its first poll and question as apps already installed read them', async () => {
       mockPrismaService.follow.findMany.mockResolvedValue([
         { followingId: 'user-2' },
@@ -1027,6 +1107,35 @@ describe('StoriesService', () => {
 
       const result = await service.findByUser('user1', 'viewer-1');
       expect(result).toHaveLength(1);
+    });
+
+    it('leaves out what is still to be published, and what is for close friends from others', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'u1',
+        username: 'user1',
+        privacyLevel: 'PUBLIC',
+      });
+      mockPrismaService.story.findMany.mockResolvedValue([]);
+      const asked = async (viewer: string, isCloseFriend: boolean) => {
+        mockPrismaService.closeFriend.findUnique.mockResolvedValue(
+          isCloseFriend ? { id: 'cf' } : null,
+        );
+        await service.findByUser('user1', viewer);
+        return mockPrismaService.story.findMany.mock.calls.at(-1)?.[0].where;
+      };
+
+      const other = await asked('viewer-1', false);
+      expect(other).toMatchObject({
+        scheduledStatus: 'PUBLISHED',
+        isCloseFriendsOnly: false,
+      });
+      for (const where of [
+        await asked('viewer-1', true),
+        await asked('u1', false),
+      ]) {
+        expect(where.scheduledStatus).toBe('PUBLISHED');
+        expect(where).not.toHaveProperty('isCloseFriendsOnly');
+      }
     });
 
     it('should return empty for private user if not following', async () => {

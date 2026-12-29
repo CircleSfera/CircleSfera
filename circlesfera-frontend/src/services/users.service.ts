@@ -40,7 +40,7 @@ export const usersApi = {
     pushFollows?: boolean;
     pushMessages?: boolean;
     pushLive?: boolean;
-    // Whether stories are kept in the archive when their 24 hours end.
+    // Whether stories are kept in the archive when they end.
     saveStoriesToArchive?: boolean;
     // Whether others may share the Profile's posts and Frames to their stories.
     allowStoryShares?: boolean;

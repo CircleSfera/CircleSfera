@@ -1061,11 +1061,20 @@ describe('MaintenanceService', () => {
 
     it('should publish scheduled posts and stories', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([{ id: 'post-1' }]);
-      mockPrismaService.story.findMany.mockResolvedValue([{ id: 'story-1' }]);
+      mockPrismaService.story.findMany.mockResolvedValue([
+        { id: 'story-1', lastsHours: 48 },
+      ]);
       mockPrismaService.post.updateMany.mockResolvedValue({ count: 1 });
       mockPrismaService.story.updateMany.mockResolvedValue({ count: 1 });
 
       await service.publishScheduledPosts();
+
+      // The story lasts what it was scheduled with, from its publication.
+      const { createdAt, expiresAt } =
+        mockPrismaService.story.updateMany.mock.calls.at(-1)?.[0].data ?? {};
+      expect(expiresAt.getTime() - createdAt.getTime()).toBe(
+        48 * 60 * 60 * 1000,
+      );
 
       // One its author deleted waits in Recently deleted, unpublished.
       expect(

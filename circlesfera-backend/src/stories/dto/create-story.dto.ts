@@ -1,3 +1,7 @@
+import {
+  STORY_LENGTHS_HOURS,
+  type StoryLengthHours,
+} from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -5,6 +9,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -47,6 +52,13 @@ export class CreateStoryDto {
   @IsOptional()
   @IsBoolean()
   isCloseFriendsOnly?: boolean;
+
+  /** Hours it is shown; a day when not given. Longer needs a plan. */
+  @ApiProperty({ required: false, enum: STORY_LENGTHS_HOURS })
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn(STORY_LENGTHS_HOURS)
+  lastsHours?: StoryLengthHours;
 
   @ApiProperty({ required: false, type: () => String })
   @IsString()

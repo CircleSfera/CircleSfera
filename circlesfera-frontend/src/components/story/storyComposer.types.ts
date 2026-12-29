@@ -16,7 +16,8 @@ export type StoryComposerTab =
   | 'countdown'
   | 'link'
   | 'music'
-  | 'draw';
+  | 'draw'
+  | 'length';
 
 export type PanelTab = 'style' | 'transform' | 'layers';
 

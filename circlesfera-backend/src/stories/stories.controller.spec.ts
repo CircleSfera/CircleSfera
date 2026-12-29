@@ -31,6 +31,7 @@ describe('StoriesController', () => {
 
   const mockService = {
     create: vi.fn(),
+    plus: vi.fn(),
     findAll: vi.fn(),
     findByUser: vi.fn(),
     getArchive: vi.fn(),
@@ -84,6 +85,39 @@ describe('StoriesController', () => {
       .expect(400);
 
     expect(mockService.create).not.toHaveBeenCalled();
+  });
+
+  it('tells the session profile whether it has Stories Plus', async () => {
+    mockService.plus.mockResolvedValue({ plus: true });
+
+    await request(app.getHttpServer()).get('/api/v1/stories/plus').expect(401);
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/stories/plus')
+      .set(BEARER)
+      .expect(200);
+
+    expect(res.body).toEqual({ plus: true });
+    expect(mockService.plus).toHaveBeenCalledWith(TEST_USER.profileId);
+  });
+
+  it('takes a length of a day or two, and no other', async () => {
+    mockService.create.mockResolvedValue({ id: 'story-1' });
+    const send = (lastsHours: unknown) =>
+      request(app.getHttpServer())
+        .post('/api/v1/stories')
+        .set(BEARER)
+        .send({ url: 'https://cdn.example/story.jpg', lastsHours });
+
+    for (const refused of [0, 25, 72, -48, 'forever']) {
+      await send(refused).expect(400);
+    }
+    expect(mockService.create).not.toHaveBeenCalled();
+
+    await send(48).expect(201);
+    expect(mockService.create).toHaveBeenCalledWith(
+      TEST_USER.profileId,
+      expect.objectContaining({ lastsHours: 48 }),
+    );
   });
 
   it('creates a story as the session profile', async () => {

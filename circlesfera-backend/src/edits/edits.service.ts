@@ -10,6 +10,7 @@ import {
 import type { Queue } from 'bullmq';
 import { AIService } from '../ai/ai.service.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { hasPlanFeature } from '../common/policies/plan-feature.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   DELETION_TRANSACTION,
@@ -18,7 +19,6 @@ import {
 import { UploadsService } from '../uploads/uploads.service.js';
 import { CreateEditDto } from './dto/create-edit.dto.js';
 import { UpdateEditDto } from './dto/update-edit.dto.js';
-import { hasStudioPro } from './studio-pro.js';
 
 const CAPTIONS_FLAG = 'studio_ai_captions';
 
@@ -69,7 +69,7 @@ export class EditsService {
   }
 
   async studioPro(profileId: string) {
-    return { pro: await hasStudioPro(this.prisma, profileId) };
+    return { pro: await hasPlanFeature(this.prisma, profileId, 'studio_pro') };
   }
 
   async findAll(profileId: string) {

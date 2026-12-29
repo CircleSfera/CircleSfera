@@ -1,5 +1,6 @@
 import type { BusinessCategory } from '../constants/business-profile.js';
 import type { CreatorCategory } from '../constants/creator-profile.js';
+import type { StoryLengthHours } from '../constants/stories.js';
 import type { PlaceInput } from '../models/index.js';
 
 export interface RegisterDto {
@@ -93,6 +94,8 @@ export interface CreateStoryDto {
   /** The painted layer of a video story, joined to its video by the server. */
   overlayUrl?: string;
   isCloseFriendsOnly?: boolean;
+  /** Hours it is shown; a day when not given. Longer needs a plan. */
+  lastsHours?: StoryLengthHours;
   audioId?: string;
   audioStartMs?: number;
   location?: string;

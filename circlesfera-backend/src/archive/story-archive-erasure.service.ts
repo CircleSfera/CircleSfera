@@ -19,7 +19,7 @@ export const STORY_ARCHIVE_MAX_BATCHES = 50;
  * archive" off are erased, as their author's own deletion for good would:
  * their files first (only the author's own, and only those no other row
  * names), then the rows. Turning the setting off keeps what is already in
- * the archive: only a story whose 24 hours end after it was turned off is
+ * the archive: only a story whose time ends after it was turned off is
  * erased. A story in a highlight is always kept, and so is one in Recently
  * deleted (its own 30 days decide) or removed by moderation (kept for its
  * appeal).

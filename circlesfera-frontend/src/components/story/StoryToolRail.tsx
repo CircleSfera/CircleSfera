@@ -1,6 +1,8 @@
+import { STORY_HOURS } from '@circlesfera/shared';
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   Image as ImageIcon,
   MapPin,
   Music,
@@ -197,6 +199,32 @@ export default function StoryToolRail({
               named={named}
             />
           </button>
+          {share.plus ? (
+            <button
+              type="button"
+              onClick={() =>
+                onSelectTab(activeTab === 'length' ? 'none' : 'length')
+              }
+              // On while its panel is open or the story lasts longer.
+              className={toolButton(
+                activeTab === 'length' || share.plus.hours > STORY_HOURS,
+                named,
+              )}
+              aria-label={t('createPost.storyComposer.length_current', {
+                hours: share.plus.hours,
+              })}
+              title={t('createPost.storyComposer.length_current', {
+                hours: share.plus.hours,
+              })}
+              aria-pressed={activeTab === 'length'}
+            >
+              <ToolFace
+                icon={<Clock size={20} strokeWidth={2} aria-hidden />}
+                label={t('createPost.storyComposer.tool_length')}
+                named={named}
+              />
+            </button>
+          ) : null}
         </>
       ) : null}
 
