@@ -21,6 +21,7 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
+import { MemberAllowed } from '../team/member-allowed.decorator.js';
 import {
   CreateMediaGrantsDto,
   MediaGrantsDto,
@@ -63,15 +64,23 @@ export class MediaController {
    * the grant alone, whatever cookie comes with it: the grant stands for
    * the session that asked for it (MediaGrantService), and the file's own
    * rules decide for that session's viewer.
+   *
+   * Open to team members, as any file may be of something they are shown:
+   * the file's own rules close what their role does not open.
    */
   @ApiExcludeEndpoint()
   @UseGuards(JwtOptionalGuard)
+  @MemberAllowed('browse')
   @Get('auth-check')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
   async authCheck(
     @Req()
-    req: Request & { user?: { userId?: string; profileId?: string } },
+    req: Request & {
+      user?: Partial<
+        Pick<CurrentUserData, 'userId' | 'profileId' | 'memberRole'>
+      >;
+    },
     @Res({ passthrough: true }) _res: Response,
   ): Promise<void> {
     const originalUri =
@@ -104,6 +113,7 @@ export class MediaController {
       viewerUserId,
       viewerProfileId,
       async (what) => this.staffViewer.moderates(await staff(), what),
+      req.user?.memberRole ?? null,
     );
 
     if (!allowed) {
@@ -121,9 +131,13 @@ export class MediaController {
    * session; the file's own rules still run on every use, so nothing is
    * checked here. A file that cannot be granted (an address not written
    * canonically, a grant address, an export) is left out of the answer.
+   *
+   * Open to team members: their grant opens nothing by itself either, and
+   * each use is decided for the role they have then.
    */
   @Post('grants')
   @UseGuards(JwtAuthGuard)
+  @MemberAllowed('browse')
   @Throttle({ short: { limit: 120, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiResponse({ status: HttpStatus.OK, type: MediaGrantsDto })
@@ -138,6 +152,7 @@ export class MediaController {
       userId: user.userId,
       profileId: user.profileId,
       signInId: user.signInId,
+      memberRole: user.memberRole,
     };
     const now = Date.now();
     const urls: Record<string, string> = {};
@@ -176,6 +191,8 @@ export class MediaController {
         path,
         viewer.userId,
         viewer.profileId,
+        undefined,
+        viewer.memberRole,
       ))
     ) {
       this.logger.debug(`auth-check denied — granted address of ${path}`);

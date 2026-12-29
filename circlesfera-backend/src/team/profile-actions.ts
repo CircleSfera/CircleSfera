@@ -30,9 +30,14 @@ export const ROLE_ACTIONS: Record<ProfileMemberRole, readonly ProfileAction[]> =
     EDITOR: ['content.manage', 'comments.answer', 'analytics.read'],
   };
 
+// Whether the table knows a role: one it does not know is allowed nothing.
+export function isKnownRole(role: ProfileMemberRole): boolean {
+  return Object.hasOwn(ROLE_ACTIONS, role);
+}
+
 export function roleAllows(
   role: ProfileMemberRole,
   action: ProfileAction,
 ): boolean {
-  return ROLE_ACTIONS[role].includes(action);
+  return isKnownRole(role) && ROLE_ACTIONS[role].includes(action);
 }

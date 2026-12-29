@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   FollowStatus,
+  type ProfileMemberRole,
   ReportStatus,
   type ScheduledPostStatus,
   Visibility,
@@ -11,11 +12,13 @@ import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
   canSeeStory,
   couldSeeStory,
+  isAuthorOnlyStory,
   openStories,
   STORY_ACCESS_SELECT,
   type StoryAudience,
 } from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isFileAreaOpen, type MemberFileArea } from '../team/member-files.js';
 import { EDIT_CLIP_ADDRESSES } from '../uploads/services/media-references.service.js';
 import {
   StoredFilesService,
@@ -37,6 +40,12 @@ interface CommentAccess {
   awaitingApproval?: boolean;
 }
 
+// Kept back from others by the author of the post: their hidden words, or a
+// restricted Profile that waits for their approval.
+function isKeptBack(comment?: CommentAccess | null): boolean {
+  return !!comment && (!!comment.hiddenByWords || !!comment.awaitingApproval);
+}
+
 interface MessageAccess {
   id: string;
   conversationId: string;
@@ -44,11 +53,15 @@ interface MessageAccess {
 }
 
 // What one row that names a file says of it: whose it is, and whether it lets
-// the viewer have it. A story's own row goes with it.
+// the viewer have it. A story of someone else goes with its row.
 interface RowDecision {
   ownerId: string;
   granted: boolean;
   story?: StoryAudience;
+  // Of what the Profile keeps to itself (a message, a collection, a draft, a
+  // recording): whether that area is open to the team member who acts as it.
+  // Closed, the row is no reason to show them the file.
+  openToMember?: boolean;
 }
 
 /**
@@ -128,6 +141,19 @@ interface RowDecision {
  *
  * Live recording: its host's only. Shared, it is a post and is decided as
  * one. That of a broadcast staff ended is for staff who moderate lives only.
+ *
+ * A team member acting as the Profile never has more than the Profile itself,
+ * and of that, what their role opens (MEMBER_FILE_ACCESS): what only the
+ * Profile sees of its own is for the roles that manage its content, and its
+ * conversations, collections, studio drafts and unshared recordings are closed
+ * to all of them. Whatever opens a file to a member shows that same file, by
+ * its exact address: one that merely holds its name proves nothing. A
+ * collection or a draft that names it too is then left out. A message or an
+ * unshared recording never is: whoever publishes for the Profile could attach
+ * a file of those, and would open it to themselves (a recording that is
+ * shared is no longer named as one). A file nothing names is refused, unless
+ * it is one of the Profile waiting to be published that the member, or the
+ * server for them, put there.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -250,6 +276,10 @@ export class MediaAuthService {
    * person's session) is allowed to access the file at the given upload
    * path. Called for a request with a session only.
    *
+   * `memberRole` is the role of a session acting as a Profile the person
+   * works on as a team member: then `viewerProfileId` is that Profile, and
+   * `viewerUserId` the member, never its owner.
+   *
    * @returns `true` if access is granted, `false` if denied.
    */
   async isAccessAllowed(
@@ -258,6 +288,7 @@ export class MediaAuthService {
     viewerProfileId: string | null,
     isStaff: (what: StaffArea) => Promise<boolean> = () =>
       Promise.resolve(false),
+    memberRole: ProfileMemberRole | null = null,
   ): Promise<boolean> {
     // Normalised before ever touching the database (canonicalUploadPath).
     const canonical = canonicalUploadPath(uploadPath, this.logger);
@@ -269,6 +300,7 @@ export class MediaAuthService {
       viewerUserId,
       viewerProfileId,
       isStaff,
+      memberRole,
     );
   }
 
@@ -282,8 +314,11 @@ export class MediaAuthService {
     viewerProfileId: string | null,
     isStaff: (what: StaffArea) => Promise<boolean> = () =>
       Promise.resolve(false),
+    memberRole: ProfileMemberRole | null = null,
   ): Promise<boolean> {
     const normalised = uploadPath;
+    const may = (area: MemberFileArea) => isFileAreaOpen(memberRole, area);
+    if (!may('shown')) return false;
 
     // An address of the grant form is decided by the grant's own check
     // only: Nginx serves it from the path after the grant, which no row
@@ -312,17 +347,32 @@ export class MediaAuthService {
       inFolder.length > 0
         ? VIDEO_EXTENSIONS.map((ext) => `/uploads/${first}.${ext}`)
         : [`/uploads/${normalised}`];
-    if (!(await this.storedFiles.areReadableBy(candidates, viewerProfileId))) {
+    if (
+      !(await this.storedFiles.areReadableBy(
+        candidates,
+        may('authorOnly') ? viewerProfileId : null,
+      ))
+    ) {
       this.logger.debug(`Access denied — detached file: ${uploadPath}`);
       return false;
     }
 
     // No row names a segment: a file of a stream folder is matched by the
     // folder, and gets the access of the content that holds the video.
-    const needles =
-      inFolder.length > 0 && STREAM_FOLDER.test(first)
-        ? [`${first}/`, `${first}.`]
-        : [normalised];
+    const isOfStream = inFolder.length > 0 && STREAM_FOLDER.test(first);
+    const needles = isOfStream ? [`${first}/`, `${first}.`] : [normalised];
+    const address = `/uploads/${normalised}`;
+    // Whether a row names this very file, or its video, and not only an
+    // address that holds its name.
+    const names = (row: object) =>
+      Object.values(row).some(
+        (value) =>
+          value === address ||
+          (isOfStream &&
+            typeof value === 'string' &&
+            (candidates.includes(value) ||
+              value.startsWith(`/uploads/${first}/`))),
+      );
     const videoName = path.posix.parse(normalised).name;
     const recordingFolder =
       inFolder.length === 0 && STREAM_FOLDER.test(videoName)
@@ -357,6 +407,9 @@ export class MediaAuthService {
       this.prisma.postMedia.findMany({
         where: urlMatch,
         select: {
+          url: true,
+          standardUrl: true,
+          thumbnailUrl: true,
           postId: true,
           post: { select: POST_ACCESS_SELECT },
         },
@@ -364,7 +417,13 @@ export class MediaAuthService {
       // A story's painted layer is the story's as much as its picture.
       this.prisma.story.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'overlayUrl'),
-        select: STORY_ACCESS_SELECT,
+        select: {
+          ...STORY_ACCESS_SELECT,
+          url: true,
+          standardUrl: true,
+          thumbnailUrl: true,
+          overlayUrl: true,
+        },
       }),
       // A voice note is the message's: personal data, for its conversation.
       this.prisma.message.findMany({
@@ -378,6 +437,10 @@ export class MediaAuthService {
       this.prisma.comment.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'voiceUrl'),
         select: {
+          url: true,
+          standardUrl: true,
+          thumbnailUrl: true,
+          voiceUrl: true,
           id: true,
           postId: true,
           profileId: true,
@@ -483,6 +546,10 @@ export class MediaAuthService {
       return true;
     }
 
+    // Every row below must still let the viewer have the file: this says
+    // only that what shows it is a post, a story or a comment.
+    const namedByContent = [...postMedia, ...story, ...comment].some(names);
+
     // A file of a post or story its author deleted: theirs only, while it
     // waits in their Recently deleted; a post they archived likewise, while
     // it is in their archive, and one scheduled for later until it is
@@ -512,7 +579,10 @@ export class MediaAuthService {
       ...deletedComments.map((item) => item.post.profileId),
     ];
     if (deletedOwners.length > 0) {
-      if (deletedOwners.some((owner) => owner !== viewerProfileId)) {
+      if (
+        !may('authorOnly') ||
+        deletedOwners.some((owner) => owner !== viewerProfileId)
+      ) {
         this.logger.debug(
           `Deleted content, not for this viewer: ${uploadPath}`,
         );
@@ -525,53 +595,69 @@ export class MediaAuthService {
       comment = comment.filter((item) => !deletedComments.includes(item));
     }
 
+    // A post, a story or a comment that only its author sees is so for the
+    // roles that may, when it is a team member who acts as the author.
+    const checkPost = async (post: PostLikeAccess) =>
+      (post.moderationStatus !== 'HIDDEN' || may('authorOnly')) &&
+      (await this.checkPostAccess(post, viewerUserId, viewerProfileId));
+    const checkStory = async (item: StoryAudience) =>
+      !!viewerUserId &&
+      !!viewerProfileId &&
+      (await canSeeStory(this.prisma, item, viewerProfileId)) &&
+      (may('authorOnly') || !(await isAuthorOnlyStory(this.prisma, item)));
+    const ofProfile = (rows: string[], area: MemberFileArea) =>
+      rows.map(async (ownerId) => ({
+        ownerId,
+        granted: ownerId === viewerProfileId,
+        openToMember: may(area),
+      }));
     const accessChecks: Promise<RowDecision>[] = [
       ...postMedia.map(async (media) => ({
         ownerId: media.post.profileId,
         granted:
-          (await this.checkPostAccess(
-            media.post,
-            viewerUserId,
-            viewerProfileId,
-          )) ||
+          (await checkPost(media.post)) ||
           (await this.isHeldForStaff(media.post, isStaff)) ||
           (await this.isReportedToStaff('POST', media.postId, isStaff)),
       })),
       ...story.map(async (item) => ({
         ownerId: item.profileId,
-        story: item,
+        // One of the viewer's own is never closed to them only by its end.
+        story: item.profileId === viewerProfileId ? undefined : item,
         granted:
-          (!!viewerUserId &&
-            !!viewerProfileId &&
-            (await canSeeStory(this.prisma, item, viewerProfileId))) ||
+          (await checkStory(item)) ||
           (await this.isStoryForStaff(item, isStaff)),
       })),
       ...message.map(async (item) => ({
         ownerId: item.senderId,
-        granted: await this.checkMessageAccess(item, viewerProfileId),
+        openToMember: may('messages'),
+        granted:
+          may('messages') &&
+          (await this.checkMessageAccess(item, viewerProfileId)),
       })),
       ...comment.map(async (item) => ({
         ownerId: item.profileId,
         granted:
-          ((this.isCommentShownTo(item, viewerProfileId) ||
+          (((may(this.areaOf(item)) &&
+            this.isCommentShownTo(item, viewerProfileId)) ||
             (await isStaff('content'))) &&
-            (await this.checkPostAccess(
-              item.post,
-              viewerUserId,
-              viewerProfileId,
-            ))) ||
+            (await checkPost(item.post))) ||
           (await this.isHeldForStaff(item, isStaff)) ||
           (await this.isHeldForStaff(item.parent ?? {}, isStaff)) ||
           (await this.isHeldForStaff(item.post, isStaff)) ||
           (await this.isReportedToStaff('COMMENT', item.id, isStaff)),
       })),
-      ...[
-        ...collection.map((item) => item.profileId),
-        ...editProject.map((item) => item.profileId),
-        ...liveStream.map((item) => item.hostId),
-      ].map(async (ownerId) => ({
-        ownerId,
-        granted: ownerId === viewerProfileId,
+      ...ofProfile(
+        collection.map((item) => item.profileId),
+        'collections',
+      ),
+      ...ofProfile(
+        editProject.map((item) => item.profileId),
+        'drafts',
+      ),
+      ...liveStream.map(async (item) => ({
+        ownerId: item.hostId,
+        openToMember: may('recordings'),
+        granted: may('recordings') && item.hostId === viewerProfileId,
       })),
     ];
 
@@ -587,12 +673,19 @@ export class MediaAuthService {
               this.isShownElsewhere(
                 ended,
                 decisions,
-                `/uploads/${normalised}`,
+                address,
                 viewerProfileId,
               )),
         ),
       );
-      const allowed = results.every(Boolean);
+      const allowed =
+        results.every(Boolean) &&
+        // To a team member only if something open to them shows this very
+        // file: a collection or a draft closed to them proves nothing.
+        (memberRole === null ||
+          namedByContent ||
+          decisions.some((row) => row.openToMember) ||
+          (await this.isPictureOrMusic(address)));
       if (!allowed) {
         this.logger.debug(
           `Access denied — at least one matched owner rejected: ${uploadPath}`,
@@ -601,9 +694,83 @@ export class MediaAuthService {
       return allowed;
     }
 
+    // Not to a team member: only what is known to be open to them.
+    if (memberRole !== null) {
+      return (
+        namedByContent ||
+        (await this.isPictureOrMusic(address)) ||
+        (may('uploaded') &&
+          (await this.isWaitingToBePublished(
+            candidates,
+            viewerUserId,
+            viewerProfileId,
+          )))
+      );
+    }
+
     // No content row names the file (an avatar, a cover): served to any
     // session, unless its only uses are private ones.
     return this.checkPrivateUses(needles, candidates, viewerProfileId);
+  }
+
+  /**
+   * Whether any session is shown the file at this exact address by something
+   * that is no post, story or comment: the picture or the cover of a Profile,
+   * the cover of a highlight, or a track of the music posts play.
+   */
+  private async isPictureOrMusic(address: string): Promise<boolean> {
+    const uses = await Promise.all([
+      this.prisma.profile.findFirst({
+        where: {
+          OR: [
+            { avatar: address },
+            { standardUrl: address },
+            { thumbnailUrl: address },
+            { cover: address },
+            { coverStandardUrl: address },
+            { coverThumbnailUrl: address },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.prisma.highlight.findFirst({
+        where: { coverUrl: address },
+        select: { id: true },
+      }),
+      this.prisma.audio.findFirst({
+        where: { OR: [{ url: address }, { thumbnailUrl: address }] },
+        select: { id: true },
+      }),
+    ]);
+    return uses.some(Boolean);
+  }
+
+  /**
+   * Whether a file is one a team member put there to publish, and nothing
+   * uses it yet: recorded for the Profile they act as, uploaded by them or
+   * made by the server from what was (a Frame put together from its clips).
+   * One the owner or another member uploaded is not: it may be for a message.
+   * Nor is one a deletion left behind, whose use is no longer known.
+   */
+  private async isWaitingToBePublished(
+    candidates: string[],
+    memberUserId: string | null,
+    profileId: string | null,
+  ): Promise<boolean> {
+    if (!memberUserId || !profileId) return false;
+    const [file, [groups, drafts]] = await Promise.all([
+      this.prisma.storedFile.findFirst({
+        where: {
+          key: { in: candidates },
+          profileId,
+          detachedAt: null,
+          OR: [{ uploadedById: memberUserId }, { uploadedById: null }],
+        },
+        select: { key: true },
+      }),
+      this.privateUses(candidates),
+    ]);
+    return !!file && groups.length + drafts.length === 0;
   }
 
   /**
@@ -660,21 +827,7 @@ export class MediaAuthService {
         ),
       ),
     });
-    const [groups, drafts] = await Promise.all([
-      // By exact address, in this storage's own form: the only form whose
-      // owner a group's photo was checked against. Another host's address
-      // never names a file here.
-      this.prisma.conversation.findMany({
-        where: { avatarUrl: { in: candidates } },
-        select: { id: true },
-      }),
-      // By the clip's exact address, through the index of clip addresses:
-      // only clips the studio checked as the author's own files are read.
-      this.prisma.$queryRaw<Array<{ profileId: string }>>`
-        SELECT DISTINCT e."profileId"
-        FROM "edit_projects" e
-        WHERE ${EDIT_CLIP_ADDRESSES} ?| ${candidates}::text[]`,
-    ]);
+    const [groups, drafts] = await this.privateUses(candidates);
     if (groups.length + drafts.length === 0) return true;
 
     const [picture, highlight] = await Promise.all([
@@ -703,6 +856,41 @@ export class MediaAuthService {
       ),
     ]);
     return results.every(Boolean);
+  }
+
+  // The groups whose photo the file is, and the studio drafts with a clip of
+  // it.
+  private privateUses(
+    candidates: string[],
+  ): Promise<[Array<{ id: string }>, Array<{ profileId: string }>]> {
+    return Promise.all([
+      // By exact address, in this storage's own form: the only form whose
+      // owner a group's photo was checked against. Another host's address
+      // never names a file here.
+      this.prisma.conversation.findMany({
+        where: { avatarUrl: { in: candidates } },
+        select: { id: true },
+      }),
+      // By the clip's exact address, through the index of clip addresses:
+      // only clips the studio checked as the author's own files are read.
+      this.prisma.$queryRaw<Array<{ profileId: string }>>`
+        SELECT DISTINCT e."profileId"
+        FROM "edit_projects" e
+        WHERE ${EDIT_CLIP_ADDRESSES} ?| ${candidates}::text[]`,
+    ]);
+  }
+
+  // What a comment is for a team member: hidden by moderation, kept back by
+  // the author of the post, or shown to all. A reply is as the comment it
+  // answers.
+  private areaOf(
+    comment: CommentAccess & { parent?: CommentAccess | null },
+  ): MemberFileArea {
+    const both = [comment, comment.parent];
+    if (both.some((one) => one?.moderationStatus === 'HIDDEN')) {
+      return 'authorOnly';
+    }
+    return both.some(isKeptBack) ? 'heldComments' : 'shown';
   }
 
   // Whether the viewer is staff with an open report of the post to judge, or
@@ -753,13 +941,11 @@ export class MediaAuthService {
     ) {
       return false;
     }
-    const keptBack = (one?: CommentAccess | null) =>
-      !!one && (!!one.hiddenByWords || !!one.awaitingApproval);
-    if (!keptBack(comment) && !keptBack(parent)) return true;
+    if (!isKeptBack(comment) && !isKeptBack(parent)) return true;
     if (!viewerProfileId) return false;
     return (
       post.profileId === viewerProfileId ||
-      (!keptBack(comment) && parent?.profileId === viewerProfileId)
+      (!isKeptBack(comment) && parent?.profileId === viewerProfileId)
     );
   }
 

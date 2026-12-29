@@ -5,6 +5,7 @@ import {
   assertCanReportStory,
   assertTakesAnswers,
   couldSeeStory,
+  isAuthorOnlyStory,
   isRunning,
   openStories,
   REPORTABLE_AFTER_END_MS,
@@ -48,6 +49,23 @@ describe('assertCanAccessStory', () => {
     await expect(
       assertCanAccessStory(prisma as never, 's1', 'viewer'),
     ).resolves.toEqual({ profileId: 'author', expiresAt });
+  });
+
+  it('is only its author’s while hidden, still to be published, or ended with no highlight of theirs', async () => {
+    const db = prisma as never;
+    const asked = (over = {}) => isAuthorOnlyStory(db, story(over) as never);
+    const ended = { expiresAt: endedAgo(1000) };
+
+    expect(await asked()).toBe(false);
+    // Whoever it is for: close friends see it too.
+    expect(await asked({ isCloseFriendsOnly: true })).toBe(false);
+    expect(await asked({ moderationStatus: 'HIDDEN' })).toBe(true);
+    expect(await asked({ scheduledStatus: 'SCHEDULED' })).toBe(true);
+    expect(await asked(ended)).toBe(true);
+    prisma.highlightStory.findMany.mockResolvedValue([
+      { storyId: 's1', highlight: { profileId: 'author' } },
+    ]);
+    expect(await asked(ended)).toBe(false);
   });
 
   it('a story hidden or removed by moderation is not found for others', async () => {

@@ -134,6 +134,18 @@ export function couldSeeStory(
 }
 
 /**
+ * Whether a story is only its author's to see now, whoever it is for: hidden
+ * by moderation, still to be published, or ended with no highlight of its
+ * author holding it. Not asked of a deleted one, which nobody is shown.
+ */
+export async function isAuthorOnlyStory(
+  db: AudienceReader,
+  story: StoryAudience,
+): Promise<boolean> {
+  return !(await isShown(story, askedFacts(db), 0));
+}
+
+/**
  * Which of these stories a Profile may see now, for a list of them (those
  * shared in a conversation), read at once. Each with whether it stays open to
  * that Profile past its end: its own, or one a highlight of its author holds.
@@ -226,19 +238,7 @@ async function sees(
   if (isGone(story)) return false;
   if (authorId === viewerProfileId) return true;
 
-  // Hidden by moderation, or still to be published: its author's only.
-  if (
-    story.moderationStatus === 'HIDDEN' ||
-    story.scheduledStatus === 'SCHEDULED' ||
-    story.scheduledStatus === 'CANCELLED'
-  ) {
-    return false;
-  }
-
-  // Once it has ended, only a highlight of its author shows it to others.
-  if (!isRunning(story, Date.now() - keptFor) && !(await facts.isHeld(story))) {
-    return false;
-  }
+  if (!(await isShown(story, facts, keptFor))) return false;
   if (await facts.isBlocked(viewerProfileId, authorId)) return false;
   if (
     story.profile?.privacyLevel === Visibility.PRIVATE &&
@@ -250,6 +250,24 @@ async function sees(
     !story.isCloseFriendsOnly ||
     (await facts.isCloseFriend(viewerProfileId, authorId))
   );
+}
+
+// Whether a story is shown to anyone besides its author, whoever it is for.
+async function isShown(
+  story: StoryAudience,
+  facts: Pick<AudienceFacts, 'isHeld'>,
+  keptFor: number,
+): Promise<boolean> {
+  // Hidden by moderation, or still to be published: its author's only.
+  if (
+    story.moderationStatus === 'HIDDEN' ||
+    story.scheduledStatus === 'SCHEDULED' ||
+    story.scheduledStatus === 'CANCELLED'
+  ) {
+    return false;
+  }
+  // Once it has ended, only a highlight of its author shows it to others.
+  return isRunning(story, Date.now() - keptFor) || (await facts.isHeld(story));
 }
 
 // For one story and one viewer: each thing is looked up only if it is asked.
