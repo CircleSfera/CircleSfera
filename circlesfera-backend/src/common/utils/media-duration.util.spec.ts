@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ffprobe } from '../media/ffmpeg-runner.js';
 import {
   assertVideoUrlDuration,
+  mediaInputPath,
   PROBE_TIME_LIMIT_MS,
   probeMediaDurationSec,
   resolveMediaInputPath,
@@ -68,6 +69,7 @@ describe('media duration', () => {
     '-version',
     '',
   ])('gives the video programs no other text to read: %s', async (text) => {
+    expect(mediaInputPath(text, ownsAll)).toBeNull();
     expect(() => resolveMediaInputPath(text, ownsAll)).toThrow(
       UnrecoverableError,
     );

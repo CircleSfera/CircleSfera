@@ -52,7 +52,10 @@ import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
-import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
+import {
+  assertVideoUrlDuration,
+  mediaInputPath,
+} from '../common/utils/media-duration.util.js';
 import {
   buildMediaCreateInput,
   resolveMediaFields,
@@ -150,12 +153,13 @@ export class PostsService {
       profileId,
       (dto.media ?? []).flatMap((m) => [m.url, m.standardUrl, m.thumbnailUrl]),
     );
-    // The server reads the videos of a post, and only from its own storage.
+    // The server reads the videos of a post, so each must be one it may read:
+    // of the storage in use, or kept on its own disk, as a recording is.
     const ownsUrl = (url: string) => this.uploads.ownsUrl(url);
     const videos = (dto.media ?? []).filter(
       (m) => m.type?.toLowerCase() === 'video',
     );
-    if (!videos.every((m) => ownsUrl(m.url))) {
+    if (videos.some((m) => mediaInputPath(m.url, ownsUrl) === null)) {
       throw new BadRequestException('POST_MEDIA_NOT_OURS');
     }
 

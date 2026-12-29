@@ -4,6 +4,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { ownServerHosts } from '../../common/config/origin.config.js';
+import { LOCAL_UPLOAD_URL } from '../../common/constants/local-upload.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -212,6 +213,24 @@ export class StoredFilesService {
     if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return false;
     const host = new URL(address).hostname.replace(/\.$/, '');
     return !this.ownHosts.has(host);
+  }
+
+  /**
+   * An address of a file kept on this server's disk as the storage writes it:
+   * without the host, when it is written with one of this server's own. Any
+   * other address is answered as it is. For what is saved with a file whose
+   * address was saved earlier with the host: everything that decides about a
+   * file goes by the storage's own form.
+   */
+  asStored(address: string): string {
+    if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) {
+      return address;
+    }
+    const { hostname, pathname } = new URL(address);
+    return this.ownHosts.has(hostname.replace(/\.$/, '')) &&
+      (LOCAL_UPLOAD_URL.test(pathname) || STREAM_FOLDER_FILE.test(pathname))
+      ? pathname
+      : address;
   }
 
   /**

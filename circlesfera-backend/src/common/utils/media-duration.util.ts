@@ -22,15 +22,28 @@ export type OwnsUrl = (url: string) => boolean;
  * What the video programs are given to read for a stored address, the only
  * place that decides it: the path of a file this server keeps on its disk,
  * also when another storage is in use now, or the https address of a file of
- * the storage in use. Anything else is refused, and a job that asked for it
- * is not tried again: it would be refused every time.
+ * the storage in use. Null for anything else: it is never read.
+ */
+export function mediaInputPath(url: string, ownsUrl: OwnsUrl): string | null {
+  if (LOCAL_UPLOAD_URL.test(url)) {
+    const root = path.resolve(process.cwd(), 'uploads');
+    const resolved = path.resolve(root, path.basename(url));
+    return resolved.startsWith(root + path.sep) ? resolved : null;
+  }
+  return url.startsWith('https://') && ownsUrl(url) ? url : null;
+}
+
+/**
+ * As mediaInputPath, for whoever is about to read it: anything else is
+ * refused, and a job that asked for it is not tried again, as it would be
+ * refused every time.
  */
 export function resolveMediaInputPath(url: string, ownsUrl: OwnsUrl): string {
-  if (LOCAL_UPLOAD_URL.test(url)) {
-    return path.join(process.cwd(), 'uploads', path.basename(url));
+  const input = mediaInputPath(url, ownsUrl);
+  if (input === null) {
+    throw new UnrecoverableError('The media is not a file of this storage');
   }
-  if (url.startsWith('https://') && ownsUrl(url)) return url;
-  throw new UnrecoverableError('The media is not a file of this storage');
+  return input;
 }
 
 export async function probeMediaDurationSec(

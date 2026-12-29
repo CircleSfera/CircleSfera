@@ -386,6 +386,32 @@ describe('StoredFilesService.assertOwnedBy', () => {
       ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED, status: 400 });
     });
 
+    it.each([
+      [`https://social.example${RECORDED}`, RECORDED],
+      [`HTTPS://API.social.example.:443${RECORDED}?a#b`, RECORDED],
+      [
+        `https://www.social.example/uploads/${MINE}/thumb.jpg`,
+        `/uploads/${MINE}/thumb.jpg`,
+      ],
+    ])('is read as the storage writes it: %s', (address, stored) => {
+      expect(files().asStored(address)).toBe(stored);
+    });
+
+    it.each([
+      RECORDED,
+      `https://media.example${RECORDED}`,
+      `https://social.example.org${RECORDED}`,
+      `https://social.example/uploads/%2e${MINE}.mp4`,
+      'https://social.example/uploads/a.mp4',
+      'https://social.example/about',
+      `//social.example${RECORDED}`,
+      'https://',
+      'a.mp4',
+      '',
+    ])('is left as it is when it is no such file: %s', (address) => {
+      expect(files().asStored(address)).toBe(address);
+    });
+
     it('leaves one of another host as it is', async () => {
       await expect(
         files().assertOwnedBy('p-1', [

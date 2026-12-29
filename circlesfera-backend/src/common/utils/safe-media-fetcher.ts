@@ -164,7 +164,15 @@ async function fetchLocalUpload(
       'NOT_A_STORED_FILE',
     );
   }
-  const resolvedPath = path.join(process.cwd(), mediaUrl);
+  // Whatever the address says, only a path inside the folder is read.
+  const root = path.resolve(process.cwd(), 'uploads');
+  const resolvedPath = path.resolve(root, mediaUrl.slice('/uploads/'.length));
+  if (!resolvedPath.startsWith(root + path.sep)) {
+    throw new SsrfBlockedError(
+      'Not the address of a stored file',
+      'NOT_A_STORED_FILE',
+    );
+  }
 
   if (!fs.existsSync(resolvedPath)) {
     throw new Error(`Local media file not found: "${mediaUrl}"`);

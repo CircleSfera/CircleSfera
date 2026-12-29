@@ -16,10 +16,11 @@ describe('FrameCoverService', () => {
   const storedFiles = { assertOwnedBy: vi.fn() };
   let service: FrameCoverService;
 
-  const frame = (mediaId: string | null = 'media-1') => ({
+  const LOCAL = '/uploads/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.mp4';
+  const frame = (mediaId: string | null = 'media-1', url = LOCAL) => ({
     type: 'FRAME',
     profileId: 'author-1',
-    media: [{ id: 'pm-1', mediaId }],
+    media: [{ id: 'pm-1', mediaId, url }],
   });
 
   beforeEach(() => {
@@ -74,6 +75,35 @@ describe('FrameCoverService', () => {
     expect(prisma.postMedia.update).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
     expect(storedFiles.assertOwnedBy).not.toHaveBeenCalled();
+  });
+
+  describe('a frame whose video is not one this server may read', () => {
+    const old = 'https://old.example/a.mp4';
+    beforeEach(() => {
+      uploads.ownsUrl.mockImplementation((url) => url !== old);
+      prisma.post.findUnique.mockResolvedValue(frame('media-1', old));
+    });
+
+    it('is refused a moment as its cover, and nothing is written or asked for', async () => {
+      await expect(service.choose('frame-1', 4200)).rejects.toMatchObject({
+        status: 400,
+        message: 'POST_MEDIA_NOT_OURS',
+      });
+      expect(prisma.postMedia.update).not.toHaveBeenCalled();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('still takes an image', async () => {
+      await service.chooseImage('frame-1', '/uploads/cover.webp');
+      expect(prisma.postMedia.update).toHaveBeenCalled();
+    });
+  });
+
+  it('takes a moment of a video kept on this server’s disk with another storage in use', async () => {
+    uploads.ownsUrl.mockReturnValue(false);
+    prisma.post.findUnique.mockResolvedValue(frame());
+    await service.choose('frame-1', 4200);
+    expect(outbox.enqueue).toHaveBeenCalled();
   });
 
   describe('an image as the cover', () => {

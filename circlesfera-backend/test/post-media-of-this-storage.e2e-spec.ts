@@ -11,6 +11,7 @@ import { AIService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { QUEUE_NAMES } from '../src/common/constants/queue-policy.constants.js';
 import { ffprobe, runFfmpeg } from '../src/common/media/ffmpeg-runner.js';
+import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { STORAGE_PROVIDER } from '../src/uploads/interfaces/storage-provider.interface.js';
 import { LocalStorageProvider } from '../src/uploads/providers/local.provider.js';
@@ -169,6 +170,108 @@ describe('The media of a post (e2e)', () => {
       expect(JSON.stringify(res.body)).toContain('POST_MEDIA_NOT_OURS');
     }
     expect(ffprobe).not.toHaveBeenCalled();
+  });
+
+  it('a moment is no cover for a frame whose video is kept somewhere else, and its caption stays too', async () => {
+    const { id } = await prisma.post.create({
+      data: {
+        profileId: author.profileId,
+        type: 'FRAME',
+        caption: 'before',
+        media: {
+          create: { url: 'https://media.example/a.mp4', type: 'video' },
+        },
+      },
+    });
+    const res = await request(app.getHttpServer())
+      .put(`/api/v1/posts/${id}`)
+      .set('Cookie', [csrfCookie, author.cookie])
+      .set('x-csrf-token', csrfToken)
+      .send({ caption: 'after', coverTimeMs: 1000 });
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('POST_MEDIA_NOT_OURS');
+    expect(
+      await prisma.post.findUnique({
+        where: { id },
+        select: { caption: true, media: { select: { coverTimeMs: true } } },
+      }),
+    ).toEqual({ caption: 'before', media: [{ coverTimeMs: null }] });
+  });
+
+  it('the cover of a highlight written with this server’s host is the file it is: one’s own is taken, another’s is not', async () => {
+    const cover = (address: string) =>
+      send('/highlights', {
+        title: 'Trip',
+        coverUrl: `http://localhost:5173${address}`,
+        storyIds: [],
+      });
+    const res = await cover(author.image).expect(201);
+    expect(res.body.coverUrl).toBe(author.image);
+    expect((await cover(other.image)).body.errorCode).toBe('FILE_NOT_OWNED');
+  });
+
+  it('a draft that starts with a song of the library is saved, and the song stays open to everyone', async () => {
+    const file = `/uploads/${randomUUID()}.mp3`;
+    const url = `http://localhost:5173${file}`;
+    const song = await prisma.audio.create({
+      data: { title: 'Song', artist: 'Artist', url, duration: 30 },
+    });
+    const draft = (clip: object) =>
+      send('/edits', {
+        mediaUrl: url,
+        state: { version: 3, studio: { tracks: [{ clips: [clip] }] } },
+      });
+    try {
+      const clip = { id: 'c', type: 'audio', audioId: song.id, fileUrl: url };
+      await draft(clip).expect(201);
+      const media = app.get(MediaAuthService, { strict: false });
+      expect(
+        await media.isAccessAllowed(file, other.userId, other.profileId),
+      ).toBe(true);
+
+      const res = await draft({ ...clip, audioId: undefined });
+      expect(res.body.errorCode).toBe('FILE_NOT_OWNED');
+    } finally {
+      await prisma.audio.delete({ where: { id: song.id } });
+    }
+  });
+
+  it('only the media of a clip of one’s own is given to be captioned', async () => {
+    const ai = app.get(AIService, { strict: false });
+    const read = vi.spyOn(ai, 'transcribeAudio').mockResolvedValue([]);
+    vi.spyOn(ai, 'isConfigured').mockReturnValue(true);
+    // A draft saved before its files were asked about.
+    const draft = await prisma.editProject.create({
+      data: {
+        profileId: author.profileId,
+        mediaUrl: author.video,
+        state: {
+          version: 3,
+          studio: {
+            tracks: [
+              {
+                clips: [
+                  { id: 'text', type: 'text', fileUrl: other.video },
+                  { id: 'other', type: 'video', fileUrl: other.video },
+                  { id: 'own', type: 'video', fileUrl: author.video },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    });
+    const captions = async (clipId: string) =>
+      (await send(`/edits/${draft.id}/captions`, { clipId })).body;
+    expect((await captions('text')).errorCode).toBe('EDIT_CLIP_NOT_FOUND');
+    expect((await captions('other')).errorCode).toBe('FILE_NOT_OWNED');
+    expect(await captions('own')).toMatchObject({ status: 'queued' });
+    // Asked for in order: one queued before would have been read before.
+    await vi.waitFor(() => expect(read.mock.calls).toEqual([[author.video]]), {
+      timeout: 15_000,
+      interval: 100,
+    });
   });
 
   it('a stored picture is described only to the Profile it belongs to', async () => {
