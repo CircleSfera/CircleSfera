@@ -174,6 +174,8 @@ type StripeSubscriptionState = {
   metadata?: Record<string, string> | null;
   // When it started (the purchase), in seconds.
   start_date?: number;
+  // When it ended for good, in seconds.
+  ended_at?: number | null;
 } & SubscriptionWithItems;
 
 // A subscription read or changed to move it to another price: whether a
@@ -1093,17 +1095,17 @@ export class PaymentsService {
         throw err;
       },
     );
-    const settled = await this.settleWithdrawal(subscription, owed).catch(
-      async (err: unknown) => {
-        // Another request at the same time may have let the claim go: without
-        // one, what this left half-way would never be finished.
-        await this.prisma.platformSubscription.updateMany({
-          where: { ...running, withdrawalClaimedAt: null },
-          data: { withdrawalClaimedAt: claimedAt },
-        });
-        throw err;
-      },
-    );
+    const settled = await this.settleWithdrawal(subscription, owed, {
+      endedAt: owed.endedAt,
+    }).catch(async (err: unknown) => {
+      // Another request at the same time may have let the claim go: without
+      // one, what this left half-way would never be finished.
+      await this.prisma.platformSubscription.updateMany({
+        where: { ...running, withdrawalClaimedAt: null },
+        data: { withdrawalClaimedAt: claimedAt },
+      });
+      throw err;
+    });
     await this.recordWithdrawal(subscription, owed, settled);
     return this.getBillingStatus(userId, profileId);
   }
@@ -1200,7 +1202,7 @@ export class PaymentsService {
       if (!byJob) return 'failed';
       if (leftToTeam) {
         Sentry.captureMessage(
-          `The withdrawal of subscription ${subscription.id} could not be finished: staff must finish it`,
+          `The withdrawal of subscription ${subscription.id} is left to staff: check whether it was already paid back before refunding it`,
           {
             level: 'error',
             tags: { area: 'plan-withdrawal' },
@@ -1208,6 +1210,8 @@ export class PaymentsService {
             extra: {
               platformSubscriptionId: subscription.id,
               stripeSubscriptionId: subscription.stripeSubscriptionId,
+              askedAt: claimedAt.toISOString(),
+              why: tooOld ? 'asked for too long ago' : 'every try failed',
             },
           },
         );
@@ -1486,6 +1490,7 @@ export class PaymentsService {
     paymentIntentId: string | null;
     earlier: { paymentIntentId: string; refundCents: number }[];
     startedAt: Date;
+    endedAt?: number;
   }> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     // From the purchase at the provider: the row is written when its notice
@@ -1532,9 +1537,16 @@ export class PaymentsService {
       );
     }
 
+    // Already ended at the provider, with its notice still to come: what was
+    // unused then, and what the team refunded since counts.
+    const endedAt =
+      current?.ended_at && ENDED_AT_PROVIDER.includes(current.status)
+        ? current.ended_at * 1000
+        : undefined;
     return {
-      ...(await this.unusedPartOwed(subscription, now)),
+      ...(await this.unusedPartOwed(subscription, endedAt ?? now)),
       startedAt,
+      endedAt,
     };
   }
 

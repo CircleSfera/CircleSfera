@@ -837,6 +837,23 @@ describe('PaymentsService: changing plan', () => {
         expect(row().withdrawalRefundCents).toBe(1499);
       });
 
+      it('ended at the provider by the team before the person asks, counts what the team refunded since', async () => {
+        withdrawable([paidInvoice()]);
+        row().contractStartedAt = new Date(NOW.getTime() - 2 * DAY);
+        const endedAt = new Date(NOW.getTime() - DAY);
+        Object.assign(provider, {
+          status: 'canceled',
+          ended_at: seconds(endedAt),
+        });
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(stripe.refundSubscriptionPayment).toHaveBeenCalledWith(
+          expect.objectContaining({
+            countSince: new Date(seconds(endedAt) * 1000),
+          }),
+        );
+        expect(row().withdrawnAt).toEqual(NOW);
+      });
+
       it('one from long ago is refunded by nobody but the team, told once', async () => {
         await stopHalfWay();
         refuseRefundOf('none', null);
@@ -850,6 +867,12 @@ describe('PaymentsService: changing plan', () => {
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(stripe.refundSubscriptionPayment).not.toHaveBeenCalled();
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining('check whether it was already paid back'),
+          expect.objectContaining({
+            extra: expect.objectContaining({ why: 'asked for too long ago' }),
+          }),
+        );
         expect(row()).toMatchObject({
           withdrawnAt: null,
           withdrawalFinishedAt: new Date(),
