@@ -18,18 +18,33 @@ const FORGET_WITHIN_MS = 3_000;
  * server cannot be told, it drops the subscription on its next notice, which
  * the push service answers is gone. Never fails nor takes long. Answers
  * whether the browser is left with no subscription.
+ *
+ * With `leaving` the person (User.id, null when not known) is signing out:
+ * the notices still on the screen go too, and push comes back on when they
+ * do, if the server says the subscription was theirs.
  */
-export async function forgetBrowserPush(tellServer = true): Promise<boolean> {
+export async function forgetBrowserPush(
+  tellServer = true,
+  leaving?: string | null,
+): Promise<boolean> {
   let ended = false;
   const forget = async () => {
     const registration = await getExistingPushRegistration();
+    if (!tellServer || leaving !== undefined) {
+      void closeShownNotices(registration);
+    }
     const subscription = await registration?.pushManager?.getSubscription();
     if (!subscription) {
       ended = true;
       return;
     }
     const told = tellServer
-      ? pushApi.unsubscribe(subscription.endpoint).catch(() => undefined)
+      ? pushApi
+          .unsubscribe(subscription.endpoint)
+          .then(({ data }) => {
+            if (leaving && data?.count) setBrowserPushWanted(leaving, true);
+          })
+          .catch(() => undefined)
       : undefined;
     try {
       await subscription.unsubscribe();
@@ -49,6 +64,19 @@ export async function forgetBrowserPush(tellServer = true): Promise<boolean> {
   return ended;
 }
 
+// The notices of a person who is gone say who wrote to them.
+async function closeShownNotices(
+  registration: ServiceWorkerRegistration | null,
+): Promise<void> {
+  try {
+    for (const notice of (await registration?.getNotifications()) ?? []) {
+      notice.close();
+    }
+  } catch {
+    // A browser that cannot list them keeps them.
+  }
+}
+
 // Set while a person (User.id) wants push on this browser. Signing out ends
 // the browser's subscription; this turns it on again when they come back, and
 // for nobody else who uses the browser.
@@ -63,11 +91,21 @@ export function browserPushWanted(account: string | null): boolean {
   }
 }
 
+/**
+ * Notes whether a person wants push on this browser. When it is turned off and
+ * who by is not known (someone acting as a Profile of a team), it is turned
+ * off for everyone: it never comes back against a person's choice.
+ */
 export function setBrowserPushWanted(account: string | null, wanted: boolean) {
-  if (!account) return;
   try {
-    if (wanted) localStorage.setItem(WANTED + account, '1');
-    else localStorage.removeItem(WANTED + account);
+    if (account) {
+      if (wanted) localStorage.setItem(WANTED + account, '1');
+      else localStorage.removeItem(WANTED + account);
+    } else if (!wanted) {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(WANTED)) localStorage.removeItem(key);
+      }
+    }
   } catch {
     // Storage may be unavailable; push is then turned on again by hand.
   }

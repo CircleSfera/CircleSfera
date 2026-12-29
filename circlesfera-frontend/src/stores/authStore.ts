@@ -271,6 +271,7 @@ export const useAuthStore = create<AuthState>()(
         clearTimeout(opens);
       },
       logout: async (notice, returnTo) => {
+        const leaving = get().profile?.userId ?? null;
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
         forgetSessionRenewals();
         sessionTurn += 1;
@@ -287,7 +288,10 @@ export const useAuthStore = create<AuthState>()(
           // 2. Take this phone or browser off push while the session still
           // allows it: the next person to sign in on it must not get this
           // one's notices.
-          await Promise.all([forgetNativePushToken(), forgetBrowserPush()]);
+          await Promise.all([
+            forgetNativePushToken(),
+            forgetBrowserPush(true, leaving),
+          ]);
 
           try {
             // 3. Tell backend to revoke session cookies

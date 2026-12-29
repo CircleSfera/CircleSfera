@@ -160,10 +160,13 @@ describe('authStore', () => {
   });
 
   it('takes the browser off push while the session is still open', async () => {
+    useAuthStore.setState({
+      profile: { userId: 'u1' } as unknown as Profile,
+    });
     await useAuthStore.getState().logout();
 
     expect(forgetBrowserPush).toHaveBeenCalledTimes(1);
-    expect(forgetBrowserPush).toHaveBeenCalledWith();
+    expect(forgetBrowserPush).toHaveBeenCalledWith(true, 'u1');
     expect(
       vi.mocked(forgetBrowserPush).mock.invocationCallOrder[0],
     ).toBeLessThan(vi.mocked(authApi.logout).mock.invocationCallOrder[0]);
