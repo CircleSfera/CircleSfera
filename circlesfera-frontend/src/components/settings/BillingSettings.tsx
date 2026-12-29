@@ -11,6 +11,7 @@ import { sellsInApp } from '../../utils/sellsInApp';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
+import PlanOptions from './PlanOptions';
 import PlanWithdrawal from './PlanWithdrawal';
 import PlanYearlySwitch from './PlanYearlySwitch';
 import SettingsSection from './SettingsSection';
@@ -214,14 +215,20 @@ export default function BillingSettings() {
           new Date(subscription.currentPeriodEnd).getTime() > Date.now() && (
             <div className="mt-3 rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-3">
               <p className="text-sm text-white/80">
-                {t('settings.billing.resume_hint', {
-                  date: new Date(
-                    subscription.currentPeriodEnd,
-                  ).toLocaleDateString(i18n.language, {
-                    dateStyle: 'long',
-                    timeZone: 'UTC',
-                  }),
-                })}
+                {t(
+                  subscription.nextPlan
+                    ? 'settings.billing.resume_hint_next'
+                    : 'settings.billing.resume_hint',
+                  {
+                    next: subscription.nextPlan?.name,
+                    date: new Date(
+                      subscription.currentPeriodEnd,
+                    ).toLocaleDateString(i18n.language, {
+                      dateStyle: 'long',
+                      timeZone: 'UTC',
+                    }),
+                  },
+                )}
               </p>
               <Button
                 variant="primary"
@@ -233,6 +240,11 @@ export default function BillingSettings() {
               </Button>
             </div>
           )}
+
+        {/* Changing plan is a purchase, or gives one up: on the web only. */}
+        {subscription && sellsInApp() && (
+          <PlanOptions subscription={subscription} />
+        )}
 
         {/* A monthly plan with a yearly price on sale can move to it; the
             server says when (and checks it again). Billing is handled on

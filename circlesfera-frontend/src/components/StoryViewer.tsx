@@ -142,6 +142,12 @@ export default function StoryViewer({
   const [replyText, setReplyText] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
   const [messageSent, setMessageSent] = useState(false);
+  // "Sent" is shown for a moment, or until the viewer is closed.
+  useEffect(() => {
+    if (!messageSent) return;
+    const timer = setTimeout(() => setMessageSent(false), 3000);
+    return () => clearTimeout(timer);
+  }, [messageSent]);
   const [durationById, setDurationById] = useState<Record<string, number>>({});
 
   // Floating reactions system
@@ -428,7 +434,6 @@ export default function StoryViewer({
       setMessageSent(true);
       // Nothing more is being written: the story goes on.
       field?.blur();
-      setTimeout(() => setMessageSent(false), 3000);
     } catch (error) {
       logger.error('Failed to send story reply', error);
       // Someone who takes no message requests cannot get a first reply.

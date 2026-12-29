@@ -1,6 +1,19 @@
 import type { WithdrawalConsentGiven } from '../components/payments/WithdrawalConsent';
 import { apiClient as api } from './api';
 
+// What changing the plan held for another one means, as the server works it
+// out: which way it goes, when it starts and what is paid today, in cents.
+export interface PlanChangePreview {
+  planId: string;
+  planName: string;
+  direction: 'up' | 'down';
+  billingInterval: string;
+  priceCents: number;
+  currency: string;
+  amountDueCents: number;
+  startsAt: string;
+}
+
 export const paymentsApi = {
   // Get all available platform subscription plans.
   getPlans: async () => {
@@ -60,6 +73,39 @@ export const paymentsApi = {
   // person on the provider's page.
   switchPlanToYearly: async (consent: WithdrawalConsentGiven) => {
     const response = await api.post('/payments/plan/yearly', consent);
+    return response.data;
+  },
+
+  // What changing the plan of the profile in use for another one means today.
+  // Nothing is changed.
+  previewPlanChange: async (planId: string): Promise<PlanChangePreview> => {
+    const response = await api.get('/payments/plan/change', {
+      params: { planId },
+    });
+    return response.data;
+  },
+
+  // Changes it: a higher-priced plan now, for no more than the amount shown,
+  // and with the consent for it to start at once; a lower-priced one at the
+  // next renewal. Answers the billing status after it, with `paymentUrl`
+  // when the charge waits for the person on the provider's page.
+  changePlan: async (
+    change:
+      | ({
+          planId: string;
+          direction: 'up';
+          amountDueCents: number;
+        } & WithdrawalConsentGiven)
+      | { planId: string; direction: 'down' },
+  ) => {
+    const response = await api.post('/payments/plan/change', change);
+    return response.data;
+  },
+
+  // Keeps the plan held instead of the one that comes at the next renewal;
+  // answers the billing status after it.
+  keepPlan: async () => {
+    const response = await api.post('/payments/plan/change/undo');
     return response.data;
   },
 

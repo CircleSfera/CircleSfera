@@ -26,7 +26,7 @@ const client = {
     retrieve: vi.fn(),
   },
   paymentIntents: { retrieve: vi.fn() },
-  invoices: { list: vi.fn(), voidInvoice: vi.fn() },
+  invoices: { list: vi.fn(), voidInvoice: vi.fn(), createPreview: vi.fn() },
   invoicePayments: { list: vi.fn() },
   customers: {
     create: vi.fn(),
@@ -356,6 +356,68 @@ describe('StripeService checkout, customers and subscriptions', () => {
   });
 });
 
+describe('StripeService change of plan', () => {
+  const { service } = serviceWith();
+
+  it('works out what moving to another price now would charge, changing nothing', async () => {
+    client.subscriptions.update.mockClear();
+    client.invoices.createPreview.mockResolvedValue({ amount_due: 1233 });
+    await expect(
+      service.previewSubscriptionPrice({
+        subscriptionId: 'sub_1',
+        itemId: 'si_1',
+        priceId: 'price_creator',
+        prorationDate: 1_796_000_000,
+      }),
+    ).resolves.toBe(1233);
+    expect(client.invoices.createPreview).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      subscription_details: {
+        items: [{ id: 'si_1', price: 'price_creator' }],
+        proration_behavior: 'always_invoice',
+        proration_date: 1_796_000_000,
+        billing_cycle_anchor: { type: 'now' },
+      },
+    });
+    expect(client.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('charges the move from the moment the amount shown was worked out for', async () => {
+    await service.switchSubscriptionPrice({
+      subscriptionId: 'sub_1',
+      itemId: 'si_1',
+      priceId: 'price_creator',
+      metadata: {},
+      idempotencyKey: 'plan_change_key',
+      prorationDate: 1_796_000_000,
+    });
+    expect(client.subscriptions.update).toHaveBeenCalledWith(
+      'sub_1',
+      expect.objectContaining({ proration_date: 1_796_000_000 }),
+      { idempotencyKey: 'plan_change_key' },
+    );
+  });
+
+  it('gives another price from the next renewal, invoicing nothing now', async () => {
+    await service.setNextSubscriptionPrice({
+      subscriptionId: 'sub_1',
+      itemId: 'si_1',
+      priceId: 'price_plus',
+      metadata: { next_plan: 'plus' },
+      idempotencyKey: 'plan_change_key',
+    });
+    expect(client.subscriptions.update).toHaveBeenCalledWith(
+      'sub_1',
+      {
+        items: [{ id: 'si_1', price: 'price_plus' }],
+        proration_behavior: 'none',
+        metadata: { next_plan: 'plus' },
+      },
+      { idempotencyKey: 'plan_change_key' },
+    );
+  });
+});
+
 describe('StripeService withdrawal from a plan', () => {
   // The provider's list, as the library pages through it.
   const listOf = (items: object[]) => ({
@@ -372,6 +434,33 @@ describe('StripeService withdrawal from a plan', () => {
       metadata: { reason: 'withdrawal', platformSubscriptionId: 'ps_1' },
       ...over,
     });
+
+  it('counts what was given back by hand since a moment, and refunds only the rest', async () => {
+    const { service } = serviceWith();
+    const since = '2026-11-11T00:00:00Z';
+    const byHand = (id: string, created: string, amount: number) => ({
+      id,
+      status: 'succeeded',
+      amount,
+      created: at(created),
+      metadata: {},
+    });
+    client.refunds.list.mockReturnValue(
+      listOf([
+        byHand('re_after', since, 600),
+        byHand('re_before', '2026-11-10T00:00:00Z', 100),
+      ]),
+    );
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 1499 });
+    client.refunds.create.mockResolvedValue({ id: 're_1', amount: 66 });
+
+    await expect(
+      refund(service, { countSince: new Date(since) }),
+    ).resolves.toMatchObject({ refundedCents: 666 });
+    expect(client.refunds.create.mock.calls[0][0]).toMatchObject({
+      amount: 66,
+    });
+  });
 
   it('lists every open payment page of a customer, page after page', async () => {
     const { service } = serviceWith();

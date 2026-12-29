@@ -26,8 +26,9 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // Its fingerprint takes in the Community Guidelines, the words announced and
   // those that replace them on the day. The Terms also name the plans on sale
   // (sections 6 and 8): who holds an earlier one keeps it as it was, so it
-  // changes nothing for account holders and joins this version.
-  '2027-01-20': 'bc7702d1',
+  // changes nothing for account holders and joins this version. Section 6 also
+  // says how a plan is changed for another one.
+  '2027-01-20': 'af7f1f71',
 };
 
 // Each payment of an ad campaign records the version of the advertising

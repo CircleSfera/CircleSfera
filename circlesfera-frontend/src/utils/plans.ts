@@ -52,7 +52,55 @@ export function isAddOnPlan(plan: PlanKind | null | undefined): boolean {
   return plan?.addOn === true;
 }
 
-export type HeldPlan = { planName: string; cancelAtPeriodEnd?: boolean };
+export type HeldPlan = {
+  planName: string;
+  cancelAtPeriodEnd?: boolean;
+  // The plan that comes at the next renewal, when it changes then.
+  nextPlanName?: string;
+};
+
+// The plan held, as the billing status gives it, for what changing it needs.
+export type HeldSubscription = {
+  planId: string;
+  planName: string;
+  billingInterval?: string;
+  currency?: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd?: boolean;
+  // Whether the server would change it for another plan now.
+  changeable?: boolean;
+  nextPlan?: { id: string; name: string; priceCents: number | null } | null;
+};
+
+/**
+ * The plans on sale the one held can be changed for: the others for this type
+ * of profile, sold the way the one held is paid (by the month or the year).
+ */
+export function plansToChangeTo<
+  T extends PlanKind & {
+    id: string;
+    priceCents?: number;
+    yearlyPriceCents?: number | null;
+  },
+>(
+  held:
+    | Pick<HeldSubscription, 'planId' | 'billingInterval' | 'changeable'>
+    | null
+    | undefined,
+  plans: T[] | undefined,
+  accountType: ProfileAccountKind | null | undefined,
+): T[] {
+  if (!held?.changeable) return [];
+  return (plans ?? []).filter(
+    (plan) =>
+      plan.id !== held.planId &&
+      !isAddOnPlan(plan) &&
+      planFitsProfile(plan, accountType) &&
+      ((held.billingInterval === 'year'
+        ? plan.yearlyPriceCents
+        : plan.priceCents) ?? 0) > 0,
+  );
+}
 
 /**
  * The plan the Profile in use has, from its billing status: also one whose
@@ -64,13 +112,16 @@ export function heldPlan(
         subscription?: {
           planName?: string;
           cancelAtPeriodEnd?: boolean;
+          nextPlan?: { name: string } | null;
         } | null;
       }
     | null
     | undefined,
 ): HeldPlan | undefined {
-  const { planName, cancelAtPeriodEnd } = billing?.subscription ?? {};
-  return planName ? { planName, cancelAtPeriodEnd } : undefined;
+  const { planName, cancelAtPeriodEnd, nextPlan } = billing?.subscription ?? {};
+  return planName
+    ? { planName, cancelAtPeriodEnd, nextPlanName: nextPlan?.name }
+    : undefined;
 }
 
 type StudioProBilling = {

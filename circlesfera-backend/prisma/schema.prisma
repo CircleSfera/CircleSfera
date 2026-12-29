@@ -1926,12 +1926,16 @@ model PlatformSubscription {
   // the payer is shown and the recurring income counts, whatever the
   // catalog says later. Null until a notice gives it.
   periodPriceCents           Int?
-  // When a monthly plan moved to the yearly price: paying a year is a new
+  // When it moved to the yearly price or to a higher-priced plan: a new
   // contract, and its 14 days to withdraw count from then.
-  yearlyStartedAt            DateTime?
-  // When a request to move it to the yearly price claimed the move: one
-  // request at a time, for two minutes.
-  yearlyMoveClaimedAt        DateTime?
+  contractStartedAt          DateTime?          @map("yearlyStartedAt")
+  // When a request to move it (to the yearly price or to another plan)
+  // claimed the move: one request at a time, for two minutes.
+  moveClaimedAt              DateTime?          @map("yearlyMoveClaimedAt")
+  // The lower-priced plan it moves to when the period paid ends, and what
+  // that plan costs each period, in cents. Null when it renews as it is.
+  nextPlanId                 String?
+  nextPriceCents             Int?
   // An add-on (Edits Studio Pro) is held beside the Profile's plan: a
   // Profile has at most one active plan and one active add-on.
   addOn                      Boolean            @default(false)
@@ -1951,6 +1955,9 @@ model PlatformSubscription {
   // while the row is not ended in a plan, so an add-on is refunded by its
   // withdrawal or by its end in a plan, never both at once.
   withdrawalClaimedAt        DateTime?
+  // How many times finishing one that stopped half-way failed. After enough
+  // of them it is left to staff: withdrawalFinishedAt with no withdrawnAt.
+  withdrawalTries            Int?
   // An add-on ended because a plan that includes it was paid: when it ended (the row is CANCELLED from then
   // on, and the unused part is counted from then), how many tries to refund
   // it failed and, apart, how many tries to end it at the provider failed,

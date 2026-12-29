@@ -764,12 +764,14 @@ export class StripeService implements OnModuleInit {
   // refunding twice, so a retry refunds nothing more. A failed or cancelled
   // one gave nothing back: it is not counted, and the key names how many
   // failed, so the next try is a new refund rather than the answer of the
-  // failed one.
+  // failed one. With `countSince`, every refund of the payment made since then
+  // counts too, whoever made it.
   async refundSubscriptionPayment(params: {
     paymentIntentId: string;
     amountInCents: number;
     idempotencyKey: string;
     metadata: { reason: string; platformSubscriptionId: string };
+    countSince?: Date;
   }): Promise<SubscriptionPaymentRefund> {
     if (params.amountInCents <= 0) return { refund: null, refundedCents: 0 };
 
@@ -789,8 +791,13 @@ export class StripeService implements OnModuleInit {
       forSubscription(refund) &&
       refund.metadata?.reason === params.metadata.reason;
     const standing = refunds.filter((refund) => !gaveNothing(refund));
+    const since = params.countSince?.getTime();
     const refundedBefore = standing
-      .filter(forSubscription)
+      .filter(
+        (refund) =>
+          forSubscription(refund) ||
+          (since !== undefined && refund.created * 1000 >= since),
+      )
       .reduce((sum, refund) => sum + refund.amount, 0);
     const earlier = standing.find(ours);
     if (earlier) return { refund: earlier, refundedCents: refundedBefore };
@@ -859,7 +866,51 @@ export class StripeService implements OnModuleInit {
     });
   }
 
-  // Moves a subscription to another price now (monthly to yearly).
+  // What moving a subscription to another price now would charge today: the
+  // price of the new period less what is left of the one paid. Nothing is
+  // changed.
+  async previewSubscriptionPrice(params: {
+    subscriptionId: string;
+    itemId: string;
+    priceId: string;
+    // From when what is left of the period counts, in seconds.
+    prorationDate: number;
+  }): Promise<number> {
+    const invoice = await this.stripe.invoices.createPreview({
+      subscription: params.subscriptionId,
+      subscription_details: {
+        items: [{ id: params.itemId, price: params.priceId }],
+        proration_behavior: 'always_invoice',
+        proration_date: params.prorationDate,
+        billing_cycle_anchor: { type: 'now' },
+      },
+    });
+    return invoice.amount_due;
+  }
+
+  // Gives a subscription another price from its next renewal: the period paid
+  // stays as it is and nothing is invoiced now. Both prices are of the same
+  // interval; with another one the provider would start a new period.
+  async setNextSubscriptionPrice(params: {
+    subscriptionId: string;
+    itemId: string;
+    priceId: string;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+  }): Promise<Stripe.Subscription> {
+    return this.stripe.subscriptions.update(
+      params.subscriptionId,
+      {
+        items: [{ id: params.itemId, price: params.priceId }],
+        proration_behavior: 'none',
+        metadata: params.metadata,
+      },
+      { idempotencyKey: params.idempotencyKey },
+    );
+  }
+
+  // Moves a subscription to another price now (to the yearly one, or to a
+  // higher-priced plan).
   // What is left of the period paid is credited, the new period starts
   // today and the difference is invoiced and charged at once. The change
   // applies only once that invoice is paid: while it is not, the
@@ -871,12 +922,16 @@ export class StripeService implements OnModuleInit {
     priceId: string;
     metadata: Record<string, string>;
     idempotencyKey: string;
+    // From when what is left of the period counts, in seconds: that of the
+    // amount shown, so the same is charged. Now, when not given.
+    prorationDate?: number;
   }): Promise<Stripe.Subscription> {
     return this.stripe.subscriptions.update(
       params.subscriptionId,
       {
         items: [{ id: params.itemId, price: params.priceId }],
         proration_behavior: 'always_invoice',
+        ...(params.prorationDate && { proration_date: params.prorationDate }),
         billing_cycle_anchor: { type: 'now' },
         payment_behavior: 'pending_if_incomplete',
         metadata: params.metadata,

@@ -11,6 +11,7 @@ export type SubscriptionWithItems = {
       current_period_end?: number;
       price?: {
         id?: string;
+        product?: string | { id: string } | null;
         unit_amount?: number | null;
         recurring?: { interval?: string } | null;
       } | null;

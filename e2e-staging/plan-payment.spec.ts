@@ -30,10 +30,13 @@ type BillingStatus = {
     billingInterval: string;
     priceCents: number;
     withdrawableUntil: string | null;
+    changeable?: boolean;
+    nextPlan: { name: string; priceCents: number } | null;
   } | null;
 };
 
 type PlanOnSale = {
+  id: string;
   name: string;
   priceCents: number;
   addOn: boolean;
@@ -50,6 +53,93 @@ async function cheapestPlan(session: Session): Promise<PlanOnSale> {
     .sort((a, b) => a.priceCents - b.priceCents);
   if (!plan) throw new Error('No plan on sale for any profile');
   return plan;
+}
+
+// The plan held is changed at the provider: for a creator's plan, that starts
+// now for the amount shown, and back for the one it had, which would come at
+// the renewal and is taken back. Ends on the creator's plan.
+async function changePlan(
+  session: Session,
+  held: PlanOnSale,
+  subscriptionId: string,
+) {
+  const { page } = session;
+  const typed = await session.put('/profiles/me', { accountType: 'CREATOR' });
+  expect(typed.ok(), await typed.text()).toBe(true);
+  const plans = (await (
+    await session.get('/payments/plans')
+  ).json()) as Array<PlanOnSale>;
+  const higher = plans.find(
+    (p) => p.forAccountType === 'CREATOR' && p.priceCents > held.priceCents,
+  );
+  if (!higher) throw new Error('No higher-priced plan for a creator on sale');
+
+  await page.goto('/accounts/billing');
+  await page
+    .getByRole('button', { name: `Change to ${higher.name}` })
+    .click({ timeout: 30_000 });
+  const dialog = page.getByRole('dialog', {
+    name: `Change to ${higher.name}?`,
+  });
+  await dialog.getByRole('checkbox').check();
+  // The amount the payer accepts, as the button says it: nearly the whole
+  // month paid is taken off.
+  const pay = dialog.getByRole('button', { name: /^Pay / });
+  const accepted = Number((await pay.innerText()).replace(/\D/g, ''));
+  const difference = higher.priceCents - held.priceCents;
+  expect(accepted).toBeGreaterThanOrEqual(difference);
+  expect(accepted).toBeLessThanOrEqual(
+    difference + Math.ceil(held.priceCents / (28 * 24)),
+  );
+  await pay.click();
+  await expect
+    .poll(async () => (await billing(session)).subscription?.planName, {
+      timeout: 90_000,
+      intervals: [3_000],
+    })
+    .toBe(higher.name);
+  expect((await billing(session)).subscription).toMatchObject({
+    billingInterval: 'month',
+    priceCents: higher.priceCents,
+    changeable: true,
+    nextPlan: null,
+  });
+  // No more was charged than what was accepted, and it is paid.
+  const latestInvoice = async () => {
+    const sub = await stripe<{ latest_invoice: string }>(
+      `/subscriptions/${subscriptionId}`,
+    );
+    return stripe<{ id: string; status: string; amount_paid: number }>(
+      `/invoices/${sub.latest_invoice}`,
+    );
+  };
+  const charged = await latestInvoice();
+  expect(charged.status).toBe('paid');
+  expect(charged.amount_paid).toBeGreaterThanOrEqual(difference);
+  expect(charged.amount_paid).toBeLessThanOrEqual(accepted);
+
+  // The lower-priced one waits for the renewal, and nothing is invoiced.
+  const back = await session.post('/payments/plan/change', {
+    planId: held.id,
+    direction: 'down',
+  });
+  expect(back.ok(), await back.text()).toBe(true);
+  // Asked again for a while: a notice of the charge may still be on its way.
+  const shown = (what: Record<string, unknown>) =>
+    expect(async () =>
+      expect((await billing(session)).subscription).toMatchObject(what),
+    ).toPass({ timeout: 60_000, intervals: [3_000] });
+  await shown({
+    planName: higher.name,
+    priceCents: higher.priceCents,
+    changeable: false,
+    nextPlan: { name: held.name, priceCents: held.priceCents },
+  });
+  expect((await latestInvoice()).id).toBe(charged.id);
+  const kept = await session.post('/payments/plan/change/undo');
+  expect(kept.ok(), await kept.text()).toBe(true);
+  await shown({ planName: higher.name, changeable: true, nextPlan: null });
+  expect((await latestInvoice()).id).toBe(charged.id);
 }
 
 type CheckoutSession = {
@@ -213,10 +303,10 @@ async function payOnCheckout(page: Page) {
 // A plan bought on Pricing is paid on the provider's page in test mode; the
 // provider's notice reaches this environment and the plan runs. Withdrawing
 // at once ends it and refunds the payment at the provider.
-test('a plan is bought on Pricing and paid at the provider; withdrawing ends it and refunds it', async ({
+test('a plan is bought on Pricing and paid at the provider, changed for another, and withdrawing ends it and refunds it', async ({
   browser,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   stripeKey();
   // The checkout of this run is made after this moment.
   const since = Math.floor(Date.now() / 1000) - 60;
@@ -301,7 +391,8 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
     });
     expect(bought.subscription?.withdrawableUntil).toBeTruthy();
 
-    // Withdrawn within the 14 days: it ends, and the payment is refunded.
+    // Changed for another plan, then withdrawn from within the 14 days: it
+    // ends, and both payments are refunded.
     const sessions = await stripe<{ data: CheckoutSession[] }>(
       `/checkout/sessions?limit=10&status=complete&created[gte]=${since}`,
     );
@@ -310,6 +401,14 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
       paid?.subscription,
       'the subscription the checkout made',
     ).toBeTruthy();
+    // On a pull request, staging still runs the version before it, which may
+    // not change plans yet. After a deploy it always has to.
+    const beforeItsDeploy =
+      process.env.GITHUB_EVENT_NAME === 'pull_request' &&
+      bought.subscription?.changeable === undefined;
+    if (!beforeItsDeploy) {
+      await changePlan(viewer, plan, paid?.subscription ?? '');
+    }
     const withdrawn = await viewer.post('/payments/plan/withdraw');
     expect(withdrawn.ok(), await withdrawn.text()).toBe(true);
     await expect
@@ -318,28 +417,38 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
         intervals: [5_000],
       })
       .toBe(false);
-    const sub = await stripe<{ status: string; latest_invoice: string }>(
+    const sub = await stripe<{ status: string }>(
       `/subscriptions/${paid?.subscription}`,
     );
     expect(sub.status).toBe('canceled');
-    const invoice = await stripe<{
-      amount_paid: number;
-      payments?: { data: Array<{ payment: { payment_intent?: string } }> };
-    }>(`/invoices/${sub.latest_invoice}?expand[]=payments`);
-    const intent = invoice.payments?.data[0]?.payment.payment_intent;
-    expect(intent, 'the payment of the first invoice').toBeTruthy();
-    // The unused part of the month: the plan ran for a few minutes, so all of
-    // the payment but what an hour of a 28-day month is worth, at most.
-    const paidCents = invoice.amount_paid;
-    const leastCents = Math.floor(paidCents * (1 - 1 / (28 * 24)));
+    // What was paid for each plan: the first, and the difference.
+    const { data: invoices } = await stripe<{
+      data: Array<{
+        amount_paid: number;
+        payments?: { data: Array<{ payment: { payment_intent?: string } }> };
+      }>;
+    }>(
+      `/invoices?subscription=${paid?.subscription}&status=paid&expand[]=data.payments`,
+    );
+    expect(invoices).toHaveLength(beforeItsDeploy ? 1 : 2);
+    const paidCents = invoices.reduce((sum, i) => sum + i.amount_paid, 0);
+    // The unused part of the month: each plan ran for a few minutes, so all
+    // of what was paid but what an hour of a 28-day month is worth for each,
+    // at most.
+    const leastCents = Math.floor(paidCents * (1 - 2 / (28 * 24)));
     const refundedCents = async () => {
-      const refunds = await stripe<{
-        data: Array<{ status: string; amount: number }>;
-      }>(`/refunds?payment_intent=${intent}`);
-      return refunds.data.reduce(
-        (sum, r) => (r.status === 'failed' ? sum : sum + r.amount),
-        0,
-      );
+      let total = 0;
+      for (const invoice of invoices) {
+        const intent = invoice.payments?.data[0]?.payment.payment_intent;
+        expect(intent, 'the payment of the invoice').toBeTruthy();
+        const refunds = await stripe<{
+          data: Array<{ status: string; amount: number }>;
+        }>(`/refunds?payment_intent=${intent}`);
+        for (const refund of refunds.data) {
+          if (refund.status !== 'failed') total += refund.amount;
+        }
+      }
+      return total;
     };
     await expect
       .poll(refundedCents, { timeout: 60_000, intervals: [5_000] })
@@ -347,6 +456,9 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
     expect(await refundedCents()).toBeLessThanOrEqual(paidCents);
   } finally {
     await endOpenSubscriptions(userId).catch(() => undefined);
+    await viewer
+      .put('/profiles/me', { accountType: 'PERSONAL' })
+      .catch(() => undefined);
     await viewer.context.close().catch(() => undefined);
   }
 });

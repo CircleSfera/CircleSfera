@@ -37,8 +37,8 @@ const asEvent = (event: unknown) => event as unknown as Stripe.Event;
 const written = (stripeSubscriptionId: string) => ({
   stripeSubscriptionId,
   OR: [
-    { yearlyStartedAt: null },
-    { yearlyStartedAt: { lte: expect.any(Date) } },
+    { contractStartedAt: null },
+    { contractStartedAt: { lte: expect.any(Date) } },
   ],
 });
 
@@ -142,6 +142,7 @@ describe('PaymentsService', () => {
             expireCheckoutSession: vi.fn().mockResolvedValue(undefined),
             endSubscriptionNow: vi.fn().mockResolvedValue(undefined),
             latestPaidInvoice: vi.fn().mockResolvedValue(null),
+            paidInvoices: vi.fn().mockResolvedValue([]),
             refundSubscriptionPayment: vi
               .fn()
               .mockResolvedValue({ refund: null, refundedCents: 0 }),
@@ -1766,7 +1767,8 @@ describe('PaymentsService', () => {
             platformSubscriptionId: 'sub_1',
             stripeSubscriptionId: 'stripe_sub_1',
             paymentIntentId: null,
-            refundId: null,
+            refundIds: [],
+            refusedPaymentIntentIds: [],
             owedByStaffCents: 666,
           },
         },
@@ -1829,7 +1831,8 @@ describe('PaymentsService', () => {
           message: expect.stringContaining('2026-11-10'),
         },
       );
-      expect(stripeService.getSubscription).not.toHaveBeenCalled();
+      // Read once, for a move just paid; the purchase kept is not read.
+      expect(stripeService.getSubscription).toHaveBeenCalledTimes(1);
       expect(markCall()).toBeUndefined();
       expect(stripeService.endSubscriptionNow).not.toHaveBeenCalled();
 
@@ -2130,7 +2133,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'year',
-          yearlyStartedAt: movedAt,
+          contractStartedAt: movedAt,
           currentPeriodStart: movedAt,
           currentPeriodEnd: yearEnd,
         });
@@ -2149,7 +2152,7 @@ describe('PaymentsService', () => {
         );
       });
 
-      it('refunds the unused part of the whole year: of the payment as far as it goes, and the credit beyond it by staff', async () => {
+      it('refunds the unused part of the whole year: of the payment as far as it goes, and the credit beyond it by staff when the month was not paid by card', async () => {
         await service.withdrawPlan('u_1', 'prof_1');
 
         // One day of 365 used: 8991 x 364/365 = 8966 of the payment, and
@@ -2175,13 +2178,13 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi.fn().mockResolvedValue(yearly());
 
         await service.withdrawPlan('u_1', 'prof_1');
 
-        expect(row.yearlyStartedAt).toEqual(movedAt);
+        expect(row.contractStartedAt).toEqual(movedAt);
         expect(markCall()).toBeDefined();
       });
 
@@ -2190,7 +2193,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi
           .fn()
@@ -2199,7 +2202,7 @@ describe('PaymentsService', () => {
         await expect(
           service.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
-        expect(row.yearlyStartedAt).toBeNull();
+        expect(row.contractStartedAt).toBeNull();
         expect(markCall()).toBeUndefined();
       });
 
@@ -2208,7 +2211,7 @@ describe('PaymentsService', () => {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           providerStartedAt: new Date('2026-01-01T00:00:00.000Z'),
           billingInterval: 'month',
-          yearlyStartedAt: null,
+          contractStartedAt: null,
         });
         stripeService.getSubscription = vi
           .fn()
@@ -2354,6 +2357,8 @@ describe('PaymentsService', () => {
         'Pro',
         'ana',
         future,
+        // No other plan comes that day.
+        undefined,
       );
     });
 
@@ -2469,6 +2474,7 @@ describe('PaymentsService', () => {
         'Pro',
         '',
         future,
+        undefined,
       );
     });
 
@@ -2592,6 +2598,15 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ count: 1 });
       stripeService.switchSubscriptionPrice = vi.fn();
+      // Ten days into a period that was paid.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime((periodStart + 10 * 86400) * 1000);
+      stripeService.latestPaidInvoice.mockResolvedValue({
+        periodEnd: new Date((periodStart + 30 * 86400) * 1000),
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it('charges no year to whoever has with them the money of advertising that was shown', async () => {
@@ -2642,7 +2657,7 @@ describe('PaymentsService', () => {
           stripeSubscriptionId: 'stripe_sub_1',
           billingInterval: 'month',
         },
-        data: { yearlyStartedAt: new Date(periodStart * 1000) },
+        data: { contractStartedAt: new Date(periodStart * 1000) },
       });
       expect(result.paymentUrl).toBeNull();
       expect(result.subscription).toMatchObject({
@@ -2670,8 +2685,13 @@ describe('PaymentsService', () => {
       const result = await service.switchPlanToYearly('u_1', 'prof_1');
 
       expect(result.paymentUrl).toBe('https://pay.example/inv_1');
-      // Only the claim is written: the row stays monthly until it is paid.
-      expect(prisma.platformSubscription.updateMany).toHaveBeenCalledTimes(1);
+      // Only the claim is written, and let go: the row stays monthly until
+      // it is paid.
+      expect(
+        vi
+          .mocked(prisma.platformSubscription.updateMany)
+          .mock.calls.map(([write]) => write.data),
+      ).toEqual([{ moveClaimedAt: expect.any(Date) }, { moveClaimedAt: null }]);
       expect(prisma.platformSubscription.updateMany).not.toHaveBeenCalledWith(
         expect.objectContaining({ where: written('stripe_sub_1') }),
       );
@@ -2787,17 +2807,14 @@ describe('PaymentsService', () => {
       stripeService.getSubscriptionWithInvoice = vi.fn();
       await expect(
         service.switchPlanToYearly('u_1', 'prof_1'),
-      ).rejects.toMatchObject({ errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS' });
+      ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_IN_PROGRESS' });
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
-        where: {
+        where: expect.objectContaining({
           id: 'sub_1',
+          planId: 'plan_premium',
           billingInterval: 'month',
-          OR: [
-            { yearlyMoveClaimedAt: null },
-            { yearlyMoveClaimedAt: { lt: expect.any(Date) } },
-          ],
-        },
-        data: { yearlyMoveClaimedAt: expect.any(Date) },
+        }),
+        data: { moveClaimedAt: expect.any(Date) },
       });
       expect(stripeService.getSubscriptionWithInvoice).not.toHaveBeenCalled();
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
@@ -2917,7 +2934,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue(atProvider('month', { items: { data: [] } }));
       await expect(service.switchPlanToYearly('u_1', 'prof_1')).rejects.toThrow(
-        /no item to move/,
+        /no item whose price can change/,
       );
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -2943,7 +2960,7 @@ describe('PaymentsService', () => {
           .mockResolvedValueOnce(
             row({
               billingInterval: 'year',
-              yearlyStartedAt: movedAt,
+              contractStartedAt: movedAt,
               createdAt: new Date('2026-01-01T00:00:00.000Z'),
             }),
           )
@@ -3677,7 +3694,7 @@ describe('PaymentsService', () => {
       // Set while the row is still monthly, before it takes the interval.
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: { stripeSubscriptionId: 'sub_moved', billingInterval: 'month' },
-        data: { yearlyStartedAt: new Date(start * 1000) },
+        data: { contractStartedAt: new Date(start * 1000) },
       });
       expect(
         vi.mocked(prisma.platformSubscription.updateMany).mock
@@ -3745,7 +3762,7 @@ describe('PaymentsService', () => {
         .mock.calls.find(
           ([args]) =>
             (args as { data?: Record<string, unknown> }).data
-              ?.yearlyStartedAt !== undefined,
+              ?.contractStartedAt !== undefined,
         );
       expect(yearlyStart).toBeUndefined();
     });
@@ -4420,7 +4437,9 @@ describe('PaymentsService', () => {
         prisma.platformSubscription.findFirst = vi.fn(async (args: any) => {
           const where = args.where;
           return where.addOn === true &&
-            where.status.in.includes(addOnRow.status) &&
+            (!where.status || where.status.in.includes(addOnRow.status)) &&
+            // Nor as a withdrawal that stopped half-way.
+            (where.endedInPlanAt !== null || !addOnRow.endedInPlanAt) &&
             (where.withdrawnAt !== null || !addOnRow.withdrawnAt)
             ? { ...addOnRow, userId: 'user1' }
             : null;
@@ -4527,7 +4546,7 @@ describe('PaymentsService', () => {
             planId: 'plan_studio',
             providerStartedAt: addOnStart,
             createdAt: addOnStart,
-            yearlyStartedAt: null,
+            contractStartedAt: null,
             billingInterval: 'month',
             plan: {
               id: 'plan_studio',
@@ -5030,6 +5049,8 @@ describe('PaymentsService', () => {
           currentPeriodStart: new Date(1_796_061_164_000),
           currentPeriodEnd: new Date(1_798_653_164_000),
           cancelAtPeriodEnd: false,
+          nextPlanId: null,
+          nextPriceCents: null,
         },
       });
 

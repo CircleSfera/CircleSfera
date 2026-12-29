@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import type { HeldPlan } from '../../utils/plans';
 
 /**
- * On a plan that cannot be bought because the Profile has another: which one,
- * and when this one can be chosen.
+ * On a plan the Profile cannot take now because of the one it has: which one
+ * that is, and when this one can be chosen.
  */
 export function OtherPlanHeld({
   held,
@@ -19,9 +19,11 @@ export function OtherPlanHeld({
         i18nKey={
           held.cancelAtPeriodEnd
             ? 'pricingPage.other_plan_ending'
-            : 'pricingPage.other_plan'
+            : held.nextPlanName
+              ? 'pricingPage.other_plan_changing'
+              : 'pricingPage.other_plan'
         }
-        values={{ plan: held.planName }}
+        values={{ plan: held.planName, next: held.nextPlanName }}
         // A plan's name is text, and React escapes it already.
         tOptions={{ interpolation: { escapeValue: false } }}
         components={{

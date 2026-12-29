@@ -723,6 +723,28 @@ describe('EmailService', () => {
       );
     });
 
+    it('enqueues the emails of a changed plan and of one that comes', async () => {
+      const change = {
+        planName: 'Creator',
+        username: 'ana',
+        priceCents: 1499,
+        currency: 'EUR',
+      };
+      await service.sendPlanChangedEmail('subscriber@example.com', {
+        ...change,
+        renewsAt: new Date('2026-12-11T00:00:00.000Z'),
+        withdrawableUntil: new Date('2026-11-25T00:00:00.000Z'),
+      });
+      await service.sendPlanChangeComingEmail('subscriber@example.com', {
+        ...change,
+        nextPlanName: 'Plus',
+        startsAt: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      expect(
+        mockEmailQueue.add.mock.calls.slice(-2).map(([, mail]) => mail.subject),
+      ).toEqual(['Tu plan ahora es Creator', 'Tu plan cambia a Plus']);
+    });
+
     it('enqueues the email of a resumed plan', async () => {
       await service.sendPlanResumedEmail(
         'subscriber@example.com',

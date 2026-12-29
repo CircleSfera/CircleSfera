@@ -156,6 +156,43 @@ function layout(
 
 // Each builder returns the subject and HTML in the recipient's language.
 // Values from people (names, staff notes, replies) are escaped here.
+// What a payer is told when their plan becomes a higher-priced one.
+export type PlanChanged = {
+  planName: string;
+  username: string;
+  // What it costs each period, in cents.
+  priceCents: number;
+  currency: string;
+  renewsAt: Date;
+  withdrawableUntil: Date;
+};
+
+// What a payer is told when a lower-priced plan comes at the next renewal.
+export type PlanChangeComing = {
+  planName: string;
+  nextPlanName: string;
+  username: string;
+  priceCents: number;
+  currency: string;
+  startsAt: Date;
+};
+
+function moneyText(ctx: EmailContext, cents: number, currency: string): string {
+  return new Intl.NumberFormat(ctx.locale === 'es' ? 'es-ES' : 'en-GB', {
+    style: 'currency',
+    currency: currency.toUpperCase(),
+  }).format(cents / 100);
+}
+
+function dayText(ctx: EmailContext, date: Date): string {
+  return date.toLocaleDateString(ctx.locale === 'es' ? 'es-ES' : 'en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 export const EmailTemplates = {
   waitlistOpen: (
     ctx: EmailContext,
@@ -618,12 +655,63 @@ export const EmailTemplates = {
     };
   },
 
+  // The plan is a higher-priced one from today. Amounts are in cents.
+  planChanged: (ctx: EmailContext, change: PlanChanged): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: fill(copy.planChanged.subject, { plan: change.planName }),
+      html: layout(ctx, copy, {
+        title: copy.planChanged.title,
+        content: fill(copy.planChanged.body, {
+          plan: escapeHtml(change.planName),
+          username: escapeHtml(change.username),
+          price: escapeHtml(moneyText(ctx, change.priceCents, change.currency)),
+          date: escapeHtml(dayText(ctx, change.renewsAt)),
+          withdrawUntil: escapeHtml(dayText(ctx, change.withdrawableUntil)),
+        }),
+        button: {
+          text: copy.planChanged.button,
+          url: `${ctx.frontendUrl}/accounts/billing`,
+        },
+      }),
+    };
+  },
+
+  // A lower-priced plan comes at the next renewal; the one held lasts until
+  // then.
+  planChangeComing: (
+    ctx: EmailContext,
+    change: PlanChangeComing,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: fill(copy.planChangeComing.subject, {
+        next: change.nextPlanName,
+      }),
+      html: layout(ctx, copy, {
+        title: copy.planChangeComing.title,
+        content: fill(copy.planChangeComing.body, {
+          plan: escapeHtml(change.planName),
+          next: escapeHtml(change.nextPlanName),
+          username: escapeHtml(change.username),
+          price: escapeHtml(moneyText(ctx, change.priceCents, change.currency)),
+          date: escapeHtml(dayText(ctx, change.startsAt)),
+        }),
+        button: {
+          text: copy.planChangeComing.button,
+          url: `${ctx.frontendUrl}/accounts/billing`,
+        },
+      }),
+    };
+  },
+
   // A resumed plan: it renews on its date again.
   planResumed: (
     ctx: EmailContext,
     planName: string,
     username: string,
     renewsAt: Date,
+    nextPlanName?: string,
   ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     const date = renewsAt.toLocaleDateString(
@@ -634,11 +722,15 @@ export const EmailTemplates = {
       subject: fill(copy.planResumed.subject, { plan: planName }),
       html: layout(ctx, copy, {
         title: copy.planResumed.title,
-        content: fill(copy.planResumed.body, {
-          plan: escapeHtml(planName),
-          username: escapeHtml(username),
-          date: escapeHtml(date),
-        }),
+        content: fill(
+          nextPlanName ? copy.planResumed.bodyNext : copy.planResumed.body,
+          {
+            next: escapeHtml(nextPlanName ?? ''),
+            plan: escapeHtml(planName),
+            username: escapeHtml(username),
+            date: escapeHtml(date),
+          },
+        ),
         button: {
           text: copy.planResumed.button,
           url: `${ctx.frontendUrl}/accounts/billing`,

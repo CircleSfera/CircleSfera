@@ -57,6 +57,7 @@ vi.mock('../../services/payments.service', () => ({
     getBillingStatus: vi.fn(),
     getBillingPortalUrl: vi.fn(),
     createSubscriptionCheckout: vi.fn(),
+    previewPlanChange: vi.fn(),
   },
 }));
 vi.mock('../../services/helpCentre.service', () => ({
@@ -691,7 +692,54 @@ describe('Pricing', () => {
     renderWithProviders(<Pricing />);
     expect(
       await screen.findByText(
-        'This profile has Plus until the period paid ends. After that you can choose this plan.',
+        /This profile has Plus until the period paid ends\. After that you can choose this plan, or resume yours first/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('with a plan that can be changed, offers to change it for the others of this type of profile, asking first', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planId: 'p-plus',
+        planName: 'Plus',
+        status: 'ACTIVE',
+        billingInterval: 'month',
+        changeable: true,
+      },
+    });
+    vi.mocked(paymentsApi.previewPlanChange).mockReturnValue(
+      new Promise(() => {}),
+    );
+    renderWithProviders(<Pricing />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change to Creator' }),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Change to Creator?' }),
+    ).toBeInTheDocument();
+    expect(paymentsApi.previewPlanChange).toHaveBeenCalledWith('p-creator');
+    expect(
+      screen.queryByRole('button', { name: 'Change to Business' }),
+    ).toBeNull();
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  it('with another plan coming at the renewal, says which', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planId: 'p-creator',
+        planName: 'Creator',
+        status: 'ACTIVE',
+        changeable: false,
+        nextPlan: { id: 'p-plus', name: 'Plus', priceCents: 399 },
+      },
+    });
+    renderWithProviders(<Pricing />);
+    expect(
+      await screen.findByText(
+        /This profile moves from Creator to Plus at the next renewal/,
       ),
     ).toBeInTheDocument();
   });
