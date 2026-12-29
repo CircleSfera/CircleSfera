@@ -123,13 +123,11 @@ const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
 // keeps the answer of a key: a stored failure is asked again.
 const WITHDRAWAL_TRIES_MS = 3 * 24 * 60 * 60 * 1000;
 
-// How long the hourly job looks at one: a day after that, for the last try to
-// go through. One older is with the team, told of each failure.
-const WITHDRAWAL_WATCH_MS = 4 * 24 * 60 * 60 * 1000;
-
-// A withdrawal that started settling at the provider and was never marked.
+// A withdrawal that started settling at the provider and was never marked, nor
+// left to the team (finished with no withdrawal written down).
 const UNFINISHED_WITHDRAWAL = {
   withdrawnAt: null,
+  withdrawalFinishedAt: null,
   endedInPlanAt: null,
   withdrawalClaimedAt: { not: null },
 };
@@ -181,7 +179,11 @@ type SwitchedSubscription = StripeSubscriptionState & {
   } | null;
   latest_invoice?:
     | string
-    | { status?: string | null; hosted_invoice_url?: string | null }
+    | {
+        status?: string | null;
+        hosted_invoice_url?: string | null;
+        amount_due?: number;
+      }
     | null;
 };
 
@@ -1030,6 +1032,16 @@ export class PaymentsService {
       return this.getBillingStatus(userId, profileId);
     }
 
+    // An earlier request may have ended it at the provider, with its notice
+    // still to come: what it left is finished as it stood then, not as now.
+    if (subscription.withdrawalClaimedAt) {
+      const outcome = await this.finishWithdrawal(subscription);
+      if (outcome === 'failed') this.withdrawalNotCompleted();
+      if (outcome === 'finished') {
+        return this.getBillingStatus(userId, profileId);
+      }
+    }
+
     // Claimed before anything is worked out, in one conditional write: an
     // add-on ended meanwhile in a plan that includes it is that end's to
     // refund, and this request does nothing more. Once claimed, its end in
@@ -1088,8 +1100,8 @@ export class PaymentsService {
 
   // The withdrawals that stopped half-way, once the provider has ended the
   // plan: the person finds no plan to withdraw from any more, so what is left
-  // to refund is refunded here, and they are told. The ones that started
-  // longest ago first.
+  // to refund is refunded here, and they are told. The ones looked at longest
+  // ago first, so one that keeps failing never holds up the others.
   @Cron(CronExpression.EVERY_HOUR)
   async finishWithdrawals(limit = 25): Promise<number> {
     const unfinished = await this.prisma.platformSubscription.findMany({
@@ -1097,10 +1109,9 @@ export class PaymentsService {
         ...UNFINISHED_WITHDRAWAL,
         withdrawalClaimedAt: {
           lt: new Date(Date.now() - WITHDRAWAL_CLAIM_MS),
-          gt: new Date(Date.now() - WITHDRAWAL_WATCH_MS),
         },
       },
-      orderBy: { withdrawalClaimedAt: 'asc' },
+      orderBy: { updatedAt: 'asc' },
       take: limit,
     });
     let finished = 0;
@@ -1112,10 +1123,12 @@ export class PaymentsService {
     return finished;
   }
 
-  // Finishes a withdrawal as it stood when the provider ended the plan. A plan still running there, or ended later by something
-  // else, was never withdrawn from (the person was told so), and a claim made
-  // after the 14 days was refused: these are let go. Never throws: a failure
-  // is tried again on the next run, and told to the team once the tries end.
+  // Finishes a withdrawal as it stood when the provider ended the plan. A plan
+  // still running there, or ended later by something else, was never withdrawn
+  // from (the person was told so), and a claim made after the 14 days was
+  // refused: these are let go, once no request can still be at work on them.
+  // Never throws: a failure is tried again on the next run, and left to the
+  // team, told once, when the tries end.
   private async finishWithdrawal(
     subscription: PlatformSubscription,
   ): Promise<'finished' | 'let go' | 'failed'> {
@@ -1140,7 +1153,13 @@ export class PaymentsService {
         )
       ) {
         await this.prisma.platformSubscription.updateMany({
-          where: { id: subscription.id, withdrawalClaimedAt: claimedAt },
+          where: {
+            id: subscription.id,
+            withdrawalClaimedAt: {
+              equals: claimedAt,
+              lt: new Date(Date.now() - WITHDRAWAL_CLAIM_MS),
+            },
+          },
           data: { withdrawalClaimedAt: null },
         });
         return 'let go';
@@ -1173,6 +1192,14 @@ export class PaymentsService {
           },
         );
       }
+      await this.prisma.platformSubscription
+        .updateMany({
+          where: { id: subscription.id, withdrawnAt: null },
+          data: lastTry
+            ? { withdrawalFinishedAt: new Date() }
+            : { updatedAt: new Date() },
+        })
+        .catch(() => undefined);
       return 'failed';
     }
   }
@@ -2025,8 +2052,16 @@ export class PaymentsService {
         return null;
       }
       await this.refuseIfRowIsBehind(subscription, held.current);
+      // The page of a charge that waits is given again, unless it asks for
+      // more than was accepted now: then a new charge takes its place.
       const page = this.pendingMovePage(held.current, change.priceId);
-      if (page) return { paymentUrl: page };
+      const waitsFor =
+        typeof held.current.latest_invoice === 'object'
+          ? held.current.latest_invoice?.amount_due
+          : undefined;
+      if (page && (waitsFor ?? 0) <= (asked.amountDueCents ?? 0)) {
+        return { paymentUrl: page };
+      }
       this.assertNotRenewing(held.periodEnd * 1000);
       if (change.direction === 'up') await this.assertPeriodPaid(held);
       await this.dropWaitingMove(held.current);

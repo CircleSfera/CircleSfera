@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { paymentsApi } from '../../services/payments.service';
+import { profileApi } from '../../services/profile.service';
+import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
 import { usePlanChange } from './PlanChange';
 
@@ -24,6 +26,11 @@ vi.mock('../../services/payments.service', () => ({
   },
 }));
 
+vi.mock('../../services/profile.service', () => ({
+  profileApi: { getMyProfile: vi.fn() },
+}));
+
+const OWN = { data: { id: 'me', verificationLevel: 'BUSINESS' } };
 const CREATOR = { id: 'p-creator', name: 'Creator', features: ['studio_pro'] };
 const UP = {
   planId: 'p-creator',
@@ -75,6 +82,8 @@ describe('usePlanChange', () => {
       subscription: { planName: 'Plus' },
     });
     vi.mocked(paymentsApi.previewPlanChange).mockResolvedValue(UP);
+    vi.mocked(profileApi.getMyProfile).mockResolvedValue(OWN as never);
+    useAuthStore.setState({ profile: null });
   });
   afterEach(() => {
     Object.defineProperty(window, 'location', {
@@ -115,6 +124,11 @@ describe('usePlanChange', () => {
       expect.objectContaining({ paymentUrl: null }),
     );
     expect(screen.queryByRole('dialog')).toBeNull();
+    // What the plan gives is there without loading the app again.
+    await waitFor(() =>
+      expect(useAuthStore.getState().profile).toEqual(OWN.data),
+    );
+    expect(queryClient.getQueryData(['myProfile'])).toEqual(OWN);
   });
 
   it('a lower-priced plan: says when it starts, asks for no consent and pays nothing', async () => {
@@ -219,6 +233,67 @@ describe('usePlanChange', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  describe('while a charge is processed', () => {
+    const waiting = async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.mocked(paymentsApi.changePlan).mockResolvedValue({
+        pending: true,
+        paymentUrl: null,
+        subscription: { planName: 'Plus' },
+      });
+      const { queryClient } = open();
+      const pay = await screen.findByRole('button', { name: 'Pay €12.33' });
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(pay);
+      await waitFor(() => expect(toast).toHaveBeenCalled());
+      return {
+        queryClient,
+        reads: vi.spyOn(queryClient, 'invalidateQueries'),
+      };
+    };
+    const pass = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads the plan again until it is the new one, and then what it gives', async () => {
+      const { queryClient, reads } = await waiting();
+      await pass(11_000);
+      expect(reads).toHaveBeenCalledWith({ queryKey: ['billingStatus'] });
+      expect(profileApi.getMyProfile).not.toHaveBeenCalled();
+      queryClient.setQueryData(['billingStatus'], {
+        subscription: { planName: 'Creator' },
+      });
+      await pass(5_000);
+      expect(useAuthStore.getState().profile).toEqual(OWN.data);
+      reads.mockClear();
+      await pass(60_000);
+      expect(reads).not.toHaveBeenCalled();
+    });
+
+    it('stops after two minutes', async () => {
+      const { reads } = await waiting();
+      await pass(130_000);
+      reads.mockClear();
+      await pass(60_000);
+      expect(reads).not.toHaveBeenCalled();
+    });
+
+    it('a profile that cannot be read again leaves the change as it is', async () => {
+      vi.mocked(profileApi.getMyProfile).mockRejectedValue(new Error('down'));
+      const { queryClient } = await waiting();
+      queryClient.setQueryData(['billingStatus'], {
+        subscription: { planName: 'Creator' },
+      });
+      await pass(5_000);
+      expect(profileApi.getMyProfile).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().profile).toBeNull();
+    });
+  });
+
   it('refused, closes, says why and reads the plan again', async () => {
     vi.mocked(paymentsApi.changePlan).mockRejectedValue(
       refusal('PLAN_CHANGE_COMING'),
@@ -250,8 +325,11 @@ describe('usePlanChange', () => {
     vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(
       refusal('PLAN_NOT_FOUND'),
     );
-    open();
+    const { queryClient } = open();
+    const reads = vi.spyOn(queryClient, 'invalidateQueries');
     expect(await screen.findByRole('alert')).toBeVisible();
+    // Asking may have brought the plan in line with the provider.
+    expect(reads).toHaveBeenCalledWith({ queryKey: ['billingStatus'] });
     expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByRole('dialog')).toBeNull();

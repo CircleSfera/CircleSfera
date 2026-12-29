@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +11,8 @@ import {
   type PlanChangePreview,
   paymentsApi,
 } from '../../services/payments.service';
+import { profileApi } from '../../services/profile.service';
+import { useAuthStore } from '../../stores/authStore';
 import {
   apiErrorCode,
   apiErrorMessage,
@@ -31,20 +38,64 @@ type PlanToChangeTo = { id: string; name: string; features?: string[] };
  * renewal, with nothing to pay until then. Only its button changes the plan.
  */
 export function usePlanChange() {
+  const queryClient = useQueryClient();
   const [plan, setPlan] = useState<PlanToChangeTo | null>(null);
   const close = useCallback(() => setPlan(null), []);
+  // The plan whose charge is still being processed: read again for a while,
+  // so the screen shows it once it is paid.
+  const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!waitingFor) return;
+    let left = PENDING_READS;
+    const timer = setInterval(() => {
+      const billing = queryClient.getQueryData<{
+        subscription?: { planName?: string } | null;
+      }>(['billingStatus']);
+      if (billing?.subscription?.planName === waitingFor) {
+        void readOwnProfileAgain(queryClient);
+        setWaitingFor(null);
+        return;
+      }
+      if (left-- <= 0) {
+        setWaitingFor(null);
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+    }, PENDING_READ_MS);
+    return () => clearInterval(timer);
+  }, [waitingFor, queryClient]);
   return {
     ask: setPlan,
-    dialog: plan && <PlanChangeDialog plan={plan} onClose={close} />,
+    dialog: plan && (
+      <PlanChangeDialog plan={plan} onClose={close} onWaiting={setWaitingFor} />
+    ),
   };
+}
+
+// How often, and how many times, a charge being processed is looked at.
+const PENDING_READ_MS = 5_000;
+const PENDING_READS = 24;
+
+// What the plan gives is read from the own Profile, in the cache and in the
+// session alike.
+async function readOwnProfileAgain(queryClient: QueryClient) {
+  try {
+    const own = await profileApi.getMyProfile();
+    queryClient.setQueryData(['myProfile'], own);
+    useAuthStore.getState().setProfile(own.data);
+  } catch {
+    // The plan already changed; the next load reads it.
+  }
 }
 
 function PlanChangeDialog({
   plan,
   onClose,
+  onWaiting,
 }: {
   plan: PlanToChangeTo;
   onClose: () => void;
+  onWaiting: (planName: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -70,6 +121,11 @@ function PlanChangeDialog({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+
+  // Asking may have brought the plan in line with the provider.
+  useEffect(() => {
+    if (error) queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+  }, [error, queryClient]);
 
   // The identity is verified first: said with the way to do it.
   const needsIdentity = !!error && isIdentityVerificationRequired(error);
@@ -102,12 +158,11 @@ function PlanChangeDialog({
       }
       queryClient.setQueryData(['billingStatus'], status);
       if (status?.pending) {
+        onWaiting(plan.name);
         toast(t('payments.plan_change.pending', { name: plan.name }));
         return;
       }
-      if (shown.direction === 'up') {
-        queryClient.invalidateQueries({ queryKey: ['myProfile'] });
-      }
+      if (shown.direction === 'up') void readOwnProfileAgain(queryClient);
       toast.success(
         t(
           shown.direction === 'up'

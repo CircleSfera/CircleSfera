@@ -112,8 +112,12 @@ function matches(row: Row, where: Row): boolean {
     if (wanted === null || typeof wanted !== 'object') return value === wanted;
     if ('in' in wanted) return wanted.in.includes(value);
     if ('not' in wanted) return value !== wanted.not;
-    if ('lt' in wanted && 'gt' in wanted) {
-      return value !== null && value < wanted.lt && value > wanted.gt;
+    if ('equals' in wanted && 'lt' in wanted) {
+      return (
+        value !== null &&
+        value.getTime() === wanted.equals.getTime() &&
+        value < wanted.lt
+      );
     }
     if ('lte' in wanted) return value !== null && value <= wanted.lte;
     if ('lt' in wanted) return value !== null && value < wanted.lt;
@@ -663,11 +667,7 @@ describe('PaymentsService: changing plan', () => {
         expect(row().withdrawnAt).toBeNull();
       });
 
-      // The provider ends the plan and gives back the last payment; the
-      // earlier one cannot be asked for, and its notice of the end comes.
-      const stopHalfWay = async () => {
-        await up('creator');
-        withdrawable([moved, paidInvoice()]);
+      const endsOnce = () =>
         stripe.endSubscriptionNow.mockImplementation(async () => {
           if (provider.status === 'canceled') {
             throw { type: 'StripeInvalidRequestError' };
@@ -677,6 +677,12 @@ describe('PaymentsService: changing plan', () => {
             ended_at: seconds(new Date()),
           });
         });
+      // The provider ends the plan and gives back the last payment; the
+      // earlier one cannot be asked for, and its notice of the end comes.
+      const stopHalfWay = async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice()]);
+        endsOnce();
         refuseRefundOf('pi_1', new Error('no answer'));
         await expect(
           service.withdrawPlan('u_1', 'prof_1'),
@@ -767,21 +773,72 @@ describe('PaymentsService: changing plan', () => {
         await stopHalfWay();
         stripe.getSubscription.mockRejectedValue(new Error('no answer'));
         later(3_600_000);
+        // Nor can the failure be noted: the next run goes on all the same.
+        prisma.platformSubscription.updateMany.mockRejectedValueOnce(
+          new Error('db'),
+        );
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(sentry.captureMessage).not.toHaveBeenCalled();
         later(3 * DAY + 3_600_000);
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(row()).toMatchObject({ withdrawnAt: null });
         stripe.getSubscription.mockClear();
         later(5 * DAY);
         await expect(service.finishWithdrawals()).resolves.toBe(0);
         expect(stripe.getSubscription).not.toHaveBeenCalled();
       });
 
+      it('tried again before the notice of the end, gives back what was unused when it ended', async () => {
+        await up('creator');
+        withdrawable([moved, paidInvoice()]);
+        endsOnce();
+        refuseRefundOf('pi_1', new Error('no answer'));
+        const failed = { errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' };
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject(failed);
+        expect(row().status).toBe('ACTIVE');
+        later(2 * DAY);
+        await expect(
+          service.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toMatchObject(failed);
+        refuseRefundOf('none', null);
+        await service.withdrawPlan('u_1', 'prof_1');
+        expect(refunded()).toEqual([
+          ['pi_2', 1233],
+          ['pi_1', 266],
+        ]);
+        expect(row().withdrawalRefundCents).toBe(1499);
+      });
+
+      it('one from long ago that no run has seen is still finished', async () => {
+        await stopHalfWay();
+        refuseRefundOf('none', null);
+        later(30 * DAY);
+        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        expect(row().withdrawalRefundCents).toBe(1499);
+      });
+
+      it('a request that may still be at work keeps its claim when another one looks', async () => {
+        withdrawable([paidInvoice()]);
+        Object.assign(row(), {
+          providerStartedAt: PERIOD_START,
+          withdrawalClaimedAt: new Date(NOW.getTime() - 60_000),
+        });
+        const update = prisma.platformSubscription.updateMany;
+        await service.withdrawPlan('u_1', 'prof_1');
+        const letGo = update.mock.calls.findIndex(
+          ([write]: [Row]) => write.data.withdrawalClaimedAt === null,
+        );
+        expect(await update.mock.results[letGo].value).toEqual({ count: 0 });
+        expect(row().withdrawnAt).toEqual(NOW);
+      });
+
       it('with no plan and a claim that does not apply, says there is no plan', async () => {
         Object.assign(row(), {
           status: 'CANCELLED',
-          withdrawalClaimedAt: NOW,
+          withdrawalClaimedAt: new Date(NOW.getTime() - 3_600_000),
         });
         await expect(
           service.withdrawPlan('u_1', 'prof_1'),
@@ -911,6 +968,27 @@ describe('PaymentsService: changing plan', () => {
       await up('creator');
       expect(row().planId).toBe('creator');
       expect(emails.sendPlanChangedEmail).not.toHaveBeenCalled();
+    });
+
+    it('a waiting charge for more than is accepted now gives way to a new one', async () => {
+      const waits = (amount_due: number) => {
+        provider.pending_update = {
+          subscription_items: [{ price: { id: 'creator_month' } }],
+        };
+        provider.latest_invoice = {
+          status: 'open',
+          hosted_invoice_url: 'https://pay.example/1',
+          amount_due,
+        };
+      };
+      waits(owedToday);
+      await expect(up('creator')).resolves.toMatchObject({
+        paymentUrl: 'https://pay.example/1',
+      });
+      waits(owedToday + 1);
+      await expect(up('creator')).resolves.toMatchObject({ pending: false });
+      expect(stripe.voidOpenInvoices).toHaveBeenCalledWith('stripe_1');
+      expect(row().planId).toBe('creator');
     });
 
     it('makes another unpaid move give way', async () => {

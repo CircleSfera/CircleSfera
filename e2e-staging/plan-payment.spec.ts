@@ -78,27 +78,20 @@ async function changePlan(
   await page
     .getByRole('button', { name: `Change to ${higher.name}` })
     .click({ timeout: 30_000 });
-  // What the provider works out for the change: nearly the whole month paid
-  // is taken off.
-  const preview = await session.get(
-    `/payments/plan/change?planId=${higher.id}`,
-  );
-  expect(preview.ok(), await preview.text()).toBe(true);
-  const { direction, amountDueCents } = (await preview.json()) as {
-    direction: string;
-    amountDueCents: number;
-  };
-  expect(direction).toBe('up');
-  const difference = higher.priceCents - held.priceCents;
-  expect(amountDueCents).toBeGreaterThanOrEqual(difference);
-  expect(amountDueCents).toBeLessThanOrEqual(
-    difference + Math.ceil(held.priceCents / (28 * 24)),
-  );
   const dialog = page.getByRole('dialog', {
     name: `Change to ${higher.name}?`,
   });
   await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: /^Pay / }).click();
+  // The amount the payer accepts, as the button says it: nearly the whole
+  // month paid is taken off.
+  const pay = dialog.getByRole('button', { name: /^Pay / });
+  const accepted = Number((await pay.innerText()).replace(/\D/g, ''));
+  const difference = higher.priceCents - held.priceCents;
+  expect(accepted).toBeGreaterThanOrEqual(difference);
+  expect(accepted).toBeLessThanOrEqual(
+    difference + Math.ceil(held.priceCents / (28 * 24)),
+  );
+  await pay.click();
   await expect
     .poll(async () => (await billing(session)).subscription?.planName, {
       timeout: 90_000,
@@ -111,7 +104,7 @@ async function changePlan(
     changeable: true,
     nextPlan: null,
   });
-  // No more was charged than what was shown, and it is paid.
+  // No more was charged than what was accepted, and it is paid.
   const latestInvoice = async () => {
     const sub = await stripe<{ latest_invoice: string }>(
       `/subscriptions/${subscriptionId}`,
@@ -123,7 +116,7 @@ async function changePlan(
   const charged = await latestInvoice();
   expect(charged.status).toBe('paid');
   expect(charged.amount_paid).toBeGreaterThanOrEqual(difference);
-  expect(charged.amount_paid).toBeLessThanOrEqual(amountDueCents + 1);
+  expect(charged.amount_paid).toBeLessThanOrEqual(accepted);
 
   // The lower-priced one waits for the renewal, and nothing is invoiced.
   const back = await session.post('/payments/plan/change', {
