@@ -33,6 +33,7 @@ describe('InteractiveService', () => {
     },
     follow: { findUnique: vi.fn().mockResolvedValue(null) },
     closeFriend: { findUnique: vi.fn().mockResolvedValue(null) },
+    highlightStory: { findMany: vi.fn().mockResolvedValue([]) },
     storySticker: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
@@ -469,15 +470,17 @@ describe('InteractiveService', () => {
   });
 
   describe('the poll and question of a story, through the routes apps already installed use', () => {
+    const expiresAt = new Date(Date.now() + 3_600_000);
     const storyPoll = {
       id: 'st-poll',
       storyId: 'story-1',
       settings: { question: '¿Playa?', options: ['Sí', 'No'] },
-      story: { profileId: 'author' },
+      story: { profileId: 'author', expiresAt },
     };
     const story = {
+      id: 'story-1',
       profileId: 'author',
-      expiresAt: new Date('2027-01-01'),
+      expiresAt,
       isCloseFriendsOnly: false,
       moderationStatus: 'VISIBLE',
       deletedAt: null,
@@ -505,6 +508,7 @@ describe('InteractiveService', () => {
     it.each([
       ['a private Profile', { profile: { privacyLevel: 'PRIVATE' } }],
       ['close friends only', { isCloseFriendsOnly: true }],
+      ['a day that is over', { expiresAt: new Date(Date.now() - 1000) }],
     ])(
       'takes no vote or answer, and tells nothing, of a story of %s to whoever may not see it',
       async (_whose, closed) => {
@@ -585,6 +589,41 @@ describe('InteractiveService', () => {
       await expect(service.votePoll('viewer', 'st-poll', 5)).rejects.toThrow(
         AppException,
       );
+    });
+
+    it('takes no vote or answer of a story that ended and is still seen, in a highlight or by its author', async () => {
+      const ended = { expiresAt: new Date(Date.now() - 1000) };
+      mockPrismaService.story.findUnique.mockResolvedValue({
+        ...story,
+        ...ended,
+      });
+      mockPrismaService.storySticker.findFirst.mockResolvedValue({
+        ...storyPoll,
+        story: { profileId: 'author', ...ended },
+      });
+      const held = [{ storyId: 'story-1', highlight: { profileId: 'author' } }];
+
+      for (const who of ['viewer', 'author']) {
+        for (const tried of [
+          () => service.votePoll(who, 'st-poll', 1),
+          () => service.answerQna(who, 'st-q', 'Hola'),
+        ]) {
+          mockPrismaService.highlightStory.findMany.mockResolvedValueOnce(held);
+          await expect(tried()).rejects.toThrow('STORY_EXPIRED');
+        }
+        mockPrismaService.highlightStory.findMany.mockReset();
+      }
+      mockPrismaService.highlightStory.findMany.mockResolvedValue(held);
+      await expect(service.getPoll('st-poll', 'viewer')).resolves.toMatchObject(
+        { id: 'st-poll' },
+      );
+      mockPrismaService.highlightStory.findMany.mockResolvedValue([]);
+      expect(
+        mockPrismaService.storyStickerResponse.upsert,
+      ).not.toHaveBeenCalled();
+      expect(
+        mockPrismaService.storyStickerResponse.create,
+      ).not.toHaveBeenCalled();
     });
 
     it('keeps an answer to the question of a story on its sticker', async () => {

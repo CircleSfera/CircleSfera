@@ -18,7 +18,10 @@ import {
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
 import { SHOWN_STORY_STATUSES } from '../common/policies/removed-content.policy.js';
-import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
+import {
+  assertCanAccessStory,
+  assertTakesAnswers,
+} from '../common/policies/story-access.policy.js';
 import { OPEN_POST } from '../common/policies/story-share.policy.js';
 import { validateTargetUrl } from '../common/utils/ssrf.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -468,7 +471,8 @@ export class StoryStickersService {
   /**
    * A viewer answers a sticker: votes and slider values count once and can
    * be changed (a quiz answer cannot); answers to a question may be several.
-   * Only while the story lasts, and not on one's own story.
+   * Only while the story lasts, and not on one's own story: one that ended
+   * and is still seen in a highlight takes no answer either.
    */
   async respond(
     viewerProfileId: string,
@@ -484,9 +488,7 @@ export class StoryStickersService {
     if (story.profileId === viewerProfileId) {
       throw new BadRequestException('CANNOT_ANSWER_OWN_STICKER');
     }
-    if (story.expiresAt.getTime() <= Date.now()) {
-      throw new BadRequestException('STORY_EXPIRED');
-    }
+    assertTakesAnswers(story);
     if (!ANSWERABLE.has(sticker.kind)) {
       throw new BadRequestException('STICKER_NOT_ANSWERABLE');
     }

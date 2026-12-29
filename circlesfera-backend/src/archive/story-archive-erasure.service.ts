@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { Prisma } from '@prisma/client';
+import { type Prisma, ReportStatus, ReportTargetType } from '@prisma/client';
 import {
   type ErasedStory,
   eraseStory,
@@ -22,7 +22,8 @@ export const STORY_ARCHIVE_MAX_BATCHES = 50;
  * the archive: only a story whose time ends after it was turned off is
  * erased. A story in a highlight is always kept, and so is one in Recently
  * deleted (its own 30 days decide) or removed by moderation (kept for its
- * appeal).
+ * appeal). One with a report still to be decided waits for the decision, or
+ * staff would have nothing to look at: the night after it, it is erased.
  *
  * Each erasure holds the story (`FOR UPDATE`) and its Profile (`FOR SHARE`)
  * from the check to the deletion: a setting turned back on, a story added to
@@ -74,6 +75,11 @@ export class StoryArchiveErasureService {
             JOIN "highlights" h ON h.id = hs."highlightId"
             WHERE hs."storyId" = s.id AND h."profileId" = s."profileId"
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM "reports" r
+            WHERE r."targetType" = 'STORY' AND r."targetId" = s.id
+              AND r.status IN ('PENDING', 'REVIEWING')
+          )
           AND s.id > ${after}
         ORDER BY s.id
         LIMIT ${STORY_ARCHIVE_BATCH_SIZE}`;
@@ -97,8 +103,8 @@ export class StoryArchiveErasureService {
   }
 
   // Checks again, on the rows it holds, that the story is still not kept,
-  // then erases it. The highlight is looked up once the story is held, in a
-  // statement of its own: one added just before is seen.
+  // then erases it. Its highlights and reports are looked up once the story is
+  // held, in statements of their own: one added just before is seen.
   private async eraseOne(
     tx: Prisma.TransactionClient,
     story: ErasedStory,
@@ -124,6 +130,14 @@ export class StoryArchiveErasureService {
       },
     });
     if (inHighlight > 0) return false;
+    const reportsToDecide = await tx.report.count({
+      where: {
+        targetType: ReportTargetType.STORY,
+        targetId: story.id,
+        status: { in: [ReportStatus.PENDING, ReportStatus.REVIEWING] },
+      },
+    });
+    if (reportsToDecide > 0) return false;
     await eraseStory(tx, this.uploads, story);
     return true;
   }

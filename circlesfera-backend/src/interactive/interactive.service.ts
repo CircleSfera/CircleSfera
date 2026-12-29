@@ -6,7 +6,10 @@ import {
   LISTED_POST,
   NOT_REMOVED,
 } from '../common/policies/removed-content.policy.js';
-import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
+import {
+  assertCanAccessStory,
+  assertTakesAnswers,
+} from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreatePollDto } from './dto/create-poll.dto.js';
 import type { CreateQnaBoxDto } from './dto/create-qna.dto.js';
@@ -311,6 +314,7 @@ export class InteractiveService {
   async votePoll(profileId: string, pollId: string, optionIndex: number) {
     const sticker = await this.storySticker(pollId, 'POLL', profileId);
     if (sticker) {
+      assertTakesAnswers(sticker.story);
       const options = stickerOptions(sticker.settings);
       if (optionIndex < 0 || optionIndex >= options.length) {
         throw AppException.BadRequest(
@@ -418,6 +422,7 @@ export class InteractiveService {
 
     const sticker = await this.storySticker(qnaBoxId, 'QUESTION', profileId);
     if (sticker) {
+      assertTakesAnswers(sticker.story);
       const answer = await this.prisma.storyStickerResponse.create({
         data: {
           stickerId: qnaBoxId,
@@ -570,7 +575,7 @@ export class InteractiveService {
         id: true,
         storyId: true,
         settings: true,
-        story: { select: { profileId: true } },
+        story: { select: { profileId: true, expiresAt: true } },
       },
     });
     if (sticker) {

@@ -259,6 +259,40 @@ describe('StoryViewer', () => {
       expect(screen.getByPlaceholderText('Reply...')).toHaveValue('Hello');
     });
 
+    it('tells who likes or answers a story that ended on screen, keeps what they wrote and goes on', async () => {
+      const user = userEvent.setup();
+      const gone = Object.assign(new Error('Story not found'), {
+        status: 404,
+        data: { errorCode: 'STORY_NOT_FOUND' },
+      });
+      vi.mocked(storiesApi.markViewed).mockRejectedValue(gone);
+      vi.mocked(storiesApi.getReactions).mockRejectedValue(gone);
+      vi.mocked(storiesApi.addReaction).mockRejectedValue(gone);
+      vi.mocked(chatApi.sendMessage).mockRejectedValue(gone);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await show([story('s1'), story('s2')]);
+
+      // Its view and its reactions are nothing the person asked for.
+      expect(toast.error).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Like story' }));
+      await settle();
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      await user.type(screen.getByPlaceholderText('Reply...'), 'Hello{Enter}');
+      await settle();
+
+      expect(chatApi.sendMessage).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledTimes(2);
+      expect(toast.error).toHaveBeenLastCalledWith(
+        'This story is no longer available.',
+        { id: 'story-gone' },
+      );
+      expect(screen.getByPlaceholderText('Reply...')).toHaveValue('Hello');
+      expect(position()).toMatch(/^Story 1 of 2/);
+      tapAt(280);
+      await waitFor(() => expect(position()).toMatch(/^Story 2 of 2/));
+    });
+
     it('stops the timer of the reaction burst when the viewer closes', async () => {
       const clear = vi.spyOn(globalThis, 'clearTimeout');
       const user = userEvent.setup();

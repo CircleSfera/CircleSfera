@@ -6,7 +6,10 @@ import { DEFAULT_LOCALE } from '../../../common/constants/locale.constants.js';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../../../common/policies/post-access.policy.js';
 import { restrictersOf } from '../../../common/policies/restrict.policy.js';
-import { assertCanAccessStory } from '../../../common/policies/story-access.policy.js';
+import {
+  storyNotFound,
+  storyViewers,
+} from '../../../common/policies/story-access.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../../../common/selects/public-profile.select.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
 import {
@@ -22,6 +25,7 @@ import { PushService } from '../../../push/push.service.js';
 import { ActionLimitsService } from '../../../trust/action-limits.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
 import { isNotice } from '../../message-kind.js';
+import { SHARED_STORY } from '../../shared-story.js';
 
 // A conversation with who takes part in it.
 type GroupOrChat = Prisma.ConversationGetPayload<{
@@ -46,31 +50,43 @@ export class SendMessageUseCase {
     @Inject(GiphyService) private readonly giphy: GiphyService,
   ) {}
 
-  private async assertShareable(
+  private async assertPostShareable(
     tx: Prisma.TransactionClient,
     senderId: string,
     otherIds: string[],
-    shared: { postId?: string; storyId?: string },
-  ) {
-    const canSee = (viewerId: string) =>
-      shared.postId
-        ? assertCanAccessPost(tx, shared.postId, viewerId)
-        : assertCanAccessStory(
-            tx as unknown as Parameters<typeof assertCanAccessStory>[0],
-            shared.storyId as string,
-            viewerId,
-          );
-    await canSee(senderId);
+    postId: string,
+  ): Promise<void> {
+    await assertCanAccessPost(tx, postId, senderId);
     for (const id of otherIds) {
       try {
-        await canSee(id);
+        await assertCanAccessPost(tx, postId, id);
       } catch {
-        throw AppException.Forbidden(
-          ErrorCode.FORBIDDEN_ACCESS,
-          'Someone in this conversation cannot see what you are sharing',
-        );
+        throw this.notForEveryone();
       }
     }
+  }
+
+  // Answers whether the story stays open past its end to all of them.
+  private async assertStoryShareable(
+    tx: Prisma.TransactionClient,
+    senderId: string,
+    otherIds: string[],
+    storyId: string,
+  ): Promise<boolean> {
+    const { viewers, openAfterEnd } = await storyViewers(tx, storyId, [
+      senderId,
+      ...otherIds,
+    ]);
+    if (!viewers.has(senderId)) throw storyNotFound();
+    if (otherIds.some((id) => !viewers.has(id))) throw this.notForEveryone();
+    return openAfterEnd;
+  }
+
+  private notForEveryone(): AppException {
+    return AppException.Forbidden(
+      ErrorCode.FORBIDDEN_ACCESS,
+      'Someone in this conversation cannot see what you are sharing',
+    );
   }
 
   async execute(
@@ -99,8 +115,8 @@ export class SendMessageUseCase {
 
     const encryptedContent = this.cryptoService.encrypt(content);
 
-    const { message, conversation } = await this.prisma.$transaction(
-      async (tx) => {
+    const { message, conversation, openAfterEnd } =
+      await this.prisma.$transaction(async (tx) => {
         let conv: GroupOrChat | null;
         let isNewRequest = false;
 
@@ -231,12 +247,17 @@ export class SendMessageUseCase {
         // moderation removal, the privacy and audience of the author). The
         // sender learns only that it is not found; that someone in the
         // conversation cannot see it is said without naming who.
-        if (postId || storyId) {
-          await this.assertShareable(tx, senderId, participantIds, {
-            postId,
-            storyId,
-          });
+        if (postId) {
+          await this.assertPostShareable(tx, senderId, participantIds, postId);
         }
+        const openAfterEnd =
+          !!storyId &&
+          (await this.assertStoryShareable(
+            tx,
+            senderId,
+            participantIds,
+            storyId,
+          ));
 
         // A notice from the app cannot be replied to. A reply to a message
         // that no longer exists is sent as a plain message.
@@ -324,11 +345,7 @@ export class SendMessageUseCase {
                 profile: { select: PUBLIC_PROFILE_SELECT },
               },
             },
-            story: {
-              include: {
-                profile: { select: PUBLIC_PROFILE_SELECT },
-              },
-            },
+            story: SHARED_STORY,
             replyTo: {
               include: {
                 sender: {
@@ -390,9 +407,8 @@ export class SendMessageUseCase {
           });
         }
 
-        return { message: msg, conversation: conv };
-      },
-    );
+        return { message: msg, conversation: conv, openAfterEnd };
+      });
 
     // Spam signals: count the write, and fingerprint text sent to someone
     // who has not accepted the conversation (a message request). Ordinary
@@ -410,6 +426,8 @@ export class SendMessageUseCase {
     const resolvedMessage = {
       ...resolveMediaFields(messageWithoutVoiceMedia),
       voiceUrl: voiceMedia?.url ?? message.voiceUrl,
+      // The app closes the card of a story at its end unless it stays open.
+      ...(message.story ? { story: { ...message.story, openAfterEnd } } : {}),
     };
     const payload = { ...resolvedMessage, content, tempId };
 

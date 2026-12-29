@@ -104,6 +104,8 @@ describe('StoriesService', () => {
       create: vi.fn().mockResolvedValue({ id: 'media-1' }),
     },
     platformSubscription: { count: vi.fn(async () => 0) },
+    // No highlight holds a story unless a test says otherwise.
+    highlightStory: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
   let module: TestingModule;
@@ -984,6 +986,7 @@ describe('StoriesService', () => {
   describe('view', () => {
     const publicStory = {
       profileId: 'author-1',
+      expiresAt: new Date(Date.now() + 3_600_000),
       isCloseFriendsOnly: false,
       profile: { privacyLevel: 'PUBLIC' },
     };
@@ -1097,6 +1100,46 @@ describe('StoriesService', () => {
 
       expect(result.id).toBe('view-1');
       expect(mockPrismaService.storyView.create).not.toHaveBeenCalled();
+    });
+
+    describe('once the story has ended', () => {
+      beforeEach(() => {
+        mockPrismaService.story.findUnique.mockResolvedValue({
+          ...publicStory,
+          id: 'story-1',
+          expiresAt: new Date(Date.now() - 1000),
+        });
+        mockPrismaService.storyView.create.mockResolvedValue({ id: 'view-1' });
+        mockPrismaService.storyView.findUnique.mockResolvedValue(null);
+      });
+
+      it('takes no view or reaction, and tells no reaction, but to its author', async () => {
+        mockPrismaService.storyReaction.findMany.mockClear();
+        for (const tried of [
+          () => service.view('story-1', 'viewer-1'),
+          () => service.addReaction('story-1', 'viewer-1', '🔥'),
+          () => service.getReactions('story-1', 'viewer-1'),
+        ]) {
+          await expect(tried()).rejects.toThrow(NotFoundException);
+        }
+        expect(mockPrismaService.storyView.create).not.toHaveBeenCalled();
+        expect(mockPrismaService.storyReaction.findMany).not.toHaveBeenCalled();
+
+        mockPrismaService.storyReaction.findMany.mockResolvedValue([]);
+        await expect(
+          service.getReactions('story-1', 'author-1'),
+        ).resolves.toMatchObject({ data: [] });
+      });
+
+      it('takes them while a highlight of its author holds it', async () => {
+        mockPrismaService.highlightStory.findMany.mockResolvedValueOnce([
+          { storyId: 'story-1', highlight: { profileId: 'author-1' } },
+        ]);
+
+        await expect(service.view('story-1', 'viewer-1')).resolves.toEqual({
+          id: 'view-1',
+        });
+      });
     });
   });
 
@@ -1334,6 +1377,15 @@ describe('StoriesService', () => {
   });
 
   describe('addReaction', () => {
+    beforeEach(() => {
+      mockPrismaService.story.findUnique.mockResolvedValue({
+        profileId: 'author-1',
+        expiresAt: new Date(Date.now() + 3_600_000),
+        isCloseFriendsOnly: false,
+        profile: { privacyLevel: 'PUBLIC' },
+      });
+    });
+
     it('should create new reaction', async () => {
       mockPrismaService.storyReaction.findUnique.mockResolvedValue(null);
       mockPrismaService.storyReaction.create.mockResolvedValue({ id: 'r1' });
@@ -1358,6 +1410,7 @@ describe('StoriesService', () => {
     beforeEach(() => {
       mockPrismaService.story.findUnique.mockResolvedValue({
         profileId: 'author-1',
+        expiresAt: new Date(Date.now() + 3_600_000),
         isCloseFriendsOnly: false,
         profile: { privacyLevel: 'PUBLIC' },
       });

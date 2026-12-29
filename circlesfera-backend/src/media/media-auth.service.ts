@@ -10,6 +10,9 @@ import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { isRemoved } from '../common/policies/removed-content.policy.js';
 import {
   canSeeStory,
+  couldSeeStory,
+  openStories,
+  STORY_ACCESS_SELECT,
   type StoryAudience,
 } from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,10 +29,6 @@ interface PostLikeAccess {
   moderationStatus?: string;
 }
 
-interface StoryAccess extends StoryAudience {
-  id: string;
-}
-
 // What decides whose a comment is to see within its post.
 interface CommentAccess {
   profileId: string;
@@ -42,6 +41,14 @@ interface MessageAccess {
   id: string;
   conversationId: string;
   senderId: string;
+}
+
+// What one row that names a file says of it: whose it is, and whether it lets
+// the viewer have it. A story's own row goes with it.
+interface RowDecision {
+  ownerId: string;
+  granted: boolean;
+  story?: StoryAudience;
 }
 
 /**
@@ -80,8 +87,11 @@ interface MessageAccess {
  *
  * Across a block, in either direction, nothing of a post or story is served.
  *
- * Story: whoever may see the story itself (canSeeStory). Staff who moderate
- * content see one for everyone, one held for them and one reported.
+ * Story: whoever may see the story itself (canSeeStory): once it has ended,
+ * its author, and others while a highlight of its author holds it. One closed
+ * only by its end does not close a file its author still shows elsewhere (a
+ * post, another story, the cover of a highlight). Staff who moderate content
+ * see one for everyone, one held for them and one reported, ended or not.
  *
  * Hidden by moderation: the files of a post, story or comment are its
  * author's, and those of staff who moderate content, who also see what is
@@ -354,15 +364,7 @@ export class MediaAuthService {
       // A story's painted layer is the story's as much as its picture.
       this.prisma.story.findMany({
         where: matchOn('url', 'standardUrl', 'thumbnailUrl', 'overlayUrl'),
-        select: {
-          id: true,
-          profileId: true,
-          isCloseFriendsOnly: true,
-          scheduledStatus: true,
-          moderationStatus: true,
-          deletedAt: true,
-          profile: { select: { privacyLevel: true } },
-        },
+        select: STORY_ACCESS_SELECT,
       }),
       // A voice note is the message's: personal data, for its conversation.
       this.prisma.message.findMany({
@@ -523,27 +525,34 @@ export class MediaAuthService {
       comment = comment.filter((item) => !deletedComments.includes(item));
     }
 
-    const accessChecks: Promise<boolean>[] = [
-      ...postMedia.map(
-        async (media) =>
+    const accessChecks: Promise<RowDecision>[] = [
+      ...postMedia.map(async (media) => ({
+        ownerId: media.post.profileId,
+        granted:
           (await this.checkPostAccess(
             media.post,
             viewerUserId,
             viewerProfileId,
           )) ||
           (await this.isHeldForStaff(media.post, isStaff)) ||
-          this.isReportedToStaff('POST', media.postId, isStaff),
-      ),
-      ...story.map(
-        async (item) =>
+          (await this.isReportedToStaff('POST', media.postId, isStaff)),
+      })),
+      ...story.map(async (item) => ({
+        ownerId: item.profileId,
+        story: item,
+        granted:
           (!!viewerUserId &&
             !!viewerProfileId &&
             (await canSeeStory(this.prisma, item, viewerProfileId))) ||
-          this.isStoryForStaff(item, isStaff),
-      ),
-      ...message.map((item) => this.checkMessageAccess(item, viewerProfileId)),
-      ...comment.map(
-        async (item) =>
+          (await this.isStoryForStaff(item, isStaff)),
+      })),
+      ...message.map(async (item) => ({
+        ownerId: item.senderId,
+        granted: await this.checkMessageAccess(item, viewerProfileId),
+      })),
+      ...comment.map(async (item) => ({
+        ownerId: item.profileId,
+        granted:
           ((this.isCommentShownTo(item, viewerProfileId) ||
             (await isStaff('content'))) &&
             (await this.checkPostAccess(
@@ -554,21 +563,35 @@ export class MediaAuthService {
           (await this.isHeldForStaff(item, isStaff)) ||
           (await this.isHeldForStaff(item.parent ?? {}, isStaff)) ||
           (await this.isHeldForStaff(item.post, isStaff)) ||
-          this.isReportedToStaff('COMMENT', item.id, isStaff),
-      ),
-      ...collection.map((item) =>
-        Promise.resolve(item.profileId === viewerProfileId),
-      ),
-      ...editProject.map((item) =>
-        Promise.resolve(item.profileId === viewerProfileId),
-      ),
-      ...liveStream.map((item) =>
-        Promise.resolve(item.hostId === viewerProfileId),
-      ),
+          (await this.isReportedToStaff('COMMENT', item.id, isStaff)),
+      })),
+      ...[
+        ...collection.map((item) => item.profileId),
+        ...editProject.map((item) => item.profileId),
+        ...liveStream.map((item) => item.hostId),
+      ].map(async (ownerId) => ({
+        ownerId,
+        granted: ownerId === viewerProfileId,
+      })),
     ];
 
     if (accessChecks.length > 0) {
-      const results = await Promise.all(accessChecks);
+      const decisions = await Promise.all(accessChecks);
+      const results = await Promise.all(
+        decisions.map(
+          ({ granted, story: ended }) =>
+            granted ||
+            (!!ended &&
+              !!viewerUserId &&
+              !!viewerProfileId &&
+              this.isShownElsewhere(
+                ended,
+                decisions,
+                `/uploads/${normalised}`,
+                viewerProfileId,
+              )),
+        ),
+      );
       const allowed = results.every(Boolean);
       if (!allowed) {
         this.logger.debug(
@@ -581,6 +604,39 @@ export class MediaAuthService {
     // No content row names the file (an avatar, a cover): served to any
     // session, unless its only uses are private ones.
     return this.checkPrivateUses(needles, candidates, viewerProfileId);
+  }
+
+  /**
+   * Whether a story that refuses its file is left out of the decision: it is
+   * closed to the viewer only because it ended, and its author still shows
+   * the same file somewhere the viewer may see (a post, another story, the
+   * cover of a highlight). A story closed for any other reason never is.
+   */
+  private async isShownElsewhere(
+    story: StoryAudience,
+    decisions: RowDecision[],
+    address: string,
+    viewerProfileId: string,
+  ): Promise<boolean> {
+    if (!(await couldSeeStory(this.prisma, story, viewerProfileId))) {
+      return false;
+    }
+    if (
+      decisions.some((row) => row.granted && row.ownerId === story.profileId)
+    ) {
+      return true;
+    }
+    // By its exact address: a cover opens its own file and never the video
+    // it was taken from. A highlight is shown to whoever sees one of its
+    // stories.
+    const highlights = await this.prisma.highlight.findMany({
+      where: { profileId: story.profileId, coverUrl: address },
+      select: { stories: { select: { storyId: true } } },
+    });
+    const held = highlights.flatMap(({ stories }) =>
+      stories.map(({ storyId }) => storyId),
+    );
+    return (await openStories(this.prisma, viewerProfileId, held)).size > 0;
   }
 
   /**
@@ -723,7 +779,7 @@ export class MediaAuthService {
   // A published story staff who moderate content may see: one for everyone,
   // one held for them, or one reported.
   private async isStoryForStaff(
-    story: StoryAccess,
+    story: StoryAudience,
     isStaff: (what: StaffArea) => Promise<boolean>,
   ): Promise<boolean> {
     if (story.scheduledStatus === 'SCHEDULED' || !(await isStaff('content'))) {

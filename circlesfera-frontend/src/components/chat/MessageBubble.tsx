@@ -2,17 +2,16 @@ import { motion } from 'framer-motion';
 import { Forward, Reply, Smile, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStoryStore } from '../../stores/storyStore';
 import type { Message } from '../../types';
 import {
   canForwardMessage,
   getMessageDisplayText,
 } from '../../utils/chatMessageDisplay';
 import { VoicePlayer } from '../audio/VoicePlayer';
-import MediaThumb from '../common/MediaThumb';
 import UserAvatar from '../UserAvatar';
 import AudioPlayer from './AudioPlayer';
 import SharedPost from './SharedPost';
+import SharedStory from './SharedStory';
 import { isUnavailable } from './unavailable';
 
 interface MessageBubbleProps {
@@ -45,7 +44,6 @@ export default memo(function MessageBubble({
   currentUserId,
 }: MessageBubbleProps) {
   const { t, i18n } = useTranslation();
-  const openStories = useStoryStore((state) => state.openStories);
   const timeString = msg.createdAt
     ? new Date(msg.createdAt).toLocaleTimeString(i18n.language, {
         hour: '2-digit',
@@ -146,40 +144,12 @@ export default memo(function MessageBubble({
             } ${isSeq ? 'mt-1' : 'mt-3'}`}
           >
             {/* Story Reply Preview */}
-            {msg.storyId && (
-              <button
-                type="button"
-                onClick={() => msg.story && openStories([msg.story], 0)}
-                className={`mb-3 -mx-2 -mt-1 p-2 rounded-t-[18px] bg-black/20 backdrop-blur-md cursor-pointer group/story hover:bg-black/30 transition-all border-b border-white/5 flex gap-3 items-center w-[calc(100%+1rem)] text-left appearance-none`}
-              >
-                <MediaThumb
-                  src={
-                    msg.story?.mediaType === 'video'
-                      ? msg.story.standardUrl || msg.story.url
-                      : msg.story?.thumbnailUrl ||
-                        msg.story?.standardUrl ||
-                        msg.story?.url
-                  }
-                  video={msg.story?.mediaType === 'video'}
-                  alt={t('common.alt.story')}
-                  shape="STORY"
-                  fallback={
-                    <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-                  }
-                />
-                <div className="flex flex-col gap-1 py-1">
-                  {!isMe && (
-                    <span className="text-xs font-bold text-white/60 bg-white/5 px-2 py-0.5 rounded-full w-fit">
-                      {t('chat.replied_to_story')}
-                    </span>
-                  )}
-                  <p className="text-xs text-white/60 line-clamp-2 italic pr-4">
-                    {msg.story?.mediaType === 'video'
-                      ? t('chat.watch_video_again')
-                      : t('chat.view_original_story')}
-                  </p>
-                </div>
-              </button>
+            {msg.storyId && !msg.isDeleted && (
+              <SharedStory
+                story={msg.story}
+                isMe={isMe}
+                currentUserId={currentUserId}
+              />
             )}
 
             {/* Media Content */}

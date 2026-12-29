@@ -14,6 +14,7 @@ describe('StoryArchiveErasureService', () => {
   const tx = {
     $queryRaw: vi.fn(),
     highlightStory: { count: vi.fn() },
+    report: { count: vi.fn() },
     story: { delete: vi.fn() },
   };
   const prisma = {
@@ -51,6 +52,7 @@ describe('StoryArchiveErasureService', () => {
       return [{ id }];
     });
     tx.highlightStory.count.mockResolvedValue(0);
+    tx.report.count.mockResolvedValue(0);
     tx.story.delete.mockImplementation(async () => {
       steps.push('row');
       return {};
@@ -77,6 +79,9 @@ describe('StoryArchiveErasureService', () => {
     // Only a highlight of its own Profile keeps it.
     expect(sql).toContain('"highlight_stories"');
     expect(sql).toContain('h."profileId" = s."profileId"');
+    // One reported waits for staff to decide.
+    expect(sql).toContain(`r."targetType" = 'STORY' AND r."targetId" = s.id`);
+    expect(sql).toContain(`r.status IN ('PENDING', 'REVIEWING')`);
     expect(prisma.$queryRaw.mock.calls[0][1]).toBe(now);
     expect(tx.story.delete).not.toHaveBeenCalled();
   });
@@ -129,6 +134,26 @@ describe('StoryArchiveErasureService', () => {
 
     expect(uploads.deleteFilesOfErasedContent).not.toHaveBeenCalled();
     expect(tx.story.delete).not.toHaveBeenCalled();
+  });
+
+  it('keeps a story reported just before, until the report is decided', async () => {
+    prisma.$queryRaw.mockResolvedValue([story('s-1')]);
+    tx.report.count.mockResolvedValueOnce(1);
+
+    await service.eraseUnkept(now);
+
+    expect(tx.report.count).toHaveBeenCalledWith({
+      where: {
+        targetType: 'STORY',
+        targetId: 's-1',
+        status: { in: ['PENDING', 'REVIEWING'] },
+      },
+    });
+    expect(uploads.deleteFilesOfErasedContent).not.toHaveBeenCalled();
+    expect(tx.story.delete).not.toHaveBeenCalled();
+
+    await service.eraseUnkept(now);
+    expect(tx.story.delete).toHaveBeenCalledOnce();
   });
 
   it('keeps a story whose file cannot be deleted for the next night, and goes on', async () => {

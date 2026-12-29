@@ -32,7 +32,10 @@ import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { allowedTargets } from '../common/policies/interaction.policy.js';
 import { hasPlanFeature } from '../common/policies/plan-feature.policy.js';
 import { NOT_REMOVED } from '../common/policies/removed-content.policy.js';
-import { assertCanAccessStory } from '../common/policies/story-access.policy.js';
+import {
+  assertCanAccessStory,
+  storyNotFound,
+} from '../common/policies/story-access.policy.js';
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
@@ -816,7 +819,7 @@ export class StoriesService {
     const authorId = await this.assertCanAccessStory(storyId, viewerProfileId);
     const isAuthor = authorId === viewerProfileId;
     // A story not yet published, or taken down, does not exist for anyone
-    // but its author. An expired one may still be shown in a highlight.
+    // but its author. One that ended was let through by a highlight.
     if (
       !isAuthor &&
       !(await this.prisma.story.count({
@@ -828,7 +831,7 @@ export class StoriesService {
         },
       }))
     ) {
-      throw new NotFoundException('Story not found');
+      throw storyNotFound();
     }
     const own = isAuthor ? {} : { profileId: viewerProfileId };
     const cappedLimit = Math.min(limit, 100);

@@ -277,7 +277,9 @@ export type Message = Omit<
   postId?: string | null;
   post?: Post;
   storyId?: string;
-  story?: Story;
+  // Nothing when whoever reads the message may not see the story any more.
+  // `openAfterEnd`: it may still be seen once it ends.
+  story?: (Story & { openAfterEnd?: boolean }) | null;
   voiceUrl?: string | null;
   voiceDuration?: number | null;
   voiceWaveform?: unknown;

@@ -196,6 +196,28 @@ describe('MessageBubble', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps a message whose story may not be seen any more, and says so', () => {
+    renderBubble({ storyId: 'story-1', story: null });
+
+    expect(
+      screen.getByText('This story is no longer available.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Hello there')).toBeInTheDocument();
+  });
+
+  it('shows nothing of the story of a deleted message', () => {
+    renderBubble({
+      storyId: 'story-1',
+      isDeleted: true,
+      story: { url: 'https://cdn.example.com/story.jpg', mediaType: 'image' },
+    });
+
+    expect(screen.queryByAltText('Story')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('This story is no longer available.'),
+    ).not.toBeInTheDocument();
+  });
+
   it('labels an image attachment from the catalog', () => {
     const { i18n } = renderBubble({
       url: 'https://cdn.example.com/photo.jpg',
