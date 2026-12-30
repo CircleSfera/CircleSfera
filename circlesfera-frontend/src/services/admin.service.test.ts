@@ -243,14 +243,16 @@ const cases: Case[] = [
     'startTwoStepReset',
     () =>
       adminApi.startTwoStepReset('u1', 's1', {
-        checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'],
+        dateOfBirth: '1990-01-15',
+        checks: ['LAST_PAYMENT'],
         note: 'Said both by email',
       }),
     'post',
     [
       'admin/users/u1/sign-ins/s1/second-step-reset',
       {
-        checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'],
+        dateOfBirth: '1990-01-15',
+        checks: ['LAST_PAYMENT'],
         note: 'Said both by email',
       },
     ],

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import {
   ErrorCode,
   SECOND_STEP_RESET_AFTER_PASSWORD_DAYS,
+  SECOND_STEP_RESET_DATE_TRIES,
+  SECOND_STEP_RESET_DATE_TRIES_HOURS,
 } from '@circlesfera/shared';
 import type {
   Prisma,
@@ -15,6 +17,7 @@ import {
 } from '../services/session-profile.util.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DATE_TRIES_MS = SECOND_STEP_RESET_DATE_TRIES_HOURS * 60 * 60 * 1000;
 
 /** What a sign-in without its second step holds. */
 export const SWITCHED_OFF = {
@@ -171,4 +174,57 @@ export async function holdSignIn(
   signInId: string,
 ): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "sign_ins" WHERE id = ${signInId} FOR NO KEY UPDATE`;
+}
+
+// The class of the locks of the tries at a date of birth; the second key is
+// the hash of the account.
+const DATE_TRIES_LOCK = 7_340_014;
+
+/**
+ * Holds the tries at the date of birth of an account until the transaction
+ * ends: the next one counts what this one wrote. An account has several
+ * sign-ins and one count, so holding a sign-in is not enough. Taken before
+ * anything else is held.
+ */
+export async function holdDateTries(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  userId: string,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DATE_TRIES_LOCK}::int4, hashtext(${userId}::text))`;
+}
+
+/**
+ * Why no other date of birth is compared for an account, or null. The failed
+ * ones are counted in the audit log, whoever wrote them, so nothing that
+ * forgets (a cache) gives tries back.
+ */
+export async function whyNoMoreDates(
+  tx: Pick<Prisma.TransactionClient, 'adminAuditLog'>,
+  userId: string,
+  now: Date,
+): Promise<NoReset | null> {
+  const failed = await tx.adminAuditLog.findMany({
+    where: {
+      action: 'SECOND_STEP_RESET_CHECK_FAILED',
+      targetId: userId,
+      createdAt: { gt: new Date(now.getTime() - DATE_TRIES_MS) },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: SECOND_STEP_RESET_DATE_TRIES,
+    select: { createdAt: true },
+  });
+  if (failed.length < SECOND_STEP_RESET_DATE_TRIES) return null;
+  // Once the oldest of them is out of the count.
+  const until = new Date(
+    failed[failed.length - 1].createdAt.getTime() + DATE_TRIES_MS,
+  );
+  return { code: ErrorCode.SECOND_STEP_RESET_CHECKS_SPENT, until };
+}
+
+/**
+ * Whether a date of birth is a day (YYYY-MM-DD). It is kept as a moment, and
+ * its day is the one of UTC wherever this runs.
+ */
+export function isDay(dateOfBirth: Date, day: string): boolean {
+  return dateOfBirth.toISOString().slice(0, 10) === day;
 }

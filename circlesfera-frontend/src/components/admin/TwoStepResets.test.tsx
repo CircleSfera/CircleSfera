@@ -63,11 +63,12 @@ async function filled() {
   fireEvent.click(await startButton());
   const dialog = within(await screen.findByRole('dialog'));
   const send = dialog.getByRole('button', { name: TEXT.start_confirm });
-  fireEvent.click(dialog.getByLabelText(TEXT.check.DATE_OF_BIRTH));
+  const born = dialog.getByLabelText(TEXT.date_of_birth);
+  fireEvent.change(born, { target: { value: '1990-01-15' } });
   fireEvent.change(dialog.getByLabelText(TEXT.note), {
     target: { value: `  ${NOTE} ` },
   });
-  return { dialog, send };
+  return { dialog, send, born };
 }
 
 describe('TwoStepResets', () => {
@@ -79,7 +80,7 @@ describe('TwoStepResets', () => {
     api.stopTwoStepReset.mockResolvedValue({} as never);
   });
 
-  it('sends the link once two things are checked and there is a note', async () => {
+  it('sends the date the person gave, what was checked and the note', async () => {
     open();
     const { dialog, send } = await filled();
     expect(dialog.getByText(/ana1@example.com/)).toBeInTheDocument();
@@ -91,7 +92,11 @@ describe('TwoStepResets', () => {
       expect(api.startTwoStepReset).toHaveBeenCalledWith(
         'user-1',
         'sign-in-1',
-        { checks: ['DATE_OF_BIRTH', 'RECENT_ACTIVITY'], note: NOTE },
+        {
+          dateOfBirth: '1990-01-15',
+          checks: ['RECENT_ACTIVITY'],
+          note: NOTE,
+        },
       ),
     );
     await waitFor(() =>
@@ -102,21 +107,69 @@ describe('TwoStepResets', () => {
     expect(api.getUserSignIns).toHaveBeenCalledTimes(2);
   });
 
-  it('does not send it with only what anybody reads on the Profile, and says what else', async () => {
+  it('does not send it without the date of birth, whatever else was checked, which is typed and not ticked', async () => {
+    open();
+    const { dialog, send, born } = await filled();
+    expect(dialog.getAllByRole('checkbox')).toHaveLength(3);
+    expect(
+      dialog.queryByLabelText(TEXT.check.DATE_OF_BIRTH),
+    ).not.toBeInTheDocument();
+    for (const box of dialog.getAllByRole('checkbox')) fireEvent.click(box);
+    expect(send).toBeEnabled();
+
+    fireEvent.change(born, { target: { value: '' } });
+    expect(send).toBeDisabled();
+    expect(born).toBeRequired();
+  });
+
+  it('says that the date is not the one of the account without saying either, and keeps the dialog to correct it', async () => {
+    api.startTwoStepReset.mockRejectedValue({
+      status: 409,
+      data: { errorCode: 'SECOND_STEP_RESET_CHECK_FAILED' },
+    });
+    open();
+    const { dialog, send, born } = await filled();
+    fireEvent.click(dialog.getByLabelText(TEXT.check.LAST_PAYMENT));
+    fireEvent.click(send);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The date of birth is not the one of the account. Do not tell the person which one is wrong.',
+      ),
+    );
+    expect(born).toHaveValue('1990-01-15');
+  });
+
+  it('says until when no other date is taken', async () => {
+    api.startTwoStepReset.mockRejectedValue({
+      status: 409,
+      data: {
+        errorCode: 'SECOND_STEP_RESET_CHECKS_SPENT',
+        details: { until: '2027-03-02T10:00:00.000Z' },
+      },
+    });
     open();
     const { dialog, send } = await filled();
-    fireEvent.click(dialog.getByLabelText(TEXT.check.ACCOUNT_CREATED));
-    fireEvent.click(dialog.getByLabelText(TEXT.check.RECENT_ACTIVITY));
-    expect(send).toBeEnabled();
-    // Without the date of birth, not even with the last payment.
-    fireEvent.click(dialog.getByLabelText(TEXT.check.DATE_OF_BIRTH));
-    expect(send).toBeDisabled();
     fireEvent.click(dialog.getByLabelText(TEXT.check.LAST_PAYMENT));
+    fireEvent.click(send);
 
-    expect(send).toBeDisabled();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringMatching(/can't be tried again until March 2, 2027/),
+      ),
+    );
+  });
+
+  it('asks for no date of birth in the note', async () => {
+    open();
+    const { dialog } = await filled();
+
     expect(
-      dialog.getByText(/one has to be the date of birth$/),
+      dialog.getByText(/Do not write the date of birth here/),
     ).toBeInTheDocument();
+    expect(
+      dialog.getByLabelText(TEXT.note).getAttribute('placeholder'),
+    ).not.toMatch(/birth/);
   });
 
   it('says that it cannot be started for an account without a date of birth, in place of the button', async () => {

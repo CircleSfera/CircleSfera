@@ -3724,8 +3724,11 @@ enum AdminAction {
   // The access of a person to advertising, taken and given back.
   AD_ACCESS_WITHDRAWN
   AD_ACCESS_RESTORED
-  // The second step of a sign-in, taken off for whoever lost it: started and
-  // stopped by staff, and done when its wait was over (by nobody).
+  // The second step of a sign-in, taken off for whoever lost it: not started
+  // because the date of birth given was not the one of the account (these are
+  // counted), started and stopped by staff, and done when its wait was over
+  // (by nobody).
+  SECOND_STEP_RESET_CHECK_FAILED
   SECOND_STEP_RESET_STARTED
   SECOND_STEP_RESET_STOPPED
   SECOND_STEP_RESET_DONE

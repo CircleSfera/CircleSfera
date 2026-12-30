@@ -5,6 +5,7 @@ import type {
   HandRefundWay,
   PromotionRejectionRule,
   SecondStepResetCheck,
+  SecondStepResetStaffCheck,
 } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
@@ -27,14 +28,20 @@ export interface EnhancedStats extends AdminStats {
   recentActivity: AuditLogEntry[];
 }
 
-/** What staff checked before a second step may be taken off, and how. */
+/**
+ * What staff checked before a second step may be taken off, and how. The date
+ * of birth is the day the person gave (YYYY-MM-DD): the server compares it.
+ */
 export interface StartTwoStepReset {
-  checks: SecondStepResetCheck[];
+  dateOfBirth: string;
+  checks: SecondStepResetStaffCheck[];
   note: string;
 }
 
-export interface AdminTwoStepReset extends StartTwoStepReset {
+export interface AdminTwoStepReset {
   id: string;
+  checks: SecondStepResetCheck[];
+  note: string;
   state: 'UNCONFIRMED' | 'WAITING' | 'DONE' | 'STOPPED' | 'EXPIRED';
   createdAt: string;
   confirmBy: string;
@@ -557,7 +564,6 @@ export interface AdminUserDetail {
   createdAt: string;
   identityVerifiedAt?: string | null;
   botLabeledAt?: string | null;
-  botLabelReason?: string | null;
   signupIp?: string | null;
   lastIp?: string | null;
   stripeIdentitySessionId?: string | null;

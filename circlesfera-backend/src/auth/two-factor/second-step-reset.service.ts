@@ -4,6 +4,7 @@ import {
   SECOND_STEP_RESET_CONFIRM_HOURS,
   SECOND_STEP_RESET_WAIT_HOURS,
   type SecondStepResetCheck,
+  type SecondStepResetStaffCheck,
 } from '@circlesfera/shared';
 import {
   Inject,
@@ -36,11 +37,14 @@ import {
 import {
   endedReset,
   hashResetToken,
+  holdDateTries,
   holdSignIn,
+  isDay,
   type NoReset,
   openResetWhere,
   RESET_SIGN_IN_SELECT,
   stopReset,
+  whyNoMoreDates,
   whyNoPassword,
   whyNoReset,
 } from './second-step-reset-rules.js';
@@ -157,15 +161,33 @@ export class SecondStepResetService {
     );
   }
 
-  /** Starts the reset of one sign-in of an account, and emails its person. */
+  /**
+   * Starts the reset of one sign-in of an account, and emails its person. The
+   * date of birth is the one the person gave, a day (YYYY-MM-DD): neither it
+   * nor the one of the account is written anywhere or said in any answer.
+   */
   async start(
     adminId: string,
     userId: string,
     signInId: string,
-    input: { checks: SecondStepResetCheck[]; note: string },
+    input: {
+      dateOfBirth: string;
+      checks: SecondStepResetStaffCheck[];
+      note: string;
+    },
   ): Promise<void> {
     const token = randomBytes(32).toString('hex');
-    const { id, email, locale } = await this.prisma.$transaction(async (tx) => {
+    const audit = (action: AdminAction) => ({
+      data: {
+        adminId,
+        action,
+        targetType: 'USER',
+        targetId: userId,
+        details: JSON.stringify({ signInId }),
+      },
+    });
+    const started = await this.prisma.$transaction(async (tx) => {
+      await holdDateTries(tx, userId);
       await holdSignIn(tx, signInId);
       const now = new Date();
       const signIn = await tx.signIn.findFirst({
@@ -192,10 +214,23 @@ export class SecondStepResetService {
       ) {
         throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_OPEN);
       }
+
+      // Said before the date is compared: from here right and wrong look the
+      // same.
+      const spent = await whyNoMoreDates(tx, userId, now);
+      if (spent) throw this.refusal(spent);
+      if (!isDay(signIn.user.dateOfBirth, input.dateOfBirth)) {
+        await tx.adminAuditLog.create(
+          audit(AdminAction.SECOND_STEP_RESET_CHECK_FAILED),
+        );
+        return null;
+      }
+
+      const checks: SecondStepResetCheck[] = ['DATE_OF_BIRTH', ...input.checks];
       const reset = await tx.secondStepReset.create({
         data: {
           signInId,
-          checks: input.checks,
+          checks,
           note: input.note,
           startedById: adminId,
           tokenHash: hashResetToken(token),
@@ -205,18 +240,17 @@ export class SecondStepResetService {
         },
         select: { id: true },
       });
-      await tx.adminAuditLog.create({
-        data: {
-          adminId,
-          action: AdminAction.SECOND_STEP_RESET_STARTED,
-          targetType: 'USER',
-          targetId: userId,
-          details: JSON.stringify({ signInId }),
-        },
-      });
+      await tx.adminAuditLog.create(
+        audit(AdminAction.SECOND_STEP_RESET_STARTED),
+      );
       return { id: reset.id, email: signIn.email, locale: signIn.user.locale };
     });
+    // Said out of the transaction: the failed try is written, so it counts.
+    if (!started) {
+      throw this.refusal({ code: ErrorCode.SECOND_STEP_RESET_CHECK_FAILED });
+    }
 
+    const { id, email, locale } = started;
     await this.emailOrUndo(
       () =>
         this.emailService.sendSecondStepResetEmail(

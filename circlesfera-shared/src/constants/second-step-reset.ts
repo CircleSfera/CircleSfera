@@ -2,33 +2,25 @@
 // of a sign-in: staff start it, the person confirms it, and after a wait the
 // second step goes off.
 
-// What staff checked in the messages of the person. Never an identity
-// document.
-export const SECOND_STEP_RESET_CHECKS = [
-  'DATE_OF_BIRTH',
+// What staff compare themselves with what the person says: one at least.
+// Never an identity document.
+export const SECOND_STEP_RESET_STAFF_CHECKS = [
   'ACCOUNT_CREATED',
   'RECENT_ACTIVITY',
   'LAST_PAYMENT',
 ] as const;
-export type SecondStepResetCheck = (typeof SECOND_STEP_RESET_CHECKS)[number];
+export type SecondStepResetStaffCheck =
+  (typeof SECOND_STEP_RESET_STAFF_CHECKS)[number];
 
-// How many of them, at least, to start it.
-export const SECOND_STEP_RESET_MIN_CHECKS = 2;
+// All that is kept as checked. The date of birth always is, the one fact that
+// neither the Profile nor the emails we send say: staff type the one the
+// person gave, the server compares it, and nobody is shown the real one.
+export type SecondStepResetCheck = 'DATE_OF_BIRTH' | SecondStepResetStaffCheck;
 
-// What is always among those checked: the one fact that neither the Profile
-// nor the emails we send say. The last payment is in its receipt.
-export const SECOND_STEP_RESET_PRIVATE_CHECK: SecondStepResetCheck =
-  'DATE_OF_BIRTH';
-
-// Whether what was checked is enough to start it.
-export function isEnoughForSecondStepReset(
-  checks: readonly SecondStepResetCheck[],
-): boolean {
-  return (
-    new Set(checks).size >= SECOND_STEP_RESET_MIN_CHECKS &&
-    checks.includes(SECOND_STEP_RESET_PRIVATE_CHECK)
-  );
-}
+// How many dates of birth that are not the one of an account are taken in
+// these hours, whoever on staff types them. After them no other is compared.
+export const SECOND_STEP_RESET_DATE_TRIES = 3;
+export const SECOND_STEP_RESET_DATE_TRIES_HOURS = 24;
 
 // How long it has to wait after the password was reset by email. Until then
 // the password says no more than the mailbox does.

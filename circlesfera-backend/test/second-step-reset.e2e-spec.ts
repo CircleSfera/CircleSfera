@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { AdminUsersService } from '../src/admin/admin-users.service.js';
 import { AuthService } from '../src/auth/auth.service.js';
 import { PasskeyService } from '../src/auth/passkey/passkey.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
@@ -31,10 +32,8 @@ const NEW_PASSWORD = 'AnotherLongPassword456!';
 const HOUR = 60 * 60 * 1000;
 const ROUNDS = 6;
 const CHECKED = {
-  checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'] as (
-    | 'DATE_OF_BIRTH'
-    | 'LAST_PAYMENT'
-  )[],
+  dateOfBirth: '1990-01-15',
+  checks: ['LAST_PAYMENT'] as 'LAST_PAYMENT'[],
   note: 'Said the plan paid in January',
 };
 
@@ -829,6 +828,106 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       errorCode: 'SECOND_STEP_RESET_NO_BIRTH_DATE',
     });
     expect(await prisma.secondStepReset.count({ where: { signInId } })).toBe(0);
+  });
+
+  const failedTries = () =>
+    prisma.adminAuditLog.findMany({
+      where: { targetId: userId, action: 'SECOND_STEP_RESET_CHECK_FAILED' },
+      orderBy: { createdAt: 'asc' },
+    });
+  // As another member of staff typed it, on the server that is asked.
+  const wrong = (of = signInId, by = resets) =>
+    by.start(staffId, userId, of, { ...CHECKED, dateOfBirth: '1991-02-16' });
+  const mismatch = { errorCode: 'SECOND_STEP_RESET_CHECK_FAILED' };
+  const spent = { errorCode: 'SECOND_STEP_RESET_CHECKS_SPENT' };
+
+  it('is not started with another date of birth, and only that a check failed is kept', async () => {
+    const refusal = await wrong().catch((error: unknown) => error);
+
+    expect(refusal).toMatchObject(mismatch);
+    expect(await prisma.secondStepReset.count({ where: { signInId } })).toBe(0);
+    expect(sent.sendSecondStepResetEmail).not.toHaveBeenCalled();
+    const kept = await failedTries();
+    expect(kept).toMatchObject([
+      { adminId: staffId, details: JSON.stringify({ signInId }) },
+    ]);
+    expect(JSON.stringify([refusal, kept])).not.toMatch(/199[01]/);
+
+    await start();
+    expect(await last()).toMatchObject({ state: 'UNCONFIRMED' });
+    const [{ checks }] = await prisma.secondStepReset.findMany({
+      where: { signInId },
+      select: { checks: true },
+    });
+    expect(checks).toEqual(['DATE_OF_BIRTH', 'LAST_PAYMENT']);
+  });
+
+  it('takes three wrong dates in a day for the whole account, and then none, not even the right one', async () => {
+    for (const each of [signInId, otherSignInId, signInId]) {
+      await expect(wrong(each)).rejects.toMatchObject(mismatch);
+    }
+    for (const each of [signInId, otherSignInId]) {
+      await expect(wrong(each)).rejects.toMatchObject(spent);
+      await expect(start(each)).rejects.toMatchObject(spent);
+    }
+    expect(await failedTries()).toHaveLength(3);
+
+    // The first of them a day ago: one more is taken.
+    const [first] = await failedTries();
+    await prisma.adminAuditLog.update({
+      where: { id: first.id },
+      data: { createdAt: new Date(Date.now() - 24 * HOUR) },
+    });
+    await start();
+    expect(await last()).toMatchObject({ state: 'UNCONFIRMED' });
+  });
+
+  it('takes only one of two wrong dates that arrive at once when one is left, on two servers and two sign-ins', async () => {
+    const otherResets = new SecondStepResetService(
+      otherPrisma,
+      sent as never,
+      notifications as never,
+      passwordTries,
+      outboxOf(otherPrisma),
+    );
+    for (let round = 0; round < ROUNDS; round += 1) {
+      await prisma.adminAuditLog.deleteMany({ where: { targetId: userId } });
+      await wrong().catch(() => undefined);
+      await wrong().catch(() => undefined);
+
+      const refusals = await Promise.all([
+        wrong(signInId, resets).catch((error: unknown) => error),
+        wrong(otherSignInId, otherResets).catch((error: unknown) => error),
+      ]);
+
+      expect(
+        refusals.map((one) => (one as typeof spent).errorCode).sort(),
+      ).toEqual([spent.errorCode, mismatch.errorCode].sort());
+      expect(await failedTries()).toHaveLength(3);
+    }
+  });
+
+  it('shows staff no date of birth in the detail of the account or in what a change of it answers', async () => {
+    const none = {} as never;
+    const detail = await new AdminUsersService(
+      prisma,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    ).getUserDetail(userId);
+    const changed = await prisma.user.update({
+      where: { id: userId },
+      data: { isActive: true },
+      include: { profiles: true },
+    });
+
+    expect([detail.email, changed.email]).toEqual([email, email]);
+    expect(JSON.stringify([detail, changed])).not.toMatch(
+      /1990-01-15|dateOfBirth"/,
+    );
   });
 
   it('is stopped by a passkey of that sign-in given in the settings, and not by that of another', async () => {

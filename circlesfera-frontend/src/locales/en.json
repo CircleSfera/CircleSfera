@@ -4880,6 +4880,8 @@
       "SECOND_STEP_RESET_STAFF": "This person has staff access, so it can't be done from here.",
       "SECOND_STEP_RESET_ACCOUNT": "The account is banned, suspended or being deleted, so it can't be done now.",
       "SECOND_STEP_RESET_NO_BIRTH_DATE": "This account has no date of birth, so what the person says can't be checked. Two-step verification can't be turned off from here.",
+      "SECOND_STEP_RESET_CHECK_FAILED": "The date of birth is not the one of the account. Do not tell the person which one is wrong.",
+      "SECOND_STEP_RESET_CHECKS_SPENT": "Too many dates of birth that are not the one of this account were tried. For safety, it can't be tried again until {{until, datetime(dateStyle: long; timeStyle: short)}}.",
       "SECOND_STEP_RESET_PASSWORD_FIRST": "This sign-in has to reset its password first.",
       "SECOND_STEP_RESET_PASSWORD_RECENT": "The password was reset by email a short time ago. For safety, this can't be done until {{until, datetime(dateStyle: long; timeStyle: short)}}.",
       "APPEAL_DECISION_NOT_FOUND": "We couldn't find that decision among yours. Open the appeal from the notice you received.",

@@ -776,7 +776,18 @@ export class AdminUsersService {
   async getUserDetail(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      include: {
+      select: {
+        // What the staff screens show of the account, and nothing else.
+        id: true,
+        email: true,
+        isActive: true,
+        role: true,
+        createdAt: true,
+        identityVerifiedAt: true,
+        stripeIdentitySessionId: true,
+        botLabeledAt: true,
+        signupIp: true,
+        lastIp: true,
         profiles: {
           include: {
             posts: {

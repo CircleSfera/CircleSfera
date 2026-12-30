@@ -1,8 +1,6 @@
 import {
-  isEnoughForSecondStepReset,
-  SECOND_STEP_RESET_CHECKS,
-  SECOND_STEP_RESET_MIN_CHECKS,
-  type SecondStepResetCheck,
+  SECOND_STEP_RESET_STAFF_CHECKS,
+  type SecondStepResetStaffCheck,
   STAFF_NOTE_MAX_LENGTH,
   STAFF_NOTE_MIN_LENGTH,
 } from '@circlesfera/shared';
@@ -12,6 +10,7 @@ import type { StartTwoStepReset } from '../../services/admin.service';
 import { Button } from '../ui';
 import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
+import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 
 interface Props {
@@ -21,8 +20,10 @@ interface Props {
   onStart: (checked: StartTwoStepReset) => void;
 }
 
-// What staff checked with whoever says they lost the second step. It takes
-// nothing off: the person has to confirm it from their email.
+// What staff checked with whoever says they lost the second step. The date of
+// birth is typed as the person gave it and compared by the server: the one of
+// the account is not shown to staff. It takes nothing off: the person has to
+// confirm it from their email.
 export function StartTwoStepResetDialog({
   email,
   saving,
@@ -30,7 +31,8 @@ export function StartTwoStepResetDialog({
   onStart,
 }: Props) {
   const { t } = useTranslation();
-  const [checks, setChecks] = useState<SecondStepResetCheck[]>([]);
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [checks, setChecks] = useState<SecondStepResetStaffCheck[]>([]);
   const [note, setNote] = useState('');
   const written = note.trim();
 
@@ -44,20 +46,26 @@ export function StartTwoStepResetDialog({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          onStart({ checks, note: written });
+          onStart({ dateOfBirth, checks, note: written });
         }}
       >
         <p className="mx-auto max-w-80 text-pretty text-center text-sm text-white/80">
           {t('admin.two_step_reset.start_text', { email })}
         </p>
         <div className={FIELD_COLUMN}>
+          <Input
+            type="date"
+            label={t('admin.two_step_reset.date_of_birth')}
+            value={dateOfBirth}
+            onChange={(event) => setDateOfBirth(event.target.value)}
+            autoComplete="off"
+            required
+          />
           <fieldset>
             <legend className="mb-1 px-0.5 text-xs font-bold text-white/60">
-              {t('admin.two_step_reset.checks', {
-                min: SECOND_STEP_RESET_MIN_CHECKS,
-              })}
+              {t('admin.two_step_reset.checks')}
             </legend>
-            {SECOND_STEP_RESET_CHECKS.map((check) => (
+            {SECOND_STEP_RESET_STAFF_CHECKS.map((check) => (
               <label
                 key={check}
                 className="flex min-h-11 items-center gap-3 text-sm text-white"
@@ -87,7 +95,7 @@ export function StartTwoStepResetDialog({
             rows={3}
           />
           <p className="text-xs text-white/60">
-            {t('admin.two_step_reset.no_documents')}
+            {t('admin.two_step_reset.note_hint')}
           </p>
         </div>
         <div className={BUTTON_PAIR}>
@@ -99,7 +107,8 @@ export function StartTwoStepResetDialog({
             isLoading={saving}
             disabled={
               saving ||
-              !isEnoughForSecondStepReset(checks) ||
+              !dateOfBirth ||
+              checks.length === 0 ||
               written.length < STAFF_NOTE_MIN_LENGTH
             }
           >

@@ -217,6 +217,11 @@ export enum ErrorCode {
   SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
   SECOND_STEP_RESET_NO_BIRTH_DATE = 'SECOND_STEP_RESET_NO_BIRTH_DATE',
   SECOND_STEP_RESET_PASSWORD_FIRST = 'SECOND_STEP_RESET_PASSWORD_FIRST',
+  // To staff: the date of birth the person gave is not the one of the account;
+  // or too many were not, and no other is compared until `until`, right or
+  // wrong. Neither says a date.
+  SECOND_STEP_RESET_CHECK_FAILED = 'SECOND_STEP_RESET_CHECK_FAILED',
+  SECOND_STEP_RESET_CHECKS_SPENT = 'SECOND_STEP_RESET_CHECKS_SPENT',
   // To both: its password was reset by email a short time ago. The details
   // say until when it has to wait (`until`).
   SECOND_STEP_RESET_PASSWORD_RECENT = 'SECOND_STEP_RESET_PASSWORD_RECENT',

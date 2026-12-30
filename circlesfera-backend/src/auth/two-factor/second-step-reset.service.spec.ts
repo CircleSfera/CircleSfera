@@ -17,10 +17,8 @@ const OPEN = {
   OR: [{ state: 'UNCONFIRMED', confirmBy: { gt: NOW } }, { state: 'WAITING' }],
 };
 const INPUT = {
-  checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'] as (
-    | 'DATE_OF_BIRTH'
-    | 'LAST_PAYMENT'
-  )[],
+  dateOfBirth: '1990-01-15',
+  checks: ['LAST_PAYMENT'] as 'LAST_PAYMENT'[],
   note: 'Said the plan paid in January',
 };
 const linkInvalid = {
@@ -36,9 +34,10 @@ describe('SecondStepResetService', () => {
   // Writes of a transaction are only taken through its own client.
   const tx = {
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
     signIn: { findFirst: vi.fn(), findUnique: vi.fn() },
     adminIdentity: { count: vi.fn() },
-    adminAuditLog: { create: vi.fn() },
+    adminAuditLog: { create: vi.fn(), findMany: vi.fn() },
     secondStepReset: { count: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
   };
   const prisma = {
@@ -91,6 +90,7 @@ describe('SecondStepResetService', () => {
     tx.signIn.findFirst.mockResolvedValue(signIn());
     tx.signIn.findUnique.mockResolvedValue(signIn());
     tx.adminIdentity.count.mockResolvedValue(0);
+    tx.adminAuditLog.findMany.mockResolvedValue([]);
     tx.secondStepReset.count.mockResolvedValue(0);
     tx.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
     tx.secondStepReset.create.mockResolvedValue({ id: 'reset-1' });
@@ -111,7 +111,9 @@ describe('SecondStepResetService', () => {
   });
 
   describe('started by staff', () => {
-    const start = () => service.start('admin-1', 'u-1', 'sign-in-1', INPUT);
+    const start = (over: Partial<typeof INPUT> = {}) =>
+      service.start('admin-1', 'u-1', 'sign-in-1', { ...INPUT, ...over });
+    const wrong = () => start({ dateOfBirth: '1990-01-16' });
 
     it('is kept with what was checked, for a day, and the link is found by its hash only', async () => {
       await expect(start()).resolves.toBeUndefined();
@@ -126,7 +128,8 @@ describe('SecondStepResetService', () => {
           {
             data: {
               signInId: 'sign-in-1',
-              checks: INPUT.checks,
+              // The date of birth among them: the server compared it.
+              checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'],
               note: INPUT.note,
               startedById: 'admin-1',
               tokenHash: hashResetToken(token),
@@ -190,6 +193,98 @@ describe('SecondStepResetService', () => {
         status: 409,
         errorCode: 'SECOND_STEP_RESET_NO_BIRTH_DATE',
       });
+    });
+
+    it('is refused with another date of birth: only that a check failed is written, and neither date', async () => {
+      const refusal = await wrong().catch((error: unknown) => error);
+
+      expect(refusal).toMatchObject({
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_CHECK_FAILED',
+      });
+      expect(tx.secondStepReset.create).not.toHaveBeenCalled();
+      expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+      expect(tx.adminAuditLog.create.mock.calls).toEqual([
+        [
+          {
+            data: {
+              adminId: 'admin-1',
+              action: 'SECOND_STEP_RESET_CHECK_FAILED',
+              targetType: 'USER',
+              targetId: 'u-1',
+              details: '{"signInId":"sign-in-1"}',
+            },
+          },
+        ],
+      ]);
+      // Given back by the transaction, which keeps what it wrote: a refusal
+      // thrown inside it would undo it.
+      await expect(
+        prisma.$transaction.mock.results[0].value,
+      ).resolves.toBeNull();
+      expect(
+        JSON.stringify([
+          refusal,
+          String(refusal),
+          tx.adminAuditLog.create.mock.calls,
+          logged.mock.calls,
+        ]),
+      ).not.toContain('1990');
+    });
+
+    it.each(['1990-01-15T00:00:00.000Z', '1990-01-15T23:30:00.000Z'])(
+      'compares the day the account has, at whatever time and wherever the server is: %s',
+      async (kept) => {
+        const zone = process.env.TZ;
+        tx.signIn.findFirst.mockResolvedValue(
+          signIn({ user: { dateOfBirth: new Date(kept) } }),
+        );
+        for (const at of ['America/Los_Angeles', 'Pacific/Auckland']) {
+          process.env.TZ = at;
+          await start();
+        }
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+        expect(tx.secondStepReset.create).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('compares no other date after three wrong ones in a day, right or wrong, and says until when', async () => {
+      const failed = ['09:00', '03:00', '01:30'].map((at) => ({
+        createdAt: new Date(`2027-03-01T${at}:00.000Z`),
+      }));
+      tx.adminAuditLog.findMany.mockResolvedValue(failed.slice(0, 2));
+      await start();
+      expect(tx.secondStepReset.create).toHaveBeenCalledTimes(1);
+
+      tx.adminAuditLog.findMany.mockResolvedValue(failed);
+      const refusals = [
+        await start().catch((error: unknown) => error),
+        await wrong().catch((error: unknown) => error),
+      ];
+      expect(refusals[0]).toMatchObject({
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_CHECKS_SPENT',
+        details: { until: new Date('2027-03-02T01:30:00.000Z') },
+      });
+      expect(refusals[1]).toEqual(refusals[0]);
+      expect(tx.secondStepReset.create).toHaveBeenCalledTimes(1);
+      // Of the account, by whoever on staff, in the last day.
+      expect(tx.adminAuditLog.findMany).toHaveBeenLastCalledWith({
+        where: {
+          action: 'SECOND_STEP_RESET_CHECK_FAILED',
+          targetId: 'u-1',
+          createdAt: { gt: new Date('2027-02-28T10:00:00.000Z') },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: { createdAt: true },
+      });
+      // Counted once the other tries at the account are over.
+      expect(tx.$executeRaw.mock.calls[0].slice(1)).toContain('u-1');
+      expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.$queryRaw.mock.invocationCallOrder[0],
+      );
     });
 
     it('is refused for a week after the password was reset by email, and says until when', async () => {

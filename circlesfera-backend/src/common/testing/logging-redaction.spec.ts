@@ -71,6 +71,21 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       );
     });
 
+    it('hides a date of birth, and not whether there is one', () => {
+      const body = { dateOfBirth: '1990-01-15', checks: ['LAST_PAYMENT'] };
+      expect(JSON.stringify(redactSensitiveData({ body }))).not.toContain(
+        '1990',
+      );
+      expect(isSensitiveKey('hasDateOfBirth')).toBe(false);
+      expect(createPinoRedactPaths()).toEqual(
+        expect.arrayContaining([
+          'req.body.dateOfBirth',
+          'dateOfBirth',
+          '*.dateOfBirth',
+        ]),
+      );
+    });
+
     it('identifies compound and kebab/snake-case variants', () => {
       expect(isSensitiveKey('user_password')).toBe(true);
       expect(isSensitiveKey('USER-PASSWORD')).toBe(true);

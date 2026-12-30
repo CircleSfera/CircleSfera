@@ -1,43 +1,38 @@
 import {
-  isEnoughForSecondStepReset,
-  SECOND_STEP_RESET_CHECKS,
-  SECOND_STEP_RESET_MIN_CHECKS,
-  SECOND_STEP_RESET_PRIVATE_CHECK,
-  type SecondStepResetCheck,
+  SECOND_STEP_RESET_STAFF_CHECKS,
+  type SecondStepResetStaffCheck,
   STAFF_NOTE_MAX_LENGTH,
   STAFF_NOTE_MIN_LENGTH,
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  ArrayMinSize,
+  ArrayNotEmpty,
   ArrayUnique,
   IsArray,
   IsIn,
+  IsISO8601,
   IsString,
   Length,
-  ValidateBy,
+  Matches,
 } from 'class-validator';
 
 export class StartSecondStepResetDto {
-  // What staff compared with what the account says: the date of birth always,
-  // which neither the Profile nor our emails say. Never a document: the
-  // Privacy Policy does not cover asking for one here.
-  @ApiProperty({ enum: SECOND_STEP_RESET_CHECKS, isArray: true })
+  // The day the person gave, never the one of the account, which staff are
+  // not shown. Compared here, and kept nowhere.
+  @ApiProperty({ example: '1990-01-31' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  dateOfBirth!: string;
+
+  // What staff compared themselves with what the account says. Never a
+  // document: the Privacy Policy does not cover asking for one here.
+  @ApiProperty({ enum: SECOND_STEP_RESET_STAFF_CHECKS, isArray: true })
   @IsArray()
-  @ArrayMinSize(SECOND_STEP_RESET_MIN_CHECKS)
+  @ArrayNotEmpty()
   @ArrayUnique()
-  @IsIn(SECOND_STEP_RESET_CHECKS, { each: true })
-  @ValidateBy({
-    name: 'isEnoughForSecondStepReset',
-    validator: {
-      validate: (value) =>
-        Array.isArray(value) && isEnoughForSecondStepReset(value),
-      defaultMessage: () =>
-        `checks must have ${SECOND_STEP_RESET_PRIVATE_CHECK}`,
-    },
-  })
-  checks!: SecondStepResetCheck[];
+  @IsIn(SECOND_STEP_RESET_STAFF_CHECKS, { each: true })
+  checks!: SecondStepResetStaffCheck[];
 
   // How it was checked. Kept with the reset, and in no log.
   @ApiProperty()

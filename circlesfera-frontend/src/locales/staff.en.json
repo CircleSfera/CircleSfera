@@ -918,6 +918,7 @@
         "AD_REJECTED": "Rejected ad",
         "AD_ACCESS_WITHDRAWN": "Withdrew access to ads",
         "AD_ACCESS_RESTORED": "Gave back access to ads",
+        "SECOND_STEP_RESET_CHECK_FAILED": "Wrong date to turn off two steps",
         "SECOND_STEP_RESET_STARTED": "Asked to turn off two steps",
         "SECOND_STEP_RESET_STOPPED": "Stopped turning off two steps",
         "SECOND_STEP_RESET_DONE": "Two steps turned off",
@@ -2042,7 +2043,8 @@
       "stop": "Stop it",
       "start_title": "Turn off two-step verification",
       "start_text": "For someone who lost the app and the recovery codes. We will send a link to {{email}}: the person has 24 hours to confirm it with their password, and it is turned off 72 hours later.",
-      "checks": "What you checked: at least {{min}}, and one has to be the date of birth",
+      "date_of_birth": "The date of birth they gave you",
+      "checks": "What else you checked: at least one thing",
       "check": {
         "DATE_OF_BIRTH": "Date of birth",
         "ACCOUNT_CREATED": "When they made the account",
@@ -2050,8 +2052,8 @@
         "LAST_PAYMENT": "Last payment"
       },
       "note": "How you checked it",
-      "note_placeholder": "For example: the date of birth they gave matches the one in the account",
-      "no_documents": "Do not ask for identity documents, or copy them here.",
+      "note_placeholder": "For example: they said who they follow, and it matches",
+      "note_hint": "Do not write the date of birth here. Do not ask for identity documents, or copy them.",
       "start_confirm": "Send",
       "started_toast": "Link sent",
       "start_error": "The link could not be sent",

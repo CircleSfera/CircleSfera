@@ -31,7 +31,8 @@ describe('AdminSecondStepResetController', () => {
   let app: INestApplication;
   const resets = { ofAccount: vi.fn(), start: vi.fn(), stopByStaff: vi.fn() };
   const started = {
-    checks: ['DATE_OF_BIRTH', 'RECENT_ACTIVITY'],
+    dateOfBirth: '1990-01-15',
+    checks: ['RECENT_ACTIVITY'],
     note: 'Named three people they follow',
   };
   const post = (path: string, body: object = {}) =>
@@ -102,25 +103,29 @@ describe('AdminSecondStepResetController', () => {
   });
 
   it.each([
-    ['one thing checked', { checks: ['DATE_OF_BIRTH'] }],
-    ['the same twice', { checks: ['DATE_OF_BIRTH', 'DATE_OF_BIRTH'] }],
-    ['one not in the list', { checks: ['DATE_OF_BIRTH', 'ID_CARD'] }],
+    ['no date of birth', { dateOfBirth: undefined }],
+    ['a day that does not exist', { dateOfBirth: '1990-02-30' }],
+    ['a moment in place of a day', { dateOfBirth: '1990-01-15T10:00:00Z' }],
+    ['nothing else checked', { checks: [] }],
+    ['no list of what was checked', { checks: undefined }],
+    ['the same twice', { checks: ['LAST_PAYMENT', 'LAST_PAYMENT'] }],
+    ['one not in the list', { checks: ['LAST_PAYMENT', 'ID_CARD'] }],
+    // Said by the server once it compares it, never by staff.
     [
-      'only what anybody reads on the Profile',
-      { checks: ['ACCOUNT_CREATED', 'RECENT_ACTIVITY'] },
+      'the date of birth as checked',
+      { checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'] },
     ],
-    [
-      'the last payment without the date of birth',
-      { checks: ['LAST_PAYMENT', 'RECENT_ACTIVITY', 'ACCOUNT_CREATED'] },
-    ],
-    ['nothing checked', { checks: undefined }],
     ['no note', { note: '            ' }],
     ['a note too long', { note: 'x'.repeat(501) }],
-  ])('refuses to start with %s', async (_, over) => {
-    await post(`sign-ins/${OTHER}/second-step-reset`, {
-      ...started,
-      ...over,
-    }).expect(400);
-    expect(resets.start).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses to start with %s, and does not say the date again',
+    async (_, over) => {
+      const { text } = await post(`sign-ins/${OTHER}/second-step-reset`, {
+        ...started,
+        ...over,
+      }).expect(400);
+      expect(resets.start).not.toHaveBeenCalled();
+      expect(text).not.toContain('1990');
+    },
+  );
 });

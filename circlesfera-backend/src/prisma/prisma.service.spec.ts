@@ -65,13 +65,16 @@ describe('PrismaService', () => {
     expect(mockDisconnect).toHaveBeenCalled();
   });
 
-  it('omits credential and one-time-token columns from every User read by default', () => {
+  it('omits the old challenge and the date of birth from every User read by default', () => {
     const service = new PrismaService(
       'postgresql://test:test@localhost:5432/test',
     ) as unknown as { options: { omit: { user: Record<string, boolean> } } };
 
     expect(service.options.omit.user).toMatchObject(USER_SECRET_OMIT);
-    expect(Object.keys(USER_SECRET_OMIT)).toEqual(['currentChallenge']);
+    expect(Object.keys(USER_SECRET_OMIT)).toEqual([
+      'currentChallenge',
+      'dateOfBirth',
+    ]);
     expect(Object.values(USER_SECRET_OMIT).every((v) => v === true)).toBe(true);
   });
 

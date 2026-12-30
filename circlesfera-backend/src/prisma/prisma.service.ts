@@ -34,9 +34,11 @@ export function databasePoolConfig(
 // The account holds no credentials; only its old passkey challenge slot is
 // left out. Nothing writes or reads that slot any more (a registration
 // challenge has a row of its own), but what older releases left in it stays
-// hidden.
+// hidden. The date of birth is left out too: support tells a person by it, so
+// no answer to staff may carry it, and what needs it selects it by name.
 export const USER_SECRET_OMIT = {
   currentChallenge: true,
+  dateOfBirth: true,
 } as const;
 
 // The same rule for the sign-in, which holds the credentials.

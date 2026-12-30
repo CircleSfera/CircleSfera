@@ -918,6 +918,7 @@
         "AD_REJECTED": "Rechazó anuncio",
         "AD_ACCESS_WITHDRAWN": "Retiró acceso a anuncios",
         "AD_ACCESS_RESTORED": "Devolvió acceso a anuncios",
+        "SECOND_STEP_RESET_CHECK_FAILED": "Falló la fecha para quitar los dos pasos",
         "SECOND_STEP_RESET_STARTED": "Pidió quitar los dos pasos",
         "SECOND_STEP_RESET_STOPPED": "Detuvo quitar los dos pasos",
         "SECOND_STEP_RESET_DONE": "Dos pasos desactivados",
@@ -2042,7 +2043,8 @@
       "stop": "Detener",
       "start_title": "Desactivar la verificación en dos pasos",
       "start_text": "Para quien ha perdido la app y los códigos de recuperación. Enviaremos un enlace a {{email}}: la persona tiene 24 horas para confirmarlo con su contraseña y se desactivará 72 horas después.",
-      "checks": "Qué has comprobado: al menos {{min}}, y una tiene que ser la fecha de nacimiento",
+      "date_of_birth": "La fecha de nacimiento que te ha dado",
+      "checks": "Qué más has comprobado: al menos una cosa",
       "check": {
         "DATE_OF_BIRTH": "Fecha de nacimiento",
         "ACCOUNT_CREATED": "Cuándo creó la cuenta",
@@ -2050,8 +2052,8 @@
         "LAST_PAYMENT": "Último pago"
       },
       "note": "Cómo lo has comprobado",
-      "note_placeholder": "Por ejemplo: la fecha de nacimiento que dio coincide con la de la cuenta",
-      "no_documents": "No pidas documentos de identidad ni los copies aquí.",
+      "note_placeholder": "Por ejemplo: dijo a quién sigue y coincide",
+      "note_hint": "No escribas aquí la fecha de nacimiento. No pidas documentos de identidad ni los copies.",
       "start_confirm": "Enviar",
       "started_toast": "Enlace enviado",
       "start_error": "No se pudo enviar el enlace",

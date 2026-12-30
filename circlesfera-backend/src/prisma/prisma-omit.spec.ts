@@ -31,6 +31,26 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('the reads of an account, through the real Prisma client', () => {
+  it('leave out the date of birth, unless asked for by name', async () => {
+    const where = { id: 'u1' };
+    const [plain, withProfiles, named] = [
+      await sqlOf(() => prisma.user.findMany({ where })),
+      await sqlOf(() =>
+        prisma.user.findMany({ where, include: { profiles: true } }),
+      ),
+      await sqlOf(() =>
+        prisma.user.findMany({ where, select: { dateOfBirth: true } }),
+      ),
+    ];
+    for (const sql of [plain, withProfiles]) {
+      expect(sql).toContain('"identityVerifiedAt"');
+      expect(sql).not.toContain('"dateOfBirth"');
+    }
+    expect(named).toContain('"dateOfBirth"');
+  });
+});
+
 describe('the reads of a recovery code, through the real Prisma client', () => {
   it('leave out what it is found by', async () => {
     const sql = await sqlOf(() =>
