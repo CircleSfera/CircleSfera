@@ -33,13 +33,13 @@ describe('Test Account isolation (e2e)', () => {
   let realCookie: string;
   let testCookie: string;
   let testUsername: string;
-  let testProfileId: string;
-  let testPostId: string;
-  let testHighlightId: string;
-  let testStreamId: string;
-  let testPollId: string;
+  let testProfileId = '';
+  let testPostId = '';
+  let testHighlightId = '';
+  let testStreamId = '';
+  let testPollId = '';
   let realUsername: string;
-  let realPostId: string;
+  let realPostId = '';
   const userIds: string[] = [];
 
   const register = async (email: string, username: string) => {

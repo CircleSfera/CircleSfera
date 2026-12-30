@@ -18,8 +18,8 @@ describe('Change password (e2e)', () => {
   let prisma: PrismaService;
   let csrfToken: string;
   let csrfCookie: string;
-  let userId: string;
-  let signInId: string;
+  let userId = '';
+  let signInId = '';
 
   const id = uniqueSuffix();
   const account = {

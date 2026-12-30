@@ -23,8 +23,10 @@ describe('The first Profile of an account (e2e)', () => {
     {} as never,
     { emit: vi.fn() } as never,
   );
-  let userId: string;
-  let adminId: string;
+  // Empty until they are known: with no value at all, the clean-up of a set-up
+  // that failed would delete every row.
+  let userId = '';
+  let adminId = '';
 
   beforeAll(async () => {
     adminId = (

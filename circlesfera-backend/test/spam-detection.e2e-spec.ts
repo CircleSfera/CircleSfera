@@ -35,7 +35,7 @@ describe('Spam and bot protection (e2e)', () => {
   let detector: RiskDetectorService;
   let riskCases: AdminRiskCasesService;
   let appeals: AppealsService;
-  let adminId: string;
+  let adminId = '';
   const userIds: string[] = [];
   const suffix = uniqueSuffix();
   const DAY_MS = 24 * 60 * 60 * 1000;

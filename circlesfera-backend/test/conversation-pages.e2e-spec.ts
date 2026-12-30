@@ -17,11 +17,11 @@ describe('Conversation list pages (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let cookies: string[];
-  let profileId: string;
+  let profileId = '';
   const otherUserIds: string[] = [];
   // Inbox, most recently active first.
   const inbox: string[] = [];
-  let requestId: string;
+  let requestId = '';
 
   const id = uniqueSuffix();
   const account = {

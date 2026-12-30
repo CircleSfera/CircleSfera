@@ -72,9 +72,9 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     tries,
   );
 
-  let userId: string;
-  let signInId: string;
-  let otherSignInId: string;
+  let userId = '';
+  let signInId = '';
+  let otherSignInId = '';
   let secret: string;
 
   // A code of the app that was not used yet: the step of the last one is

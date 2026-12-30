@@ -19,7 +19,7 @@ describe('Passkey limit per sign-in (e2e)', () => {
   let csrfToken: string;
   let csrfCookie: string;
   let cookies: string[];
-  let userId: string;
+  let userId = '';
 
   const id = uniqueSuffix();
   const account = {

@@ -20,8 +20,8 @@ import { signIn } from './utils/sign-in.js';
 describe('Public profile fields (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let userId: string;
-  let reporterUserId: string;
+  let userId = '';
+  let reporterUserId = '';
   let main: { id: string; username: string };
   let hobby: { id: string; username: string };
 

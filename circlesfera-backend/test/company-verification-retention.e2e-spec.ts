@@ -22,7 +22,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 describe('Retention of company verifications (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let adminId: string;
+  let adminId = '';
 
   const id = uniqueSuffix();
   const users: string[] = [];

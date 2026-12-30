@@ -21,7 +21,7 @@ describe('Refresh retried after a lost answer (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let auth: AuthService;
-  let userId: string;
+  let userId = '';
 
   const id = uniqueSuffix();
   const account = {

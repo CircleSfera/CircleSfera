@@ -12,8 +12,8 @@ const useCase = new RecordPromotionInteractionUseCase(prisma);
 describe('Charging a promotion for its views (e2e)', () => {
   const VIEWERS = 24;
   const userIds: string[] = [];
-  let ownerId: string;
-  let postId: string;
+  let ownerId = '';
+  let postId = '';
   let viewers: string[];
 
   async function person(): Promise<string> {

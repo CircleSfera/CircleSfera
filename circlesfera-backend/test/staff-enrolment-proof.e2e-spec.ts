@@ -23,8 +23,8 @@ describe('Staff access set-up (e2e)', () => {
   let operators: AdminOperatorsService;
   const sentLinks: string[] = [];
   let userIds: string[] = [];
-  let actorId: string;
-  let operatorId: string;
+  let actorId = '';
+  let operatorId = '';
   let email: string;
   // The password of the CircleSfera accounts the factory makes.
   const accountPassword = 'Password123!';
