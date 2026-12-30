@@ -31,7 +31,6 @@ Collection of automation, database, diagnostic, deployment, verification, and do
 | `circlesfera-backend/scripts/prisma-migrate-deploy.sh` | Prod Container | Executes `prisma migrate deploy` during startup, marking the migrations known to have failed on production as rolled back and applying them again (once). A migration that refuses before changing anything is never left recorded as failed, so the previous image can still start; a failed build of the username index (PD-110) has its invalid index dropped and is built again. Before the deploy it moves the recorded checksums of migrations whose comments were rewritten to their new files (`realign-migration-checksums.sql`, only where the old checksum is still recorded). The backend image runs it (`docker-compose.prod.yml`, `docker-compose.env.yml`); `test/migrate-deploy-recovery.e2e-spec.ts` runs it against a database of its own. | **Medium** (Applies migrations; drops only an invalid index) |
 | `npm run env:upload`<br>`./scripts/upload-prod-env.sh` | Local Ops | Validates critical secrets in `.env.production` and updates `ENV_PRODUCTION_B64` secret via `gh`. | **Medium** (Updates secrets) |
 | `./scripts/setup-github-e2e.sh` | Local Ops | Configures E2E testing credentials and feature flags in GitHub Secrets/Variables. | **Low** (Configuration) |
-| `npm run ops:diagnose-crypto`<br>`node scripts/diagnose-message-crypto.mjs` | Ops Container | Diagnoses AES-256-GCM encryption status of messages (`Message.content`) against key candidates. | **Low** (Read-only) |
 | `npm run smoke:profile-drift`<br>`node scripts/validate-profile-drift-smoke.mjs` | Local / Post-deploy | HTTP smoke test verifying User vs Profile identity segregation contracts. | **Low** (Controlled probes) |
 | `npm run backend:cov`<br>`npm run test:cov --prefix circlesfera-backend` | CI / Local | Runs backend unit tests with V8 coverage and enforces critical-domain thresholds. | **Low** (Test runner) |
 
@@ -203,13 +202,9 @@ Validates critical environment variables (`JWT_SECRET`, `ENCRYPTION_KEY`, `TURNS
 
 ---
 
-### E. Diagnostics & Crypto
+### E. Change of the encryption key
 
-#### `diagnose-message-crypto.mjs`
-Analyzes message encryption status during key rotation, classifying rows by plain text, active key encryption, or legacy keys:
-```bash
-DATABASE_URL="..." ENCRYPTION_KEY="..." node scripts/diagnose-message-crypto.mjs
-```
+`circlesfera-backend/src/scripts/reencrypt-messages.ts` encrypts again everything the database keeps with the key before. With `--dry-run` it only counts what each key opens, and writes nothing. It prints counts, never an id or a value. The order of the steps is at its top.
 
 ---
 
