@@ -472,6 +472,9 @@ describe('UsersService', () => {
             createdAt: new Date('2026-01-01'),
             profiles: [{ username: 'exporter' }],
             _count: { recoveryCodes: 9 },
+            secondStepResets: [
+              { state: 'STOPPED', createdAt: new Date('2026-05-01') },
+            ],
             // Never part of the export, whatever the row carries.
             password: 'hash',
             twoFactorSecret: 'secret',
@@ -485,6 +488,7 @@ describe('UsersService', () => {
             createdAt: new Date('2026-02-01'),
             profiles: [{ username: 'exporter.shop' }],
             _count: { recoveryCodes: 0 },
+            secondStepResets: [],
           },
         ],
       };
@@ -641,6 +645,9 @@ describe('UsersService', () => {
           emailVerified: new Date('2026-01-01'),
           twoFactorEnabled: true,
           recoveryCodesLeft: 9,
+          twoFactorResets: [
+            { state: 'STOPPED', createdAt: new Date('2026-05-01') },
+          ],
           createdAt: new Date('2026-01-01'),
           profiles: ['exporter'],
         },
@@ -649,6 +656,7 @@ describe('UsersService', () => {
           emailVerified: null,
           twoFactorEnabled: false,
           recoveryCodesLeft: 0,
+          twoFactorResets: [],
           createdAt: new Date('2026-02-01'),
           profiles: ['exporter.shop'],
         },
@@ -656,6 +664,19 @@ describe('UsersService', () => {
       expect(JSON.stringify(res.signIns)).not.toMatch(
         /password|twoFactorSecret|resetToken|hash/,
       );
+      // Of a second step that staff started to take off, when and how it
+      // ended: what staff checked and wrote is not asked for.
+      const asked = mockPrismaService.user.findUnique.mock.calls
+        .map(([args]) => args.select?.signIns?.select.secondStepResets?.select)
+        .find(Boolean);
+      expect(Object.keys(asked)).toEqual([
+        'state',
+        'createdAt',
+        'confirmedAt',
+        'endsAt',
+        'endedAt',
+        'endedBy',
+      ]);
 
       expect(res.id).toBe('u_exp');
       expect(res.email).toBe('exp@test.com');

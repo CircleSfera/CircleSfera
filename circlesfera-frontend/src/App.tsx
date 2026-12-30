@@ -80,6 +80,7 @@ const PrinciplesPage = lazy(() => import('./pages/PrinciplesPage'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const Profile = lazy(() => import('./pages/Profile'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const TwoStepReset = lazy(() => import('./pages/TwoStepReset'));
 const Saved = lazy(() => import('./pages/Saved'));
 const SelectChat = lazy(() => import('./components/chat/SelectChat'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -298,6 +299,7 @@ function App() {
         />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/accounts/two-step-reset" element={<TwoStepReset />} />
 
         {/* ... (static redirects remain same) */}
 

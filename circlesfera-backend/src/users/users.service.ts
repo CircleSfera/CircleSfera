@@ -223,6 +223,19 @@ export class UsersService {
               _count: {
                 select: { recoveryCodes: { where: { usedAt: null } } },
               },
+              // That staff started to take its second step off, and how it
+              // ended. Never the link, nor what staff checked and wrote.
+              secondStepResets: {
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  state: true,
+                  createdAt: true,
+                  confirmedAt: true,
+                  endsAt: true,
+                  endedAt: true,
+                  endedBy: true,
+                },
+              },
             },
           },
           // What the person did on Business Profiles of others or their own,
@@ -452,6 +465,7 @@ export class UsersService {
         emailVerified: signIn.emailVerified,
         twoFactorEnabled: signIn.isTwoFactorEnabled,
         recoveryCodesLeft: signIn._count.recoveryCodes,
+        twoFactorResets: signIn.secondStepResets,
         createdAt: signIn.createdAt,
         profiles: signIn.profiles.map((profile) => profile.username),
       })),

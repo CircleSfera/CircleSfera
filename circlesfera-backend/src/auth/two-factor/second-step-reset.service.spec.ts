@@ -1,0 +1,617 @@
+import { Logger } from '@nestjs/common';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeRedis } from '../../common/testing/fake-redis.js';
+import { hashPassword } from '../password.util.js';
+import {
+  PASSWORD_CHANGE_TRIES_PER_WINDOW,
+  PasswordChangeLimit,
+} from '../password-change-limit.js';
+import { SecondStepResetService } from './second-step-reset.service.js';
+import { hashResetToken } from './second-step-reset-rules.js';
+
+const PASSWORD = 'SignInPassword1!';
+const NOW = new Date('2027-03-01T10:00:00.000Z');
+const DAY_LATER = new Date('2027-03-02T10:00:00.000Z');
+const THREE_DAYS_LATER = new Date('2027-03-04T10:00:00.000Z');
+const OPEN = {
+  OR: [{ state: 'UNCONFIRMED', confirmBy: { gt: NOW } }, { state: 'WAITING' }],
+};
+const INPUT = {
+  checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'] as (
+    | 'DATE_OF_BIRTH'
+    | 'LAST_PAYMENT'
+  )[],
+  note: 'Said the plan paid in January',
+};
+const linkInvalid = {
+  status: 400,
+  errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
+};
+const ended = { status: 409, errorCode: 'SECOND_STEP_RESET_ENDED' };
+
+describe('SecondStepResetService', () => {
+  let service: SecondStepResetService;
+  let redis: FakeRedis;
+  let password: string;
+  // Writes of a transaction are only taken through its own client.
+  const tx = {
+    $queryRaw: vi.fn(),
+    signIn: { findFirst: vi.fn() },
+    adminIdentity: { count: vi.fn() },
+    adminAuditLog: { create: vi.fn() },
+    secondStepReset: { count: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+  };
+  const prisma = {
+    $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)),
+    signIn: { findMany: vi.fn(), findFirst: vi.fn() },
+    secondStepReset: { findFirst: vi.fn(), updateMany: vi.fn() },
+  };
+  const email = {
+    failingWhenUnqueued: vi.fn((act: () => Promise<unknown>) => act()),
+    sendSecondStepResetEmail: vi.fn(),
+  };
+  const notifications = { create: vi.fn() };
+  let logged: ReturnType<typeof vi.spyOn>;
+
+  const usable = { id: 'p-1', isAccountBanned: false, suspendedUntil: null };
+  const signIn = (over: object = {}) => ({
+    id: 'sign-in-1',
+    userId: 'u-1',
+    email: 'own@example.com',
+    isTwoFactorEnabled: true,
+    passwordResetRequiredAt: null,
+    profiles: [usable],
+    ...over,
+    user: {
+      locale: 'en',
+      isActive: true,
+      isRootBanned: false,
+      deactivatedAt: null,
+      deletedAt: null,
+      scheduledDeletionAt: null,
+      ...(over as { user?: object }).user,
+    },
+  });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    password ??= await hashPassword(PASSWORD);
+    redis = new FakeRedis();
+    tx.signIn.findFirst.mockResolvedValue(signIn());
+    tx.adminIdentity.count.mockResolvedValue(0);
+    tx.secondStepReset.count.mockResolvedValue(0);
+    tx.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
+    tx.secondStepReset.create.mockResolvedValue({ id: 'reset-1' });
+    prisma.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
+    email.sendSecondStepResetEmail.mockResolvedValue(undefined);
+    notifications.create.mockResolvedValue(undefined);
+    service = new SecondStepResetService(
+      prisma as never,
+      email as never,
+      notifications as never,
+      new PasswordChangeLimit(redis as never),
+    );
+    return () => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    };
+  });
+
+  describe('started by staff', () => {
+    const start = () => service.start('admin-1', 'u-1', 'sign-in-1', INPUT);
+
+    it('is kept with what was checked, for a day, and the link is found by its hash only', async () => {
+      await expect(start()).resolves.toBeUndefined();
+
+      const [to, locale, step, token] =
+        email.sendSecondStepResetEmail.mock.calls[0];
+      expect([to, locale, step]).toEqual(['own@example.com', 'en', 'asked']);
+      expect(token).toMatch(/^[0-9a-f]{64}$/);
+      expect(tx.secondStepReset.create.mock.calls).toEqual([
+        [
+          {
+            data: {
+              signInId: 'sign-in-1',
+              checks: INPUT.checks,
+              note: INPUT.note,
+              startedById: 'admin-1',
+              tokenHash: hashResetToken(token),
+              confirmBy: DAY_LATER,
+            },
+            select: { id: true },
+          },
+        ],
+      ]);
+      expect(hashResetToken(token)).not.toBe(token);
+      // Of that account only, held before anything is read.
+      expect(tx.signIn.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'sign-in-1', userId: 'u-1' } }),
+      );
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.signIn.findFirst.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('is written in the audit log, without the note, the checks or the link', async () => {
+      await start();
+
+      expect(tx.adminAuditLog.create.mock.calls).toEqual([
+        [
+          {
+            data: {
+              adminId: 'admin-1',
+              action: 'SECOND_STEP_RESET_STARTED',
+              targetType: 'USER',
+              targetId: 'u-1',
+              details: '{"signInId":"sign-in-1"}',
+            },
+          },
+        ],
+      ]);
+    });
+
+    const refused = async (found: object | null, refusal: object) => {
+      tx.signIn.findFirst.mockResolvedValue(found);
+
+      await expect(start()).rejects.toMatchObject(refusal);
+      expect(tx.secondStepReset.create).not.toHaveBeenCalled();
+      expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
+      expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+    };
+
+    it('is refused for a sign-in of another account, without a second step, or whose password has to be reset', async () => {
+      await refused(null, { status: 404, errorCode: 'SIGN_IN_NOT_FOUND' });
+      await refused(signIn({ isTwoFactorEnabled: false }), {
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_NOT_ON',
+      });
+      await refused(signIn({ passwordResetRequiredAt: NOW }), {
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_PASSWORD_FIRST',
+      });
+    });
+
+    it.each([
+      { user: { isRootBanned: true } },
+      { user: { deletedAt: NOW } },
+      { user: { scheduledDeletionAt: DAY_LATER } },
+      { user: { isActive: false } },
+      { profiles: [] },
+      { profiles: [{ ...usable, isAccountBanned: true }] },
+      { profiles: [{ ...usable, suspendedUntil: DAY_LATER }] },
+    ])('is refused for an account not in good standing: %j', async (over) => {
+      await refused(signIn(over), {
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_ACCOUNT',
+      });
+    });
+
+    it('is taken for an account its own person put aside', async () => {
+      tx.signIn.findFirst.mockResolvedValue(
+        signIn({ user: { isActive: false, deactivatedAt: NOW } }),
+      );
+
+      await start();
+      expect(tx.secondStepReset.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('is refused for whoever has staff access, by the account or by the email', async () => {
+      tx.adminIdentity.count.mockResolvedValue(1);
+
+      await expect(start()).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_STAFF',
+      });
+      expect(tx.adminIdentity.count).toHaveBeenCalledWith({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { linkedUserId: 'u-1' },
+            { email: { in: ['own@example.com'], mode: 'insensitive' } },
+          ],
+        },
+      });
+      expect(tx.secondStepReset.create).not.toHaveBeenCalled();
+    });
+
+    it('is refused while another goes on, once those out of time are ended', async () => {
+      tx.secondStepReset.count.mockResolvedValue(1);
+
+      await expect(start()).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_OPEN',
+      });
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: {
+              signInId: 'sign-in-1',
+              state: 'UNCONFIRMED',
+              confirmBy: { lte: NOW },
+            },
+            data: {
+              state: 'EXPIRED',
+              endedAt: NOW,
+              endedBy: null,
+              tokenHash: null,
+            },
+          },
+        ],
+      ]);
+      expect(tx.secondStepReset.count).toHaveBeenCalledWith({
+        where: { signInId: 'sign-in-1', ...OPEN },
+      });
+      expect(tx.secondStepReset.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [new TypeError('to own@example.com'), 'TypeError'],
+      ['down', 'unknown error'],
+    ])(
+      'ends at once when its email cannot be sent, and the log names no address',
+      async (failure, named) => {
+        email.sendSecondStepResetEmail.mockRejectedValue(failure);
+
+        await expect(start()).rejects.toMatchObject({ status: 503 });
+        expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+          [
+            {
+              where: { id: 'reset-1', state: 'UNCONFIRMED' },
+              data: {
+                state: 'EXPIRED',
+                endedAt: NOW,
+                endedBy: null,
+                tokenHash: null,
+              },
+            },
+          ],
+        ]);
+        expect(logged.mock.calls).toEqual([
+          [`An email of a second step reset was not queued: ${named}`],
+        ]);
+      },
+    );
+  });
+
+  describe('its link', () => {
+    it.each([
+      [
+        { state: 'UNCONFIRMED', confirmBy: DAY_LATER, endsAt: null },
+        { state: 'UNCONFIRMED', until: DAY_LATER },
+      ],
+      [
+        { state: 'WAITING', confirmBy: DAY_LATER, endsAt: THREE_DAYS_LATER },
+        { state: 'WAITING', until: THREE_DAYS_LATER },
+      ],
+    ])('says what it is for and until when, never whose', async (row, said) => {
+      prisma.secondStepReset.findFirst.mockResolvedValue(row);
+
+      await expect(service.ofLink('the-token')).resolves.toEqual(said);
+      expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith({
+        where: { tokenHash: hashResetToken('the-token'), ...OPEN },
+        select: { state: true, confirmBy: true, endsAt: true },
+      });
+    });
+
+    it('gets one same answer in every place when it is unknown, used or old', async () => {
+      prisma.secondStepReset.findFirst.mockResolvedValue(null);
+      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+
+      const answers = await Promise.all(
+        [
+          service.ofLink('t'),
+          service.confirm('t', PASSWORD),
+          service.stopByLink('t'),
+        ].map((asked) => asked.catch((error) => error)),
+      );
+      for (const answer of answers) {
+        expect(answer).toMatchObject(linkInvalid);
+        expect(answer.getResponse()).toEqual(answers[0].getResponse());
+      }
+      // No try of a password is counted for it.
+      expect(redis.keys()).toEqual([]);
+    });
+
+    it('stops it, confirmed or not, and asks for no password', async () => {
+      await service.stopByLink('the-token');
+
+      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { tokenHash: hashResetToken('the-token'), ...OPEN },
+            data: {
+              state: 'STOPPED',
+              endedAt: NOW,
+              endedBy: 'LINK',
+              tokenHash: null,
+            },
+          },
+        ],
+      ]);
+    });
+  });
+
+  describe('confirmed by its person', () => {
+    const confirm = (given = PASSWORD) => service.confirm('the-token', given);
+    const found = (over: object = {}) =>
+      prisma.secondStepReset.findFirst.mockResolvedValue({
+        id: 'reset-1',
+        signIn: {
+          id: 'sign-in-1',
+          email: 'own@example.com',
+          password,
+          passwordResetRequiredAt: null,
+          user: { locale: 'es' },
+          profiles: [{ id: 'p-1' }, { id: 'p-2' }],
+          ...over,
+        },
+      });
+    beforeEach(() => {
+      found();
+    });
+
+    it('waits three days, only if it was still to be confirmed', async () => {
+      await expect(confirm()).resolves.toEqual({
+        state: 'WAITING',
+        until: THREE_DAYS_LATER,
+      });
+
+      expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            tokenHash: hashResetToken('the-token'),
+            state: 'UNCONFIRMED',
+            confirmBy: { gt: NOW },
+          },
+        }),
+      );
+      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: {
+              id: 'reset-1',
+              state: 'UNCONFIRMED',
+              confirmBy: { gt: NOW },
+            },
+            data: {
+              state: 'WAITING',
+              confirmedAt: NOW,
+              endsAt: THREE_DAYS_LATER,
+            },
+          },
+        ],
+      ]);
+      // Its tries are given back.
+      expect(redis.keys()).toEqual([]);
+    });
+
+    it('is told by email with when and the link that stops it, and to the Profiles of the sign-in', async () => {
+      await confirm();
+
+      expect(email.sendSecondStepResetEmail.mock.calls).toEqual([
+        ['own@example.com', 'es', 'waiting', 'the-token', THREE_DAYS_LATER],
+      ]);
+      expect(notifications.create.mock.calls).toEqual(
+        ['p-1', 'p-2'].map((recipientId) => [
+          {
+            recipientId,
+            type: 'SYSTEM',
+            notice: { key: 'second_step_reset', endsAt: THREE_DAYS_LATER },
+            targetType: 'second_step_reset',
+            targetId: 'reset-1',
+          },
+        ]),
+      );
+    });
+
+    it('goes on when a Profile cannot be told in the app', async () => {
+      notifications.create
+        .mockRejectedValueOnce(new TypeError('x'))
+        .mockRejectedValueOnce('x');
+
+      await expect(confirm()).resolves.toMatchObject({ state: 'WAITING' });
+      expect(logged.mock.calls).toEqual([
+        ['Profile p-1 was not told of a second step reset: TypeError'],
+        ['Profile p-2 was not told of a second step reset: unknown error'],
+      ]);
+    });
+
+    it('does not start to wait when its email cannot be sent', async () => {
+      email.sendSecondStepResetEmail.mockRejectedValue(new Error('down'));
+
+      await expect(confirm()).rejects.toMatchObject({ status: 503 });
+      expect(prisma.secondStepReset.updateMany.mock.lastCall).toEqual([
+        {
+          where: { id: 'reset-1', state: 'WAITING' },
+          data: { state: 'UNCONFIRMED', confirmedAt: null, endsAt: null },
+        },
+      ]);
+      expect(notifications.create).not.toHaveBeenCalled();
+    });
+
+    it('is not taken with a wrong password, and only a few are tried', async () => {
+      for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
+        await expect(confirm('AnotherPassword1!')).rejects.toMatchObject({
+          status: 400,
+          errorCode: 'CURRENT_PASSWORD_INCORRECT',
+        });
+      }
+
+      await expect(confirm()).rejects.toMatchObject({
+        status: 429,
+        errorCode: 'PASSWORD_TRIES_SPENT',
+      });
+      expect(prisma.secondStepReset.updateMany).not.toHaveBeenCalled();
+      expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('is not taken while the password has to be reset', async () => {
+      found({ passwordResetRequiredAt: NOW });
+
+      await expect(confirm()).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'PASSWORD_RESET_REQUIRED',
+      });
+      expect(prisma.secondStepReset.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is not taken when something stopped it meanwhile', async () => {
+      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(confirm()).rejects.toMatchObject(linkInvalid);
+      expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('in the settings', () => {
+    const session = { userId: 'u-1', signInId: 'sign-in-1' };
+
+    it('is shown while it goes on', async () => {
+      prisma.secondStepReset.findFirst.mockResolvedValue({
+        state: 'WAITING',
+        confirmBy: DAY_LATER,
+        endsAt: THREE_DAYS_LATER,
+      });
+
+      await expect(service.ofSignIn('sign-in-1')).resolves.toEqual({
+        state: 'WAITING',
+        until: THREE_DAYS_LATER,
+      });
+      expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { signInId: 'sign-in-1', ...OPEN } }),
+      );
+      prisma.secondStepReset.findFirst.mockResolvedValue(null);
+      await expect(service.ofSignIn('sign-in-1')).resolves.toBeNull();
+    });
+
+    it('is stopped for the sign-in of the session only', async () => {
+      prisma.signIn.findFirst.mockResolvedValue({ id: 'sign-in-1' });
+
+      await service.stopFromSettings(session);
+
+      expect(prisma.signIn.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 'u-1', id: 'sign-in-1' } }),
+      );
+      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { signInId: 'sign-in-1', ...OPEN },
+            data: expect.objectContaining({
+              state: 'STOPPED',
+              endedBy: 'SETTINGS',
+            }),
+          },
+        ],
+      ]);
+    });
+
+    it.each([
+      ['none goes on', { id: 'sign-in-1' }],
+      ['the session has no sign-in', null],
+    ])('has nothing to stop when %s', async (_, found) => {
+      prisma.signIn.findFirst.mockResolvedValue(found);
+      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.stopFromSettings(session)).rejects.toMatchObject(
+        ended,
+      );
+    });
+  });
+
+  describe('for staff', () => {
+    const stop = () => service.stopByStaff('admin-2', 'u-1', 'reset-1');
+
+    it('is stopped and written in the audit log together', async () => {
+      tx.secondStepReset.count.mockResolvedValue(1);
+      await stop();
+
+      expect(tx.secondStepReset.count).toHaveBeenCalledWith({
+        where: { id: 'reset-1', signIn: { userId: 'u-1' } },
+      });
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'reset-1', ...OPEN },
+            data: expect.objectContaining({
+              state: 'STOPPED',
+              endedBy: 'STAFF',
+            }),
+          },
+        ],
+      ]);
+      expect(tx.adminAuditLog.create.mock.calls).toEqual([
+        [
+          {
+            data: {
+              adminId: 'admin-2',
+              action: 'SECOND_STEP_RESET_STOPPED',
+              targetType: 'USER',
+              targetId: 'u-1',
+              details: '{"resetId":"reset-1"}',
+            },
+          },
+        ],
+      ]);
+    });
+
+    it.each([
+      ['it ended already', 1, 0],
+      ['it is of another account', 0, 1],
+    ])(
+      'is not stopped, nor written down, when %s',
+      async (_, ofAccount, open) => {
+        tx.secondStepReset.count.mockResolvedValue(ofAccount);
+        tx.secondStepReset.updateMany.mockResolvedValue({ count: open });
+
+        await expect(stop()).rejects.toMatchObject(ended);
+        expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is shown with each sign-in: who started it, what was checked and how it goes', async () => {
+      const row = {
+        id: 'reset-1',
+        state: 'UNCONFIRMED',
+        checks: INPUT.checks,
+        note: INPUT.note,
+        createdAt: NOW,
+        confirmBy: DAY_LATER,
+        endsAt: null,
+        endedAt: null,
+        endedBy: null,
+        startedBy: { displayName: 'Ana' },
+      };
+      const of = (id: string, secondStepResets: object[]) => ({
+        id,
+        email: `${id}@example.com`,
+        isTwoFactorEnabled: true,
+        profiles: [{ username: `of-${id}` }],
+        secondStepResets,
+      });
+      prisma.signIn.findMany.mockResolvedValue([
+        of('one', [row]),
+        // Out of time, though nothing wrote it down yet.
+        of('two', [{ ...row, confirmBy: NOW, startedBy: null }]),
+        of('three', []),
+      ]);
+
+      const listed = await service.ofAccount('u-1');
+
+      expect(listed.map((signIn) => signIn.reset)).toEqual([
+        { ...row, startedBy: 'Ana' },
+        { ...row, confirmBy: NOW, state: 'EXPIRED', startedBy: null },
+        null,
+      ]);
+      expect(listed[0]).toMatchObject({
+        id: 'one',
+        email: 'one@example.com',
+        usernames: ['of-one'],
+        isTwoFactorEnabled: true,
+      });
+      const asked = JSON.stringify(prisma.signIn.findMany.mock.calls);
+      expect(asked).not.toMatch(/tokenHash|twoFactorSecret|recoveryCode/);
+    });
+  });
+});

@@ -126,6 +126,10 @@ function targetPath(notif: {
   if (notif.targetType === 'tag_pending') {
     return '/accounts/tags';
   }
+  // A second step about to be taken off opens where it can be stopped.
+  if (notif.targetType === 'second_step_reset') {
+    return '/accounts/security';
+  }
   return null;
 }
 
@@ -149,7 +153,9 @@ const targetLabelKey = (notif: { targetType?: string | null }) =>
     ? 'notifications.view_request'
     : notif.targetType === 'promotion_not_shown'
       ? 'notifications.view_promotions'
-      : 'notifications.view_live';
+      : notif.targetType === 'second_step_reset'
+        ? 'notifications.view_security'
+        : 'notifications.view_live';
 
 /** How many people a grouped row of likes or followers stands for. */
 const othersOf = (notif: Notification) => notif.othersCount ?? 0;

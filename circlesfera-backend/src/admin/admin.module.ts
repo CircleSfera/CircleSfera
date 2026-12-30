@@ -4,6 +4,7 @@ import { AdDeliveryModule } from '../ad-delivery/ad-delivery.module.js';
 import { AdminAuthModule } from '../admin-auth/admin-auth.module.js';
 import { AIModule } from '../ai/ai.module.js';
 import { AudioModule } from '../audio/audio.module.js';
+import { TwoFactorModule } from '../auth/two-factor/two-factor.module.js';
 import {
   getRegisterQueueOptions,
   QUEUE_NAMES,
@@ -38,6 +39,7 @@ import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 import { AdminRiskCasesController } from './admin-risk-cases.controller.js';
 import { AdminRiskCasesService } from './admin-risk-cases.service.js';
+import { AdminSecondStepResetController } from './admin-second-step-reset.controller.js';
 import { AdminStatsController } from './admin-stats.controller.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { AdminSubscriptionsController } from './admin-subscriptions.controller.js';
@@ -79,6 +81,7 @@ import { WhoStaysService } from './who-stays.service.js';
     NotificationsModule,
     ProfileStrikesModule,
     TrustModule,
+    TwoFactorModule,
     CreatorModule,
     UsersModule,
     PaymentsModule,
@@ -105,6 +108,7 @@ import { WhoStaysService } from './who-stays.service.js';
     AdminSystemController,
     AdminUsersController,
     AdminRiskCasesController,
+    AdminSecondStepResetController,
     WaitlistOpeningController,
   ],
   providers: [

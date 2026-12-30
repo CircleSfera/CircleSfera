@@ -139,6 +139,30 @@ const cases: Case[] = [
   ],
   ['auth.get2faStatus', () => authApi.get2faStatus(), 'get', ['/2fa']],
   [
+    'auth.stopTwoStepReset',
+    () => authApi.stopTwoStepReset(),
+    'post',
+    ['/2fa/reset/stop'],
+  ],
+  [
+    'auth.openTwoStepResetLink',
+    () => authApi.openTwoStepResetLink('t'),
+    'post',
+    ['/2fa/reset/link', { token: 't' }],
+  ],
+  [
+    'auth.confirmTwoStepReset',
+    () => authApi.confirmTwoStepReset('t', 'p'),
+    'post',
+    ['/2fa/reset/confirm', { token: 't', password: 'p' }],
+  ],
+  [
+    'auth.stopTwoStepResetByLink',
+    () => authApi.stopTwoStepResetByLink('t'),
+    'post',
+    ['/2fa/reset/stop-by-link', { token: 't' }],
+  ],
+  [
     'auth.makeRecoveryCodes',
     () => authApi.makeRecoveryCodes({ code: '123456' }),
     'post',

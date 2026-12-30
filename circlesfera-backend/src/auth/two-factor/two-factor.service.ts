@@ -23,11 +23,10 @@ import {
   replaceRecoveryCodes,
   takeRecoveryCodeOnce,
 } from './recovery-codes.js';
+import { SecondStepResetService } from './second-step-reset.service.js';
+import { SWITCHED_OFF, stopReset } from './second-step-reset-rules.js';
 import { takeTotpCodeOnce } from './totp-once.js';
 import { TwoFactorTries } from './two-factor-tries.js';
-
-// What a sign-in without its second step holds.
-const SWITCHED_OFF = { isTwoFactorEnabled: false, twoFactorSecret: null };
 
 interface SignInOfSession {
   id: string;
@@ -47,6 +46,8 @@ export class TwoFactorService {
     @Inject(CryptoService) private readonly cryptoService: CryptoService,
     @Inject(EmailService) private readonly emailService: EmailService,
     @Inject(TwoFactorTries) private readonly tries: TwoFactorTries,
+    @Inject(SecondStepResetService)
+    private readonly resets: SecondStepResetService,
   ) {}
 
   // The sign-in of the session: the one it names, or the first of the
@@ -70,6 +71,7 @@ export class TwoFactorService {
 
   // Whether the sign-in of the session has its second step on, and how many
   // recovery codes it has left. Never a code: they are read once, when made.
+  // And whether it is about to be taken off, for whoever lost it.
   public async status(userId: string, signInId?: string) {
     const signIn = await this.signInOf({ id: userId, signInId });
     return {
@@ -77,6 +79,7 @@ export class TwoFactorService {
       recoveryCodesLeft: signIn
         ? await recoveryCodesLeft(this.prisma, signIn.id)
         : 0,
+      reset: signIn && (await this.resets.ofSignIn(signIn.id)),
     };
   }
 
@@ -205,6 +208,7 @@ export class TwoFactorService {
         ) {
           throw this.codeInvalid();
         }
+        await stopReset(tx, { signInId: signIn.id }, 'SECOND_STEP');
         await tx.recoveryCode.deleteMany({ where: { signInId: signIn.id } });
       }),
     );
@@ -242,7 +246,11 @@ export class TwoFactorService {
           change(secret, storedSecret),
           onlyWhileOff ? { isTwoFactorEnabled: false } : undefined,
         );
-        if (taken) return after(tx, signIn.id);
+        if (taken) {
+          // Whoever has the app did not lose it.
+          await stopReset(tx, { signInId: signIn.id }, 'SECOND_STEP');
+          return after(tx, signIn.id);
+        }
         const isOnNow =
           onlyWhileOff &&
           (await tx.signIn.count({

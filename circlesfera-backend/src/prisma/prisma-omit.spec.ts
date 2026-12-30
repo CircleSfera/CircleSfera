@@ -41,6 +41,16 @@ describe('the reads of a recovery code, through the real Prisma client', () => {
   });
 });
 
+describe('the reads of a second step reset, through the real Prisma client', () => {
+  it('leave out what its link is found by and what staff wrote', async () => {
+    const sql = await sqlOf(() =>
+      prisma.secondStepReset.findMany({ where: { signInId: 's1' } }),
+    );
+    expect(sql).toContain('"endsAt"');
+    expect(sql).not.toMatch(/"tokenHash"|"checks"|"note"/);
+  });
+});
+
 describe('the reads of a post, through the real Prisma client', () => {
   it("leave out the post's topic by default, also inside a relation", async () => {
     const direct = await sqlOf(() =>

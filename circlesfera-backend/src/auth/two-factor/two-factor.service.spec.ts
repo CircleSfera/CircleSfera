@@ -8,6 +8,7 @@ import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { normalizeRecoveryCode } from './recovery-codes.js';
+import { SecondStepResetService } from './second-step-reset.service.js';
 import { TwoFactorService } from './two-factor.service.js';
 import { TwoFactorTries, WRONG_CODES_PER_WINDOW } from './two-factor-tries.js';
 
@@ -52,6 +53,7 @@ describe('TwoFactorService', () => {
       createMany: vi.fn(),
       updateMany: vi.fn(),
     },
+    secondStepReset: { updateMany: vi.fn() },
     // What is written together is written with this client, and only while
     // the transaction runs.
     $transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => {
@@ -64,6 +66,8 @@ describe('TwoFactorService', () => {
     }),
   };
   let inTransaction = false;
+
+  const mockResets = { ofSignIn: vi.fn() };
 
   const mockEmailService = {
     sendRecoveryCodeUsedEmail: vi.fn(),
@@ -91,6 +95,19 @@ describe('TwoFactorService', () => {
       twoFactorSecret,
       user: { locale: 'en' },
     });
+  // Whoever has a right code does not need the second step taken off.
+  const expectResetStopped = (signInId: string) =>
+    expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: expect.objectContaining({ signInId }),
+          data: expect.objectContaining({
+            state: 'STOPPED',
+            endedBy: 'SECOND_STEP',
+          }),
+        },
+      ],
+    ]);
   const codeIs = (valid: boolean) =>
     vi
       .mocked(verifySync)
@@ -108,6 +125,7 @@ describe('TwoFactorService', () => {
     for (const write of [
       mockPrismaService.recoveryCode.deleteMany,
       mockPrismaService.recoveryCode.createMany,
+      mockPrismaService.secondStepReset.updateMany,
     ]) {
       write.mockImplementation(async () => {
         expect(inTransaction).toBe(true);
@@ -126,6 +144,7 @@ describe('TwoFactorService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: EmailService, useValue: mockEmailService },
+        { provide: SecondStepResetService, useValue: mockResets },
       ],
     }).compile();
 
@@ -306,6 +325,7 @@ describe('TwoFactorService', () => {
       expect(mockPrismaService.recoveryCode.deleteMany.mock.calls).toEqual([
         [{ where: { signInId: 'sign-in-own' } }],
       ]);
+      expectResetStopped('sign-in-own');
     });
 
     it('refuses a right code that was used already, or whose secret changed meanwhile', async () => {
@@ -329,6 +349,9 @@ describe('TwoFactorService', () => {
       await expect(turn()).rejects.toMatchObject(wrongCode);
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
       expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
+      expect(
+        mockPrismaService.secondStepReset.updateMany,
+      ).not.toHaveBeenCalled();
     });
 
     it('checks no code, right or not, once too many were wrong', async () => {
@@ -525,6 +548,7 @@ describe('TwoFactorService', () => {
       expect(mockPrismaService.recoveryCode.deleteMany.mock.calls).toEqual([
         [{ where: { signInId: 'sign-in-1' } }],
       ]);
+      expectResetStopped('sign-in-1');
       // None is left.
       expect(mockEmailService.sendRecoveryCodeUsedEmail.mock.calls).toEqual([
         ['own@example.com', 'en', null],
@@ -593,14 +617,18 @@ describe('TwoFactorService', () => {
   });
 
   describe('its status', () => {
-    it('says whether it is on and how many codes are left unused', async () => {
+    it('says whether it is on, how many codes are left unused and whether it is about to be taken off', async () => {
       signInHolds('stored-secret', 'sign-in-own');
       mockPrismaService.recoveryCode.count.mockResolvedValue(7);
+      const reset = { state: 'WAITING', until: new Date() };
+      mockResets.ofSignIn.mockResolvedValue(reset);
 
       await expect(service.status('user-1', 'sign-in-own')).resolves.toEqual({
         isTwoFactorEnabled: true,
         recoveryCodesLeft: 7,
+        reset,
       });
+      expect(mockResets.ofSignIn).toHaveBeenCalledWith('sign-in-own');
       expect(mockPrismaService.recoveryCode.count).toHaveBeenCalledWith({
         where: { signInId: 'sign-in-own', usedAt: null },
       });
@@ -610,6 +638,7 @@ describe('TwoFactorService', () => {
       await expect(service.status('user-1')).resolves.toEqual({
         isTwoFactorEnabled: false,
         recoveryCodesLeft: 0,
+        reset: null,
       });
       expect(mockPrismaService.recoveryCode.count).not.toHaveBeenCalled();
     });

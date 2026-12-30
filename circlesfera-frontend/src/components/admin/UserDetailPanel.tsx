@@ -39,6 +39,7 @@ import { AdminDetailSkeleton } from './AdminSkeletons';
 import { type AdminTab, adminTabPath } from './adminNav';
 import { adminToast } from './adminToast';
 import ProfileSuspensions from './ProfileSuspensions';
+import TwoStepResets from './TwoStepResets';
 
 interface UserDetailPanelProps {
   userId: string;
@@ -645,6 +646,8 @@ export default function UserDetailPanel({
       )}
 
       <Sessions userId={userId} />
+
+      <TwoStepResets userId={userId} />
 
       <StaffNotes userId={userId} />
 

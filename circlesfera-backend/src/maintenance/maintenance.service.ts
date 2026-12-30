@@ -11,6 +11,7 @@ import {
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
+  SENT_EMAIL_TASK_RETENTION_DAYS,
   SENT_POST_TASK_RETENTION_DAYS,
   SERVER_TASK_RUN_RETENTION_DAYS,
   SETTLED_PROMOTION_RETENTION_DAYS,
@@ -722,6 +723,13 @@ export class MaintenanceService {
           }),
       ],
       [
+        'ended second step resets',
+        () =>
+          this.prisma.secondStepReset.deleteMany({
+            where: { endedAt: { lt: caseCutoff } },
+          }),
+      ],
+      [
         'staff audit log entries',
         () =>
           this.prisma.adminAuditLog.deleteMany({
@@ -795,6 +803,19 @@ export class MaintenanceService {
         () =>
           this.prisma.waitlist.deleteMany({
             where: { createdAt: { lt: monthsAgo(WAITLIST_RETENTION_MONTHS) } },
+          }),
+      ],
+      [
+        // An email kept with what it tells until it is on its way: its row
+        // holds the address, and is of no more use.
+        'emails already handed over',
+        () =>
+          this.prisma.outboxEvent.deleteMany({
+            where: {
+              status: 'PUBLISHED',
+              eventName: 'send-transactional-email',
+              publishedAt: { lt: daysAgo(SENT_EMAIL_TASK_RETENTION_DAYS) },
+            },
           }),
       ],
       [

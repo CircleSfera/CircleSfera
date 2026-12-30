@@ -528,6 +528,9 @@ export default function Login() {
                     >
                       {t('auth.login.recovery_hint')}
                     </p>
+                    <p className="text-xs text-white/60 mt-2 text-center">
+                      {t('auth.login.recovery_none')}
+                    </p>
                   </div>
                 ) : (
                   <div>

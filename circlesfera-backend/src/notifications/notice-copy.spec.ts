@@ -55,6 +55,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },
   { key: 'bot_labeled' },
+  { key: 'second_step_reset', endsAt: new Date('2027-01-05T10:00:00Z') },
   { key: 'promotion_approved' },
   { key: 'promotion_not_shown', reason: 'POST_NOT_FOUND' as never },
   { key: 'promotion_not_shown', reason: 'STORY_NOT_FOUND' as never },

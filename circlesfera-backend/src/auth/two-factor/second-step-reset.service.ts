@@ -1,0 +1,399 @@
+import { randomBytes } from 'node:crypto';
+import {
+  ErrorCode,
+  SECOND_STEP_RESET_CONFIRM_HOURS,
+  SECOND_STEP_RESET_WAIT_HOURS,
+  type SecondStepResetCheck,
+} from '@circlesfera/shared';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  AdminAction,
+  NotificationType,
+  type SecondStepResetState,
+} from '@prisma/client';
+import {
+  FIRST_SIGN_IN_ORDER,
+  type SessionOwner,
+  sessionSignInWhere,
+} from '../../common/auth/sign-in-lookup.js';
+import { toSupportedLocale } from '../../common/constants/locale.constants.js';
+import { AppException } from '../../common/errors/app.exception.js';
+import { EmailService } from '../../email/email.service.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { passwordMatches } from '../password.util.js';
+import { PasswordChangeLimit } from '../password-change-limit.js';
+import {
+  endedReset,
+  hashResetToken,
+  holdSignIn,
+  openResetWhere,
+  RESET_SIGN_IN_SELECT,
+  stopReset,
+  whyNoReset,
+} from './second-step-reset-rules.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** A reset that goes on, as its person is told of it. */
+export interface OpenReset {
+  state: Extract<SecondStepResetState, 'UNCONFIRMED' | 'WAITING'>;
+  // Until when it may be confirmed or, once it is, when it will be done.
+  until: Date;
+}
+
+const OPEN_SELECT = { state: true, confirmBy: true, endsAt: true } as const;
+
+function toOpenReset(reset: {
+  state: SecondStepResetState;
+  confirmBy: Date;
+  endsAt: Date | null;
+}): OpenReset {
+  return reset.state === 'WAITING'
+    ? { state: 'WAITING', until: reset.endsAt ?? reset.confirmBy }
+    : { state: 'UNCONFIRMED', until: reset.confirmBy };
+}
+
+/**
+ * The way back for whoever lost the authenticator app and the recovery codes
+ * of a sign-in. Staff start it for one sign-in, with what they checked; its
+ * person confirms it from the email of that sign-in, with their password; and
+ * after a wait the second step goes off (SecondStepResetDueService). Until
+ * then, anything its real person does stops it. Staff see neither the link
+ * nor a code, and cannot take the second step off themselves.
+ */
+@Injectable()
+export class SecondStepResetService {
+  private readonly logger = new Logger(SecondStepResetService.name);
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+    @Inject(PasswordChangeLimit)
+    private readonly passwordTries: PasswordChangeLimit,
+  ) {}
+
+  /** The sign-ins of an account, each with the last reset it had, for staff. */
+  async ofAccount(userId: string) {
+    const signIns = await this.prisma.signIn.findMany({
+      where: { userId },
+      orderBy: FIRST_SIGN_IN_ORDER,
+      select: {
+        id: true,
+        email: true,
+        isTwoFactorEnabled: true,
+        profiles: { select: { username: true } },
+        secondStepResets: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            state: true,
+            checks: true,
+            note: true,
+            createdAt: true,
+            confirmBy: true,
+            endsAt: true,
+            endedAt: true,
+            endedBy: true,
+            startedBy: { select: { displayName: true } },
+          },
+        },
+      },
+    });
+    const now = new Date();
+    return signIns.map(({ profiles, secondStepResets: [last], ...signIn }) => ({
+      ...signIn,
+      usernames: profiles.map((profile) => profile.username),
+      reset: last
+        ? {
+            ...last,
+            // Out of time, whether or not it was written down yet.
+            state:
+              last.state === 'UNCONFIRMED' && last.confirmBy <= now
+                ? ('EXPIRED' as const)
+                : last.state,
+            startedBy: last.startedBy?.displayName ?? null,
+          }
+        : null,
+    }));
+  }
+
+  /** Starts the reset of one sign-in of an account, and emails its person. */
+  async start(
+    adminId: string,
+    userId: string,
+    signInId: string,
+    input: { checks: SecondStepResetCheck[]; note: string },
+  ): Promise<void> {
+    const token = randomBytes(32).toString('hex');
+    const { id, email, locale } = await this.prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, signInId);
+      const now = new Date();
+      const signIn = await tx.signIn.findFirst({
+        where: { id: signInId, userId },
+        select: RESET_SIGN_IN_SELECT,
+      });
+      if (!signIn) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
+      const refused = await whyNoReset(tx, signIn, now);
+      if (refused) throw AppException.Conflict(refused);
+      // Its password proves nothing until it is reset, which would stop this.
+      if (signIn.passwordResetRequiredAt) {
+        throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_PASSWORD_FIRST);
+      }
+
+      // One nobody confirmed in time gives its place to the new one.
+      await tx.secondStepReset.updateMany({
+        where: { signInId, state: 'UNCONFIRMED', confirmBy: { lte: now } },
+        data: endedReset('EXPIRED', now),
+      });
+      if (
+        await tx.secondStepReset.count({
+          where: { signInId, ...openResetWhere(now) },
+        })
+      ) {
+        throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_OPEN);
+      }
+      const reset = await tx.secondStepReset.create({
+        data: {
+          signInId,
+          checks: input.checks,
+          note: input.note,
+          startedById: adminId,
+          tokenHash: hashResetToken(token),
+          confirmBy: new Date(
+            now.getTime() + SECOND_STEP_RESET_CONFIRM_HOURS * HOUR_MS,
+          ),
+        },
+        select: { id: true },
+      });
+      await tx.adminAuditLog.create({
+        data: {
+          adminId,
+          action: AdminAction.SECOND_STEP_RESET_STARTED,
+          targetType: 'USER',
+          targetId: userId,
+          details: JSON.stringify({ signInId }),
+        },
+      });
+      return { id: reset.id, email: signIn.email, locale: signIn.user.locale };
+    });
+
+    await this.emailOrUndo(
+      () =>
+        this.emailService.sendSecondStepResetEmail(
+          email,
+          toSupportedLocale(locale),
+          'asked',
+          token,
+        ),
+      // Nobody can confirm it: it ends here, and staff start another.
+      () =>
+        this.prisma.secondStepReset.updateMany({
+          where: { id, state: 'UNCONFIRMED' },
+          data: endedReset('EXPIRED', new Date()),
+        }),
+    );
+  }
+
+  /** What the link of an email is for, or the one refusal of every other. */
+  async ofLink(token: string): Promise<OpenReset> {
+    const reset = await this.prisma.secondStepReset.findFirst({
+      where: {
+        tokenHash: hashResetToken(token),
+        ...openResetWhere(new Date()),
+      },
+      select: OPEN_SELECT,
+    });
+    if (!reset) throw this.linkInvalid();
+    return toOpenReset(reset);
+  }
+
+  /** The person confirms it, with the link and the password of the sign-in. */
+  async confirm(token: string, password: string): Promise<OpenReset> {
+    const reset = await this.prisma.secondStepReset.findFirst({
+      where: {
+        tokenHash: hashResetToken(token),
+        state: 'UNCONFIRMED',
+        confirmBy: { gt: new Date() },
+      },
+      select: {
+        id: true,
+        signIn: {
+          select: {
+            id: true,
+            email: true,
+            password: true,
+            passwordResetRequiredAt: true,
+            user: { select: { locale: true } },
+            profiles: { select: { id: true } },
+          },
+        },
+      },
+    });
+    if (!reset) throw this.linkInvalid();
+    const { signIn } = reset;
+    if (signIn.passwordResetRequiredAt) {
+      throw AppException.Conflict(ErrorCode.PASSWORD_RESET_REQUIRED);
+    }
+
+    // Counted with the tries at changing it: both guess the same password.
+    await this.passwordTries.take(signIn.id, ErrorCode.PASSWORD_TRIES_SPENT);
+    if (!(await passwordMatches(signIn.password, password))) {
+      // Not 401: there is no session here to renew.
+      throw AppException.BadRequest(ErrorCode.CURRENT_PASSWORD_INCORRECT);
+    }
+
+    const now = new Date();
+    const endsAt = new Date(
+      now.getTime() + SECOND_STEP_RESET_WAIT_HOURS * HOUR_MS,
+    );
+    // Only while it still goes on: a password changed meanwhile stopped it.
+    const { count } = await this.prisma.secondStepReset.updateMany({
+      where: { id: reset.id, state: 'UNCONFIRMED', confirmBy: { gt: now } },
+      data: { state: 'WAITING', confirmedAt: now, endsAt },
+    });
+    if (count === 0) throw this.linkInvalid();
+
+    // Whoever did not ask for it hears of it from here: without this email
+    // the wait does not start.
+    await this.emailOrUndo(
+      () =>
+        this.emailService.sendSecondStepResetEmail(
+          signIn.email,
+          toSupportedLocale(signIn.user.locale),
+          'waiting',
+          token,
+          endsAt,
+        ),
+      () =>
+        this.prisma.secondStepReset.updateMany({
+          where: { id: reset.id, state: 'WAITING' },
+          data: { state: 'UNCONFIRMED', confirmedAt: null, endsAt: null },
+        }),
+    );
+    await this.passwordTries.clear(signIn.id);
+    await this.tellProfiles(
+      signIn.profiles.map((profile) => profile.id),
+      reset.id,
+      endsAt,
+    );
+    return { state: 'WAITING', until: endsAt };
+  }
+
+  /** The person stops it from an email: the link is enough. */
+  async stopByLink(token: string): Promise<void> {
+    const tokenHash = hashResetToken(token);
+    if (!(await stopReset(this.prisma, { tokenHash }, 'LINK'))) {
+      throw this.linkInvalid();
+    }
+  }
+
+  /** The one a sign-in has open, if any. */
+  async ofSignIn(signInId: string): Promise<OpenReset | null> {
+    const reset = await this.prisma.secondStepReset.findFirst({
+      where: { signInId, ...openResetWhere(new Date()) },
+      select: OPEN_SELECT,
+    });
+    return reset && toOpenReset(reset);
+  }
+
+  /** The person stops it from the settings, in a session of that sign-in. */
+  async stopFromSettings(session: SessionOwner): Promise<void> {
+    const signIn = await this.prisma.signIn.findFirst({
+      where: sessionSignInWhere(session),
+      orderBy: FIRST_SIGN_IN_ORDER,
+      select: { id: true },
+    });
+    if (
+      !signIn ||
+      !(await stopReset(this.prisma, { signInId: signIn.id }, 'SETTINGS'))
+    ) {
+      throw this.ended();
+    }
+  }
+
+  /** Staff stop it, whoever of them started it. */
+  async stopByStaff(
+    adminId: string,
+    userId: string,
+    resetId: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const ofAccount = await tx.secondStepReset.count({
+        where: { id: resetId, signIn: { userId } },
+      });
+      if (!ofAccount || !(await stopReset(tx, { id: resetId }, 'STAFF'))) {
+        throw this.ended();
+      }
+      await tx.adminAuditLog.create({
+        data: {
+          adminId,
+          action: AdminAction.SECOND_STEP_RESET_STOPPED,
+          targetType: 'USER',
+          targetId: userId,
+          details: JSON.stringify({ resetId }),
+        },
+      });
+    });
+  }
+
+  // Sends an email the reset cannot go on without. One that is not even
+  // queued undoes the step, and whoever asked tries again.
+  private async emailOrUndo(
+    send: () => Promise<void>,
+    undo: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await this.emailService.failingWhenUnqueued(send);
+    } catch (error: unknown) {
+      // Named, never its message: it may hold the address.
+      this.logger.error(
+        `An email of a second step reset was not queued: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      await undo();
+      throw new ServiceUnavailableException('The email could not be sent');
+    }
+  }
+
+  // Tells the Profiles that sign in with it, where a session may be open.
+  // The email said it already: a notice that fails holds nothing back.
+  private async tellProfiles(
+    profileIds: string[],
+    resetId: string,
+    endsAt: Date,
+  ): Promise<void> {
+    for (const recipientId of profileIds) {
+      await this.notifications
+        .create({
+          recipientId,
+          type: NotificationType.SYSTEM,
+          notice: { key: 'second_step_reset', endsAt },
+          targetType: 'second_step_reset',
+          targetId: resetId,
+        })
+        .catch((error: unknown) =>
+          this.logger.error(
+            `Profile ${recipientId} was not told of a second step reset: ${error instanceof Error ? error.name : 'unknown error'}`,
+          ),
+        );
+    }
+  }
+
+  // The same for a link that never existed, was stopped, was carried out or
+  // ran out of time.
+  private linkInvalid() {
+    return AppException.BadRequest(ErrorCode.SECOND_STEP_RESET_LINK_INVALID);
+  }
+
+  private ended() {
+    return AppException.Conflict(ErrorCode.SECOND_STEP_RESET_ENDED);
+  }
+}

@@ -355,6 +355,51 @@ describe('EmailService', () => {
       },
     );
 
+    it.each([
+      ['asked', undefined, 'Confirm that you want to turn off'],
+      ['waiting', new Date('2027-01-05T10:30:00Z'), 'will be turned off on'],
+    ] as const)(
+      'queues the email of a second step reset %s with its link, never held back',
+      async (step, endsAt, subject) => {
+        await service.sendSecondStepResetEmail(
+          'own-sign-in@example.com',
+          'en',
+          step,
+          'the-token',
+          endsAt,
+        );
+
+        const queued = mockEmailQueue.add.mock.calls.at(-1)?.[1] as {
+          html: string;
+        };
+        expect(queued).toMatchObject({
+          to: 'own-sign-in@example.com',
+          subject: expect.stringContaining(subject),
+          outsideRecipientQuota: true,
+        });
+        expect(queued.html).toContain(
+          '/accounts/two-step-reset?token=the-token"',
+        );
+      },
+    );
+
+    it('answers the email of a second step taken off, without a token, for the caller to keep', () => {
+      mockEmailQueue.add.mockClear();
+      const mail = service.secondStepResetDoneMail(
+        'own-sign-in@example.com',
+        'en',
+      );
+
+      expect(mail).toMatchObject({
+        to: 'own-sign-in@example.com',
+        subject: 'Two-step verification is off on CircleSfera',
+        outsideRecipientQuota: true,
+      });
+      expect(mail.html).toContain('/accounts/login"');
+      expect(mail.html).not.toContain('token=');
+      expect(mockEmailQueue.add).not.toHaveBeenCalled();
+    });
+
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
       await service.sendCompanyDomainCode(

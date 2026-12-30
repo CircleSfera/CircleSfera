@@ -918,6 +918,9 @@
         "AD_REJECTED": "Rejected ad",
         "AD_ACCESS_WITHDRAWN": "Withdrew access to ads",
         "AD_ACCESS_RESTORED": "Gave back access to ads",
+        "SECOND_STEP_RESET_STARTED": "Asked to turn off two steps",
+        "SECOND_STEP_RESET_STOPPED": "Stopped turning off two steps",
+        "SECOND_STEP_RESET_DONE": "Two steps turned off",
         "REFUND_SETTLED": "Recorded a refund",
         "DISPUTE_SETTLED": "Settled a dispute",
         "NEWSLETTER_SENT": "Sent a newsletter",
@@ -2030,6 +2033,47 @@
       }
     },
     "skip_to_content": "Skip to the section",
+    "two_step_reset": {
+      "title": "Two-step verification",
+      "load_error": "The sign-ins could not be loaded. Open the account again.",
+      "on": "on",
+      "off": "off",
+      "start": "Ask to turn it off",
+      "stop": "Stop it",
+      "start_title": "Turn off two-step verification",
+      "start_text": "For someone who lost the app and the recovery codes. We will send a link to {{email}}: the person has 24 hours to confirm it with their password, and it is turned off 72 hours later.",
+      "checks": "What you checked (at least {{min}})",
+      "check": {
+        "DATE_OF_BIRTH": "Date of birth",
+        "ACCOUNT_CREATED": "When they made the account",
+        "RECENT_ACTIVITY": "Last posts, or who they follow",
+        "LAST_PAYMENT": "Last payment"
+      },
+      "note": "How you checked it",
+      "note_placeholder": "For example: said the month the account was made and two people they follow",
+      "no_documents": "Do not ask for identity documents, or copy them here.",
+      "start_confirm": "Send",
+      "started_toast": "Link sent",
+      "start_error": "The link could not be sent",
+      "stopped_toast": "Stopped: two-step verification stays on",
+      "stop_error": "It could not be stopped",
+      "started": "Asked by {{who}} on {{when}}",
+      "state": {
+        "UNCONFIRMED": "Waiting for them to confirm, until {{when}}.",
+        "WAITING": "Confirmed: it will be turned off on {{when}}.",
+        "DONE": "Turned off on {{when}}.",
+        "STOPPED": "Stopped on {{when}}.",
+        "EXPIRED": "Nobody confirmed it in time ({{when}})."
+      },
+      "ended_by": {
+        "LINK": "They stopped it from the email.",
+        "SETTINGS": "They stopped it from their settings.",
+        "STAFF": "Staff stopped it.",
+        "PASSWORD": "They changed the password.",
+        "SECOND_STEP": "They used their app, a code or a passkey.",
+        "NOT_ALLOWED": "The account could no longer do it."
+      }
+    },
     "profile_suspension": {
       "title": "Profiles",
       "active": "Active",

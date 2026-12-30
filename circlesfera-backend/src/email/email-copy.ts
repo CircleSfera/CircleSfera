@@ -4,6 +4,14 @@ import type { Locale } from '@prisma/client';
 // Placeholders are filled by the templates; values from people (names, staff
 // notes, support replies) are HTML-escaped before they are inserted.
 
+interface SecondStepResetText {
+  subject: string;
+  title: string;
+  body: string;
+  button: string;
+  footer: string;
+}
+
 export interface EmailCopy {
   htmlLang: string;
   footer: string;
@@ -69,6 +77,14 @@ export interface EmailCopy {
     body: string;
     button: string;
     footer: string;
+  };
+  // Staff started to take two-step verification off for whoever lost the app
+  // and the codes: to be confirmed from here; confirmed, and when it will be;
+  // and done.
+  secondStepReset: {
+    asked: SecondStepResetText;
+    waiting: SecondStepResetText;
+    done: SecondStepResetText;
   };
   // A link that lets a member of staff enrol the authenticator of their
   // staff access.
@@ -284,6 +300,32 @@ const en: EmailCopy = {
     button: 'Reset my password',
     footer:
       'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+  },
+  secondStepReset: {
+    asked: {
+      subject: 'Confirm that you want to turn off two-step verification',
+      title: 'Turn off two-step verification?',
+      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email.<br><br>If it was you, open the link and confirm with your password. We will turn off two-step verification {wait} hours later.',
+      button: 'Confirm or stop it',
+      footer:
+        'If it was not you, open the link and choose to stop it: no password is needed. If you do nothing, nothing changes: the link expires in {confirm} hours.',
+    },
+    waiting: {
+      subject: 'Two-step verification will be turned off on {when}',
+      title: 'We will turn off two-step verification',
+      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes. We will turn off two-step verification for this email on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only.',
+      button: 'Stop it',
+      footer:
+        'If it was not you, stop it now with the button above. Then reset your password, because someone knows it, and write to support@circlesfera.com. It also stops if you sign in with your app, a recovery code or a passkey.',
+    },
+    done: {
+      subject: 'Two-step verification is off on CircleSfera',
+      title: 'Two-step verification is off',
+      body: 'We turned off two-step verification for this email, as you confirmed. Your old recovery codes no longer work, and we signed out every device that was using this email.<br><br>Sign in with your password and turn it on again in Settings → Security: you will get new codes. Keep them somewhere other than your phone.',
+      button: 'Sign in',
+      footer:
+        'If it was not you, reset your password now from the sign-in page: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+    },
   },
   noticeReceived: {
     subject: 'We received your notice of illegal content',
@@ -509,6 +551,32 @@ const es: EmailCopy = {
     button: 'Restablecer mi contraseña',
     footer:
       'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+  },
+  secondStepReset: {
+    asked: {
+      subject: 'Confirma que quieres desactivar la verificación en dos pasos',
+      title: '¿Desactivar la verificación en dos pasos?',
+      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. Desactivaremos la verificación en dos pasos {wait} horas después.',
+      button: 'Confirmar o detenerlo',
+      footer:
+        'Si no has sido tú, abre el enlace y elige detenerlo: no hace falta la contraseña. Si no haces nada, no cambia nada: el enlace caduca en {confirm} horas.',
+    },
+    waiting: {
+      subject: 'La verificación en dos pasos se desactivará el {when}',
+      title: 'Vamos a desactivar la verificación en dos pasos',
+      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación. Desactivaremos la verificación en dos pasos de este correo el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña.',
+      button: 'Detenerlo',
+      footer:
+        'Si no has sido tú, detenlo ahora con el botón de arriba. Después restablece tu contraseña, porque alguien la sabe, y escribe a support@circlesfera.com. También se detiene si entras con tu app, un código de recuperación o una passkey.',
+    },
+    done: {
+      subject: 'La verificación en dos pasos de CircleSfera está desactivada',
+      title: 'La verificación en dos pasos está desactivada',
+      body: 'Hemos desactivado la verificación en dos pasos de este correo, como confirmaste. Tus códigos de recuperación ya no sirven y hemos cerrado la sesión en todos los dispositivos que usaban este correo.<br><br>Entra con tu contraseña y vuelve a activarla en Ajustes → Seguridad: recibirás códigos nuevos. Guárdalos fuera del teléfono.',
+      button: 'Entrar',
+      footer:
+        'Si no has sido tú, restablece tu contraseña ahora desde la página para entrar: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
   },
   noticeReceived: {
     subject: 'Hemos recibido tu aviso de contenido ilegal',

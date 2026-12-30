@@ -174,6 +174,7 @@ model SignIn {
   passkeyChallenges PasskeyChallenge[]
   refreshTokens     RefreshToken[]
   recoveryCodes     RecoveryCode[]
+  secondStepResets  SecondStepReset[]
 
   @@index([userId])
   @@map("sign_ins")
@@ -195,6 +196,72 @@ model RecoveryCode {
 
   @@unique([signInId, codeHash])
   @@map("recovery_codes")
+}
+
+// What staff checked, by the messages of the person, before they started a
+// reset. Never an identity document: none is asked for nor kept.
+enum SecondStepResetCheck {
+  DATE_OF_BIRTH
+  ACCOUNT_CREATED
+  RECENT_ACTIVITY
+  LAST_PAYMENT
+}
+
+enum SecondStepResetState {
+  // The person has not said yet, from their email, that they want it.
+  UNCONFIRMED
+  // Confirmed: the second step goes off at `endsAt` unless it is stopped.
+  WAITING
+  DONE
+  STOPPED
+  // Nobody confirmed it in time.
+  EXPIRED
+}
+
+// What stopped a reset.
+enum SecondStepResetEnd {
+  LINK
+  SETTINGS
+  STAFF
+  // The password of the sign-in was changed or reset.
+  PASSWORD
+  // Somebody gave the second step right, or came in with a passkey.
+  SECOND_STEP
+  // When its time came it could no longer be done: the account was not in
+  // use, had staff access, or its second step was off already.
+  NOT_ALLOWED
+}
+
+// The way back for whoever lost both the authenticator app and the recovery
+// codes of a sign-in: staff start it, the person confirms it from their email
+// and, after a wait in which many things stop it, the second step goes off.
+// One open at most for each sign-in, by a partial unique index in its
+// migration.
+model SecondStepReset {
+  id          String                 @id @default(uuid())
+  signInId    String
+  state       SecondStepResetState   @default(UNCONFIRMED)
+  checks      SecondStepResetCheck[]
+  // What staff wrote about it, for staff only.
+  note        String
+  startedById String?
+  /// The hash of the token of the emails' link, never the token. None once
+  /// the reset ended: the link then says nothing.
+  tokenHash   String?                @unique
+  // Until when the person may confirm it.
+  confirmBy   DateTime
+  confirmedAt DateTime?
+  endsAt      DateTime?
+  endedAt     DateTime?
+  endedBy     SecondStepResetEnd?
+  createdAt   DateTime               @default(now())
+
+  signIn    SignIn         @relation(fields: [signInId], references: [id], onDelete: Cascade)
+  startedBy AdminIdentity? @relation(fields: [startedById], references: [id], onDelete: SetNull)
+
+  @@index([signInId, createdAt])
+  @@index([state, endsAt])
+  @@map("second_step_resets")
 }
 
 model RefreshToken {
@@ -2736,6 +2803,7 @@ model AdminIdentity {
   staffNotes            StaffNote[]
   blockedLinkDomains    BlockedLinkDomain[]
   illegalContentNotices IllegalContentNotice[]
+  secondStepResets      SecondStepReset[]
 
   @@index([linkedUserId])
   @@index([status])
@@ -3644,6 +3712,11 @@ enum AdminAction {
   // The access of a person to advertising, taken and given back.
   AD_ACCESS_WITHDRAWN
   AD_ACCESS_RESTORED
+  // The second step of a sign-in, taken off for whoever lost it: started and
+  // stopped by staff, and done when its wait was over (by nobody).
+  SECOND_STEP_RESET_STARTED
+  SECOND_STEP_RESET_STOPPED
+  SECOND_STEP_RESET_DONE
   CREATE_AUDIO
   UPDATE_AUDIO
   DELETE_AUDIO

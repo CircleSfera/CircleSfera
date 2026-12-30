@@ -5,7 +5,8 @@ export const PLAINTEXT_IP_RETENTION_DAYS = 90;
 export const STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY = 365;
 // Read in-app notifications.
 export const READ_NOTIFICATION_RETENTION_DAYS = 90;
-// Closed support tickets, resolved appeals and the staff audit log.
+// Closed support tickets, resolved appeals, ended resets of a second step and
+// the staff audit log.
 export const CASE_RECORD_RETENTION_DAYS = 730;
 // Failed data export requests (completed ones expire with their file).
 export const FAILED_EXPORT_RETENTION_DAYS = 7;
@@ -13,6 +14,8 @@ export const FAILED_EXPORT_RETENTION_DAYS = 7;
 export const UNPAID_AD_PAYMENT_RETENTION_DAYS = 30;
 // What a post left to do, once it is done.
 export const SENT_POST_TASK_RETENTION_DAYS = 7;
+// An email written down with what it tells, once handed to the queue.
+export const SENT_EMAIL_TASK_RETENTION_DAYS = 7;
 // Paid promotions whose owner erased the account, once settled: a refund can
 // still fail during this time, and then it is owed again.
 export const SETTLED_PROMOTION_RETENTION_DAYS = 90;

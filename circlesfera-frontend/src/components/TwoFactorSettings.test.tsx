@@ -15,6 +15,7 @@ vi.mock('../services/auth.service', () => ({
     disable2fa: vi.fn(),
     get2faStatus: vi.fn(),
     makeRecoveryCodes: vi.fn(),
+    stopTwoStepReset: vi.fn(),
   },
 }));
 
@@ -93,6 +94,66 @@ describe('TwoFactorSettings', () => {
         qrCodeDataUrl: 'data:image/png;base64,qr',
       },
     } as never);
+  });
+
+  describe('about to be taken off for whoever lost it', () => {
+    const TEXT = en.settings.security['2fa'].reset;
+    const resetIs = (reset: object | null) =>
+      vi.mocked(authApi.get2faStatus).mockResolvedValue({
+        data: { isTwoFactorEnabled: true, recoveryCodesLeft: 3, reset },
+      } as never);
+    const on = () =>
+      mockAuth({
+        ...me,
+        user: { ...me.user, isTwoFactorEnabled: true } as never,
+      });
+    const stop = () => screen.queryByRole('button', { name: TEXT.stop });
+
+    it.each([
+      ['WAITING', TEXT.title, /will be turned off on .*March/],
+      ['UNCONFIRMED', TEXT.asked_title, /nobody confirms it before .*March/],
+    ])('says so while it is %s, and stops it', async (state, title, says) => {
+      on();
+      resetIs({ state, until: '2027-03-04T10:00:00.000Z' });
+      vi.mocked(authApi.stopTwoStepReset).mockResolvedValue({} as never);
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(await screen.findByText(says)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+      resetIs(null);
+      fireEvent.click(stop() as HTMLElement);
+
+      await waitFor(() => expect(stop()).not.toBeInTheDocument());
+      expect(authApi.stopTwoStepReset).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(TEXT.stopped);
+    });
+
+    it('says when there was nothing left to stop, and reads it again', async () => {
+      on();
+      resetIs({ state: 'WAITING', until: '2027-03-04T10:00:00.000Z' });
+      vi.mocked(authApi.stopTwoStepReset).mockRejectedValue({
+        status: 409,
+        data: { errorCode: 'SECOND_STEP_RESET_ENDED' },
+      });
+      renderWithProviders(<TwoFactorSettings />);
+      await screen.findByText(TEXT.title);
+      resetIs(null);
+      fireEvent.click(stop() as HTMLElement);
+
+      await waitFor(() => expect(stop()).not.toBeInTheDocument());
+      expect(toast.error).toHaveBeenCalledWith(
+        en.errors.codes.SECOND_STEP_RESET_ENDED,
+      );
+    });
+
+    it('says nothing while there is none', async () => {
+      on();
+      resetIs(null);
+      renderWithProviders(<TwoFactorSettings />);
+
+      await screen.findByText(/3 unused codes left/);
+      expect(screen.queryByText(TEXT.title)).not.toBeInTheDocument();
+    });
   });
 
   it('uses catalog copy, not English fallbacks as the source of truth', () => {

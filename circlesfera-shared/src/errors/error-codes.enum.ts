@@ -202,6 +202,20 @@ export enum ErrorCode {
   TWO_FACTOR_ALREADY_ON = 'TWO_FACTOR_ALREADY_ON',
   // Too many wrong codes of the second step for the sign-in in a short time.
   TWO_FACTOR_TRIES_SPENT = 'TWO_FACTOR_TRIES_SPENT',
+  // Taking the second step off for whoever lost it. To the person: the link
+  // of its emails was used, stopped, ran out or never existed, one answer to
+  // all; too many wrong passwords; or it ended already.
+  SECOND_STEP_RESET_LINK_INVALID = 'SECOND_STEP_RESET_LINK_INVALID',
+  PASSWORD_TRIES_SPENT = 'PASSWORD_TRIES_SPENT',
+  SECOND_STEP_RESET_ENDED = 'SECOND_STEP_RESET_ENDED',
+  // To staff, why it cannot be started: the second step is off, one is open
+  // already, the person has staff access, the account is not in use, or its
+  // password has to be reset first.
+  SECOND_STEP_RESET_NOT_ON = 'SECOND_STEP_RESET_NOT_ON',
+  SECOND_STEP_RESET_OPEN = 'SECOND_STEP_RESET_OPEN',
+  SECOND_STEP_RESET_STAFF = 'SECOND_STEP_RESET_STAFF',
+  SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
+  SECOND_STEP_RESET_PASSWORD_FIRST = 'SECOND_STEP_RESET_PASSWORD_FIRST',
   // The account is suspended, deactivated or on its way to being deleted:
   // which of them is told when signing in.
   ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',

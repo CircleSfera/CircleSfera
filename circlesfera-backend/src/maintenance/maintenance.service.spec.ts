@@ -88,6 +88,7 @@ describe('MaintenanceService', () => {
     supportTicket: { deleteMany: vi.fn() },
     appeal: { deleteMany: vi.fn() },
     adminAuditLog: { deleteMany: vi.fn() },
+    secondStepReset: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
     adCampaignPayment: { deleteMany: vi.fn() },
     adConsentProof: { deleteMany: vi.fn() },
@@ -1224,6 +1225,7 @@ describe('MaintenanceService', () => {
         'notification',
         'appeal',
         'adminAuditLog',
+        'secondStepReset',
         'dataExportRequest',
         'companyVerification',
         'waitlist',
@@ -1265,6 +1267,18 @@ describe('MaintenanceService', () => {
       });
       expect(mockPrismaService.adminAuditLog.deleteMany).toHaveBeenCalledWith({
         where: { createdAt: { lt: twoYears } },
+      });
+      // Never one that goes on: it has no end.
+      expect(mockPrismaService.secondStepReset.deleteMany).toHaveBeenCalledWith(
+        { where: { endedAt: { lt: twoYears } } },
+      );
+      // An email the queue has already: its row holds the address.
+      expect(mockPrismaService.outboxEvent.deleteMany).toHaveBeenCalledWith({
+        where: {
+          status: 'PUBLISHED',
+          eventName: 'send-transactional-email',
+          publishedAt: { lt: new Date(now.getTime() - 7 * DAY) },
+        },
       });
       expect(
         mockPrismaService.dataExportRequest.deleteMany,

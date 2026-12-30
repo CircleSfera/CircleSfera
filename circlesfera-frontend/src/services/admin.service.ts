@@ -4,6 +4,7 @@ import type {
   HandRefundReason,
   HandRefundWay,
   PromotionRejectionRule,
+  SecondStepResetCheck,
 } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
@@ -24,6 +25,39 @@ export interface EnhancedStats extends AdminStats {
   reportedContentPercent: number;
   activeUsersToday: number;
   recentActivity: AuditLogEntry[];
+}
+
+/** What staff checked before a second step may be taken off, and how. */
+export interface StartTwoStepReset {
+  checks: SecondStepResetCheck[];
+  note: string;
+}
+
+export interface AdminTwoStepReset extends StartTwoStepReset {
+  id: string;
+  state: 'UNCONFIRMED' | 'WAITING' | 'DONE' | 'STOPPED' | 'EXPIRED';
+  createdAt: string;
+  confirmBy: string;
+  endsAt: string | null;
+  endedAt: string | null;
+  endedBy:
+    | 'LINK'
+    | 'SETTINGS'
+    | 'STAFF'
+    | 'PASSWORD'
+    | 'SECOND_STEP'
+    | 'NOT_ALLOWED'
+    | null;
+  startedBy: string | null;
+}
+
+/** A way an account signs in, with the last reset of its second step. */
+export interface AdminSignIn {
+  id: string;
+  email: string;
+  isTwoFactorEnabled: boolean;
+  usernames: string[];
+  reset: AdminTwoStepReset | null;
 }
 
 export interface AuditLogEntry {
@@ -1227,6 +1261,20 @@ export const adminApi = {
 
   addStaffNote: (id: string, body: string) =>
     apiClient.post<StaffNote>(`admin/users/${id}/notes`, { body }),
+
+  // The sign-ins of an account, and the way back for whoever lost the second
+  // step of one: started here, confirmed by the person, done after a wait.
+  getUserSignIns: (id: string) =>
+    apiClient.get<AdminSignIn[]>(`admin/users/${id}/sign-ins`),
+
+  startTwoStepReset: (id: string, signInId: string, body: StartTwoStepReset) =>
+    apiClient.post(
+      `admin/users/${id}/sign-ins/${signInId}/second-step-reset`,
+      body,
+    ),
+
+  stopTwoStepReset: (id: string, resetId: string) =>
+    apiClient.post(`admin/users/${id}/second-step-resets/${resetId}/stop`),
 
   // How many devices the account is signed in on.
   getOpenSessions: (id: string) =>

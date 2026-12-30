@@ -548,6 +548,15 @@
           "use": "Use a recovery code",
           "use_app": "Use the code from the app",
           "invalid": "That recovery code isn't right or was already used. Check it or try another one."
+        },
+        "reset": {
+          "title": "It's about to be turned off",
+          "asked_title": "Someone asked to turn it off",
+          "waiting": "Two-step verification will be turned off on {{when}}, because someone confirmed with your password that they lost the app and the codes. If it wasn't you, stop it and change your password.",
+          "unconfirmed": "Support sent your email a link to turn off two-step verification. If nobody confirms it before {{when}}, nothing changes. If you didn't ask for it, stop it.",
+          "stop": "Stop it",
+          "stopped": "We stopped it. Two-step verification stays on.",
+          "stop_error": "We couldn't stop it. Try again."
         }
       },
       "biometric_desc": "Require Face ID / Touch ID when opening the app",
@@ -1190,6 +1199,7 @@
       "2fa_code": "Two-step verification code",
       "2fa_hint": "Enter the 6-digit code from your authenticator app. Each code works once: if it is refused, wait for the next one.",
       "recovery_hint": "Enter one of the recovery codes you saved. Each one works once.",
+      "recovery_none": "Don't have the codes either? Press \"Contact support\" below and we'll help you sign in.",
       "suspended_compromised": "This profile is paused to protect it, because someone else may have got into it. Write to support to get it back."
     },
     "register": {
@@ -1267,6 +1277,24 @@
       "submit_loading": "Updating...",
       "submit": "Change Password",
       "cancel": "Cancel and back to login"
+    },
+    "two_step_reset": {
+      "confirm_title": "Turn off two-step verification?",
+      "confirm_text": "If you lost your authenticator app and your recovery codes, confirm it with your password. We will turn it off 72 hours later and tell you by email.",
+      "password": "Your password",
+      "confirm": "Confirm",
+      "confirm_stop": "Didn't ask for this? Stop it: no password is needed.",
+      "stop": "Stop it",
+      "waiting_title": "We're going to turn it off",
+      "waiting_text": "Two-step verification will be turned off on {{when}}. From then on you can sign in with your password only.",
+      "waiting_stop": "If you didn't ask for this, or you found the app or a code, stop it.",
+      "stopped_title": "We stopped it",
+      "stopped_text": "Two-step verification stays on. If you didn't ask for this, change your password: someone may know it.",
+      "invalid_title": "This link no longer works",
+      "load_failed_title": "We couldn't open the link",
+      "retry": "Try again",
+      "failed": "We couldn't do it. Try again.",
+      "sign_in": "Go to the sign-in page"
     },
     "captcha_required": "Please complete the security check.",
     "captcha_unavailable": "The security check is not ready yet. Reload the page in a minute.",
@@ -2750,6 +2778,7 @@
     "just_now": "now",
     "view_live": "Watch the live",
     "view_promotions": "See your promotions",
+    "view_security": "Open Security",
     "filters": {
       "label": "Filter activity",
       "all": "All",
@@ -4841,6 +4870,14 @@
       "SIGN_UP_UNDER_AGE": "You can create an account from age {{minAge}}.",
       "VERIFICATION_LINK_INVALID": "This link no longer works. If your email isn't confirmed yet, sign in and ask for another.",
       "RESET_LINK_INVALID": "This link has expired or was already used. Ask for another from the sign-in page.",
+      "SECOND_STEP_RESET_LINK_INVALID": "It was already used or stopped, or it has expired. If you still can't sign in, write to support.",
+      "PASSWORD_TRIES_SPENT": "Too many attempts with the password. Wait 15 minutes and try again.",
+      "SECOND_STEP_RESET_ENDED": "There is nothing left to stop: it was already stopped, or already done.",
+      "SECOND_STEP_RESET_NOT_ON": "This sign-in does not have two-step verification on.",
+      "SECOND_STEP_RESET_OPEN": "This sign-in already has a request open to turn off two-step verification.",
+      "SECOND_STEP_RESET_STAFF": "This person has staff access, so it can't be done from here.",
+      "SECOND_STEP_RESET_ACCOUNT": "The account is banned, suspended or being deleted, so it can't be done now.",
+      "SECOND_STEP_RESET_PASSWORD_FIRST": "This sign-in has to reset its password first.",
       "APPEAL_DECISION_NOT_FOUND": "We couldn't find that decision among yours. Open the appeal from the notice you received.",
       "APPEAL_FORM_EXPIRED": "The time to send this form has passed. Go back, sign in again and send your appeal.",
       "PROFILE_PAUSED_TO_PROTECT": "This profile is paused to protect it, so there is nothing to appeal. Write to support to get it back.",

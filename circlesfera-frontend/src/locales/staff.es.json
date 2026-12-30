@@ -918,6 +918,9 @@
         "AD_REJECTED": "Rechazó anuncio",
         "AD_ACCESS_WITHDRAWN": "Retiró acceso a anuncios",
         "AD_ACCESS_RESTORED": "Devolvió acceso a anuncios",
+        "SECOND_STEP_RESET_STARTED": "Pidió quitar los dos pasos",
+        "SECOND_STEP_RESET_STOPPED": "Detuvo quitar los dos pasos",
+        "SECOND_STEP_RESET_DONE": "Dos pasos desactivados",
         "REFUND_SETTLED": "Anotó una devolución",
         "DISPUTE_SETTLED": "Resolvió una disputa",
         "NEWSLETTER_SENT": "Envió una newsletter",
@@ -2030,6 +2033,47 @@
       }
     },
     "skip_to_content": "Saltar a la sección",
+    "two_step_reset": {
+      "title": "Verificación en dos pasos",
+      "load_error": "No se pudieron cargar los inicios de sesión. Vuelve a abrir la ficha.",
+      "on": "activada",
+      "off": "desactivada",
+      "start": "Pedir desactivarla",
+      "stop": "Detener",
+      "start_title": "Desactivar la verificación en dos pasos",
+      "start_text": "Para quien ha perdido la app y los códigos de recuperación. Enviaremos un enlace a {{email}}: la persona tiene 24 horas para confirmarlo con su contraseña y se desactivará 72 horas después.",
+      "checks": "Qué has comprobado (al menos {{min}})",
+      "check": {
+        "DATE_OF_BIRTH": "Fecha de nacimiento",
+        "ACCOUNT_CREATED": "Cuándo creó la cuenta",
+        "RECENT_ACTIVITY": "Últimas publicaciones o a quién sigue",
+        "LAST_PAYMENT": "Último pago"
+      },
+      "note": "Cómo lo has comprobado",
+      "note_placeholder": "Por ejemplo: dijo el mes en que creó la cuenta y dos personas a las que sigue",
+      "no_documents": "No pidas documentos de identidad ni los copies aquí.",
+      "start_confirm": "Enviar",
+      "started_toast": "Enlace enviado",
+      "start_error": "No se pudo enviar el enlace",
+      "stopped_toast": "Detenido: la verificación en dos pasos sigue activada",
+      "stop_error": "No se pudo detener",
+      "started": "Lo pidió {{who}} el {{when}}",
+      "state": {
+        "UNCONFIRMED": "Pendiente de que lo confirme, hasta el {{when}}.",
+        "WAITING": "Confirmado: se desactivará el {{when}}.",
+        "DONE": "Se desactivó el {{when}}.",
+        "STOPPED": "Se detuvo el {{when}}.",
+        "EXPIRED": "Nadie lo confirmó a tiempo ({{when}})."
+      },
+      "ended_by": {
+        "LINK": "Lo detuvo desde el correo.",
+        "SETTINGS": "Lo detuvo desde sus ajustes.",
+        "STAFF": "Lo detuvo el equipo.",
+        "PASSWORD": "Cambió la contraseña.",
+        "SECOND_STEP": "Usó su app, un código o una passkey.",
+        "NOT_ALLOWED": "La cuenta ya no podía hacerlo."
+      }
+    },
     "profile_suspension": {
       "title": "Perfiles",
       "active": "Activo",

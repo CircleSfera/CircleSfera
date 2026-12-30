@@ -873,6 +873,10 @@ describe('Login Page Integration', () => {
       it('signs in with it in the place of the code of the app, as it is written', async () => {
         const { i18n } = renderWithProviders(<Login />);
         const box = await reachRecovery(i18n!);
+        // Whoever has no codes either is sent to support.
+        expect(
+          screen.getByText(i18n!.t('auth.login.recovery_none')),
+        ).toHaveTextContent(i18n!.t('auth.login.contact_support'));
 
         fireEvent.change(box, { target: { value: 'ABCDE 23456' } });
         // It waits for the button: only the code of the app goes by itself.

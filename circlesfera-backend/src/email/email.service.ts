@@ -304,6 +304,43 @@ export class EmailService {
     );
   }
 
+  // Two-step verification is to be taken off a sign-in whose person lost it:
+  // to be confirmed or, once confirmed, when it will be. The link carries the
+  // token that confirms or stops it. Never held back, as the notice of a
+  // changed password.
+  async sendSecondStepResetEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    step: 'asked' | 'waiting',
+    token: string,
+    endsAt?: Date,
+  ) {
+    const ctx = { locale, frontendUrl: this.frontendUrl() };
+    const url = `${ctx.frontendUrl}/accounts/two-step-reset?token=${token}`;
+    await this.send(
+      email,
+      EmailTemplates.secondStepReset(ctx, step, url, endsAt),
+      undefined,
+      undefined,
+      true,
+    );
+  }
+
+  // It was done. Answered, not sent: the caller keeps it with what it did, so
+  // that it is not lost.
+  secondStepResetDoneMail(
+    email: string,
+    locale: EmailContext['locale'],
+  ): SendMailOptions {
+    const ctx = { locale, frontendUrl: this.frontendUrl() };
+    const { subject, html } = EmailTemplates.secondStepReset(
+      ctx,
+      'done',
+      `${ctx.frontendUrl}/accounts/login`,
+    );
+    return { to: email, subject, html, outsideRecipientQuota: true };
+  }
+
   private async sendSecurityNotice(
     email: string,
     locale: EmailContext['locale'],
