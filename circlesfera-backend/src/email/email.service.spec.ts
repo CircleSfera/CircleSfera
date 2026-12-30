@@ -378,6 +378,7 @@ describe('EmailService', () => {
           subject: expect.stringContaining(subject),
           outsideRecipientQuota: true,
           goesFirst: true,
+          mustLeave: true,
         });
         // Before those that wait already, and found again by its name.
         expect(job).toEqual({ jobId: 'the-job', lifo: true });
@@ -434,17 +435,17 @@ describe('EmailService', () => {
       );
     });
 
-    it('takes an email out of the queue, and lets go one that is leaving', async () => {
+    it('takes an email out of the queue, and says when it is not, for one that is leaving', async () => {
       const remove = vi.fn().mockResolvedValue(undefined);
       mockEmailQueue.getJob.mockResolvedValue({ remove });
-      await service.dropQueuedEmail('the-job');
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
       expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
       expect(remove).toHaveBeenCalledTimes(1);
 
       remove.mockRejectedValue(new Error('locked'));
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(false);
       mockEmailQueue.getJob.mockResolvedValue(undefined);
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
     });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
@@ -1049,6 +1050,15 @@ describe('EmailService', () => {
       }).compile();
       const devService = module.get<EmailService>(EmailService);
 
+      // One that something is done after fails: skipped, it would count as gone.
+      await expect(
+        devService.deliverMail({
+          to: 'must@example.com',
+          subject: 'x',
+          html: 'y',
+          mustLeave: true,
+        }),
+      ).rejects.toThrow('Emails cannot leave');
       await expect(
         devService.deliverMail({
           to: 'x@example.com',

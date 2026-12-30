@@ -37,7 +37,7 @@ describe('Where a queued email is (e2e)', () => {
     {} as never,
     {} as never,
   );
-  const deliver = vi.spyOn(service, 'deliverMail');
+  let deliver = vi.spyOn(service, 'deliverMail');
   const processor = new EmailProcessor(service);
   let worker: Worker<SendMailOptions, void> | undefined;
 
@@ -102,6 +102,38 @@ describe('Where a queued email is (e2e)', () => {
     );
     await rest();
     expect(await stateOf(jobId)).toBe(said);
+  });
+
+  // Queued by a server that could send, taken by one that no longer can.
+  it('is not left where emails cannot leave', async () => {
+    deliver.mockRestore();
+    const mute = new EmailService(
+      { get: () => undefined } as unknown as ConfigService,
+      queue,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await send('no-key');
+    worker = new Worker<SendMailOptions, void>(
+      name,
+      (job, token) =>
+        new EmailProcessor(mute).process(
+          job as Job<SendMailOptions, void, string>,
+          token,
+        ),
+      { connection, concurrency: 1 },
+    );
+    await vi.waitFor(
+      async () =>
+        expect((await queue.getJob('no-key'))?.attemptsMade).toBeGreaterThan(0),
+      { timeout: 10_000 },
+    );
+    await rest();
+    expect(await stateOf('no-key')).not.toBe('left');
+    await service.dropQueuedEmail('no-key');
+    deliver = vi.spyOn(service, 'deliverMail');
   });
 
   it('is unknown when it never reached the queue', async () => {

@@ -122,7 +122,8 @@ export default function TwoStepReset() {
       isLoading={stop.isPending}
       disabled={stop.isPending || confirm.isPending}
       onClick={() => {
-        confirm.reset();
+        // Its error, not what it answered: until this is done it still waits.
+        if (confirm.isError) confirm.reset();
         stop.mutate();
       }}
       className={BUTTON_FIT_WIDE}

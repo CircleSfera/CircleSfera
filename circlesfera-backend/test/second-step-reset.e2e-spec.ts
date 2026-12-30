@@ -62,7 +62,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     failingWhenUnqueued: (act: () => Promise<unknown>) => act(),
     sends: true,
     sendSecondStepResetEmail: vi.fn().mockResolvedValue(undefined),
-    dropQueuedEmail: vi.fn().mockResolvedValue(undefined),
+    dropQueuedEmail: vi.fn().mockResolvedValue(true),
     secondStepResetOutcomeMail: (to: string, _: string, step: string) => ({
       to,
       subject: step,
@@ -697,6 +697,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     await due.run(new Date(Date.now() + HOUR / 12));
     expect(await last()).toMatchObject({ state: 'WAITING' });
 
+    sent.queuedEmailState.mockResolvedValueOnce('unknown');
     await due.run(new Date(Date.now() + HOUR));
     expect(await last()).toMatchObject({
       state: 'UNCONFIRMED',
@@ -750,6 +751,21 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       endedBy: 'NOT_TOLD',
     });
   };
+
+  it('ends when the server went down after its email got to the queue, and says that it was not done', async () => {
+    await start();
+    const token = lastToken();
+    await prisma.secondStepReset.updateMany({
+      where: { signInId },
+      data: { state: 'WAITING', confirmedAt: new Date() },
+    });
+    await due.run(new Date(Date.now() + HOUR));
+
+    await notTold();
+    await expect(resets.confirm(token, PASSWORD)).rejects.toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
+    });
+  });
 
   it('ends when a day after the confirmation its email has not left, and the email leaves no more', async () => {
     const token = await confirmed();
