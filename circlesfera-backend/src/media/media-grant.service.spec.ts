@@ -17,6 +17,9 @@ const FOLDER = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
 const OTHER_FOLDER = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
 const NOW = Date.UTC(2026, 11, 18, 12, 3, 20);
 const MINUTE = 60_000;
+// The one VIEWER had for posts/a.jpg at NOW when grants had one form only.
+const EARLIER_GRANT =
+  'AViu-MTHPtD5-VOy-lYR2V4NGcs1v_VR5-6JW8P8LGxURzM01T6NTHlvmaCWUG1rJDQ3e1-Klur7hH1uBKCsUxFK6-jEzoHldi4BD6a0ga6C';
 
 function grantsWith(secret: string | undefined): MediaGrantService {
   const config = { get: () => secret } as unknown as ConfigService;
@@ -130,6 +133,29 @@ describe('MediaGrantService', () => {
     expect(grants.issue(OTHER_VIEWER, 'posts/a.jpg', NOW)).not.toBe(
       grants.issue(VIEWER, 'posts/a.jpg', NOW),
     );
+  });
+
+  it("marks a team member's grant in a form of its own, which cannot be passed off as the owner's", () => {
+    const member = { ...VIEWER, memberRole: 'EDITOR' as const };
+    const token = grants.issue(member, 'posts/a.jpg', NOW);
+    const raw = Buffer.from(token, 'base64url');
+
+    // The first byte is the form: the owner's is the one there always was.
+    expect(raw[0]).toBe(2);
+    const owners = grants.issue(VIEWER, 'posts/a.jpg', NOW);
+    expect(Buffer.from(owners, 'base64url')[0]).toBe(1);
+    // It reads back to the person alone: their role is looked up at each use.
+    expect(grants.read(token, 'posts/a.jpg', NOW)).toEqual(VIEWER);
+    raw[0] = 1;
+    expect(
+      grants.read(raw.toString('base64url'), 'posts/a.jpg', NOW),
+    ).toBeNull();
+  });
+
+  it('reads a grant given before team members had any', () => {
+    // As this secret signed it, for this viewer and file.
+    expect(grants.read(EARLIER_GRANT, 'posts/a.jpg', NOW)).toEqual(VIEWER);
+    expect(grants.issue(VIEWER, 'posts/a.jpg', NOW)).toBe(EARLIER_GRANT);
   });
 
   it('names nobody in the address', () => {

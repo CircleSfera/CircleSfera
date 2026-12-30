@@ -1,5 +1,10 @@
 import { SetMetadata } from '@nestjs/common';
-import type { ProfileAction } from './profile-actions.js';
+import type { ProfileMemberRole } from '@prisma/client';
+import {
+  isKnownRole,
+  type ProfileAction,
+  roleAllows,
+} from './profile-actions.js';
 
 export const MEMBER_ALLOWED = 'team:memberAllowed';
 
@@ -13,3 +18,17 @@ export type MemberAccess = 'session' | 'browse' | ProfileAction;
 
 export const MemberAllowed = (access: MemberAccess) =>
   SetMetadata(MEMBER_ALLOWED, access);
+
+/**
+ * Whether a role has what opens a route, or a stored file, to a member. Where
+ * nothing opens it, it is closed to every role. A role the table does not
+ * know may only keep and leave its session.
+ */
+export function memberMay(
+  role: ProfileMemberRole,
+  access: MemberAccess | null | undefined,
+): boolean {
+  if (!access) return false;
+  if (access === 'session') return true;
+  return access === 'browse' ? isKnownRole(role) : roleAllows(role, access);
+}

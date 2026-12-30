@@ -1018,6 +1018,9 @@ export class PostsService {
     // to choose is refused before its caption changes.
     let makeCover: (() => void) | undefined;
     const { coverTimeMs, coverImageUrl } = dto;
+    if (coverImageUrl !== undefined) {
+      await this.frameCover.assertImageFor(id, coverImageUrl);
+    }
     const post = recheck
       ? await this.prisma.$transaction(async (tx) => {
           // Held, so the caption it is compared with is the one it replaces,

@@ -71,7 +71,12 @@ describe('VideoProcessor: the cover of a frame', () => {
     postId: 'frame-1',
     post: { profileId: 'p-1' },
   };
-  const storedFiles = { record: vi.fn().mockResolvedValue(undefined) };
+  const storedFiles = {
+    record: vi.fn().mockResolvedValue(undefined),
+    uploaderOf: vi.fn(async (url: string) =>
+      url === media.url ? 'editor' : null,
+    ),
+  };
   const job = (postMediaId?: string) =>
     ({ name: 'cover', data: { postMediaId } }) as unknown as Job<{
       url: string;
@@ -150,10 +155,11 @@ describe('VideoProcessor: the cover of a frame', () => {
       where: { id: 'm-1' },
       data: { thumbnailUrl: 'https://cdn.example.com/cover.jpg' },
     });
-    // The cover belongs to the Profile of the post, recorded before use.
+    // The cover belongs to the Profile of the post, with who uploaded its
+    // video, recorded before use.
     expect(storedFiles.record).toHaveBeenCalledWith(
       ['https://cdn.example.com/cover.jpg'],
-      { profileId: 'p-1' },
+      { profileId: 'p-1', uploadedById: 'editor' },
     );
     expect(storedFiles.record.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.postMedia.updateMany.mock.invocationCallOrder[0],

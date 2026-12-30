@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MEMBER_FILE_ACCESS } from './member-files.js';
 
 // Areas that stay the owner's: direct messages, money, the
 // owner's notices, the account, the company's verification and its
@@ -41,6 +42,29 @@ describe('routes open to team members', () => {
     for (const dir of OWNER_ONLY_DIRS) {
       expect(controllers(join(SRC, dir)).length, dir).toBeGreaterThan(0);
     }
+  });
+
+  // Every file passes through these two, whatever it is of, so they are open
+  // as reading is and the file's own rules (MediaAuthService) decide with the
+  // role: MEMBER_FILE_ACCESS says which areas are closed, those of the
+  // owner's directories above among them.
+  it('of the stored files, the check of a file and the grants to read one: each file is decided for the role', () => {
+    const source = readFileSync(
+      join(SRC, 'media', 'media.controller.ts'),
+      'utf8',
+    );
+    const routes = source.match(/^ {2}@(?:Get|Post|Patch|Delete|Put)\(.*$/gm);
+    expect(routes).toEqual(["  @Get('auth-check')", "  @Post('grants')"]);
+    expect(source.match(/@MemberAllowed\([^)]*\)/g)).toEqual([
+      "@MemberAllowed('browse')",
+      "@MemberAllowed('browse')",
+    ]);
+    // The role reaches the rules in both: from the session, and from who
+    // uses the grant now.
+    expect(source).toContain('req.user?.memberRole');
+    expect(source).toContain('viewer.memberRole');
+    // What belongs to the owner's directories stays closed as a file too.
+    expect(MEMBER_FILE_ACCESS.messages).toBeNull();
   });
 
   it('in the creator tools, only figures open: promotions, revenue and its export stay with the owner', () => {

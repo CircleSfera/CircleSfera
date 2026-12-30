@@ -84,62 +84,58 @@ function isPrivateIpv4(ip: string): boolean {
  * Checks if an IPv6 address falls within any private or reserved range.
  */
 function isPrivateIpv6(ip: string): boolean {
-  const lower = ip.toLowerCase();
+  const groups = ipv6Groups(ip);
+  const startsWith = (...prefix: number[]) =>
+    prefix.every((group, i) => groups[i] === group);
 
-  // Unspecified & loopback
-  if (lower === '::' || lower === '::1' || lower === '0:0:0:0:0:0:0:1') {
-    return true;
-  }
-
-  // IPv4-mapped IPv6 (::ffff:192.0.2.1 or ::ffff:c000:0201)
-  if (lower.startsWith('::ffff:')) {
-    const rest = lower.slice('::ffff:'.length);
-    if (net.isIP(rest) === 4) {
-      return isPrivateIpv4(rest);
-    }
-    // Hex format ::ffff:xxxx:xxxx
-    const parts = rest.split(':');
-    if (parts.length === 2) {
-      const p1 = Number.parseInt(parts[0], 16);
-      const p2 = Number.parseInt(parts[1], 16);
-      if (!Number.isNaN(p1) && !Number.isNaN(p2)) {
-        const extractedIpv4 = `${(p1 >> 8) & 0xff}.${p1 & 0xff}.${(p2 >> 8) & 0xff}.${p2 & 0xff}`;
-        return isPrivateIpv4(extractedIpv4);
-      }
-    }
-    return true;
-  }
-
-  // Unique Local Address (ULA): fc00::/7 (fc00:: to fdff::)
+  // An IPv4 address in its last 32 bits, which is the one reached:
+  // IPv4-mapped (::ffff:0:0/96) and translated by the network (64:ff9b::/96)
   if (
-    /^f[cd][0-9a-f]{2}:/i.test(lower) ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd')
+    startsWith(0, 0, 0, 0, 0, 0xffff) ||
+    startsWith(0x64, 0xff9b, 0, 0, 0, 0)
   ) {
+    return isPrivateIpv4(groupsToIpv4(groups[6], groups[7]));
+  }
+
+  // Everything else outside 2000::/3, the only block given out for hosts on
+  // the internet: unspecified, loopback, IPv4-compatible, a network's own
+  // translation (64:ff9b:1::/48), discard, unique local, link-local,
+  // site-local and multicast
+  if ((groups[0] & 0xe000) !== 0x2000) {
     return true;
   }
 
-  // Link-Local Unicast: fe80::/10 (fe80:: to febf::)
-  if (/^fe[89ab][0-9a-f]:/i.test(lower)) {
-    return true;
-  }
-
-  // Multicast: ff00::/8
-  if (lower.startsWith('ff')) {
-    return true;
-  }
-
-  // Discard prefix (100::/64)
-  if (lower.startsWith('100:')) {
-    return true;
+  // 6to4 (2002::/16): the IPv4 address it is routed to comes after the prefix
+  if (startsWith(0x2002)) {
+    return isPrivateIpv4(groupsToIpv4(groups[1], groups[2]));
   }
 
   // Documentation (2001:db8::/32)
-  if (lower.startsWith('2001:db8:') || lower.startsWith('2001:0db8:')) {
-    return true;
-  }
+  return startsWith(0x2001, 0xdb8);
+}
 
-  return false;
+/**
+ * The eight 16-bit groups of an IPv6 address, whichever way it is written.
+ */
+function ipv6Groups(ip: string): number[] {
+  // The URL parser writes every form the same way: in hexadecimal, with the
+  // longest run of zeros as "::". A zone (%eth0) says nothing of the address.
+  const { hostname } = new URL(`http://[${ip.split('%')[0]}]`);
+  const [before, after] = hostname
+    .slice(1, -1)
+    .split('::')
+    .map((side) => side.split(':').filter(Boolean));
+  const zeros = Array(8 - before.length - (after?.length ?? 0)).fill('0');
+  return [...before, ...zeros, ...(after ?? [])].map((group) =>
+    Number.parseInt(group, 16),
+  );
+}
+
+/**
+ * The dotted-quad IPv4 address two 16-bit groups hold.
+ */
+function groupsToIpv4(high: number, low: number): string {
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
 }
 
 /**

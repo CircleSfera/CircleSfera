@@ -109,8 +109,16 @@ function setup({
     deleteContentFiles: vi.fn().mockResolvedValue([]),
   };
   const storedFiles = { record: vi.fn().mockResolvedValue(undefined) };
+  // Everyone has an account still but the one named so.
+  const prisma = {
+    user: {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+        where.id === 'gone' ? null : { id: where.id },
+      ),
+    },
+  };
   const processor = new VideoProcessor(
-    {} as unknown as PrismaService,
+    prisma as unknown as PrismaService,
     storage ? (store as unknown as StorageProvider) : undefined,
     uploads as unknown as UploadsService,
     storedFiles as unknown as StoredFilesService,
@@ -199,6 +207,7 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
     );
     expect(storedFiles.record).toHaveBeenCalledWith(['/uploads/frame.mp4'], {
       profileId: 'p-1',
+      uploadedById: null,
     });
     expect(uploads.enqueueTranscode).toHaveBeenCalledWith('/uploads/frame.mp4');
     expect(result).toEqual({ url: '/uploads/frame.mp4' });
@@ -207,6 +216,31 @@ describe('VideoProcessor: putting a Frame together from its clips', () => {
     expect(uploads.deleteContentFiles).not.toHaveBeenCalled();
     // The work folder is gone.
     expect(fs.existsSync(tool.workDir)).toBe(false);
+  });
+
+  it('records the Frame with who asked for it, and with nobody when their account is gone or the job names none', async () => {
+    for (const [userId, uploadedById] of [
+      ['editor', 'editor'],
+      ['gone', null],
+      [undefined, null],
+    ] as const) {
+      const { storedFiles, processor } = setup();
+
+      await expect(
+        processor.process(
+          job({
+            profileId: 'p-1',
+            userId,
+            clips: [{ url: CLIP_A, startMs: 0, endMs: 20_000 }],
+          }),
+        ),
+      ).resolves.toEqual({ url: '/uploads/frame.mp4' });
+
+      expect(storedFiles.record).toHaveBeenCalledWith(['/uploads/frame.mp4'], {
+        profileId: 'p-1',
+        uploadedById,
+      });
+    }
   });
 
   it('joins several clips in their order with the layer over the whole length', async () => {

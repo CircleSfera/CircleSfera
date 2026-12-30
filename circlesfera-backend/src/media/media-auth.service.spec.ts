@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ROLE_ACTIONS } from '../team/profile-actions.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
 import {
   canonicalUploadPath,
@@ -60,6 +62,9 @@ describe('MediaAuthService', () => {
     },
     // The clips studio drafts keep in their state.
     $queryRaw: vi.fn(),
+    storedFile: {
+      findFirst: vi.fn(),
+    },
     block: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -67,10 +72,8 @@ describe('MediaAuthService', () => {
     profile: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
-      findFirst: vi.fn(),
     },
     highlight: {
-      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
     // Which highlights hold an ended story: none unless a test says so.
@@ -90,6 +93,31 @@ describe('MediaAuthService', () => {
     },
   };
 
+  // A row of content a test gives without an address names the file the
+  // service looks for: what the test is about is the rest of the row.
+  type Query = {
+    where: { OR?: Array<Record<string, { contains?: string }>> };
+  };
+  const namingWhatIsAsked = (table: {
+    findMany: (query: Query) => Promise<object[]>;
+  }) => ({
+    ...table,
+    findMany: async (query: Query) => {
+      const rows = await table.findMany(query);
+      const [column, sought] = Object.entries(query.where.OR?.[0] ?? {})[0] ?? [
+        '',
+      ];
+      const name = sought?.contains;
+      if (!name) return rows;
+      const address = `/uploads/${name}${name.endsWith('/') ? 'master.m3u8' : ''}`;
+      return rows.map((row) =>
+        Object.keys(row).some((key) => /url$/i.test(key))
+          ? row
+          : { ...row, [column]: address },
+      );
+    },
+  });
+
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -106,8 +134,7 @@ describe('MediaAuthService', () => {
     mockPrismaService.liveStream.findMany.mockResolvedValue([]);
     mockPrismaService.conversation.findMany.mockResolvedValue([]);
     mockPrismaService.$queryRaw.mockResolvedValue([]);
-    mockPrismaService.profile.findFirst.mockResolvedValue(null);
-    mockPrismaService.highlight.findFirst.mockResolvedValue(null);
+    mockPrismaService.storedFile.findFirst.mockResolvedValue(null);
     mockPrismaService.highlight.findMany.mockResolvedValue([]);
     mockPrismaService.block.findMany.mockResolvedValue([]);
     mockPrismaService.highlightStory.findMany.mockResolvedValue([]);
@@ -118,8 +145,27 @@ describe('MediaAuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MediaAuthService,
-        { provide: PrismaService, useValue: mockPrismaService },
+        {
+          provide: PrismaService,
+          useValue: {
+            ...mockPrismaService,
+            postMedia: namingWhatIsAsked(mockPrismaService.postMedia),
+            story: namingWhatIsAsked(mockPrismaService.story),
+            message: namingWhatIsAsked(mockPrismaService.message),
+            comment: namingWhatIsAsked(mockPrismaService.comment),
+            collection: namingWhatIsAsked(mockPrismaService.collection),
+            editProject: namingWhatIsAsked(mockPrismaService.editProject),
+            liveStream: namingWhatIsAsked(mockPrismaService.liveStream),
+          },
+        },
         { provide: StoredFilesService, useValue: mockStoredFiles },
+        {
+          provide: ConfigService,
+          useValue: new Map([
+            ['CORS_ORIGIN', 'https://app.example'],
+            ['BACKEND_URL', 'https://api.example/api/v1'],
+          ]),
+        },
       ],
     }).compile();
 
@@ -881,28 +927,45 @@ describe('MediaAuthService', () => {
       expect(JSON.stringify(call)).toContain('jsonb_path_query_array');
     });
 
-    it('keeps a file public when a Profile shows it as its picture or a highlight as its cover, even if a group or a draft also uses it', async () => {
-      mockPrismaService.conversation.findMany.mockResolvedValue([
-        { id: 'group-1' },
-      ]);
-      mockPrismaService.$queryRaw.mockResolvedValue([
-        { profileId: 'author-1' },
-      ]);
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({ id: 'p' });
+    it.each([
+      ['a Profile shows it as its picture', 'profile', 'avatar'],
+      ['a Profile shows it as its cover', 'profile', 'cover'],
+      ['a highlight shows it as its cover', 'highlight', 'coverUrl'],
+      ['it is a track of the audio library', 'audio', 'url'],
+    ] as const)(
+      'keeps a file public when %s, even if a group or a draft also uses it',
+      async (_what, table, column) => {
+        mockPrismaService.conversation.findMany.mockResolvedValue([
+          { id: 'group-1' },
+        ]);
+        mockPrismaService.$queryRaw.mockResolvedValue([
+          { profileId: 'author-1' },
+        ]);
+        const { findMany } = mockPrismaService[table];
+        for (const host of ['', 'https://app.example', 'http://api.example.']) {
+          findMany.mockResolvedValueOnce([
+            { [column]: `${host}/uploads/me.jpg` },
+          ]);
+          await expect(
+            service.isAccessAllowed('/uploads/me.jpg', null, null),
+          ).resolves.toBe(true);
+        }
+        expect(findMany.mock.calls[0][0].where.OR).toContainEqual({
+          [column]: { contains: 'me.jpg' },
+        });
+        expect(findMany.mock.calls[0][0].select).toMatchObject({
+          [column]: true,
+        });
 
-      await expect(
-        service.isAccessAllowed('/uploads/me.jpg', null, null),
-      ).resolves.toBe(true);
-      expect(
-        mockPrismaService.profile.findFirst.mock.calls[0][0].where.OR,
-      ).toContainEqual({ cover: { contains: 'me.jpg' } });
-
-      mockPrismaService.highlight.findFirst.mockResolvedValueOnce({ id: 'h' });
-      await expect(
-        service.isAccessAllowed('/uploads/me.jpg', null, null),
-      ).resolves.toBe(true);
-      expect(mockPrismaService.participant.findFirst).not.toHaveBeenCalled();
-    });
+        // The address of a file kept somewhere else is no use of this one.
+        findMany.mockResolvedValueOnce([
+          { [column]: 'https://elsewhere.example/uploads/me.jpg' },
+        ]);
+        await expect(
+          service.isAccessAllowed('/uploads/me.jpg', null, null),
+        ).resolves.toBe(false);
+      },
+    );
 
     it('leaves a file a content row names to that row: a group or a draft using it does not make it private', async () => {
       mockPrismaService.postMedia.findMany.mockResolvedValue([
@@ -1012,12 +1075,8 @@ describe('MediaAuthService', () => {
   });
 
   describe('Cross-table match precedence', () => {
-    it('denies when a crafted public post matches the same key as a protected story it does not own', async () => {
-      // An attacker could set their own PUBLIC post's client-controlled url
-      // field to a string that happens to contain a known/leaked protected
-      // story's filename. Both rows share the same `contains` match; the
-      // post alone would allow, but the story correctly denies -- the
-      // combined result must deny.
+    it('denies a file a public post and a story closed to the viewer both name', async () => {
+      // Every row that names the file must let the viewer have it.
       mockPrismaService.postMedia.findMany.mockResolvedValue([
         {
           postId: 'attacker-post',
@@ -1074,6 +1133,186 @@ describe('MediaAuthService', () => {
           'viewer-p',
         ),
       ).toBe(true);
+    });
+  });
+
+  // The query finds the rows that hold the name of a file. Those whose address
+  // is that of the file here decide; the others, only when nothing else is
+  // known to use it.
+  describe('A row that names the file here, or only holds its name', () => {
+    const VIDEO = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
+    const FILE = `/uploads/${VIDEO}.mp4`;
+    const OTHER = '/uploads/0eff3516-d0bc-480f-8de9-33a24b7ded2a';
+    const publicPost = {
+      profileId: 'owner',
+      visibility: 'PUBLIC',
+      moderationStatus: 'VISIBLE',
+      profile: { privacyLevel: 'PUBLIC' },
+    };
+    const HERE = [
+      FILE,
+      `https://app.example${FILE}`,
+      `http://app.example${FILE}`,
+      `https://API.example.:8443${FILE}?v=1`,
+    ];
+    const NOT_HERE = [
+      `https://elsewhere.example${FILE}`,
+      `https://app.example.elsewhere.example${FILE}`,
+      `//elsewhere.example${FILE}`,
+      `https://app.example/copies${FILE}`,
+      `/uploads/copies/${VIDEO}.mp4`,
+      `${FILE}?v=1`,
+    ];
+    // Of something its owner keeps from everyone else.
+    const closed = [
+      ['postMedia', 'url', { post: { ...publicPost, visibility: 'PRIVATE' } }],
+      ['postMedia', 'url', { post: { ...publicPost, deletedAt: LATER } }],
+      [
+        'postMedia',
+        'thumbnailUrl',
+        { post: { ...publicPost, moderationStatus: 'REMOVED' } },
+      ],
+      [
+        'story',
+        'overlayUrl',
+        {
+          id: 's',
+          profileId: 'owner',
+          expiresAt: LATER,
+          isCloseFriendsOnly: true,
+          profile: { privacyLevel: 'PUBLIC' },
+        },
+      ],
+      ['message', 'voiceUrl', { id: 'm', conversationId: 'c' }],
+      [
+        'comment',
+        'voiceUrl',
+        { profileId: 'owner', hiddenByWords: true, post: publicPost },
+      ],
+      ['collection', 'coverUrl', { profileId: 'owner' }],
+      ['editProject', 'mediaUrl', { profileId: 'owner' }],
+      ['liveStream', 'replayUrl', { hostId: 'owner', endedByStaff: false }],
+      ['liveStream', 'replayUrl', { hostId: 'owner', endedByStaff: true }],
+    ] as const;
+    const seenBySomeoneElse = (file = FILE) =>
+      service.isAccessAllowed(file, 'other-u', 'other');
+
+    const isAPicture = (avatar = FILE) =>
+      mockPrismaService.profile.findMany.mockResolvedValue([{ avatar }]);
+
+    it.each(closed)(
+      'keeps the file closed with a row of %s.%s that holds its name in any form, when nothing else uses it',
+      async (table, column, row) => {
+        const { findMany } = mockPrismaService[table];
+        // Removed by moderation, or ended by staff, it is not its owner's.
+        const isTakenDown = /"REMOVED"|"endedByStaff":true/.test(
+          JSON.stringify(row),
+        );
+        for (const address of [...HERE, ...NOT_HERE]) {
+          findMany.mockResolvedValue([{ ...row, [column]: address }]);
+          mockPrismaService.participant.findFirst.mockResolvedValue(null);
+          expect(await seenBySomeoneElse(), address).toBe(false);
+          mockPrismaService.participant.findFirst.mockResolvedValue({
+            id: 'member',
+          });
+          expect(
+            await service.isAccessAllowed(FILE, 'owner-u', 'owner'),
+            address,
+          ).toBe(!isTakenDown);
+        }
+      },
+    );
+
+    it('needs every row that only holds the name to let the viewer have a file nothing else uses', async () => {
+      const [address] = NOT_HERE;
+      mockPrismaService.postMedia.findMany.mockResolvedValue([
+        { url: address, post: { ...publicPost, profileId: 'other' } },
+      ]);
+      expect(await seenBySomeoneElse()).toBe(true);
+      mockPrismaService.collection.findMany.mockResolvedValue([
+        { profileId: 'owner', coverUrl: address },
+      ]);
+      expect(await seenBySomeoneElse()).toBe(false);
+    });
+
+    it.each(closed)(
+      'closes a file shown elsewhere with a row of %s.%s only when it names the file',
+      async (table, column, row) => {
+        isAPicture();
+        mockPrismaService.participant.findFirst.mockResolvedValue(null);
+        const { findMany } = mockPrismaService[table];
+        for (const address of HERE) {
+          findMany.mockResolvedValueOnce([{ ...row, [column]: address }]);
+          expect(await seenBySomeoneElse(), address).toBe(false);
+        }
+        for (const address of NOT_HERE) {
+          findMany.mockResolvedValueOnce([{ ...row, [column]: address }]);
+          expect(await seenBySomeoneElse(), address).toBe(true);
+        }
+        // What the decision reads is asked for.
+        expect(findMany.mock.calls[0][0].select).toMatchObject({
+          [column]: true,
+        });
+      },
+    );
+
+    it.each([
+      ['a group’s photo', 'conversation'],
+      ['a clip of a studio draft', 'draft'],
+    ])(
+      'opens %s with a public post only when the post names the file',
+      async (_what, use) => {
+        if (use === 'draft') {
+          mockPrismaService.$queryRaw.mockResolvedValue([
+            { profileId: 'owner' },
+          ]);
+        } else {
+          mockPrismaService.conversation.findMany.mockResolvedValue([
+            { id: 'c-1' },
+          ]);
+          mockPrismaService.participant.findFirst.mockResolvedValue(null);
+        }
+        const postOf = (url: string) =>
+          mockPrismaService.postMedia.findMany.mockResolvedValueOnce([
+            { url, postId: 'p', post: { ...publicPost, profileId: 'other' } },
+          ]);
+        for (const address of NOT_HERE) {
+          postOf(address);
+          expect(await seenBySomeoneElse(), address).toBe(false);
+        }
+        for (const address of HERE) {
+          postOf(address);
+          expect(await seenBySomeoneElse(), address).toBe(true);
+        }
+      },
+    );
+
+    it('takes for a piece of a video the row that names the video or any piece of it, and no other', async () => {
+      const piece = `/uploads/${VIDEO}/720p_003.ts`;
+      isAPicture(piece);
+      const closedBy = async (url: string) => {
+        mockPrismaService.collection.findMany.mockResolvedValueOnce([
+          { profileId: 'owner', coverUrl: url },
+        ]);
+        return !(await seenBySomeoneElse(piece));
+      };
+      for (const url of [
+        ...HERE,
+        piece,
+        `/uploads/${VIDEO}/master.m3u8`,
+        `https://app.example/uploads/${VIDEO}/thumb.jpg`,
+        `/uploads/${VIDEO}.MOV`,
+      ]) {
+        expect(await closedBy(url), url).toBe(true);
+      }
+      for (const url of [
+        ...NOT_HERE,
+        `https://elsewhere.example${piece}`,
+        `/uploads/${VIDEO}/../${OTHER}.mp4`,
+        `${OTHER}/${VIDEO}.mp4`,
+      ]) {
+        expect(await closedBy(url), url).toBe(false);
+      }
     });
   });
 
@@ -1376,9 +1615,9 @@ describe('MediaAuthService', () => {
       });
 
       it('opens as the cover of a highlight its author shows the viewer, though the story is no longer in it', async () => {
-        const covers = (storyIds: string[]) =>
+        const covers = (storyIds: string[], coverUrl = '/uploads/x.jpg') =>
           mockPrismaService.highlight.findMany.mockResolvedValue([
-            { stories: storyIds.map((storyId) => ({ storyId })) },
+            { coverUrl, stories: storyIds.map((storyId) => ({ storyId })) },
           ]);
         const held = (over = {}) =>
           mockPrismaService.story.findMany
@@ -1394,9 +1633,22 @@ describe('MediaAuthService', () => {
         held();
         expect(await asked('viewer')).toBe(true);
         expect(mockPrismaService.highlight.findMany).toHaveBeenCalledWith({
-          where: { profileId: 'author', coverUrl: '/uploads/x.jpg' },
-          select: { stories: { select: { storyId: true } } },
+          where: {
+            profileId: 'author',
+            coverUrl: { endsWith: '/uploads/x.jpg' },
+          },
+          select: { coverUrl: true, stories: { select: { storyId: true } } },
         });
+
+        // Saved with this server's own host, it is the same file; with
+        // another's, it is not.
+        covers(['in-it'], 'https://app.example/uploads/x.jpg');
+        held();
+        expect(await asked('viewer')).toBe(true);
+        covers(['in-it'], 'https://elsewhere.example/uploads/x.jpg');
+        stories(row());
+        expect(await asked('viewer')).toBe(false);
+        covers(['in-it']);
 
         // One that shows the viewer nothing is not shown to them.
         held({ moderationStatus: 'HIDDEN' });
@@ -1789,14 +2041,15 @@ describe('MediaAuthService', () => {
   });
 
   describe('Live recordings', () => {
+    const folder = '0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
+    const segment = `/uploads/${folder}/720p_001.ts`;
     const replay = (over: Record<string, unknown> = {}) => ({
       hostId: 'host-1',
       endedByStaff: false,
+      hlsUrl: null,
+      replayUrl: `/uploads/${folder}/master.m3u8`,
       ...over,
     });
-    const segment = '/uploads/0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/720p_001.ts';
-
-    const folder = '0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
 
     it.each([
       ['a piece', segment],
@@ -1815,8 +2068,24 @@ describe('MediaAuthService', () => {
             { replayUrl: { contains: `${folder}/` } },
           ]),
         },
-        select: { hostId: true, endedByStaff: true },
+        select: {
+          hlsUrl: true,
+          replayUrl: true,
+          thumbnailUrl: true,
+          hostId: true,
+          endedByStaff: true,
+        },
       });
+      // One kept somewhere else is no recording of this server's: it does not
+      // close a file shown here.
+      mockPrismaService.profile.findMany.mockResolvedValue([{ avatar: file }]);
+      mockPrismaService.liveStream.findMany.mockResolvedValue([
+        replay({
+          endedByStaff: true,
+          replayUrl: `https://elsewhere.example/uploads/${folder}/master.m3u8`,
+        }),
+      ]);
+      expect(await service.isAccessAllowed(file, 'u-2', 'viewer-1')).toBe(true);
     });
 
     it('gives the recording of a broadcast ended by staff to staff who moderate lives only, not even to its host', async () => {
@@ -1842,6 +2111,512 @@ describe('MediaAuthService', () => {
       expect(
         await service.isAccessAllowed(segment, null, null, staffFor('live')),
       ).toBe(false);
+    });
+  });
+
+  // A session acting as SHOP by someone who works on it: the Profile is the
+  // owner's, the person is not.
+  describe('A team member acting as a Profile', () => {
+    const SHOP = 'shop';
+    const FILE = '/uploads/a.jpg';
+    const ENDED = new Date(Date.now() - 3_600_000);
+    type Role = 'ADMINISTRATOR' | 'EDITOR';
+    type Rows = Partial<
+      Record<
+        | 'postMedia'
+        | 'story'
+        | 'comment'
+        | 'message'
+        | 'collection'
+        | 'editProject'
+        | 'liveStream',
+        object[]
+      >
+    >;
+    const rows = (found: Rows) => {
+      for (const [table, list] of Object.entries(found)) {
+        mockPrismaService[table as keyof Rows].findMany.mockResolvedValue(list);
+      }
+    };
+    const post = (over = {}) => ({
+      profileId: SHOP,
+      visibility: 'PUBLIC',
+      moderationStatus: 'VISIBLE',
+      scheduledStatus: 'PUBLISHED',
+      profile: { privacyLevel: 'PUBLIC' },
+      ...over,
+    });
+    const media = (over = {}, url = FILE) => ({
+      url,
+      postId: 'post-1',
+      post: post(over),
+    });
+    const story = (over = {}) => ({
+      id: 'story-1',
+      url: FILE,
+      expiresAt: LATER,
+      profileId: SHOP,
+      isCloseFriendsOnly: false,
+      moderationStatus: 'VISIBLE',
+      scheduledStatus: 'PUBLISHED',
+      profile: { privacyLevel: 'PUBLIC' },
+      ...over,
+    });
+    const comment = (over = {}) => ({
+      id: 'comment-1',
+      url: FILE,
+      profileId: 'someone',
+      moderationStatus: 'VISIBLE',
+      parent: null,
+      post: post(),
+      ...over,
+    });
+    const message = { id: 'm-1', conversationId: 'c-1', senderId: SHOP };
+    const recording = { hostId: SHOP, endedByStaff: false };
+
+    const asked = (role: Role | null, file = FILE, staff = false) =>
+      service.isAccessAllowed(
+        file,
+        role ? 'member' : 'owner',
+        SHOP,
+        async () => staff,
+        role,
+      );
+    // What the owner, an administrator and an editor get.
+    const allThree = async (file = FILE) => [
+      await asked(null, file),
+      await asked('ADMINISTRATOR', file),
+      await asked('EDITOR', file),
+    ];
+
+    beforeEach(() => {
+      mockPrismaService.participant.findFirst.mockResolvedValue({ id: 'p-1' });
+      mockPrismaService.follow.findUnique.mockResolvedValue(null);
+    });
+
+    // Runs with what an editor may do changed, as another role would have it.
+    const withActions = async (
+      actions: (typeof ROLE_ACTIONS)['EDITOR'],
+      run: () => Promise<void>,
+    ) => {
+      const before = ROLE_ACTIONS.EDITOR;
+      ROLE_ACTIONS.EDITOR = actions;
+      try {
+        await run();
+      } finally {
+        ROLE_ACTIONS.EDITOR = before;
+      }
+    };
+
+    const SHOWN: Array<[string, Rows]> = [
+      [
+        'a post of someone else',
+        { postMedia: [media({ profileId: 'other' })] },
+      ],
+      ['a post of the Profile', { postMedia: [media()] }],
+      [
+        'a post of the Profile for nobody else',
+        { postMedia: [media({ visibility: 'PRIVATE' })] },
+      ],
+      ['a story running', { story: [story({ isCloseFriendsOnly: true })] }],
+      ['a comment', { comment: [comment()] }],
+    ];
+    const AUTHOR_ONLY: Array<[string, Rows]> = [
+      ['an archived post', { postMedia: [media({ archivedAt: ENDED })] }],
+      ['a deleted post', { postMedia: [media({ deletedAt: ENDED })] }],
+      [
+        'a scheduled post',
+        { postMedia: [media({ scheduledStatus: 'SCHEDULED' })] },
+      ],
+      [
+        'a post hidden by moderation',
+        { postMedia: [media({ moderationStatus: 'HIDDEN' })] },
+      ],
+      ['a story that ended', { story: [story({ expiresAt: ENDED })] }],
+      ['a deleted story', { story: [story({ deletedAt: ENDED })] }],
+      [
+        'a scheduled story',
+        { story: [story({ scheduledStatus: 'SCHEDULED' })] },
+      ],
+      [
+        'a story hidden by moderation',
+        { story: [story({ moderationStatus: 'HIDDEN' })] },
+      ],
+      [
+        'a comment on an archived post',
+        { comment: [comment({ post: post({ archivedAt: ENDED }) })] },
+      ],
+      [
+        'a comment of theirs hidden by moderation',
+        {
+          comment: [comment({ profileId: SHOP, moderationStatus: 'HIDDEN' })],
+        },
+      ],
+      [
+        'a reply of theirs under a hidden comment',
+        {
+          comment: [
+            comment({
+              profileId: SHOP,
+              parent: { profileId: 'x', moderationStatus: 'HIDDEN' },
+            }),
+          ],
+        },
+      ],
+    ];
+    const HELD: Array<[string, Rows]> = [
+      ['a comment kept back', { comment: [comment({ hiddenByWords: true })] }],
+      [
+        'a comment waiting for approval',
+        { comment: [comment({ awaitingApproval: true })] },
+      ],
+    ];
+
+    it.each([...SHOWN, ...AUTHOR_ONLY, ...HELD])(
+      'has the files of %s, as its owner',
+      async (_what, found) => {
+        rows(found);
+        expect(await allThree()).toEqual([true, true, true]);
+      },
+    );
+
+    it.each(SHOWN)(
+      'has the files of %s whatever the actions of their role',
+      async (_what, found) => {
+        rows(found);
+        await withActions([], async () => {
+          expect(await asked('EDITOR')).toBe(true);
+        });
+      },
+    );
+
+    it.each(AUTHOR_ONLY)(
+      'has the files of %s only with a role that manages the content',
+      async (_what, found) => {
+        rows(found);
+        await withActions(['comments.answer', 'analytics.read'], async () => {
+          expect(await asked('EDITOR')).toBe(false);
+          expect(await asked(null)).toBe(true);
+        });
+      },
+    );
+
+    it.each(HELD)(
+      'has the files of %s only with a role that answers comments',
+      async (_what, found) => {
+        rows(found);
+        await withActions(['content.manage'], async () => {
+          expect(await asked('EDITOR')).toBe(false);
+        });
+      },
+    );
+
+    it('has the file of a story that ended while a highlight of the Profile holds it, whatever their role', async () => {
+      rows({ story: [story({ expiresAt: ENDED })] });
+      mockPrismaService.highlightStory.findMany.mockResolvedValue([
+        { storyId: 'story-1', highlight: { profileId: SHOP } },
+      ]);
+      await withActions([], async () => {
+        expect(await asked('EDITOR')).toBe(true);
+      });
+    });
+
+    it('is told of a detached file as the Profile only with a role that manages the content', async () => {
+      await asked('EDITOR');
+      expect(mockStoredFiles.areReadableBy).toHaveBeenLastCalledWith(
+        [FILE],
+        SHOP,
+      );
+      await withActions([], async () => {
+        await asked('EDITOR');
+      });
+      expect(mockStoredFiles.areReadableBy).toHaveBeenLastCalledWith(
+        [FILE],
+        null,
+      );
+    });
+
+    it('has nothing of others the Profile does not see', async () => {
+      const blocked = () =>
+        mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+      for (const [found, before] of [
+        [{ postMedia: [media({ profileId: 'other', visibility: 'PRIVATE' })] }],
+        [{ postMedia: [media({ profileId: 'other', archivedAt: ENDED })] }],
+        [{ postMedia: [media({ profileId: 'other' })] }, blocked],
+        [
+          {
+            postMedia: [],
+            story: [story({ profileId: 'other', expiresAt: ENDED })],
+          },
+        ],
+        [
+          {
+            story: [story({ profileId: 'other', isCloseFriendsOnly: true })],
+          },
+        ],
+      ] as Array<[Rows, (() => void)?]>) {
+        rows(found);
+        before?.();
+        expect(await asked('ADMINISTRATOR')).toBe(false);
+      }
+    });
+
+    it.each([
+      ['a message or a voice note', { message: [message] }],
+      ['the cover of a collection', { collection: [{ profileId: SHOP }] }],
+      ['the media of a studio draft', { editProject: [{ profileId: SHOP }] }],
+      ['a recording not shared', { liveStream: [recording] }],
+    ] as Array<[string, Rows]>)(
+      'has no file of %s, whatever their role, and its owner does',
+      async (_what, found) => {
+        rows(found);
+        expect(await allThree()).toEqual([true, false, false]);
+      },
+    );
+
+    it("has neither a group's photo nor a clip of a studio draft, which its owner has", async () => {
+      // Uploaded by them for the Profile: only its use closes it.
+      mockPrismaService.storedFile.findFirst.mockResolvedValue({ key: FILE });
+      mockPrismaService.conversation.findMany.mockResolvedValue([
+        { id: 'c-1' },
+      ]);
+      expect(await allThree()).toEqual([true, false, false]);
+
+      mockPrismaService.conversation.findMany.mockResolvedValue([]);
+      mockPrismaService.$queryRaw.mockResolvedValue([{ profileId: SHOP }]);
+      expect(await allThree()).toEqual([true, false, false]);
+    });
+
+    it('has no export, as nobody has', async () => {
+      expect(await allThree('/uploads/exports/a.zip')).toEqual([
+        false,
+        false,
+        false,
+      ]);
+    });
+
+    it.each([
+      ['profile', 'avatar'],
+      ['profile', 'coverThumbnailUrl'],
+      ['highlight', 'coverUrl'],
+      ['audio', 'url'],
+      ['audio', 'thumbnailUrl'],
+    ] as const)(
+      'has a picture, a cover or the music shown to all, by its own address: %s.%s',
+      async (table, column) => {
+        const { findMany } = mockPrismaService[table];
+        for (const host of ['', 'https://app.example', 'http://api.example.']) {
+          findMany.mockResolvedValue([{ [column]: host + FILE }]);
+          expect(await allThree()).toEqual([true, true, true]);
+        }
+        expect(findMany.mock.lastCall?.[0].select).toMatchObject({
+          [column]: true,
+        });
+        findMany.mockResolvedValue([
+          { [column]: `https://elsewhere.example${FILE}` },
+        ]);
+        expect(await allThree()).toEqual([true, false, false]);
+      },
+    );
+
+    it('has a song of the audio library a draft starts with or plays, as anyone, and may use it', async () => {
+      const song = [{ url: `https://app.example${FILE}` }];
+      mockPrismaService.audio.findMany.mockResolvedValue(song);
+      rows({
+        editProject: [{ profileId: 'other', mediaUrl: song[0].url }],
+      });
+      mockPrismaService.$queryRaw.mockResolvedValue([{ profileId: 'other' }]);
+      expect(await allThree()).toEqual([true, true, true]);
+      expect(
+        await service.mayMemberUse(song[0].url, {
+          userId: 'member',
+          profileId: SHOP,
+          memberRole: 'EDITOR',
+        }),
+      ).toBe(true);
+    });
+
+    it('has the file of a post kept with a host of this server, never with another', async () => {
+      // A draft names it too: only a use shown to them opens it.
+      const draft = { editProject: [{ profileId: SHOP }] };
+      for (const host of ['https://app.example', 'https://api.example']) {
+        rows({ ...draft, postMedia: [media({}, `${host}${FILE}`)] });
+        expect(await allThree()).toEqual([true, true, true]);
+      }
+      for (const host of ['https://elsewhere.example', '//elsewhere.example']) {
+        rows({ ...draft, postMedia: [media({}, `${host}${FILE}`)] });
+        expect(await allThree()).toEqual([true, false, false]);
+      }
+      // Nor with one alone, though they uploaded the file themselves.
+      rows({ editProject: [] });
+      mockPrismaService.storedFile.findFirst.mockResolvedValue({ key: FILE });
+      expect(await allThree()).toEqual([true, false, false]);
+    });
+
+    it('may make something only of a file they may open, however its address is written', async () => {
+      const member = {
+        userId: 'member',
+        profileId: SHOP,
+        memberRole: 'EDITOR' as const,
+      };
+      const written = [FILE, `https://app.example${FILE}?v=1`];
+      const mayUse = (address: string) => service.mayMemberUse(address, member);
+
+      for (const address of written) {
+        rows({ postMedia: [media()], message: [] });
+        expect(await mayUse(address)).toBe(true);
+        rows({ postMedia: [], message: [message] });
+        expect(await mayUse(address)).toBe(false);
+      }
+      expect(await mayUse('/uploads/exports/a.zip')).toBe(false);
+      expect(await mayUse('/uploads/a%2F%2Fb.jpg')).toBe(false);
+      // No file of this server.
+      expect(await mayUse(`https://elsewhere.example${FILE}`)).toBe(true);
+    });
+
+    it('is refused a file nothing is known to show, which another session has', async () => {
+      expect(await allThree()).toEqual([true, false, false]);
+    });
+
+    it('has what they uploaded for the Profile and nothing uses yet, never what the owner did', async () => {
+      mockPrismaService.storedFile.findFirst.mockResolvedValue({ key: FILE });
+      expect(await asked('EDITOR')).toBe(true);
+      expect(mockPrismaService.storedFile.findFirst).toHaveBeenLastCalledWith({
+        where: {
+          key: { in: [FILE] },
+          profileId: SHOP,
+          // Left by a deletion, nothing says what it was of.
+          detachedAt: null,
+          // Theirs only: another's, or nobody's, could be a message's.
+          uploadedById: 'member',
+        },
+        select: { key: true },
+      });
+
+      await withActions(['comments.answer'], async () => {
+        expect(await asked('EDITOR')).toBe(false);
+      });
+      expect(
+        await service.isAccessAllowed(FILE, null, SHOP, undefined, 'EDITOR'),
+      ).toBe(false);
+    });
+
+    it('is refused everything with a role that is not foreseen', async () => {
+      rows({ postMedia: [media()] });
+      expect(await asked('GUEST' as Role)).toBe(false);
+      expect(mockPrismaService.postMedia.findMany).not.toHaveBeenCalled();
+    });
+
+    describe('a file several rows name', () => {
+      const aside: Array<[string, Rows]> = [
+        ['the cover of a collection', { collection: [{ profileId: SHOP }] }],
+        ['the media of a studio draft', { editProject: [{ profileId: SHOP }] }],
+      ];
+
+      it.each(aside)(
+        'opens with a post, a story, a comment or an archived post, though it is also %s',
+        async (_what, closed) => {
+          for (const open of [
+            { postMedia: [media({ profileId: 'other' })] },
+            { postMedia: [media({ archivedAt: ENDED })] },
+            { postMedia: [], story: [story()] },
+            { story: [], comment: [comment()] },
+          ] as Rows[]) {
+            rows({ ...closed, ...open });
+            expect(await allThree()).toEqual([true, true, true]);
+          }
+        },
+      );
+
+      it.each(aside)(
+        'opens as the picture of a Profile, though it is also %s',
+        async (_what, closed) => {
+          rows(closed);
+          mockPrismaService.profile.findMany.mockResolvedValue([
+            { avatar: FILE },
+          ]);
+          expect(await allThree()).toEqual([true, true, true]);
+        },
+      );
+
+      it.each(aside)(
+        'stays closed when it is %s and the address of a post only holds its name',
+        async (_what, closed) => {
+          rows({
+            ...closed,
+            postMedia: [
+              media({ profileId: 'other' }, `https://elsewhere.example${FILE}`),
+            ],
+          });
+          expect(await allThree()).toEqual([true, false, false]);
+        },
+      );
+
+      it.each(aside)(
+        'stays closed when it is %s and the other row is not for them',
+        async (_what, closed) => {
+          rows({
+            ...closed,
+            postMedia: [media({ profileId: 'other', visibility: 'PRIVATE' })],
+          });
+          expect(await allThree()).toEqual([false, false, false]);
+
+          rows({ postMedia: [media({ moderationStatus: 'HIDDEN' })] });
+          await withActions([], async () => {
+            expect(await asked('EDITOR')).toBe(false);
+          });
+        },
+      );
+
+      it.each([
+        ['a message', { message: [message] }],
+        ['a recording not shared', { liveStream: [recording] }],
+      ] as Array<[string, Rows]>)(
+        'never opens one of %s, though a post they could have published names it',
+        async (_what, closed) => {
+          rows({ ...closed, postMedia: [media()] });
+          mockPrismaService.profile.findMany.mockResolvedValue([
+            { avatar: FILE },
+          ]);
+          expect(await allThree()).toEqual([true, false, false]);
+        },
+      );
+
+      it('never opens a story of the Profile that ended by a draft that names it too', async () => {
+        rows({
+          story: [story({ expiresAt: ENDED })],
+          editProject: [{ profileId: SHOP }],
+        });
+        await withActions([], async () => {
+          expect(await asked('EDITOR')).toBe(false);
+        });
+        expect(await asked('EDITOR')).toBe(true);
+      });
+    });
+
+    it('opens the pieces of a video with the row that names its video or its stream', async () => {
+      const video = '3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d';
+      const piece = `/uploads/${video}/720p_003.ts`;
+      for (const url of [
+        `/uploads/${video}.mp4`,
+        `/uploads/${video}/master.m3u8`,
+      ]) {
+        rows({ postMedia: [media({}, url)] });
+        expect(await asked('EDITOR', piece)).toBe(true);
+      }
+      rows({ postMedia: [media({}, `https://elsewhere.example${piece}`)] });
+      expect(await asked('EDITOR', piece)).toBe(false);
+      rows({ postMedia: [{ ...media(), url: null }] });
+      expect(await asked('EDITOR', piece)).toBe(false);
+    });
+
+    it('leaves staff what they saw, with no role of a member', async () => {
+      rows({ postMedia: [media({ moderationStatus: 'REMOVED' })] });
+      expect(await allThree()).toEqual([false, false, false]);
+      const staff = async () => true;
+      expect(await service.isAccessAllowed(FILE, null, null, staff)).toBe(true);
+      rows({ postMedia: [media({ moderationStatus: 'HIDDEN' })] });
+      expect(await service.isAccessAllowed(FILE, null, null, staff)).toBe(true);
     });
   });
 });

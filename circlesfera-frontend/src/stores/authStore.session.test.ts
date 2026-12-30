@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
+import { forgetBrowserPush } from '../utils/pushServiceWorker';
 import { useTabLeftBehind } from '../utils/sharedSession';
 import { useAuthStore } from './authStore';
+
+vi.mock('../utils/pushServiceWorker', () => ({
+  forgetBrowserPush: vi.fn(async () => true),
+}));
 
 // Signing out loads the app again, which jsdom cannot do.
 const originalLocation = window.location;
@@ -46,6 +51,9 @@ describe('authStore session check', () => {
 
     expect(profileApi.getMyProfile).not.toHaveBeenCalled();
     expect(useAuthStore.getState().isSessionChecked).toBe(true);
+    // With nobody signed in the browser shows no one's notices; there is no
+    // session to tell the server with.
+    expect(vi.mocked(forgetBrowserPush).mock.calls).toEqual([[false]]);
   });
 
   it('refreshes a remembered session with the current profile', async () => {
@@ -62,6 +70,7 @@ describe('authStore session check', () => {
       isCheckingSession: false,
       profile: { id: 'p1' },
     });
+    expect(forgetBrowserPush).not.toHaveBeenCalled();
   });
 
   it('checks once even when asked several times at once', async () => {
@@ -92,6 +101,7 @@ describe('authStore session check', () => {
       profile: null,
       isSessionChecked: true,
     });
+    expect(vi.mocked(forgetBrowserPush).mock.calls).toEqual([[false]]);
   });
 
   it.each([
@@ -418,6 +428,6 @@ describe('authStore session check', () => {
     await vi.waitFor(() =>
       expect(useAuthStore.getState().isAuthenticated).toBe(false),
     );
-    expect(authApi.logout).toHaveBeenCalled();
+    await vi.waitFor(() => expect(authApi.logout).toHaveBeenCalled());
   });
 });

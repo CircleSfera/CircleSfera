@@ -20,6 +20,12 @@ describe('scrubUrl', () => {
     );
   });
 
+  it('redacts the address of a push subscription', () => {
+    expect(
+      scrubUrl('/push/unsubscribe?endpoint=https%3A%2F%2Fpush%2Fabc'),
+    ).toBe('/push/unsubscribe?endpoint=[REDACTED]');
+  });
+
   it('keeps the fragment and URLs without a query', () => {
     expect(scrubUrl('/p/1?token=a#comments')).toBe(
       '/p/1?token=[REDACTED]#comments',

@@ -133,6 +133,7 @@ describe('PostsService', () => {
     choose: vi.fn(async () => mockMakeCover),
     chooseImage: vi.fn(),
     assertImage: vi.fn(),
+    assertImageFor: vi.fn(),
   };
   const mockEventEmitter = { emit: vi.fn() };
   const mockStudioTemplates = {
@@ -2781,8 +2782,15 @@ describe('PostsService', () => {
       expect(order).toEqual(['cover', 'caption', 'written', 'image asked for']);
     });
 
-    it('chooses an image as the cover of a frame before changing its caption', async () => {
+    it('chooses an image as the cover of a frame before changing its caption, asked about before the transaction opens', async () => {
       const order: string[] = [];
+      mockFrameCover.assertImageFor.mockImplementationOnce(async () => {
+        order.push('asked');
+      });
+      mockPrismaService.$transaction.mockImplementationOnce(async (work) => {
+        order.push('opened');
+        return work(mockPrismaService);
+      });
       mockFrameCover.chooseImage.mockImplementationOnce(async () => {
         order.push('cover');
       });
@@ -2801,12 +2809,16 @@ describe('PostsService', () => {
         '/uploads/cover.webp',
         mockPrismaService,
       );
+      expect(mockFrameCover.assertImageFor).toHaveBeenCalledWith(
+        'frame-1',
+        '/uploads/cover.webp',
+      );
       expect(mockFrameCover.choose).not.toHaveBeenCalled();
-      expect(order).toEqual(['cover', 'caption']);
+      expect(order).toEqual(['asked', 'opened', 'cover', 'caption']);
     });
 
     it('leaves the caption alone when the cover image is refused', async () => {
-      mockFrameCover.chooseImage.mockRejectedValueOnce(
+      mockFrameCover.assertImageFor.mockRejectedValueOnce(
         new Error('FRAME_COVER_IMAGE_INVALID'),
       );
 

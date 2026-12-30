@@ -198,8 +198,10 @@ describe.skipIf(!hasFfmpeg)(
       expect(layered.g).toBeGreaterThan(200);
       expect(layered.r).toBeLessThan(60);
 
+      // The job names nobody: the Frame is the Profile's, with no uploader.
       expect(storedFiles.record).toHaveBeenCalledWith([url], {
         profileId: 'p-1',
+        uploadedById: null,
       });
       expect(uploads.enqueueTranscode).toHaveBeenCalledWith(url);
       // The clips and the layer are kept for the editor.

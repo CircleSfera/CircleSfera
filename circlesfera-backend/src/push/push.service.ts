@@ -1,11 +1,27 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as webpush from 'web-push';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApnsSender } from './apns.sender.js';
 import type { SubscribePushDto } from './dto/subscribe.dto.js';
 import type { SubscribeNativeDto } from './dto/subscribe-native.dto.js';
+import {
+  maySavePushEndpoint,
+  pushHost,
+  sendToBrowser,
+} from './push-endpoint.js';
 import { PUSH_GROUP_COLUMN, type PushGroup } from './push-groups.js';
+
+const endpointRefused = () =>
+  new BadRequestException('PUSH_ENDPOINT_NOT_ALLOWED');
+
+const isTaken = (error: unknown) =>
+  (error as { code?: string }).code === 'P2002';
 
 @Injectable()
 export class PushService {
@@ -30,21 +46,28 @@ export class PushService {
     }
   }
 
+  // A browser that was someone else's becomes this person's (a shared
+  // computer): it shows it is that browser by its keys, which stay the same
+  // for as long as the address does. The address alone moves nothing.
   async subscribe(userId: string, dto: SubscribePushDto) {
-    return this.prisma.pushSubscription.upsert({
-      where: { endpoint: dto.endpoint },
-      create: {
-        userId,
-        endpoint: dto.endpoint,
-        p256dh: dto.keys.p256dh,
-        auth: dto.keys.auth,
-      },
-      update: {
-        userId, // Re-bind if endpoint exists but belongs to another session
-        p256dh: dto.keys.p256dh,
-        auth: dto.keys.auth,
-      },
-    });
+    const { endpoint } = dto;
+    if (!(await maySavePushEndpoint(endpoint))) throw endpointRefused();
+    const { p256dh, auth } = dto.keys;
+    const save = () =>
+      this.prisma.pushSubscription.upsert({
+        where: { endpoint, OR: [{ userId }, { p256dh, auth }] },
+        create: { userId, endpoint, p256dh, auth },
+        update: { userId, p256dh, auth },
+      });
+    try {
+      // The same browser may be saving it at the same moment: looked at again.
+      return await save().catch((error) => {
+        if (!isTaken(error)) throw error;
+        return save();
+      });
+    } catch (error) {
+      throw isTaken(error) ? endpointRefused() : error;
+    }
   }
 
   // A person takes one of their own devices off; nobody else's.
@@ -105,31 +128,27 @@ export class PushService {
 
     const results = await Promise.allSettled(
       subscriptions.map(async (sub) => {
-        try {
-          await webpush.sendNotification(
-            {
-              endpoint: sub.endpoint,
-              keys: {
-                p256dh: sub.p256dh,
-                auth: sub.auth,
-              },
+        // Only the host is written to the log, and of an error what it says.
+        const host = pushHost(sub.endpoint);
+        const stands = await sendToBrowser(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.p256dh,
+              auth: sub.auth,
             },
-            JSON.stringify(payload),
-          );
-        } catch (error: unknown) {
-          // If subscription is expired or invalid, remove it
-          const statusCode = (error as { statusCode?: number }).statusCode;
-          if (statusCode === 404 || statusCode === 410) {
-            await this.prisma.pushSubscription.deleteMany({
-              where: { endpoint: sub.endpoint },
-            });
-            this.logger.log(
-              `Removed expired push subscription: ${sub.endpoint}`,
-            );
-          } else {
-            this.logger.error(`Failed to send push to ${sub.endpoint}`, error);
-          }
-        }
+          },
+          JSON.stringify(payload),
+        ).catch((error: Error) => {
+          // It stays: what failed may pass.
+          this.logger.error(`Failed to send push to ${host}: ${error.message}`);
+          return true;
+        });
+        if (stands) return;
+        await this.prisma.pushSubscription.deleteMany({
+          where: { endpoint: sub.endpoint },
+        });
+        this.logger.log(`Removed a push subscription of ${host}`);
       }),
     );
 

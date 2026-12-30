@@ -106,6 +106,31 @@ describe('ssrf.util', () => {
         expect(isPrivateIp('::ffff:8.8.8.8')).toBe(false);
       });
 
+      it.each([
+        ['IPv4-mapped, written in full', '0:0:0:0:0:ffff:7f00:1'],
+        ['translated by the network (64:ff9b::/96)', '64:ff9b::10.0.0.5'],
+        ['translated, in hexadecimal', '64:ff9b::a00:5'],
+        ['translated within a network (64:ff9b:1::/48)', '64:ff9b:1::808:808'],
+        ['6to4 (2002::/16)', '2002:a00:5::1'],
+        ['IPv4-compatible (::/96)', '::10.0.0.5'],
+        ['IPv4-compatible with a public one', '::8.8.8.8'],
+        ['site-local (fec0::/10)', 'fec0::1'],
+        ['the end of site-local', 'feff:ffff::1'],
+        ['link-local with its zone', 'fe80::1%eth0'],
+        ['documentation (2001:db8::/32)', '2001:db8::1'],
+        ['discard (100::/64)', '100::1'],
+      ])('blocks %s', (_what, ip) => {
+        expect(isPrivateIp(ip)).toBe(true);
+      });
+
+      it.each([
+        ['translated by the network (64:ff9b::/96)', '64:ff9b::8.8.8.8'],
+        ['translated, in hexadecimal', '64:ff9b::808:808'],
+        ['6to4 (2002::/16)', '2002:808:808::1'],
+      ])('allows a public IPv4 address %s', (_what, ip) => {
+        expect(isPrivateIp(ip)).toBe(false);
+      });
+
       it('allows legitimate public IPv6 addresses', () => {
         expect(isPrivateIp('2606:4700:4700::1111')).toBe(false); // Cloudflare DNS IPv6
         expect(isPrivateIp('2001:4860:4860::8888')).toBe(false); // Google DNS IPv6

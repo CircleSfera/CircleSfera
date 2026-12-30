@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import type { Queue } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,8 +14,13 @@ import { QUEUE_NAMES } from '../src/common/constants/queue-policy.constants.js';
 import { ffprobe, runFfmpeg } from '../src/common/media/ffmpeg-runner.js';
 import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { STORAGE_PROVIDER } from '../src/uploads/interfaces/storage-provider.interface.js';
+import {
+  STORAGE_PROVIDER,
+  type StorageProvider,
+} from '../src/uploads/interfaces/storage-provider.interface.js';
+import { VideoProcessor } from '../src/uploads/processors/video.processor.js';
 import { LocalStorageProvider } from '../src/uploads/providers/local.provider.js';
+import { FRAME_ASSEMBLY_JOB } from '../src/uploads/uploads.service.js';
 import { createUserWithProfile } from './factories/profile.factory.js';
 
 // The video programs are replaced: what they are given to read is recorded.
@@ -272,6 +278,54 @@ describe('The media of a post (e2e)', () => {
       timeout: 15_000,
       interval: 100,
     });
+  });
+
+  it('a Frame put together for someone whose account is gone meanwhile is the Profile’s, with nobody as who asked for it', async () => {
+    const gone = await newAccount();
+    await prisma.user.delete({ where: { id: gone.userId } });
+    const store = app.get<StorageProvider>(STORAGE_PROVIDER, { strict: false });
+    const input = path.join(process.cwd(), author.video);
+    // The programs, for this clip only: others may be running for the queue.
+    const probed = vi.mocked(ffprobe).getMockImplementation();
+    const ran = vi.mocked(runFfmpeg).getMockImplementation();
+    vi.mocked(ffprobe).mockImplementation(async (file, ...rest) =>
+      file === input
+        ? { format: { duration: '20.0' }, streams: [{ codec_type: 'video' }] }
+        : (probed?.(file, ...rest) ?? {}),
+    );
+    vi.mocked(runFfmpeg).mockImplementation(async (args, ...rest) => {
+      const output = args.at(-1) as string;
+      if (output.endsWith('frame.mp4')) await fs.writeFile(output, 'frame');
+      else await ran?.(args, ...rest);
+    });
+    const put = async (userId: string) => {
+      const { url } = (await app
+        .get(VideoProcessor, { strict: false })
+        .process({
+          name: FRAME_ASSEMBLY_JOB,
+          data: {
+            profileId: author.profileId,
+            userId,
+            clips: [{ url: author.video, startMs: 0, endMs: 20_000 }],
+          },
+        } as unknown as Job<{ url: string }>)) as { url: string };
+      await store.delete(url);
+      return prisma.storedFile.findUnique({
+        where: { key: url },
+        select: { profileId: true, uploadedById: true },
+      });
+    };
+    try {
+      const { profileId } = author;
+      expect(await put(gone.userId)).toEqual({ profileId, uploadedById: null });
+      expect(await put(author.userId)).toEqual({
+        profileId,
+        uploadedById: author.userId,
+      });
+    } finally {
+      if (probed) vi.mocked(ffprobe).mockImplementation(probed);
+      if (ran) vi.mocked(runFfmpeg).mockImplementation(ran);
+    }
   });
 
   it('a stored picture is described only to the Profile it belongs to', async () => {

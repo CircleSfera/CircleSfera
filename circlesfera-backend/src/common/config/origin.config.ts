@@ -45,25 +45,45 @@ export function parseAllowedOrigins(
 }
 
 /**
- * The hosts this server's own addresses may be written with: the web app's
- * (FRONTEND_URL and those CORS_ORIGIN lists) and the API's (BACKEND_URL).
+ * The web app's own origins: that of FRONTEND_URL, and those CORS_ORIGIN lists.
+ */
+export function ownWebOrigins(
+  config: { get(key: string): unknown } | undefined,
+): Set<string> {
+  const listed = config?.get('CORS_ORIGIN');
+  const own = new Set(
+    parseAllowedOrigins(typeof listed === 'string' ? listed : undefined, false),
+  );
+  const web = config?.get('FRONTEND_URL');
+  if (typeof web === 'string' && URL.canParse(web)) {
+    own.add(new URL(web).origin);
+  }
+  return own;
+}
+
+/**
+ * The hosts this server's own addresses may be written with: the web app's,
+ * which serve the stored files too, and the API's (BACKEND_URL). Hosts only,
+ * as hostOf writes them: neither the scheme nor the port makes an address
+ * another server's.
  */
 export function ownServerHosts(
   config: { get(key: string): unknown } | undefined,
 ): Set<string> {
-  const text = (key: string) => {
-    const value = config?.get(key);
-    return typeof value === 'string' ? value : '';
-  };
   return new Set(
-    [
-      ...parseAllowedOrigins(text('CORS_ORIGIN')),
-      text('FRONTEND_URL'),
-      text('BACKEND_URL'),
-    ].flatMap((address) =>
-      URL.canParse(address) ? [new URL(address).hostname] : [],
+    [...ownWebOrigins(config), config?.get('BACKEND_URL')].flatMap(
+      (address) => hostOf(address) ?? [],
     ),
   );
+}
+
+/**
+ * The host of a full address, as it is compared: in lower case and without
+ * the dot it may end with. Null for what is no full address.
+ */
+export function hostOf(address: unknown): string | null {
+  if (typeof address !== 'string' || !URL.canParse(address)) return null;
+  return new URL(address).hostname.replace(/\.$/, '');
 }
 
 /**

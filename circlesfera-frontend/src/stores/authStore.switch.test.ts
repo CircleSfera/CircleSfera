@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { profileApi } from '../services/profile.service';
+import { forgetBrowserPush } from '../utils/pushServiceWorker';
 import { useAuthStore } from './authStore';
+
+vi.mock('../utils/pushServiceWorker', () => ({ forgetBrowserPush: vi.fn() }));
 
 vi.mock('../services/profile.service', () => ({
   profileApi: { switchProfile: vi.fn(), getMyProfile: vi.fn() },
@@ -41,6 +44,8 @@ describe('authStore.switchProfile', () => {
       profile: { id: 'p-new' },
       isCreatorModeActive: false,
     });
+    // The browser's push is the person's, whichever Profile they use.
+    expect(forgetBrowserPush).not.toHaveBeenCalled();
   });
 
   it('does not switch when the cache cannot be cleared', async () => {

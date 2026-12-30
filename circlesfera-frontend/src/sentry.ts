@@ -69,6 +69,7 @@ export function initSentry() {
           'key',
           'auth',
           'enrol',
+          'endpoint',
         ],
       },
     },

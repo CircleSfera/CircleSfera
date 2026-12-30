@@ -4,6 +4,8 @@ import {
   DEFAULT_DEV_ORIGINS,
   deriveWebSocketOrigins,
   isOriginAllowed,
+  ownServerHosts,
+  ownWebOrigins,
   parseAllowedOrigins,
 } from './origin.config.js';
 
@@ -46,6 +48,47 @@ describe('Origin & CSP Hardening Configuration', () => {
       expect(() => parseAllowedOrigins('   ', true)).toThrowError(
         'CORS_ORIGIN environment variable is required in production',
       );
+    });
+  });
+
+  describe('own origins', () => {
+    const config = (values: Record<string, unknown>) => ({
+      get: (key: string) => values[key],
+    });
+    const SET = config({
+      CORS_ORIGIN: 'https://app.example, https://staff.example',
+      FRONTEND_URL: 'https://www.example/home',
+      BACKEND_URL: 'http://API.example.:3000/api/v1',
+    });
+
+    it('are those of the web app, and the hosts of the server the API’s too', () => {
+      expect([...ownWebOrigins(SET)]).toEqual([
+        'https://app.example',
+        'https://staff.example',
+        'https://www.example',
+      ]);
+      expect([...ownServerHosts(SET)]).toEqual([
+        'app.example',
+        'staff.example',
+        'www.example',
+        'api.example',
+      ]);
+    });
+
+    it('are the development ones when nothing says so, never what is no address', () => {
+      for (const none of [
+        undefined,
+        config({}),
+        config({ BACKEND_URL: 'not an address', FRONTEND_URL: 5 }),
+      ]) {
+        expect([...ownWebOrigins(none)]).toEqual(DEFAULT_DEV_ORIGINS);
+        expect([...ownServerHosts(none)]).toEqual([
+          'localhost',
+          'admin.localhost',
+          'backoffice.localhost',
+          '[::1]',
+        ]);
+      }
     });
   });
 

@@ -6,6 +6,7 @@ import {
 } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { ProfileMemberRole } from '@prisma/client';
 import { AccountStateService } from '../auth/services/account-state.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
@@ -18,7 +19,19 @@ export interface MediaGrantViewer {
   signInId: string;
 }
 
+/** Who a grant is used by now. */
+export interface GrantedViewer extends MediaGrantViewer {
+  // The role the person has at this moment, when the Profile is one they work
+  // on as a team member; null when it is their own.
+  memberRole: ProfileMemberRole | null;
+}
+
 const VERSION = 1;
+// A grant asked for by a team member. It says no role: that is looked up at
+// each use. It is told apart only so that a server that does not know of
+// members' grants refuses it, and never takes the member for the owner of the
+// Profile it names.
+const MEMBER_VERSION = 2;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const ID_BYTES = 16;
@@ -64,7 +77,9 @@ function bytesToId(bytes: Buffer): string {
  * origin. A grant names the person, the Profile and the sign-in of the
  * session that asked for it, and one file, or one video's stream folder so
  * that the relative addresses of its playlists inherit it. It never decides
- * access by itself: each use runs the file's own rules for that viewer.
+ * access by itself: each use runs the file's own rules for that viewer, and
+ * for the role they have then if they act as a Profile they are a team member
+ * of. One removed, or paused with the plan, has none left.
  *
  * The viewer's ids are encrypted (AES-256-GCM), so a copied address names
  * nobody; the scope is bound as associated data. Keys are derived from the
@@ -92,13 +107,15 @@ export class MediaGrantService {
   /**
    * A grant for `viewer` to read the file at `canonicalPath` (as
    * canonicalUploadPath returns it). Throws when the session secret is not
-   * set or an id is not a UUID.
+   * set or an id is not a UUID. `memberRole` is that of the session that
+   * asks, when it acts as a Profile the person is a team member of.
    */
   issue(
-    viewer: MediaGrantViewer,
+    viewer: MediaGrantViewer & { memberRole?: ProfileMemberRole | null },
     canonicalPath: string,
     now: number = Date.now(),
   ): string {
+    const version = viewer.memberRole ? MEMBER_VERSION : VERSION;
     const keys = this.grantKeys();
     if (!keys) {
       throw new Error('JWT_SECRET is not set');
@@ -111,7 +128,7 @@ export class MediaGrantService {
       idToBytes(viewer.signInId),
       expiry,
     ]);
-    const aad = this.aad(scopesOf(canonicalPath)[0]);
+    const aad = this.aad(version, scopesOf(canonicalPath)[0]);
     // The IV is derived from everything the grant says (a synthetic IV):
     // the same viewer, scope and expiry always give the same address, so a
     // client's cache keeps working, and an IV repeats only for identical
@@ -130,7 +147,7 @@ export class MediaGrantService {
       cipher.final(),
     ]);
     return Buffer.concat([
-      Buffer.from([VERSION]),
+      Buffer.from([version]),
       iv,
       ciphertext,
       cipher.getAuthTag(),
@@ -159,7 +176,11 @@ export class MediaGrantService {
       return null;
     }
     const raw = Buffer.from(token, 'base64url');
-    if (raw.length !== TOKEN_BYTES || raw[0] !== VERSION) {
+    const version = raw[0];
+    if (
+      raw.length !== TOKEN_BYTES ||
+      (version !== VERSION && version !== MEMBER_VERSION)
+    ) {
       return null;
     }
     const iv = raw.subarray(1, 1 + IV_BYTES);
@@ -172,7 +193,7 @@ export class MediaGrantService {
         const decipher = createDecipheriv('aes-256-gcm', keys.encryption, iv, {
           authTagLength: TAG_BYTES,
         });
-        decipher.setAAD(this.aad(scope));
+        decipher.setAAD(this.aad(version, scope));
         decipher.setAuthTag(tag);
         plaintext = Buffer.concat([
           decipher.update(ciphertext),
@@ -198,13 +219,16 @@ export class MediaGrantService {
    * The viewer of a grant, when it reads (`read`) and the viewer may still
    * come in as a session cookie would (JwtStrategy): the account exists and
    * is in good standing, the session's Profile still resolves to the one
-   * the grant names, and the sign-in is still there. Null otherwise.
+   * the grant names, and the sign-in is still there. Null otherwise. The
+   * Profile resolves as the person's own, or as one they are an active team
+   * member of: then with the role they have now, whatever it was when the
+   * grant was given.
    */
   async grantedViewer(
     token: string,
     canonicalPath: string,
     now: number = Date.now(),
-  ): Promise<MediaGrantViewer | null> {
+  ): Promise<GrantedViewer | null> {
     const grant = this.read(token, canonicalPath, now);
     if (!grant) {
       return null;
@@ -223,7 +247,7 @@ export class MediaGrantService {
     if (!user) {
       return null;
     }
-    const { profile } = await resolveSessionProfile(
+    const { profile, memberRole } = await resolveSessionProfile(
       this.prisma,
       user.id,
       grant.profileId,
@@ -238,11 +262,11 @@ export class MediaGrantService {
       where: { id: grant.signInId, userId: user.id },
       select: { id: true },
     });
-    return signIn ? grant : null;
+    return signIn ? { ...grant, memberRole: memberRole ?? null } : null;
   }
 
-  private aad(scope: string): Buffer {
-    return Buffer.concat([Buffer.from([VERSION]), Buffer.from(scope, 'utf8')]);
+  private aad(version: number, scope: string): Buffer {
+    return Buffer.concat([Buffer.from([version]), Buffer.from(scope, 'utf8')]);
   }
 
   // Derived once, on first use; nothing when the secret is not set.

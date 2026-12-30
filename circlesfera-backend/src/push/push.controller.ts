@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { CurrentUserData } from '../auth/decorators/current-user.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -32,6 +33,7 @@ export class PushController {
 
   @Post('subscribe')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ short: { limit: 10, ttl: 60_000 } })
   @ApiResponse({ status: 201 })
   async subscribe(
     @CurrentUser() user: CurrentUserData,
