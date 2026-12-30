@@ -415,6 +415,8 @@ describe('PromoteModal', () => {
       expect(prompt).toHaveBeenCalledWith(expect.any(Function), refusal),
     );
     expect(onToast).not.toHaveBeenCalled();
+    // The window closes: the button of the notice is out of its reach.
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('says why when the server gives a reason, as content still being checked', async () => {

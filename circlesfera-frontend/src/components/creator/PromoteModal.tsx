@@ -149,6 +149,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
     // again: the window then says it too, or offers only the days left.
     onError: (err: unknown) => {
       if (isIdentityVerificationRequired(err)) {
+        onClose();
         promptIdentityVerification(t, err);
         return;
       }

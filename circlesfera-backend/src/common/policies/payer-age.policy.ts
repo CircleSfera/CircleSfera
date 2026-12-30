@@ -16,7 +16,7 @@ import { AppException } from '../errors/app.exception.js';
  * date comes from a document, or the rejection is overturned on appeal.
  */
 export async function assertPayerOfAge(
-  db: Pick<Prisma.TransactionClient, 'user' | 'promotion' | 'appeal'>,
+  db: Pick<Prisma.TransactionClient, 'user' | 'promotion'>,
   userId: string,
 ): Promise<void> {
   const user = await db.user.findUnique({
@@ -41,28 +41,20 @@ export async function assertPayerOfAge(
 }
 
 // Whether a promotion of theirs stands rejected because whoever paid was
-// under 18. One overturned on appeal keeps its rule, so the appeal is read.
+// under 18. One overturned on appeal keeps its rule and no longer counts.
 async function foundUnderAge(
-  db: Pick<Prisma.TransactionClient, 'promotion' | 'appeal'>,
+  db: Pick<Prisma.TransactionClient, 'promotion'>,
   userId: string,
 ): Promise<boolean> {
-  const rejected = await db.promotion.findMany({
-    where: { userId, rejectionRule: 'BUYER_UNDER_18' },
-    select: { id: true },
-  });
-  if (rejected.length === 0) return false;
-  const ids = rejected.map(({ id }) => id);
-  const overturned = await db.appeal.findMany({
+  const standing = await db.promotion.findFirst({
     where: {
       userId,
-      targetType: 'PROMOTION_REJECTION',
-      targetId: { in: ids },
-      status: 'APPROVED',
+      rejectionRule: 'BUYER_UNDER_18',
+      rejectionOverturnedAt: null,
     },
-    select: { targetId: true },
+    select: { id: true },
   });
-  const won = new Set(overturned.map(({ targetId }) => targetId));
-  return ids.some((id) => !won.has(id));
+  return standing !== null;
 }
 
 /**

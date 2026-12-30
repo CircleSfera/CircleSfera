@@ -12,6 +12,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useCampaignChange } from '../../../hooks/useCampaigns';
 import { campaignsApi } from '../../../services/campaigns.service';
+import { isIdentityVerificationRequired } from '../../../utils/apiErrorMessage';
 import { formatCents } from '../../../utils/money';
 import { Dialog, Input } from '../../ui';
 import { Field, FormActions, Hint } from './CampaignPieces';
@@ -79,14 +80,23 @@ export function PaymentForm({
           const given = Object.entries(rest)
             .map(([part, value]) => [part, value.trim()])
             .filter(([, value]) => value);
-          pay.mutate({
-            termsVersion: AD_TERMS_VERSION,
-            address: {
-              line1: line1.trim(),
-              city: city.trim(),
-              ...Object.fromEntries(given),
+          pay.mutate(
+            {
+              termsVersion: AD_TERMS_VERSION,
+              address: {
+                line1: line1.trim(),
+                city: city.trim(),
+                ...Object.fromEntries(given),
+              },
             },
-          });
+            {
+              // The notice offers the verification: its button cannot be
+              // reached from behind this window.
+              onError: (error) => {
+                if (isIdentityVerificationRequired(error)) onClose();
+              },
+            },
+          );
         }}
       >
         {children}

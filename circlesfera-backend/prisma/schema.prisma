@@ -2238,6 +2238,9 @@ model Promotion {
   // staff chose it from a list.
   rejectionRule         AdRejectionRule?
   rejectionReason       String?
+  // When that rejection was overturned on appeal: it stays rejected, but
+  // what the rule says of its buyer no longer holds.
+  rejectionOverturnedAt DateTime?
   // When staff approved or rejected it: the six months to appeal a
   // rejection count from then.
   reviewedAt            DateTime?

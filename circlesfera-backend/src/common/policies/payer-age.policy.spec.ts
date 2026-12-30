@@ -5,21 +5,12 @@ import {
   assertPayerOfAge,
 } from './payer-age.policy.js';
 
-// The rejections for their age, and the ones of them overturned on appeal.
-const db = (
-  user: object | null,
-  rejected: string[] = [],
-  overturned: string[] = [],
-) =>
+// `rejected`: whether a promotion of theirs stands rejected for their age.
+const db = (user: object | null, rejected = false) =>
   ({
     user: { findUnique: vi.fn().mockResolvedValue(user) },
     promotion: {
-      findMany: vi.fn().mockResolvedValue(rejected.map((id) => ({ id }))),
-    },
-    appeal: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue(overturned.map((targetId) => ({ targetId }))),
+      findFirst: vi.fn().mockResolvedValue(rejected ? { id: 'p1' } : null),
     },
   }) as any;
 
@@ -56,13 +47,18 @@ describe('assertPayerOfAge', () => {
     const typed = { dateOfBirth: yearsAgo(30), dateOfBirthVerified: false };
 
     it('asks for a document before anything else is paid for', async () => {
-      const reader = db(typed, ['p1']);
+      const reader = db(typed, true);
       await expect(assertPayerOfAge(reader, 'u1')).rejects.toMatchObject({
         errorCode: ErrorCode.PAYER_AGE_PROOF_REQUIRED,
         status: 403,
       });
-      expect(reader.promotion.findMany).toHaveBeenCalledWith({
-        where: { userId: 'u1', rejectionRule: 'BUYER_UNDER_18' },
+      // Not one overturned on appeal.
+      expect(reader.promotion.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: 'u1',
+          rejectionRule: 'BUYER_UNDER_18',
+          rejectionOverturnedAt: null,
+        },
         select: { id: true },
       });
     });
@@ -70,37 +66,19 @@ describe('assertPayerOfAge', () => {
     it('lets them pay once the date of birth comes from a document', async () => {
       const user = { ...typed, dateOfBirthVerified: true };
       await expect(
-        assertPayerOfAge(db(user, ['p1']), 'u1'),
+        assertPayerOfAge(db(user, true), 'u1'),
       ).resolves.toBeUndefined();
     });
 
     it('says the age when the document shows less', async () => {
       const user = { dateOfBirth: yearsAgo(17), dateOfBirthVerified: true };
       await expect(
-        assertPayerOfAge(db(user, ['p1']), 'u1'),
+        assertPayerOfAge(db(user, true), 'u1'),
       ).rejects.toMatchObject({ errorCode: ErrorCode.PAYER_UNDER_AGE });
     });
 
-    it('lets them pay once every such rejection was overturned on appeal', async () => {
-      const reader = db(typed, ['p1', 'p2'], ['p2', 'p1']);
-      await expect(assertPayerOfAge(reader, 'u1')).resolves.toBeUndefined();
-      expect(reader.appeal.findMany).toHaveBeenCalledWith({
-        where: {
-          userId: 'u1',
-          targetType: 'PROMOTION_REJECTION',
-          targetId: { in: ['p1', 'p2'] },
-          status: 'APPROVED',
-        },
-        select: { targetId: true },
-      });
-    });
-
-    it('still asks when only one of two was overturned', async () => {
-      await expect(
-        assertPayerOfAge(db(typed, ['p1', 'p2'], ['p1']), 'u1'),
-      ).rejects.toMatchObject({
-        errorCode: ErrorCode.PAYER_AGE_PROOF_REQUIRED,
-      });
+    it('lets them pay when none stands', async () => {
+      await expect(assertPayerOfAge(db(typed), 'u1')).resolves.toBeUndefined();
     });
   });
 });

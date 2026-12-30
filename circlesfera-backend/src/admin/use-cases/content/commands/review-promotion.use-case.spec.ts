@@ -16,7 +16,8 @@ describe('ReviewPromotionUseCase', () => {
     promotion: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
   };
   const prisma = {
-    promotion: { findUnique: vi.fn() },
+    promotion: { findUnique: vi.fn(), findMany: vi.fn() },
+    user: { findUnique: vi.fn() },
     $transaction: vi.fn(),
     post: { findFirst: vi.fn() },
     story: { findFirst: vi.fn() },
@@ -25,7 +26,10 @@ describe('ReviewPromotionUseCase', () => {
   const notifications = { create: vi.fn() };
   const log = { execute: vi.fn() };
   const refund = { execute: vi.fn() };
-  const stripe = { expireCheckoutSession: vi.fn() };
+  const stripe = {
+    expireCheckoutSession: vi.fn(),
+    listOpenCheckoutSessions: vi.fn(),
+  };
   let useCase: ReviewPromotionUseCase;
   const reject = () => useCase.execute('admin-1', 'promo-1', WHY);
   const told = () => notifications.create.mock.calls[0][0].notice;
@@ -122,6 +126,69 @@ describe('ReviewPromotionUseCase', () => {
     expect(notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({ recipientId: 'profile-shop' }),
     );
+  });
+
+  describe('because whoever paid is under 18', () => {
+    const underAge = () =>
+      useCase.execute('admin-1', 'promo-1', {
+        rule: 'BUYER_UNDER_18',
+        reason: 'Their guardian wrote',
+      });
+    const closed = () =>
+      stripe.expireCheckoutSession.mock.calls.map(([page]) => page);
+
+    beforeEach(() => {
+      prisma.promotion.findMany.mockResolvedValue([
+        { stripePaymentIntentId: 'cs_other' },
+      ]);
+      prisma.user.findUnique.mockResolvedValue({ stripeCustomerId: 'cus_1' });
+      stripe.listOpenCheckoutSessions.mockResolvedValue([
+        { id: 'cs_other' },
+        { id: 'cs_plan' },
+      ]);
+    });
+
+    it('closes every payment page they have open, each once', async () => {
+      await underAge();
+      expect(prisma.promotion.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'owner',
+          status: 'PENDING',
+          chargedAt: null,
+          stripePaymentIntentId: { not: null },
+        },
+        select: { stripePaymentIntentId: true },
+      });
+      expect(stripe.listOpenCheckoutSessions).toHaveBeenCalledWith('cus_1');
+      expect(closed()).toEqual(['cs_other', 'cs_plan']);
+    });
+
+    it('closes those of promotions for someone the provider has no record of', async () => {
+      prisma.user.findUnique.mockResolvedValue({ stripeCustomerId: null });
+      await underAge();
+      expect(stripe.listOpenCheckoutSessions).not.toHaveBeenCalled();
+      expect(closed()).toEqual(['cs_other']);
+    });
+
+    it('stands, and is told, when a page cannot be closed or read', async () => {
+      stripe.expireCheckoutSession.mockRejectedValueOnce(new Error('paid'));
+      await expect(underAge()).resolves.toMatchObject({ status: 'REJECTED' });
+      expect(closed()).toEqual(['cs_other', 'cs_plan']);
+
+      row.status = 'ACTIVE';
+      stripe.listOpenCheckoutSessions.mockRejectedValue(new Error('down'));
+      await expect(underAge()).resolves.toMatchObject({ status: 'REJECTED' });
+      expect(notifications.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('closes none for another reason, nor once the account is erased', async () => {
+      await reject();
+      row.status = 'ACTIVE';
+      row.userId = null;
+      await underAge();
+      expect(prisma.promotion.findMany).not.toHaveBeenCalled();
+      expect(stripe.listOpenCheckoutSessions).not.toHaveBeenCalled();
+    });
   });
 
   it('is decided before its money goes back, whose notice would end it', async () => {
