@@ -62,7 +62,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     failingWhenUnqueued: (act: () => Promise<unknown>) => act(),
     sends: true,
     sendSecondStepResetEmail: vi.fn().mockResolvedValue(undefined),
-    dropQueuedEmail: vi.fn().mockResolvedValue(undefined),
+    dropQueuedEmail: vi.fn().mockResolvedValue(true),
     secondStepResetOutcomeMail: (to: string, _: string, step: string) => ({
       to,
       subject: step,

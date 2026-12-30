@@ -376,16 +376,20 @@ export class EmailService {
 
   /**
    * Takes an email out of the queue, when what it says is no longer so. One
-   * that is leaving at that moment leaves.
+   * that is leaving at that moment is not: answers whether it is out.
    */
-  async dropQueuedEmail(jobId: string): Promise<void> {
+  async dropQueuedEmail(jobId: string): Promise<boolean> {
     const job = await this.emailQueue.getJob(jobId);
-    await job?.remove().catch((error: unknown) =>
+    try {
+      await job?.remove();
+      return true;
+    } catch (error) {
       // Named, never its message: it may hold the address.
       this.logger.warn(
         `Email ${jobId} was not taken out of the queue: ${error instanceof Error ? error.name : 'unknown error'}`,
-      ),
-    );
+      );
+      return false;
+    }
   }
 
   private async sendSecurityNotice(

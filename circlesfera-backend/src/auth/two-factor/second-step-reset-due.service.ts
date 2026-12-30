@@ -40,6 +40,7 @@ const OPEN_SELECT = {
   signInId: true,
   state: true,
   confirmedAt: true,
+  toldAt: true,
   emailLeftAt: true,
   endsAt: true,
 } satisfies Prisma.SecondStepResetSelect;
@@ -175,25 +176,30 @@ export class SecondStepResetDueService {
     email: QueuedEmailState,
     now: Date,
   ): Promise<void> {
-    const ended = await retryOnDeadlock(() => this.endUntold(reset, now));
-    if (!ended) return;
-    // It would say that it is going to be done.
-    if (email === 'waiting') {
-      await this.emailService.dropQueuedEmail(resetEmailJob(reset));
+    // It would say that it is going to be done, after the one that says that
+    // it was not: it goes first, and one that is leaving at this moment is
+    // left for the next run.
+    if (
+      email === 'waiting' &&
+      !(await this.emailService.dropQueuedEmail(resetEmailJob(reset)))
+    ) {
+      return;
     }
-    this.outbox.triggerImmediatePublish();
+    const ended = await retryOnDeadlock(() => this.endUntold(reset, now));
+    if (ended) this.outbox.triggerImmediatePublish();
   }
 
   // Ends one whose email is not known to have left. Whoever confirmed it
   // expects it to be done, and is told that it was not.
   private async endUntold(
-    { id, signInId, state, confirmedAt }: OpenRow,
+    { id, signInId, state, confirmedAt, toldAt }: OpenRow,
     now: Date,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       await holdSignIn(tx, signInId);
       const { count } = await tx.secondStepReset.updateMany({
-        where: { id, state, confirmedAt, emailLeftAt: null },
+        // As it was read: its confirmation may have ended meanwhile.
+        where: { id, state, confirmedAt, toldAt, emailLeftAt: null },
         data: endedReset('STOPPED', now, 'NOT_TOLD'),
       });
       if (count === 0) return false;

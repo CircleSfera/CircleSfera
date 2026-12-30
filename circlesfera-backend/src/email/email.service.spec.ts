@@ -435,17 +435,17 @@ describe('EmailService', () => {
       );
     });
 
-    it('takes an email out of the queue, and lets go one that is leaving', async () => {
+    it('takes an email out of the queue, and says when it is not, for one that is leaving', async () => {
       const remove = vi.fn().mockResolvedValue(undefined);
       mockEmailQueue.getJob.mockResolvedValue({ remove });
-      await service.dropQueuedEmail('the-job');
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
       expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
       expect(remove).toHaveBeenCalledTimes(1);
 
       remove.mockRejectedValue(new Error('locked'));
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(false);
       mockEmailQueue.getJob.mockResolvedValue(undefined);
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
     });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {

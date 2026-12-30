@@ -17,6 +17,7 @@ const DUE = {
   signInId: 'sign-in-1',
   state: 'WAITING',
   confirmedAt: CONFIRMED,
+  toldAt: CONFIRMED,
   emailLeftAt: CONFIRMED,
   endsAt: NOW,
 };
@@ -106,6 +107,7 @@ describe('SecondStepResetDueService', () => {
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
     reads([DUE]);
     email.queuedEmailState.mockResolvedValue('left');
+    email.dropQueuedEmail.mockResolvedValue(true);
     tx.signIn.findUnique.mockResolvedValue(signIn());
     tx.adminIdentity.count.mockResolvedValue(0);
     tx.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
@@ -163,6 +165,7 @@ describe('SecondStepResetDueService', () => {
   const HALF_WAY = {
     ...DUE,
     confirmedAt: new Date(NOW.getTime() - 11 * 60 * 1000),
+    toldAt: null,
     emailLeftAt: null,
     endsAt: null,
   };
@@ -204,6 +207,8 @@ describe('SecondStepResetDueService', () => {
               id: 'reset-1',
               state: 'WAITING',
               confirmedAt: HALF_WAY.confirmedAt,
+              // Its confirmation may end at this very moment.
+              toldAt: null,
               emailLeftAt: null,
             },
             data: {
@@ -310,11 +315,20 @@ describe('SecondStepResetDueService', () => {
     const confirmedAt = ago === null ? null : new Date(NOW.getTime() - ago);
     const state = confirmedAt ? 'WAITING' : 'UNCONFIRMED';
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
-    reads([{ ...DUE, state, confirmedAt, emailLeftAt: null }]);
+    reads([
+      { ...DUE, state, confirmedAt, toldAt: confirmedAt, emailLeftAt: null },
+    ]);
     email.queuedEmailState.mockResolvedValue(said);
     return {
       job: `second-step-reset-reset-1-${confirmedAt?.getTime() ?? 'asked'}`,
       where: { id: 'reset-1', state, confirmedAt, emailLeftAt: null },
+      asRead: {
+        id: 'reset-1',
+        state,
+        confirmedAt,
+        toldAt: confirmedAt,
+        emailLeftAt: null,
+      },
     };
   };
 
@@ -351,14 +365,14 @@ describe('SecondStepResetDueService', () => {
     ['its email has not left in a day', DAY, 'waiting'],
     ['its email is seen to have left after a day', DAY, 'left'],
   ])('ends when %s', async (_, ago, said) => {
-    const { job, where } = unseen(ago, said);
+    const { job, asRead } = unseen(ago, said);
 
     await service.run(NOW);
 
     expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
       [
         {
-          where,
+          where: asRead,
           data: {
             state: 'STOPPED',
             endedAt: NOW,
@@ -393,13 +407,27 @@ describe('SecondStepResetDueService', () => {
     );
   });
 
-  it('leaves the email of one that something else ended or confirmed meanwhile', async () => {
+  it('takes the email that waits out before it ends, and leaves for the next run one that is leaving', async () => {
+    unseen(DAY, 'waiting');
+    await service.run(NOW);
+    expect(email.dropQueuedEmail.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.secondStepReset.updateMany.mock.invocationCallOrder[0],
+    );
+
+    vi.clearAllMocks();
+    email.dropQueuedEmail.mockResolvedValue(false);
+    await service.run(NOW);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of one that something else ended or confirmed meanwhile', async () => {
     unseen(DAY, 'waiting');
     tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
 
     await service.run(NOW);
-    expect(email.dropQueuedEmail).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
+    expect(outbox.triggerImmediatePublish).not.toHaveBeenCalled();
   });
 
   it('takes nothing off when another server did it, or something stopped it', async () => {
