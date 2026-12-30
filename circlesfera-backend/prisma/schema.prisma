@@ -2492,6 +2492,7 @@ enum AdRejectionRule {
   DESTINATION
   PAYER
   COMMUNITY_GUIDELINES
+  BUYER_UNDER_18
 }
 
 // An ad: a published post of the Profile, shown as advertising once staff

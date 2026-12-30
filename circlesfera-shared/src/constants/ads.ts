@@ -132,8 +132,9 @@ export const AD_REVIEW_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
 export type AdReviewStatus = (typeof AD_REVIEW_STATUSES)[number];
 
 /**
- * The rule a rejected ad breaks, one for each rule of the advertising terms.
- * Mirrors AdRejectionRule in the database.
+ * The rule a rejected ad or promotion breaks: one for each rule of the
+ * advertising terms, and the age asked for to pay for a promotion. Mirrors
+ * AdRejectionRule in the database.
  */
 export const AD_REJECTION_RULES = [
   'ILLEGAL',
@@ -155,13 +156,26 @@ export const AD_REJECTION_RULES = [
   'DESTINATION',
   'PAYER',
   'COMMUNITY_GUIDELINES',
+  'BUYER_UNDER_18',
 ] as const;
 
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
 /**
- * The rules staff can name to reject a promotion: those of an ad but for who
- * pays for it, which only a campaign declares.
+ * The rules staff can name to reject the ad of a campaign: a verified company
+ * pays for it, so the age of a person is none of them.
+ */
+export type CampaignAdRejectionRule = Exclude<
+  AdRejectionRule,
+  'BUYER_UNDER_18'
+>;
+export const CAMPAIGN_AD_REJECTION_RULES = AD_REJECTION_RULES.filter(
+  (rule): rule is CampaignAdRejectionRule => rule !== 'BUYER_UNDER_18',
+);
+
+/**
+ * The rules staff can name to reject a promotion: all but the one of not
+ * saying who pays, which only a campaign declares.
  */
 export type PromotionRejectionRule = Exclude<AdRejectionRule, 'PAYER'>;
 export const PROMOTION_REJECTION_RULES = AD_REJECTION_RULES.filter(
@@ -639,7 +653,7 @@ export interface DecideAdInput {
   /** The submittedAt of what was looked at. */
   submittedAt: string;
   /** Asked for to reject. */
-  rule?: AdRejectionRule;
+  rule?: CampaignAdRejectionRule;
   reason?: string;
   /** Asked for to approve one with addressToCheck. */
   addressChecked?: boolean;

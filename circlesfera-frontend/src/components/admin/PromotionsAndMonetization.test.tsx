@@ -417,6 +417,9 @@ describe('PromotionsTab', () => {
       within(why).getByRole('option', { name: 'Misleading' }),
     ).toBeInTheDocument();
     expect(why.querySelector('[value="PAYER"]')).toBeNull();
+    expect(
+      within(why).getByRole('option', { name: 'Paid for by someone under 18' }),
+    ).toHaveValue('BUYER_UNDER_18');
 
     fireEvent.change(explanation, { target: { value: 'Misleading claims' } });
     expect(send).toBeDisabled();
