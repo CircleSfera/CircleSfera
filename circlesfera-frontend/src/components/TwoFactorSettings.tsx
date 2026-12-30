@@ -3,6 +3,8 @@ import { Loader2, QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useBackGuard } from '../hooks/useBackGuard';
+import { useLeaveGuard, useUnloadGuard } from '../hooks/useLeaveGuard';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
@@ -46,8 +48,10 @@ export function TwoFactorSettings() {
   };
   // A server from before the recovery codes answers none: the person is then
   // told to make theirs.
-  const showCodes = (codes: string[] = []) => {
+  const showCodes = async (codes: string[] = []) => {
     if (codes.length > 0) setNewCodes(codes);
+    // A count asked for before these were made must not take their place.
+    await queryClient.cancelQueries({ queryKey: STATUS_KEY });
     queryClient.setQueryData(STATUS_KEY, {
       isTwoFactorEnabled: true,
       recoveryCodesLeft: codes.length,
@@ -81,7 +85,7 @@ export function TwoFactorSettings() {
       toast.success(t('settings.security.2fa.enable_success'));
       setQrCodeDataUrl(null);
       showAs(true);
-      showCodes(res.data.recoveryCodes);
+      return showCodes(res.data.recoveryCodes);
     },
     onError: (error) => {
       toast.error(
@@ -95,7 +99,7 @@ export function TwoFactorSettings() {
     mutationFn: (code: string) => authApi.makeRecoveryCodes({ code }),
     onSuccess: (res) => {
       setOpen(null);
-      showCodes(res.data.recoveryCodes);
+      return showCodes(res.data.recoveryCodes);
     },
     onError: (error) => {
       toast.error(
@@ -123,6 +127,16 @@ export function TwoFactorSettings() {
       );
     },
   });
+
+  // The codes come in the answer, once: whoever left before it would never
+  // see them, with the ones they had already gone.
+  const codesOnTheirWay =
+    enableMutation.isPending || makeCodesMutation.isPending;
+  const askToWait = () =>
+    toast(t('settings.security.2fa.recovery.wait'), { id: 'codes-coming' });
+  useLeaveGuard(codesOnTheirWay, askToWait);
+  useBackGuard(askToWait, codesOnTheirWay);
+  useUnloadGuard(codesOnTheirWay);
 
   return (
     <div className="space-y-4">

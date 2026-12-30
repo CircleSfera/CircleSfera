@@ -273,6 +273,7 @@ export default function Login() {
   const err = loginMutation.error as any;
   const errorCode = err ? signInErrorCode(err) : undefined;
   const isCodeAskedFor = errorCode === ApiErrorCode.TWO_FA_REQUIRED;
+  const isCodeWrong = errorCode === 'TWO_FACTOR_CODE_INVALID';
   const isBanned = errorCode === ApiErrorCode.ACCOUNT_BANNED;
   const isSuspended = errorCode === ApiErrorCode.ACCOUNT_SUSPENDED;
   const isPasswordResetRequired =
@@ -283,8 +284,7 @@ export default function Login() {
     : errorCode && REFUSED_CHECKS.includes(errorCode)
       ? t(`errors.codes.${errorCode}`)
       : // The words for a wrong code of the app ask to wait for the next one.
-        errorCode === 'TWO_FACTOR_CODE_INVALID' &&
-          loginMutation.variables?.recoveryCode
+        isCodeWrong && loginMutation.variables?.recoveryCode
         ? t('settings.security.2fa.recovery.invalid')
         : apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true });
   // Ban and suspension details arrive under `details`.
@@ -453,6 +453,7 @@ export default function Login() {
                     onChange={(e) => setAppealReason(e.target.value)}
                     required
                     rows={4}
+                    aria-invalid={saysReasonShort || undefined}
                     aria-describedby={
                       saysReasonShort ? 'appealReasonShort' : undefined
                     }
@@ -510,13 +511,20 @@ export default function Login() {
                       id="recoveryCode"
                       type="text"
                       value={recoveryCode}
-                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      onChange={(e) => {
+                        setRecoveryCode(e.target.value);
+                        // What was said was of the code as it was before.
+                        if (isCodeWrong) loginMutation.reset();
+                      }}
                       required
                       maxLength={64}
                       readOnly={isSigningIn}
                       className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base font-mono text-center"
                       placeholder="xxxxx-xxxxx"
-                      aria-describedby="recoveryHint"
+                      aria-invalid={isCodeWrong || undefined}
+                      aria-describedby={
+                        isCodeWrong ? 'codeError recoveryHint' : 'recoveryHint'
+                      }
                       autoComplete="off"
                       autoCapitalize="none"
                       autoCorrect="off"
@@ -557,7 +565,11 @@ export default function Login() {
                   </div>
                 )}
                 {loginMutation.isError && !isCodeAskedFor && (
-                  <p role="alert" className="text-center text-sm text-red-400">
+                  <p
+                    id="codeError"
+                    role="alert"
+                    className="text-center text-sm text-red-400"
+                  >
                     {errorMessage}
                   </p>
                 )}

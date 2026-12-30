@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveScreen } from '../hooks/useLeaveGuard';
 import en from '../locales/en.json';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
@@ -23,7 +24,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 
 vi.mock('react-hot-toast', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 
 // How the API client gives the refusal of a code to the screen.
@@ -389,6 +390,62 @@ describe('TwoFactorSettings', () => {
       });
       fireEvent.click(button("I've saved them"));
       expect(screen.getByText(/You have 2 unused/)).toBeInTheDocument();
+    });
+
+    const makeThem = () => {
+      fireEvent.click(button('Make new codes'));
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(button('Make codes'));
+    };
+
+    it('keep their count when one asked for before arrives late', async () => {
+      let answer: (value: unknown) => void = () => {};
+      vi.mocked(authApi.get2faStatus).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+      );
+      vi.mocked(authApi.makeRecoveryCodes).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
+      renderWithProviders(<TwoFactorSettings />);
+      makeThem();
+      await screen.findByText('abcde-23456');
+
+      await act(async () =>
+        answer({ data: { isTwoFactorEnabled: true, recoveryCodesLeft: 7 } }),
+      );
+
+      fireEvent.click(button("I've saved them"));
+      expect(await screen.findByText(/You have 2 unused/)).toBeInTheDocument();
+    });
+
+    it('keep the person on the screen until they arrive, and let go when they do not', async () => {
+      const closes = () =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      let refuse: (reason: unknown) => void = () => {};
+      vi.mocked(authApi.makeRecoveryCodes).mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      const leave = vi.fn();
+      renderWithProviders(<TwoFactorSettings />);
+      expect(closes()).toBe(true);
+      makeThem();
+
+      await waitFor(() => expect(closes()).toBe(false));
+      leaveScreen(leave);
+      expect(leave).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledWith(
+        "Wait a moment: we're making your codes.",
+        { id: 'codes-coming' },
+      );
+
+      refuse(wrongCode);
+      await waitFor(() => expect(closes()).toBe(true));
+      leaveScreen(leave);
+      expect(leave).toHaveBeenCalledTimes(1);
     });
 
     it('stay as they were when the code is wrong, or the form is left', async () => {

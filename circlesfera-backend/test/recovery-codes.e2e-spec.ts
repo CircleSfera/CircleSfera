@@ -145,8 +145,12 @@ describe('Recovery codes of a sign-in (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { id: userId } });
-    await prisma.$disconnect();
+    // By its address, known even when the account could not be made.
+    try {
+      await prisma.user.deleteMany({ where: { email } });
+    } finally {
+      await prisma.$disconnect();
+    }
   });
 
   it('are ten when it is turned on, and the database holds none that can be read', async () => {

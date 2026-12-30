@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
 import {
+  TRIES_ANSWER_LIMIT_MS,
   TwoFactorTries,
   WRONG_CODES_PER_WINDOW,
   WRONG_CODES_WINDOW_SECONDS,
@@ -116,5 +117,21 @@ describe('TwoFactorTries', () => {
     expect(warned).toHaveBeenLastCalledWith(
       'Second step codes of sign-in sign-in-a not cleared: unknown error',
     );
+  });
+
+  it('checks the code once, and gives its answer, while Redis does not answer', async () => {
+    const never = new Promise<never>(() => undefined);
+    vi.spyOn(redis, 'multi').mockReturnValue({
+      incr: () => ({ expire: () => ({ exec: () => never }) }),
+    } as never);
+    vi.spyOn(redis, 'del').mockReturnValue(never);
+
+    const answer = right();
+    await vi.advanceTimersByTimeAsync(TRIES_ANSWER_LIMIT_MS);
+    expect(check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TRIES_ANSWER_LIMIT_MS);
+
+    await expect(answer).resolves.toBe('taken');
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });
