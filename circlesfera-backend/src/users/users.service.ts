@@ -219,6 +219,10 @@ export class UsersService {
               isTwoFactorEnabled: true,
               createdAt: true,
               profiles: { select: { username: true } },
+              // Only how many recovery codes are left.
+              _count: {
+                select: { recoveryCodes: { where: { usedAt: null } } },
+              },
             },
           },
           // What the person did on Business Profiles of others or their own,
@@ -447,6 +451,7 @@ export class UsersService {
         email: signIn.email,
         emailVerified: signIn.emailVerified,
         twoFactorEnabled: signIn.isTwoFactorEnabled,
+        recoveryCodesLeft: signIn._count.recoveryCodes,
         createdAt: signIn.createdAt,
         profiles: signIn.profiles.map((profile) => profile.username),
       })),

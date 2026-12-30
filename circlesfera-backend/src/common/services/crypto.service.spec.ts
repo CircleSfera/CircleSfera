@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,6 +46,25 @@ describe('CryptoService', () => {
     ).not.toBe(one);
   });
 
+  it('knows the fingerprints of the key in use and, while it is changed, of the one before', () => {
+    const before = 'other-32-character-secret-key!!!';
+    const changing = new CryptoService({
+      get: (key: string) =>
+        key === 'ENCRYPTION_KEY' ? 'test-32-character-secret-key!!!!' : before,
+    } as never);
+    const now = service.fingerprint('a', 'value');
+
+    expect(service.knownFingerprints('a', 'value')).toEqual([now]);
+    expect(changing.knownFingerprints('a', 'value')).toEqual([
+      now,
+      CryptoService.fingerprintWithKey(
+        'a',
+        'value',
+        CryptoService.deriveKey(before),
+      ),
+    ]);
+  });
+
   it('should refuse to boot without ENCRYPTION_KEY', async () => {
     await expect(
       Test.createTestingModule({
@@ -85,6 +105,9 @@ describe('CryptoService', () => {
       const legacySecret = 'legacy-secret-key-32-chars-long!!';
       const currentSecret = 'test-32-character-secret-key!!!!';
       const legacyKey = CryptoService.deriveKey(legacySecret);
+      const warned = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       const ciphertext = CryptoService.encryptWithKey(
         'legacy message',
         legacyKey,
@@ -108,6 +131,14 @@ describe('CryptoService', () => {
 
       const withLegacy = module.get<CryptoService>(CryptoService);
       expect(withLegacy.decrypt(ciphertext)).toBe('legacy message');
+
+      // What still depends on that key is said before anyone removes it.
+      const said = warned.mock.calls.flat().join(' ');
+      expect(said).toContain("the secrets of people's authenticator apps");
+      expect(said).toContain('the authenticator secrets of the staff');
+      expect(said).toContain('documents of company verifications');
+      expect(said).toContain('Recovery codes made before the change');
+      warned.mockRestore();
     });
   });
 });

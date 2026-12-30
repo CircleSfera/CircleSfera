@@ -343,12 +343,12 @@ describe('Login Page Integration', () => {
         screen.getByLabelText(i18n!.t('auth.login.2fa_code')),
       ).toBeInTheDocument();
     });
-    expect(i18n!.t('auth.login.2fa_code')).toBe('Authentication Code');
+    expect(i18n!.t('auth.login.2fa_code')).toBe('Two-step verification code');
     expect(
       screen.getByText(i18n!.t('auth.login.2fa_hint')),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText('Código de autenticación'),
+      screen.queryByText('Código de la verificación en dos pasos'),
     ).not.toBeInTheDocument();
   });
 
@@ -853,6 +853,110 @@ describe('Login Page Integration', () => {
       await waitFor(() => expect(back()).toBeEnabled());
     });
 
+    describe('with a recovery code', () => {
+      const wrong = {
+        response: {
+          status: 401,
+          data: { errorCode: 'TWO_FACTOR_CODE_INVALID' },
+        },
+      };
+      const press = (i18n: I18nInstance, key: string) =>
+        fireEvent.click(screen.getByRole('button', { name: i18n.t(key) }));
+      async function reachRecovery(i18n: I18nInstance) {
+        await reachCodeStep(i18n);
+        press(i18n, 'settings.security.2fa.recovery.use');
+        return screen.getByLabelText(
+          i18n.t('settings.security.2fa.recovery.code_label'),
+        );
+      }
+
+      it('signs in with it in the place of the code of the app, as it is written', async () => {
+        const { i18n } = renderWithProviders(<Login />);
+        const box = await reachRecovery(i18n!);
+
+        fireEvent.change(box, { target: { value: 'ABCDE 23456' } });
+        // It waits for the button: only the code of the app goes by itself.
+        expect(authApi.login).toHaveBeenCalledTimes(1);
+        press(i18n!, 'auth.login.sign_in');
+
+        await waitFor(() =>
+          expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
+        );
+        const sent = vi.mocked(authApi.login).mock.lastCall?.[0];
+        expect(sent).toMatchObject({
+          identifier: 'user@example.com',
+          password: 'password123',
+          recoveryCode: 'ABCDE 23456',
+        });
+        expect(sent).not.toHaveProperty('twoFactorCode');
+      });
+
+      it('says a wrong one is not right in its own words, and keeps it to put right', async () => {
+        const { i18n } = renderWithProviders(<Login />);
+        const box = await reachRecovery(i18n!);
+        vi.mocked(authApi.login).mockRejectedValueOnce(wrong);
+
+        fireEvent.change(box, { target: { value: 'abcde-23456' } });
+        press(i18n!, 'auth.login.sign_in');
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          i18n!.t('settings.security.2fa.recovery.invalid'),
+        );
+        expect(box).toHaveValue('abcde-23456');
+        expect(box).toBeInvalid();
+        expect(box).toHaveAccessibleDescription(
+          `${i18n!.t('settings.security.2fa.recovery.invalid')} ${i18n!.t('auth.login.recovery_hint')}`,
+        );
+
+        fireEvent.change(box, { target: { value: 'abcde-23457' } });
+
+        expect(box).toHaveValue('abcde-23457');
+        expect(box).toBeValid();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+
+      it('goes on saying there were too many while another is written', async () => {
+        const { i18n } = renderWithProviders(<Login />);
+        const box = await reachRecovery(i18n!);
+        vi.mocked(authApi.login).mockRejectedValueOnce({
+          response: {
+            status: 429,
+            data: { errorCode: 'TWO_FACTOR_TRIES_SPENT' },
+          },
+        });
+        fireEvent.change(box, { target: { value: 'abcde-23456' } });
+        press(i18n!, 'auth.login.sign_in');
+        const text = i18n!.t('errors.codes.TWO_FACTOR_TRIES_SPENT');
+        expect(await screen.findByRole('alert')).toHaveTextContent(text);
+
+        fireEvent.change(box, { target: { value: 'abcde-23457' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent(text);
+      });
+
+      it('goes back to the code of the app, with nothing left of the other', async () => {
+        const { i18n } = renderWithProviders(<Login />);
+        const box = await reachRecovery(i18n!);
+        vi.mocked(authApi.login).mockRejectedValueOnce(wrong);
+        fireEvent.change(box, { target: { value: 'abcde-23456' } });
+        press(i18n!, 'auth.login.sign_in');
+        await screen.findByRole('alert');
+
+        press(i18n!, 'settings.security.2fa.recovery.use_app');
+
+        expect(
+          screen.getByLabelText(i18n!.t('auth.login.2fa_code')),
+        ).toHaveValue('');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        press(i18n!, 'settings.security.2fa.recovery.use');
+        expect(
+          screen.getByLabelText(
+            i18n!.t('settings.security.2fa.recovery.code_label'),
+          ),
+        ).toHaveValue('');
+      });
+    });
+
     it('returns to the sign-in form from the code step', async () => {
       const { i18n } = renderWithProviders(<Login />);
       await reachCodeStep(i18n!);
@@ -974,6 +1078,28 @@ describe('Login Page Integration', () => {
       return screen.findByLabelText(i18n.t('auth.login.appeal_reason_label'));
     }
 
+    it('says why the appeal cannot be sent yet once a reason too short is written, spaces not counted', async () => {
+      const { i18n } = renderWithProviders(<Login />);
+      const reason = await reachAppealForm(i18n!);
+      const why = i18n!.t('settings.appeals.reason_short', { min: 10 });
+      const submit = screen.getByRole('button', {
+        name: i18n!.t('auth.login.submit_appeal'),
+      });
+      expect(screen.queryByText(why)).not.toBeInTheDocument();
+      expect(reason).not.toHaveAttribute('aria-describedby');
+
+      for (const value of ['a mistake', `  a mistake${' '.repeat(10)}`]) {
+        fireEvent.change(reason, { target: { value } });
+        expect(reason).toHaveAccessibleDescription(why);
+        expect(reason).toBeInvalid();
+        expect(submit).toBeDisabled();
+      }
+
+      fireEvent.change(reason, { target: { value: 'a mistake!' } });
+      expect(screen.queryByText(why)).not.toBeInTheDocument();
+      expect(submit).toBeEnabled();
+    });
+
     it('sends the appeal with the token of the refused sign-in and returns to the form', async () => {
       vi.mocked(apiClient.post).mockResolvedValue({ data: {} } as never);
       const { i18n } = renderWithProviders(<Login />);
@@ -986,7 +1112,7 @@ describe('Login Page Integration', () => {
       expect(submit).toBeDisabled();
 
       fireEvent.change(reason, {
-        target: { value: 'This was a mistake, please review.' },
+        target: { value: ' This was a mistake, please review. ' },
       });
       fireEvent.click(submit);
 

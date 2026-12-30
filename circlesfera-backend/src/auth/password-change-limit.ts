@@ -9,6 +9,7 @@ import {
 import type { Redis } from 'ioredis';
 import { AppException } from '../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
+import { countTry } from './count-try.js';
 
 /** How many tries at changing its password one sign-in has in a window. */
 export const PASSWORD_CHANGE_TRIES_PER_WINDOW = 5;
@@ -64,33 +65,16 @@ export class PasswordChangeLimit {
     return `password-change:tries:${signInId}`;
   }
 
-  // One more on the counter, in one transaction with its expiry. NX gives
-  // the expiry only to a new counter, so the window is never moved on.
   private async count(key: string): Promise<number> {
-    let results: [Error | null, unknown][] | null;
     try {
-      results = await this.redis
-        .multi()
-        .incr(key)
-        .expire(key, PASSWORD_CHANGE_WINDOW_SECONDS, 'NX')
-        .exec();
+      return await countTry(this.redis, key, PASSWORD_CHANGE_WINDOW_SECONDS);
     } catch (err: unknown) {
-      results = null;
       this.logger.warn(
         `Limit of password changes unavailable: ${err instanceof Error ? err.name : 'unknown error'}`,
       );
-    }
-    const [increment] = results ?? [];
-    const value = Number(increment?.[1]);
-    if (
-      !results ||
-      results.some(([error]) => error) ||
-      !Number.isFinite(value)
-    ) {
       throw new ServiceUnavailableException(
         'The password cannot be changed right now: try again in a few minutes',
       );
     }
-    return value;
   }
 }

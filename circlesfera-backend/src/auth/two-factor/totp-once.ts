@@ -1,6 +1,5 @@
 import type { Prisma } from '@prisma/client';
 import { verifySync } from 'otplib';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
  * Takes a two-step verification code for a sign-in, once: a right code is
@@ -11,15 +10,17 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
  *
  * It is taken only while the sign-in still holds `storedSecret`, the one the
  * code is checked with, as it is stored. `change` is what the code confirms,
- * written by that same write.
+ * written by that same write, and `onlyWhile` anything else that must still be
+ * true then.
  */
 export async function takeTotpCodeOnce(
-  prisma: Pick<PrismaService, 'signIn'>,
+  prisma: Pick<Prisma.TransactionClient, 'signIn'>,
   signInId: string,
   token: string,
   secret: string,
   storedSecret: string,
   change?: Prisma.SignInUpdateManyMutationInput,
+  onlyWhile?: Pick<Prisma.SignInWhereInput, 'isTwoFactorEnabled'>,
 ): Promise<boolean> {
   let timeStep: number;
   try {
@@ -38,6 +39,7 @@ export async function takeTotpCodeOnce(
   }
   const taken = await prisma.signIn.updateMany({
     where: {
+      ...onlyWhile,
       id: signInId,
       twoFactorSecret: storedSecret,
       OR: [

@@ -44,6 +44,33 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(isSensitiveKey('privateKey')).toBe(true);
     });
 
+    it('hides the codes of the second step, and not how many are left', () => {
+      const body = {
+        twoFactorAuthenticationCode: '123456',
+        recoveryCode: 'abcde-23456',
+        recoveryCodes: ['abcde-23456', 'fghij-23456'],
+        codeHash: 'f00d',
+      };
+      for (const key of Object.keys(body)) {
+        expect(isSensitiveKey(key), key).toBe(true);
+      }
+      expect(JSON.stringify(redactSensitiveData({ body }))).not.toMatch(
+        /123456|23456|f00d/,
+      );
+      expect(isSensitiveKey('recoveryCodesLeft')).toBe(false);
+
+      const paths = createPinoRedactPaths();
+      expect(paths).toEqual(
+        expect.arrayContaining([
+          'req.body.twoFactorAuthenticationCode',
+          'req.body.recoveryCode',
+          'recoveryCode',
+          'recoveryCodes',
+          '*.recoveryCodes',
+        ]),
+      );
+    });
+
     it('identifies compound and kebab/snake-case variants', () => {
       expect(isSensitiveKey('user_password')).toBe(true);
       expect(isSensitiveKey('USER-PASSWORD')).toBe(true);

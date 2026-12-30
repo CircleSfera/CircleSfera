@@ -44,17 +44,33 @@ export const authApi = {
 
   generate2fa: () => apiClient.post<{ qrCodeDataUrl: string }>('/2fa/generate'),
 
-  // Turning two-factor on or off takes a current code of the authenticator
-  // app, under the name the server reads it by.
+  // Whether the second step is on, and how many recovery codes are left.
+  get2faStatus: () =>
+    apiClient.get<{ isTwoFactorEnabled: boolean; recoveryCodesLeft: number }>(
+      '/2fa',
+    ),
+
+  // Turning two-factor on takes a current code of the authenticator app,
+  // under the name the server reads it by, and gives the recovery codes: the
+  // only time they can be read. A server from before them gives none.
   enable2fa: (data: { code: string }) =>
-    apiClient.post<{ message: string }>('/2fa/turn-on', {
+    apiClient.post<{ message: string; recoveryCodes?: string[] }>(
+      '/2fa/turn-on',
+      { twoFactorAuthenticationCode: data.code },
+    ),
+
+  // New recovery codes, in the place of those there were.
+  makeRecoveryCodes: (data: { code: string }) =>
+    apiClient.post<{ recoveryCodes: string[] }>('/2fa/recovery-codes', {
       twoFactorAuthenticationCode: data.code,
     }),
 
-  disable2fa: (data: { code: string }) =>
-    apiClient.post<{ message: string }>('/2fa/turn-off', {
-      twoFactorAuthenticationCode: data.code,
-    }),
+  // Turning it off takes one of the two.
+  disable2fa: (data: { code: string } | { recoveryCode: string }) =>
+    apiClient.post<{ message: string }>(
+      '/2fa/turn-off',
+      'code' in data ? { twoFactorAuthenticationCode: data.code } : data,
+    ),
 
   getSessions: () =>
     apiClient.get<

@@ -49,6 +49,27 @@ export interface EmailCopy {
     button: string;
     footer: string;
   };
+  // A recovery code took the place of the authenticator app, to sign in or
+  // to turn two-step verification off, and what to do if it was not the
+  // person.
+  recoveryCodeUsed: {
+    subject: string;
+    title: string;
+    signedIn: string;
+    turnedOff: string;
+    button: string;
+    footer: string;
+    // Its footer when it was turned off: a new password is not enough.
+    turnedOffFooter: string;
+  };
+  // New recovery codes took the place of those a sign-in had.
+  recoveryCodesMade: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+    footer: string;
+  };
   // A link that lets a member of staff enrol the authenticator of their
   // staff access.
   staffEnrolment: {
@@ -239,6 +260,27 @@ const en: EmailCopy = {
     subject: 'Your CircleSfera password was changed',
     title: 'Your password was changed',
     body: 'The password you use with this email to sign in to CircleSfera was just changed in the settings. Your other sessions with this email were signed out.<br><br>If it was you, there is nothing else to do.',
+    button: 'Reset my password',
+    footer:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+  },
+  recoveryCodeUsed: {
+    subject: 'One of your CircleSfera recovery codes was used',
+    title: 'A recovery code was used',
+    signedIn:
+      'Someone just signed in to CircleSfera with this email, your password and one of your recovery codes. That code no longer works. Codes you have left: {left}.<br><br>If it was you, there is nothing else to do. If you are running out of codes, make new ones in Settings → Security.',
+    turnedOff:
+      'Two-step verification was just turned off for this email with one of your recovery codes. The other codes no longer work either.<br><br>If it was you, turn it on again in Settings → Security when you have your new phone: you will get new codes.',
+    button: 'Reset my password',
+    footer:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+    turnedOffFooter:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. With the new password, sign in and turn two-step verification on again in Settings → Security. Then write to support@circlesfera.com so we can help you secure your account.',
+  },
+  recoveryCodesMade: {
+    subject: 'You have new CircleSfera recovery codes',
+    title: 'New recovery codes',
+    body: 'New recovery codes were just made in the settings for this email. The ones you had no longer work.<br><br>If it was you, keep the new ones somewhere safe: there is nothing else to do.',
     button: 'Reset my password',
     footer:
       'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
@@ -443,6 +485,27 @@ const es: EmailCopy = {
     subject: 'Se ha cambiado tu contraseña de CircleSfera',
     title: 'Se ha cambiado tu contraseña',
     body: 'Se acaba de cambiar en los ajustes la contraseña con la que entras en CircleSfera con este correo. Se han cerrado tus otras sesiones abiertas con este correo.<br><br>Si has sido tú, no tienes que hacer nada más.',
+    button: 'Restablecer mi contraseña',
+    footer:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+  },
+  recoveryCodeUsed: {
+    subject: 'Se ha usado uno de tus códigos de recuperación de CircleSfera',
+    title: 'Se ha usado un código de recuperación',
+    signedIn:
+      'Alguien acaba de entrar en CircleSfera con este correo, tu contraseña y uno de tus códigos de recuperación. Ese código ya no sirve. Códigos que te quedan: {left}.<br><br>Si has sido tú, no tienes que hacer nada más. Si te quedan pocos, crea otros nuevos en Ajustes → Seguridad.',
+    turnedOff:
+      'Se acaba de desactivar la verificación en dos pasos de este correo con uno de tus códigos de recuperación. Los demás códigos tampoco sirven ya.<br><br>Si has sido tú, vuelve a activarla en Ajustes → Seguridad cuando tengas el teléfono nuevo: recibirás códigos nuevos.',
+    button: 'Restablecer mi contraseña',
+    footer:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    turnedOffFooter:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Con la contraseña nueva, entra y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+  },
+  recoveryCodesMade: {
+    subject: 'Tienes códigos de recuperación nuevos en CircleSfera',
+    title: 'Códigos de recuperación nuevos',
+    body: 'Se acaban de crear en los ajustes códigos de recuperación nuevos para este correo. Los que tenías ya no sirven.<br><br>Si has sido tú, guarda los nuevos en un lugar seguro: no tienes que hacer nada más.',
     button: 'Restablecer mi contraseña',
     footer:
       'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',

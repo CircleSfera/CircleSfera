@@ -173,9 +173,28 @@ model SignIn {
   passkeys          Passkey[]
   passkeyChallenges PasskeyChallenge[]
   refreshTokens     RefreshToken[]
+  recoveryCodes     RecoveryCode[]
 
   @@index([userId])
   @@map("sign_ins")
+}
+
+// The codes that take the place of the authenticator app of a sign-in when the
+// phone is lost, each good for one use. They are made when the second step is
+// turned on, replaced all together, and gone when it is turned off.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  signInId  String
+  /// The keyed fingerprint of the code, never the code: it is shown once, when
+  /// it is made, and cannot be read again.
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  signIn SignIn @relation(fields: [signInId], references: [id], onDelete: Cascade)
+
+  @@unique([signInId, codeHash])
+  @@map("recovery_codes")
 }
 
 model RefreshToken {

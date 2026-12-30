@@ -47,6 +47,10 @@ export const SIGN_IN_SECRET_OMIT = {
   verificationToken: true,
 } as const;
 
+// And for a recovery code: that it exists and whether it was used, never what
+// it is found by.
+export const RECOVERY_CODE_SECRET_OMIT = { codeHash: true } as const;
+
 // What a member of a chat chose for themselves (muted, pinned). Every read of
 // a chat lists its members, and nobody else may learn these; the readers
 // that need them select them by name, for the member's own row.
@@ -70,6 +74,7 @@ export const MODERATION_NOTE_OMIT = { moderationNote: true } as const;
 export const CLIENT_OMIT = {
   user: USER_SECRET_OMIT,
   signIn: SIGN_IN_SECRET_OMIT,
+  recoveryCode: RECOVERY_CODE_SECRET_OMIT,
   participant: PARTICIPANT_PRIVATE_OMIT,
   post: POST_INTERNAL_OMIT,
   story: MODERATION_NOTE_OMIT,

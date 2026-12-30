@@ -136,6 +136,23 @@ describe('AuthController', () => {
     expect(mockService.register).not.toHaveBeenCalled();
   });
 
+  it('passes a recovery code on as it is written, and refuses one longer than any', async () => {
+    mockService.login.mockResolvedValue(tokens);
+    const signIn = (recoveryCode: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set(ABUSE_HEADERS)
+        .send({ identifier: 'ana', password: 'password1', recoveryCode });
+
+    await signIn('a'.repeat(65)).expect(400);
+    expect(mockService.login).not.toHaveBeenCalled();
+    await signIn('ABCDE 23456').expect(200);
+    expect(mockService.login).toHaveBeenCalledWith(
+      expect.objectContaining({ recoveryCode: 'ABCDE 23456' }),
+      expectedAbuseMeta,
+    );
+  });
+
   // As Instagram: a new name does not start or end with a dot, nor hold two
   // dots in a row.
   it.each(['.ana', 'ana.', 'an..a'])(

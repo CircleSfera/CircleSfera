@@ -41,7 +41,7 @@ export class CryptoService {
         32,
       );
       this.logger.warn(
-        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Remove it after re-encrypting messages, and keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.',
+        "ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Do not remove it while anything is still kept with that key, which could no longer be read. reencrypt-messages covers messages and the secrets of people's authenticator apps; no script covers yet the authenticator secrets of the staff, nor the numbers and documents of company verifications. Recovery codes made before the change cannot be re-encrypted and stop working when it is removed: their owners need new ones first. Keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.",
       );
     } else {
       this.legacyKey = null;
@@ -104,6 +104,14 @@ export class CryptoService {
   // purpose has its own, so those of two purposes are never compared.
   fingerprint(purpose: string, value: string): string {
     return CryptoService.fingerprintWithKey(purpose, value, this.key);
+  }
+
+  // The fingerprints `value` may have been kept with: the one of the key in
+  // use and, while the key is being changed, the one of the key before.
+  knownFingerprints(purpose: string, value: string): string[] {
+    return [this.key, ...(this.legacyKey ? [this.legacyKey] : [])].map((key) =>
+      CryptoService.fingerprintWithKey(purpose, value, key),
+    );
   }
 
   static fingerprintWithKey(

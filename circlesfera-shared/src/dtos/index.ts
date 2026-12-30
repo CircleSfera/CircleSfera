@@ -26,7 +26,10 @@ export interface RegisterDto {
 export interface LoginDto {
   identifier: string;
   password: string;
+  // The second step: a code of the authenticator app or, without it, one of
+  // the recovery codes.
   twoFactorCode?: string;
+  recoveryCode?: string;
   captchaToken?: string;
   visitorId?: string;
 }

@@ -1,4 +1,7 @@
-// Re-encrypt Message.content from a legacy ENCRYPTION_KEY to a new one.
+// Re-encrypt Message.content and the secrets of the authenticator apps
+// (SignIn.twoFactorSecret) from a legacy ENCRYPTION_KEY to a new one. Recovery
+// codes are kept as fingerprints and cannot be: those made with the legacy key
+// work only while it is set.
 // Usage (local, from circlesfera-backend/):
 // ENCRYPTION_KEY_LEGACY='default-secret-key-32-chars-long!' \
 // ENCRYPTION_KEY='your-new-32+-char-secret................' \
@@ -12,6 +15,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import pkg from 'pg';
+import { reencryptAppSecrets } from '../auth/two-factor/reencrypt-app-secrets.js';
 import {
   CryptoService,
   LEGACY_DEFAULT_ENCRYPTION_KEY,
@@ -101,6 +105,20 @@ async function main() {
       console.log(
         `… scanned=${scanned} updated=${updated} already_current=${alreadyCurrent} not_ciphertext=${notCiphertext} decrypt_miss=${failed}`,
       );
+    }
+
+    const secrets = await reencryptAppSecrets(prisma, oldKey, newKey, {
+      dryRun,
+      batch: batchSize,
+    });
+    console.log(
+      `Authenticator secrets: scanned=${secrets.scanned} updated=${secrets.updated} already_current=${secrets.alreadyCurrent} not_ciphertext=${secrets.notCiphertext} decrypt_miss=${secrets.failed}`,
+    );
+    if (secrets.failed > 0) {
+      console.error(
+        `WARNING: ${secrets.failed} authenticator secret(s) decrypt with neither ENCRYPTION_KEY_LEGACY nor ENCRYPTION_KEY.`,
+      );
+      process.exitCode = 2;
     }
   } finally {
     await prisma.$disconnect();

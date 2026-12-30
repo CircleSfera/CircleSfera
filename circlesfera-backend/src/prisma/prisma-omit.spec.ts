@@ -31,6 +31,16 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('the reads of a recovery code, through the real Prisma client', () => {
+  it('leave out what it is found by', async () => {
+    const sql = await sqlOf(() =>
+      prisma.recoveryCode.findMany({ where: { signInId: 's1' } }),
+    );
+    expect(sql).toContain('"usedAt"');
+    expect(sql).not.toContain('"codeHash"');
+  });
+});
+
 describe('the reads of a post, through the real Prisma client', () => {
   it("leave out the post's topic by default, also inside a relation", async () => {
     const direct = await sqlOf(() =>

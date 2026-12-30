@@ -23,6 +23,7 @@ import { TurnstileService } from '../abuse/turnstile.service.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import { FakeRedis } from '../common/testing/fake-redis.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -36,6 +37,7 @@ import {
 import { spendPasswordCheck } from './password.util.js';
 import { PasswordChangeLimit } from './password-change-limit.js';
 import { AccountStateService } from './services/account-state.service.js';
+import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
 // Watched, to see when a refusal spends a password check of its own.
 vi.mock('./password.util.js', async (actual) => {
@@ -266,6 +268,10 @@ describe('AuthService', () => {
         {
           provide: PasswordChangeLimit,
           useValue: { take: vi.fn(), clear: vi.fn() },
+        },
+        {
+          provide: TwoFactorTries,
+          useValue: new TwoFactorTries(new FakeRedis() as never),
         },
       ],
     }).compile();

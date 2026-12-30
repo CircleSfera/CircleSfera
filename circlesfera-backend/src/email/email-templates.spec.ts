@@ -55,6 +55,50 @@ describe('EmailTemplates', () => {
     expect(esMail.html).toContain('support@circlesfera.com');
   });
 
+  it('the recovery code emails say what was done and what to do if it was not the person, in each language', () => {
+    const resetUrl = 'https://circlesfera.com/forgot-password';
+    const mails = [en, es].map((ctx) => ({
+      signedIn: EmailTemplates.recoveryCodeUsed(ctx, resetUrl, 0),
+      turnedOff: EmailTemplates.recoveryCodeUsed(ctx, resetUrl, null),
+      made: EmailTemplates.recoveryCodesMade(ctx, resetUrl),
+    }));
+    for (const mail of mails.flatMap((of) => Object.values(of))) {
+      expect(mail.html).toContain(`href="${resetUrl}"`);
+      expect(mail.html).toContain('support@circlesfera.com');
+      expect(mail.html).not.toContain('{left}');
+    }
+
+    const [enMails, esMails] = mails;
+    expect(enMails.signedIn.subject).toBe(
+      'One of your CircleSfera recovery codes was used',
+    );
+    expect(enMails.signedIn.html).toContain('Codes you have left: 0.');
+    expect(enMails.turnedOff.html).toContain(
+      'Two-step verification was just turned off',
+    );
+    // A new password alone would leave the account without it.
+    expect(enMails.turnedOff.html).toContain(
+      'With the new password, sign in and turn two-step verification on again',
+    );
+    expect(enMails.signedIn.html).not.toContain('With the new password');
+    expect(enMails.made.subject).toBe(
+      'You have new CircleSfera recovery codes',
+    );
+    expect(esMails.signedIn.subject).toBe(
+      'Se ha usado uno de tus códigos de recuperación de CircleSfera',
+    );
+    expect(esMails.signedIn.html).toContain('Códigos que te quedan: 0.');
+    expect(esMails.turnedOff.html).toContain(
+      'Se acaba de desactivar la verificación en dos pasos',
+    );
+    expect(esMails.turnedOff.html).toContain(
+      'Con la contraseña nueva, entra y vuelve a activar la verificación en dos pasos',
+    );
+    expect(esMails.made.subject).toBe(
+      'Tienes códigos de recuperación nuevos en CircleSfera',
+    );
+  });
+
   it('the company code email shows the digits only, in each language', () => {
     const enMail = EmailTemplates.companyDomainCode(en, '<b>123456</b>');
     const esMail = EmailTemplates.companyDomainCode(es, '654321');
