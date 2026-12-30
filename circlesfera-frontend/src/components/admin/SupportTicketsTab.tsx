@@ -762,7 +762,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       <Button
                         onClick={() => handleStatusChange('RESOLVED')}
                         isLoading={updateMutation.isPending}
-                        className="bg-green-500/20 text-green-500 hover:bg-green-500/30 border border-green-500/50"
+                        variant="success"
                       >
                         <CheckCircle size={16} className="mr-2 shrink-0" />
                         {t('admin.support.mark_resolved')}

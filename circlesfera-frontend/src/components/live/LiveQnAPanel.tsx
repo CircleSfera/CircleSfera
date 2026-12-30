@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { Button } from '../ui';
+import { buttonLook } from '../ui/buttonLook';
 import { LiveSheet } from './LivePieces';
 
 export interface LiveQuestion {
@@ -69,7 +70,7 @@ export default function LiveQnAPanel({
       <button
         type="submit"
         disabled={!input.trim()}
-        className="w-11 h-11 flex items-center justify-center bg-brand-primary rounded-full text-white disabled:opacity-50 hover:bg-brand-primary/90 transition-colors shrink-0"
+        className={buttonLook('primary', 'icon')}
         aria-label={t('live.qna.send')}
       >
         <Send size={18} />
