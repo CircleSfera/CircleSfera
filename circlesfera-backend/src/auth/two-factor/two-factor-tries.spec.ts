@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { ThrottlerException } from '@nestjs/throttler';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
 import {
@@ -16,6 +15,7 @@ describe('TwoFactorTries', () => {
   let warned: ReturnType<typeof vi.spyOn>;
   const check = vi.fn();
   const refused = new Error('not that code');
+  const spent = { status: 429, errorCode: 'TWO_FACTOR_TRIES_SPENT' };
 
   const wrong = (signInId = 'sign-in-a') => {
     check.mockRejectedValueOnce(refused);
@@ -44,11 +44,11 @@ describe('TwoFactorTries', () => {
     vi.restoreAllMocks();
   });
 
-  it('checks no code after the wrong ones allowed, and answers as too many requests from one address', async () => {
+  it('checks no code after the wrong ones allowed, and says there were too many', async () => {
     await spend(WRONG_CODES_PER_WINDOW);
     check.mockClear();
 
-    await expect(right()).rejects.toEqual(new ThrottlerException());
+    await expect(right()).rejects.toMatchObject(spent);
     expect(check).not.toHaveBeenCalled();
   });
 
@@ -56,7 +56,7 @@ describe('TwoFactorTries', () => {
     await spend(WRONG_CODES_PER_WINDOW);
     vi.advanceTimersByTime(WRONG_CODES_WINDOW_SECONDS * 1000 - 1);
     // Refused ones do not make it last longer.
-    await expect(right()).rejects.toBeInstanceOf(ThrottlerException);
+    await expect(right()).rejects.toMatchObject(spent);
 
     vi.advanceTimersByTime(1);
     check.mockReset();
@@ -83,7 +83,10 @@ describe('TwoFactorTries', () => {
 
     expect(check).toHaveBeenCalledTimes(WRONG_CODES_PER_WINDOW);
     expect(
-      answers.filter((answer) => answer instanceof ThrottlerException),
+      answers.filter(
+        (answer) =>
+          (answer as { errorCode?: string }).errorCode === spent.errorCode,
+      ),
     ).toHaveLength(5);
   });
 

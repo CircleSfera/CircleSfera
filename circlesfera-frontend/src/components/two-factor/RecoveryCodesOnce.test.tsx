@@ -141,6 +141,22 @@ describe('leaving the codes without saying they are saved', () => {
     expect(stepOffBackGuard).toHaveBeenCalledTimes(1);
   });
 
+  it('does not ask again in the words of the browser when the way out loads the page anew', async () => {
+    let stays: boolean | undefined;
+    show();
+
+    act(() =>
+      leaveScreen(() => {
+        stays = !window.dispatchEvent(
+          new Event('beforeunload', { cancelable: true }),
+        );
+      }),
+    );
+    press('Leave');
+
+    await waitFor(() => expect(stays).toBe(false));
+  });
+
   it('asks before going back too, and back again closes the question', async () => {
     show();
 

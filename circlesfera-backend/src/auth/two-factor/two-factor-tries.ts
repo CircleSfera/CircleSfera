@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { ThrottlerException } from '@nestjs/throttler';
+import { ErrorCode } from '@circlesfera/shared';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
+import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { countTry } from '../count-try.js';
 
@@ -15,7 +16,7 @@ export const WRONG_CODES_WINDOW_SECONDS = 15 * 60;
  * its place on an atomic Redis counter before it is checked, so codes sent
  * together cannot all be checked, and a right one clears it: what is left on
  * it are the wrong ones. Past the allowance none is checked until the window
- * ends, and the answer is that of too many requests from one address.
+ * ends, and the answer says so.
  *
  * It is reached only with the right password or an open session, so nobody
  * else can use up the codes of a person. Without Redis codes are checked all
@@ -40,7 +41,12 @@ export class TwoFactorTries {
     } catch (error: unknown) {
       this.warn('not counted', signInId, error);
     }
-    if (tries > WRONG_CODES_PER_WINDOW) throw new ThrottlerException();
+    if (tries > WRONG_CODES_PER_WINDOW) {
+      throw new AppException(
+        ErrorCode.TWO_FACTOR_TRIES_SPENT,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
 
     const taken = await check();
 

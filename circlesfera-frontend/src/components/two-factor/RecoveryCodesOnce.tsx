@@ -25,9 +25,12 @@ export function RecoveryCodesOnce({
   const navigate = useNavigate();
   // The way out the person took, while the question about it is open.
   const [leave, setLeave] = useState<(() => void) | null>(null);
+  // Once told to leave, the browser does not ask again in its own words: a
+  // way out such as logging out loads the page anew.
+  const [leaving, setLeaving] = useState(false);
 
   useLeaveGuard(true, (go) => setLeave(() => go));
-  useUnloadGuard(true);
+  useUnloadGuard(!leaving);
   // Back again while the question is open closes the question.
   useBackGuard(() => setLeave(leave ? null : () => () => navigate(-1)));
 
@@ -106,6 +109,7 @@ export function RecoveryCodesOnce({
         onClose={() => setLeave(null)}
         onConfirm={() => {
           setLeave(null);
+          setLeaving(true);
           if (leave) void stepOffBackGuard().then(leave);
         }}
         title={t('settings.security.2fa.recovery.leave_title')}

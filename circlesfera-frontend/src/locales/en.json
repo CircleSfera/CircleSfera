@@ -4833,6 +4833,7 @@
       "PASSKEY_NOT_FOUND": "That passkey is no longer among yours.",
       "TWO_FACTOR_NOT_CHECKED": "We couldn't check your two-step verification. Try with the next code. If it keeps failing, write to support.",
       "TWO_FACTOR_ALREADY_ON": "Two-step verification is already on. To set up another app, turn it off first.",
+      "TWO_FACTOR_TRIES_SPENT": "Too many wrong codes. Wait 15 minutes and try again.",
       "ACCOUNT_NOT_ACTIVE": "Your account is suspended or inactive. Sign in again to see what you can do.",
       "EMAIL_ALREADY_REGISTERED": "That email already has an account. Sign in, or reset your password if you don't remember it.",
       "USERNAME_TAKEN": "That username is already taken. Choose another.",

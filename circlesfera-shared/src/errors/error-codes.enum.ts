@@ -200,6 +200,8 @@ export enum ErrorCode {
   TWO_FACTOR_NOT_CHECKED = 'TWO_FACTOR_NOT_CHECKED',
   // Setting up the second step while it is on: it is turned off first.
   TWO_FACTOR_ALREADY_ON = 'TWO_FACTOR_ALREADY_ON',
+  // Too many wrong codes of the second step for the sign-in in a short time.
+  TWO_FACTOR_TRIES_SPENT = 'TWO_FACTOR_TRIES_SPENT',
   // The account is suspended, deactivated or on its way to being deleted:
   // which of them is told when signing in.
   ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',
