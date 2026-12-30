@@ -161,6 +161,7 @@ describe('MediaController (HTTP integration)', () => {
         VIEWER.userId,
         VIEWER.profileId,
         expect.any(Function),
+        null,
       );
       // A person's session lets the request in without reading staff's.
       expect(mockStaffViewer.session).not.toHaveBeenCalled();
@@ -177,6 +178,7 @@ describe('MediaController (HTTP integration)', () => {
         VIEWER.userId,
         VIEWER.profileId,
         expect.any(Function),
+        null,
       );
     });
 
@@ -194,6 +196,7 @@ describe('MediaController (HTTP integration)', () => {
         null,
         null,
         expect.any(Function),
+        null,
       );
     });
 
@@ -269,6 +272,8 @@ describe('MediaController (HTTP integration)', () => {
         'posts/a.jpg',
         VIEWER.userId,
         VIEWER.profileId,
+        undefined,
+        null,
       );
       expect(mockMediaAuthService.isAccessAllowed).not.toHaveBeenCalled();
       expect(mockStaffViewer.session).not.toHaveBeenCalled();
@@ -304,6 +309,8 @@ describe('MediaController (HTTP integration)', () => {
         `${folder}/720p_003.ts`,
         VIEWER.userId,
         VIEWER.profileId,
+        undefined,
+        null,
       );
     });
 
@@ -357,6 +364,7 @@ describe('MediaController (HTTP integration)', () => {
           VIEWER.userId,
           VIEWER.profileId,
           expect.any(Function),
+          null,
         );
       },
     );
@@ -399,6 +407,8 @@ describe('MediaController (HTTP integration)', () => {
         'posts/a.jpg',
         VIEWER.userId,
         VIEWER.profileId,
+        undefined,
+        null,
       );
       expect(mockMediaAuthService.isAccessAllowed).not.toHaveBeenCalled();
     });
@@ -457,6 +467,92 @@ describe('MediaController (HTTP integration)', () => {
     });
   });
 
+  // The session names the Profile they work on, and is the member's own.
+  describe('a team member', () => {
+    const MEMBER: CurrentUserData = { ...VIEWER, memberRole: 'EDITOR' };
+    // What the member has of their own, and on the Profile of the session.
+    const member = (row: { status: string; role: string } | null) => {
+      mockPrisma.profile.findMany.mockResolvedValue([
+        {
+          id: 'c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f',
+          isAccountBanned: false,
+          suspendedUntil: null,
+        },
+      ]);
+      mockPrisma.profileMember.findUnique.mockResolvedValue(
+        row && {
+          ...row,
+          profile: {
+            id: VIEWER.profileId,
+            isAccountBanned: false,
+            suspendedUntil: null,
+          },
+        },
+      );
+    };
+    let asMember: INestApplication;
+
+    beforeAll(async () => {
+      asMember = await appFor(MEMBER);
+    });
+
+    afterAll(async () => {
+      await asMember.close();
+    });
+
+    const grantOf = async (path: string): Promise<string> =>
+      (
+        await request(asMember.getHttpServer())
+          .post('/api/v1/media/grants')
+          .set(BEARER)
+          .send({ paths: [path] })
+          .expect(200)
+      ).body.urls[path];
+
+    it("has the file's own rules decide with the role of the session", async () => {
+      await request(asMember.getHttpServer())
+        .get('/api/v1/media/auth-check')
+        .set(BEARER)
+        .set('x-original-uri', '/uploads/a.jpg')
+        .expect(204);
+
+      expect(mockMediaAuthService.isAccessAllowed).toHaveBeenCalledWith(
+        '/uploads/a.jpg',
+        VIEWER.userId,
+        VIEWER.profileId,
+        expect.any(Function),
+        'EDITOR',
+      );
+    });
+
+    it('is granted a file for the role they have at each use', async () => {
+      const url = await grantOf('/uploads/a.jpg');
+
+      for (const role of ['EDITOR', 'ADMINISTRATOR']) {
+        member({ status: 'ACTIVE', role });
+        await check(url).expect(204);
+        expect(mockMediaAuthService.isPathAllowed).toHaveBeenLastCalledWith(
+          'a.jpg',
+          VIEWER.userId,
+          VIEWER.profileId,
+          undefined,
+          role,
+        );
+      }
+    });
+
+    it.each(['INVITED', 'PAUSED', 'DECLINED', 'REMOVED', null])(
+      'loses the grant on hand as soon as their membership is %s',
+      async (status) => {
+        const url = await grantOf('/uploads/a.jpg');
+        member(status === null ? null : { status, role: 'EDITOR' });
+
+        await check(url).expect(403);
+        expect(mockMediaAuthService.isPathAllowed).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('createGrants', () => {
     it('answers a granted address for each path, which the check then accepts', async () => {
       const res = await request(app.getHttpServer())
@@ -481,6 +577,8 @@ describe('MediaController (HTTP integration)', () => {
         'posts/a b.jpg',
         VIEWER.userId,
         VIEWER.profileId,
+        undefined,
+        null,
       );
     });
 

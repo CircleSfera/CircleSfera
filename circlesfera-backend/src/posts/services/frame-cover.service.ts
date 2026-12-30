@@ -94,25 +94,30 @@ export class FrameCoverService {
    * Refuses an image that cannot be a frame's cover: a file of another
    * storage, a file that is not a picture, or one the Profile did not upload.
    */
-  async assertImage(
-    profileId: string,
-    url: string,
-    db: Db = this.prisma,
-  ): Promise<void> {
+  async assertImage(profileId: string, url: string): Promise<void> {
     if (!this.uploads.ownsUrl(url) || !IMAGE_ADDRESS.test(url)) {
       throw AppException.BadRequest(ErrorCode.FRAME_COVER_IMAGE_INVALID);
     }
-    await this.storedFiles.assertOwnedBy(profileId, [url], db);
+    await this.storedFiles.assertOwnedBy(profileId, [url]);
   }
 
-  /** Records an image the author uploaded as the cover, in place at once. */
+  /** As assertImage, for a post there already is: it must be a frame. */
+  async assertImageFor(postId: string, url: string): Promise<void> {
+    const { profileId } = await this.videoOf(postId, this.prisma);
+    await this.assertImage(profileId, url);
+  }
+
+  /**
+   * Records an image the author uploaded as the cover, in place at once. The
+   * image was accepted before (assertImage, assertImageFor), and before the
+   * transaction opened: whose the file is is asked outside it.
+   */
   async chooseImage(
     postId: string,
     url: string,
     db: Db = this.prisma,
   ): Promise<void> {
     const video = await this.videoOf(postId, db);
-    await this.assertImage(video.profileId, url, db);
     // A moment chosen before is dropped: its image, if still being made, is
     // not written over this one.
     await db.postMedia.update({

@@ -3,7 +3,7 @@ import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
-import { ownServerHosts } from '../../common/config/origin.config.js';
+import { hostOf, ownServerHosts } from '../../common/config/origin.config.js';
 import { LOCAL_UPLOAD_URL } from '../../common/constants/local-upload.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { withTimeout } from '../../common/media/ffmpeg-runner.js';
@@ -12,15 +12,21 @@ import {
   STORAGE_PROVIDER,
   type StorageProvider,
 } from '../interfaces/storage-provider.interface.js';
+import { currentFileUser } from './file-use.context.js';
 import {
   type IgnoredRows,
   MediaReferencesService,
 } from './media-references.service.js';
+import {
+  isWebAddress,
+  plainForms,
+  uploadAddressHere,
+} from './upload-address.js';
 
 export const FILE_NOT_OWNED = ErrorCode.FILE_NOT_OWNED;
 
 // A file inside a video's stream folder, and the extensions a video can have.
-const STREAM_FOLDER_FILE =
+export const STREAM_FOLDER_FILE =
   /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[\w-]+(?:\.[\w-]+)*$/i;
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'];
 
@@ -58,8 +64,9 @@ export interface VideoStream {
 export interface StoredFileOwner {
   // The Profile the file belongs to; null when it is not known.
   profileId: string | null;
-  // The person who uploaded it, for the record only: a team member uploads
-  // for a Business Profile that is not theirs.
+  // The person who uploaded it, or whose upload the server made it from: a
+  // team member uploads for a Business Profile that is not theirs, and has
+  // only their own until something shows them.
   uploadedById?: string | null;
 }
 
@@ -206,13 +213,16 @@ export class StoredFilesService {
 
   /**
    * Whether a full address is of a file kept somewhere else: not one the
-   * storage calls its own, nor one with a host of this server.
+   * storage calls its own, in whatever form it is written, nor one with a
+   * host of this server.
    */
   private isOfAnotherHost(address: string): boolean {
-    if (!this.storage?.ownsUrl || this.storage.ownsUrl(address)) return false;
-    if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return false;
-    const host = new URL(address).hostname.replace(/\.$/, '');
-    return !this.ownHosts.has(host);
+    const { storage } = this;
+    if (!storage?.ownsUrl || !isWebAddress(address)) return false;
+    return (
+      !this.ownHosts.has(hostOf(address) ?? '') &&
+      ![address, ...plainForms(address)].some((form) => storage.ownsUrl?.(form))
+    );
   }
 
   /**
@@ -223,13 +233,10 @@ export class StoredFilesService {
    * file goes by the storage's own form.
    */
   asStored(address: string): string {
-    if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) {
-      return address;
-    }
-    const { hostname, pathname } = new URL(address);
-    return this.ownHosts.has(hostname.replace(/\.$/, '')) &&
-      (LOCAL_UPLOAD_URL.test(pathname) || STREAM_FOLDER_FILE.test(pathname))
-      ? pathname
+    const file = uploadAddressHere(address, this.ownHosts);
+    return file !== null &&
+      (LOCAL_UPLOAD_URL.test(file) || STREAM_FOLDER_FILE.test(file))
+      ? file
       : address;
   }
 
@@ -240,12 +247,29 @@ export class StoredFilesService {
    * must be written as the storage writes it, or be a file of a video's
    * stream folder. A storage that cannot tell its own addresses has every
    * address checked.
+   *
+   * Whoever acts as the Profile without being its owner (a team member) may
+   * attach only those they could open themselves: any other is refused as a
+   * file that is not theirs.
+   *
+   * Asked before the transaction that attaches the file opens: what it reads
+   * goes through connections of its own.
    */
   async assertOwnedBy(
     profileIds: string | string[],
     addresses: Array<string | null | undefined>,
-    db: Pick<Prisma.TransactionClient, 'storedFile'> = this.prisma,
   ): Promise<void> {
+    const user = currentFileUser();
+    if (user) {
+      for (const address of new Set(addresses)) {
+        if (address && !(await user.mayUse(address))) {
+          throw AppException.BadRequest(
+            ErrorCode.FILE_NOT_OWNED,
+            'A stored file that this Profile did not upload cannot be attached',
+          );
+        }
+      }
+    }
     const owners = Array.isArray(profileIds) ? profileIds : [profileIds];
     const stored = [
       ...new Set(
@@ -262,17 +286,13 @@ export class StoredFilesService {
     // video's: it is attachable only if the video is the sender's own.
     const folders = [
       ...new Set(
-        addresses.flatMap((address) => {
-          const match =
-            typeof address === 'string'
-              ? STREAM_FOLDER_FILE.exec(address)
-              : null;
-          return match ? [match[1]] : [];
-        }),
+        addresses.flatMap(
+          (address) => STREAM_FOLDER_FILE.exec(address ?? '')?.[1] ?? [],
+        ),
       ),
     ];
     for (const folder of folders) {
-      const video = await db.storedFile.count({
+      const video = await this.prisma.storedFile.count({
         where: {
           key: {
             in: VIDEO_EXTENSIONS.map((ext) => `/uploads/${folder}.${ext}`),
@@ -288,7 +308,7 @@ export class StoredFilesService {
       }
     }
     if (stored.length === 0) return;
-    const owned = await db.storedFile.count({
+    const owned = await this.prisma.storedFile.count({
       where: { key: { in: stored }, profileId: { in: owners } },
     });
     if (owned < stored.length) {
@@ -519,6 +539,18 @@ export class StoredFilesService {
       select: { profile: { select: { userId: true } } },
     });
     return file?.profile?.userId ?? null;
+  }
+
+  /**
+   * The person who uploaded a file, for one the server makes from it; null
+   * when it is not known.
+   */
+  async uploaderOf(key: string): Promise<string | null> {
+    const file = await this.prisma.storedFile.findUnique({
+      where: { key },
+      select: { uploadedById: true },
+    });
+    return file?.uploadedById ?? null;
   }
 
   /** Forgets the files the storage has just deleted. */

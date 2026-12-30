@@ -25,7 +25,7 @@ import {
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
-import { parseAllowedOrigins } from '../common/config/origin.config.js';
+import { ownWebOrigins } from '../common/config/origin.config.js';
 import { DataExportService } from './data-export.service.js';
 import { MarkLegalNoticeSeenDto } from './dto/mark-legal-notice-seen.dto.js';
 import { UpdateLocaleDto } from './dto/update-locale.dto.js';
@@ -210,17 +210,9 @@ export class UsersController {
     }
     // A scheme with no web origin (capacitor:, javascript:, data:) is "null".
     if (origin === 'null') return undefined;
-    const frontendUrl = this.configService?.get<string>('FRONTEND_URL');
-    const own = new Set(
-      parseAllowedOrigins(
-        this.configService?.get<string>('CORS_ORIGIN'),
-        false,
-      ),
-    );
-    if (URL.canParse(frontendUrl ?? '')) {
-      own.add(new URL(frontendUrl as string).origin);
-    }
-    return own.has(origin) ? returnUrl : undefined;
+    return ownWebOrigins(this.configService).has(origin)
+      ? returnUrl
+      : undefined;
   }
 
   @Post('identity-session/sync')

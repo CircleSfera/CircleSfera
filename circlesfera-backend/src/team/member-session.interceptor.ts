@@ -13,8 +13,8 @@ import { AppException } from '../common/errors/app.exception.js';
 import {
   MEMBER_ALLOWED,
   type MemberAccess,
+  memberMay,
 } from './member-allowed.decorator.js';
-import { roleAllows } from './profile-actions.js';
 
 // A session acting as a Profile the person works on as a team member is
 // refused everywhere except the routes marked for it. It runs
@@ -35,11 +35,7 @@ export class MemberSessionInterceptor implements NestInterceptor {
       MEMBER_ALLOWED,
       [context.getHandler(), context.getClass()],
     );
-    const open =
-      access === 'session' ||
-      access === 'browse' ||
-      (!!access && roleAllows(user.memberRole, access));
-    if (!open) {
+    if (!memberMay(user.memberRole, access)) {
       throw AppException.Forbidden(
         ErrorCode.TEAM_MEMBER_NOT_ALLOWED,
         'Not open to team members of this profile',

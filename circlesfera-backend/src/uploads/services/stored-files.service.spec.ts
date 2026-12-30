@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { LocalStorageProvider } from '../providers/local.provider.js';
+import { runAsFileUser } from './file-use.context.js';
 import { FILE_NOT_OWNED, StoredFilesService } from './stored-files.service.js';
 
 function service() {
@@ -292,6 +293,31 @@ describe('StoredFilesService.assertOwnedBy', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('refuses whoever acts for the Profile a file they may not use, though the Profile owns it', async () => {
+    const { files } = checker(1);
+    const mayUse = vi.fn(
+      async (address: string) => !address.includes('closed'),
+    );
+    const attach = (...addresses: Array<string | null>) =>
+      runAsFileUser({ mayUse }, () => files.assertOwnedBy('p-1', addresses));
+
+    await expect(attach('/uploads/open.jpg', null)).resolves.toBeUndefined();
+    for (const closed of [
+      '/uploads/closed.jpg',
+      'https://app.example/uploads/closed.jpg',
+    ]) {
+      await expect(attach(null, closed)).rejects.toMatchObject({
+        errorCode: FILE_NOT_OWNED,
+        status: 400,
+      });
+    }
+    // The Profile's owner is asked nothing more.
+    await expect(
+      files.assertOwnedBy('p-1', ['/uploads/closed.jpg']),
+    ).resolves.toBeUndefined();
+    expect(mayUse).toHaveBeenCalledTimes(3);
+  });
+
   it('checks every address when the storage cannot tell its own', async () => {
     const { prisma, files } = checker(0, {});
 
@@ -412,6 +438,48 @@ describe('StoredFilesService.assertOwnedBy', () => {
       expect(files().asStored(address)).toBe(address);
     });
 
+    it('is refused in any other way to whoever acts for the Profile too, whatever they may open', async () => {
+      const mayUse = vi.fn(async () => true);
+      const attach = (address: string) =>
+        runAsFileUser({ mayUse }, () =>
+          files().assertOwnedBy('p-1', [address]),
+        );
+      await expect(attach(RECORDED)).resolves.toBeUndefined();
+      for (const address of [
+        `https://social.example${RECORDED}`,
+        `${RECORDED}?a`,
+      ]) {
+        await expect(attach(address)).rejects.toMatchObject({
+          errorCode: FILE_NOT_OWNED,
+        });
+      }
+    });
+
+    it.each([
+      'https://cdn.example/f/a.jpg',
+      'https://cdn.example/f/a.jpg?a',
+      'https://cdn.example/f/a.jpg#a',
+      'https://cdn.example/f/%61.jpg',
+      'https://cdn.example/x/../f/a.jpg',
+      'https://someone@cdn.example/f/a.jpg',
+      'https://cdn.example./f/a.jpg',
+      'HTTP://CDN.example/f/a.jpg',
+    ])(
+      'is refused when it leads to a file of a storage elsewhere that is not theirs: %s',
+      async (address) => {
+        const elsewhere = files({
+          ownsUrl: (url: string) =>
+            /^https:\/\/cdn\.example\/f\/[a-z]+\.jpg$/.test(url),
+        });
+        await expect(
+          elsewhere.assertOwnedBy('p-1', [address]),
+        ).rejects.toMatchObject({ errorCode: FILE_NOT_OWNED, status: 400 });
+        await expect(
+          elsewhere.assertOwnedBy('p-1', ['https://media.example/f/a.jpg?a']),
+        ).resolves.toBeUndefined();
+      },
+    );
+
     it('leaves one of another host as it is', async () => {
       await expect(
         files().assertOwnedBy('p-1', [
@@ -464,6 +532,28 @@ describe('StoredFilesService.namesStoredFileIndirectly', () => {
     expect(
       files({}).namesStoredFileIndirectly(`https://x.test/uploads/${file}`),
     ).toBe(false);
+  });
+});
+
+describe('StoredFilesService.uploaderOf', () => {
+  it('answers who uploaded a file, and nobody for one with no record or no name', async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({ uploadedById: 'u-1' })
+      .mockResolvedValueOnce({ uploadedById: null })
+      .mockResolvedValueOnce(null);
+    const files = new StoredFilesService(
+      { storedFile: { findUnique } } as unknown as PrismaService,
+      {} as never,
+    );
+
+    expect(await files.uploaderOf('/uploads/a.mp4')).toBe('u-1');
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { key: '/uploads/a.mp4' },
+      select: { uploadedById: true },
+    });
+    expect(await files.uploaderOf('/uploads/b.mp4')).toBeNull();
+    expect(await files.uploaderOf('/uploads/c.mp4')).toBeNull();
   });
 });
 

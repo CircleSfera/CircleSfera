@@ -107,7 +107,12 @@ function setup({
     enqueueTranscode: vi.fn().mockResolvedValue(undefined),
     deleteContentFiles: vi.fn().mockResolvedValue([]),
   };
-  const storedFiles = { record: vi.fn().mockResolvedValue(undefined) };
+  const storedFiles = {
+    record: vi.fn().mockResolvedValue(undefined),
+    uploaderOf: vi.fn(async (url: string) =>
+      url === STORY.url ? 'editor' : null,
+    ),
+  };
   const processor = new VideoProcessor(
     prisma as unknown as PrismaService,
     storage ? (store as unknown as StorageProvider) : undefined,
@@ -202,10 +207,11 @@ describe('VideoProcessor: joining the layer of a story, step by step', () => {
       STORY.url,
     ]);
     expect(store.delete).not.toHaveBeenCalledWith(STORY.url);
-    // The joined video belongs to the story's Profile, written with the story.
+    // The joined video belongs to the story's Profile, with who uploaded the
+    // video it is made from, written with the story.
     expect(storedFiles.record).toHaveBeenCalledWith(
       ['/uploads/joined.mp4'],
-      { profileId: 'p-1' },
+      { profileId: 'p-1', uploadedById: 'editor' },
       prisma,
     );
   });
