@@ -236,6 +236,55 @@ describe('usePushNotifications (web)', () => {
     expect(api.post).toHaveBeenCalledTimes(2);
   });
 
+  it('saves again, once, the subscription the browser kept for a person who has push on here', async () => {
+    const browser = keepingBrowser(true);
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    localStorage.setItem('cs_browser_push_on:kept', '1');
+    signIn('kept');
+    const first = renderHook(() => usePushNotifications());
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    first.unmount();
+    renderHook(() => usePushNotifications());
+    await act(async () => undefined);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(browser.held).toBe(true);
+  });
+
+  it('saves it for a second person after the first, never as if it were done', async () => {
+    const browser = keepingBrowser();
+    let answer: () => void = () => {};
+    vi.mocked(api.post)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve({} as never);
+        }),
+      )
+      .mockResolvedValue({} as never);
+    signIn('u1');
+    const { result } = renderHook(() => usePushNotifications());
+    let first: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.requestPermission();
+    });
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+
+    act(() => signIn('u2'));
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      second = result.current.requestPermission();
+    });
+    await act(async () => undefined);
+    expect(api.post).toHaveBeenCalledTimes(1);
+
+    answer();
+    await act(async () => {
+      expect(await Promise.all([first, second])).toEqual([true, true]);
+    });
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(browser.held).toBe(true);
+  });
+
   it('does not subscribe again what the browser no longer allows', async () => {
     const browser = keepingBrowser();
     localStorage.setItem('cs_browser_push_on:u1', '1');

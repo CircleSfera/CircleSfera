@@ -9,6 +9,13 @@ export async function getExistingPushRegistration(): Promise<ServiceWorkerRegist
   }
 }
 
+// Goes up each time the browser's subscription is saved for a person.
+let saves = 0;
+
+export function noteBrowserPushSaved() {
+  saves += 1;
+}
+
 // How long signing out, or turning push off, waits for it to be done.
 const FORGET_WITHIN_MS = 3_000;
 
@@ -28,6 +35,7 @@ export async function forgetBrowserPush(
   leaving?: string | null,
 ): Promise<boolean> {
   let ended = false;
+  const savesBefore = saves;
   const forget = async () => {
     const registration = await getExistingPushRegistration();
     if (!tellServer || leaving !== undefined) {
@@ -38,6 +46,9 @@ export async function forgetBrowserPush(
       ended = true;
       return;
     }
+    // Saved while the browser was slow to answer: it is that of someone who
+    // came in after, not the one to end.
+    if (saves !== savesBefore) return;
     const told = tellServer
       ? pushApi
           .unsubscribe(subscription.endpoint)

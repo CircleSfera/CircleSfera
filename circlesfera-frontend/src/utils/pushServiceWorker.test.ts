@@ -4,6 +4,7 @@ import {
   browserPushWanted,
   forgetBrowserPush,
   getExistingPushRegistration,
+  noteBrowserPushSaved,
   setBrowserPushWanted,
   toPushSubscribePayload,
   urlBase64ToUint8Array,
@@ -75,6 +76,24 @@ describe('forgetBrowserPush', () => {
     void forgetBrowserPush().then(done);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(done).toHaveBeenCalledWith(true);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves alone one saved for a person while the browser was slow to answer', async () => {
+    const registered = await getRegistration();
+    let answer: () => void = () => {};
+    getRegistration.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve(registered);
+      }),
+    );
+    const forgotten = forgetBrowserPush(false);
+    noteBrowserPushSaved();
+    answer();
+    await expect(forgotten).resolves.toBe(false);
+    expect(unsubscribe).not.toHaveBeenCalled();
+
+    await expect(forgetBrowserPush(false)).resolves.toBe(true);
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 

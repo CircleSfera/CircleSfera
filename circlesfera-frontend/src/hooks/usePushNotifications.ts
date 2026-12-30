@@ -12,17 +12,24 @@ import {
 import {
   browserPushWanted,
   forgetBrowserPush,
+  noteBrowserPushSaved,
   setBrowserPushWanted,
   urlBase64ToUint8Array,
 } from '../utils/pushServiceWorker';
 
 // One at a time, whichever screen asks: one that failed would undo the
-// subscription another had just saved.
-let saving: Promise<void> | null = null;
+// subscription another had just saved. Two for the same person are one; for
+// someone else it is done after, as the browser's subscription becomes theirs.
+let saving: { account: string | null; done: Promise<void> } | null = null;
+// Who the subscription was last saved for since the app was loaded.
+let savedFor: string | null = null;
 
 // Subscribes this browser and saves it for the person signed in (User.id).
 function saveBrowserPush(account: string | null): Promise<void> {
+  if (saving?.account === account) return saving.done;
+  const before = saving?.done;
   const save = async () => {
+    await before?.catch(() => undefined);
     const { pushManager } = await navigator.serviceWorker.ready;
     const held = await pushManager.getSubscription();
     const { data } = await api.get('/push/public-key');
@@ -36,6 +43,8 @@ function saveBrowserPush(account: string | null): Promise<void> {
         throw new Error('Someone else is signed in now');
       }
       await api.post('/push/subscribe', subscription.toJSON());
+      noteBrowserPushSaved();
+      savedFor = account;
     } catch (error) {
       // One made here and not saved is undone, or the switch would show on
       // for notices that never come. One the browser had before stays.
@@ -43,10 +52,14 @@ function saveBrowserPush(account: string | null): Promise<void> {
       throw error;
     }
   };
-  saving ??= save().finally(() => {
-    saving = null;
-  });
-  return saving;
+  const mine = {
+    account,
+    done: save().finally(() => {
+      if (saving === mine) saving = null;
+    }),
+  };
+  saving = mine;
+  return mine.done;
 }
 
 // What the phone says about notifications, in the browser's words: allowed,
@@ -154,7 +167,9 @@ export function usePushNotifications() {
   }, [account, isAndroidApp, isAuthenticated, isNative]);
 
   // Signing out took this browser off too: it is subscribed again for a
-  // person who had push on here, while the browser still allows it.
+  // person who had push on here, while the browser still allows it. One the
+  // browser kept is saved again as well, once each time the app is loaded:
+  // the server may have forgotten it.
   useEffect(() => {
     if (
       isNative ||
@@ -166,8 +181,8 @@ export function usePushNotifications() {
       return;
     }
     const comeBack = async () => {
-      const registration = await navigator.serviceWorker.ready;
-      if (await registration.pushManager.getSubscription()) return;
+      const { pushManager } = await navigator.serviceWorker.ready;
+      if (savedFor === account && (await pushManager.getSubscription())) return;
       await saveBrowserPush(account);
       setIsSubscribed(true);
     };
