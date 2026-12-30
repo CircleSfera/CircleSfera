@@ -13,7 +13,8 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { renderWithProviders } from '../../test/test-utils';
 import UserDetailPanel from './UserDetailPanel';
 
-vi.mock('../../services/admin.service', () => ({
+vi.mock('../../services/admin.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/admin.service')>()),
   adminApi: {
     getUserDetail: vi.fn(),
     getTrustScore: vi.fn(),
@@ -42,8 +43,6 @@ const dossier = (over: object = {}) => ({
   email: 'ana@example.com',
   isActive: true,
   role: 'USER',
-  verificationLevel: 'VERIFIED',
-  accountType: 'CREATOR',
   createdAt: '2026-01-15T10:00:00Z',
   identityVerifiedAt: null,
   botLabeledAt: null,
@@ -60,6 +59,18 @@ const dossier = (over: object = {}) => ({
   reports: [],
   strikeCount: 0,
   strikes: [],
+  profiles: [
+    {
+      id: 'p-1',
+      username: 'ana',
+      fullName: 'Ana Ruiz',
+      accountType: 'CREATOR',
+      verificationLevel: 'VERIFIED',
+      isAccountBanned: false,
+      suspendedUntil: null,
+      suspensionCause: null,
+    },
+  ],
   _count: {
     posts: 12,
     comments: 34,
@@ -125,7 +136,7 @@ describe('UserDetailPanel', () => {
       await screen.findByRole('heading', { name: 'Ana Ruiz' }),
     ).toBeInTheDocument();
     expect(api.getUserDetail).toHaveBeenCalledWith('user-1');
-    expect(screen.getByText('@ana')).toBeInTheDocument();
+    expect(screen.getAllByText('@ana')[0]).toBeInTheDocument();
     expect(screen.getByText('Active account')).toBeInTheDocument();
     expect(screen.getByText('Role: User')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: 'Open profile' });
@@ -151,8 +162,7 @@ describe('UserDetailPanel', () => {
         profile: null,
         signupIp: null,
         lastIp: null,
-        verificationLevel: undefined,
-        accountType: undefined,
+        profiles: [],
       }),
     } as never);
     show();
@@ -167,17 +177,26 @@ describe('UserDetailPanel', () => {
     expect(within(row('Signup IP')).getByText('—')).toBeTruthy();
     expect(within(row('Last IP')).getByText('—')).toBeTruthy();
     expect(screen.queryByText('Bio')).not.toBeInTheDocument();
-    expect(within(field('Verification level')).getByText('None')).toBeTruthy();
-    expect(within(field('Account type')).getByText('Personal')).toBeTruthy();
+    expect(screen.queryByTestId('user-profiles')).not.toBeInTheDocument();
+  });
+
+  it('shows the kind and the badge of the Profile, next to its name too', async () => {
+    show();
+
+    const name = await screen.findByRole('heading', { name: 'Ana Ruiz' });
+    expect(
+      within(name.parentElement as HTMLElement).getByTitle('Verified'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('user-profiles')).getByText(
+        'Creator account · Verified (blue badge)',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the identity check data only when there is some', async () => {
     const first = show();
     await screen.findByRole('heading', { name: 'Ana Ruiz' });
-    expect(
-      within(field('Verification level')).getByText('VERIFIED'),
-    ).toBeTruthy();
-    expect(within(field('Account type')).getByText('CREATOR')).toBeTruthy();
     expect(screen.queryByText('Identity verified on')).not.toBeInTheDocument();
     expect(screen.queryByText('Stripe session')).not.toBeInTheDocument();
     first.unmount();

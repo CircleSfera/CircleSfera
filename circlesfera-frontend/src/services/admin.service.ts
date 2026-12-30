@@ -544,11 +544,13 @@ export const SUSPENSION_CAUSES = [
 ] as const;
 export type SuspensionCause = (typeof SUSPENSION_CAUSES)[number];
 
-// One Profile of a person with its own standing.
+// One Profile of a person with its own kind, badge and standing.
 export interface AdminProfileStanding {
   id: string;
   username: string;
   fullName: string | null;
+  accountType: 'PERSONAL' | 'CREATOR' | 'BUSINESS';
+  verificationLevel: 'BASIC' | 'VERIFIED' | 'BUSINESS' | 'ELITE';
   isAccountBanned: boolean;
   suspendedUntil: string | null;
   suspensionCause: SuspensionCause | null;
@@ -559,8 +561,6 @@ export interface AdminUserDetail {
   email: string;
   isActive: boolean;
   role: string;
-  verificationLevel?: 'BASIC' | 'VERIFIED' | 'BUSINESS' | 'ELITE';
-  accountType?: 'PERSONAL' | 'CREATOR' | 'BUSINESS';
   createdAt: string;
   identityVerifiedAt?: string | null;
   botLabeledAt?: string | null;

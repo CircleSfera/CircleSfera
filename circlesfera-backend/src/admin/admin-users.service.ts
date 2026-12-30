@@ -872,12 +872,14 @@ export class AdminUsersService {
         (s) => s.kind === 'STRIKE' && s.status === 'ACTIVE',
       ).length,
       strikes,
-      // Every Profile of the person with its own standing: a suspension or
-      // a ban applies to one Profile.
+      // Every Profile of the person with its own kind, badge and standing: a
+      // suspension or a ban applies to one Profile.
       profiles: user.profiles.map((p) => ({
         id: p.id,
         username: p.username,
         fullName: p.fullName,
+        accountType: p.accountType,
+        verificationLevel: p.verificationLevel,
         isAccountBanned: p.isAccountBanned,
         suspendedUntil:
           p.suspendedUntil && p.suspendedUntil > now ? p.suspendedUntil : null,

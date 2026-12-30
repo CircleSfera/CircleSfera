@@ -25,6 +25,8 @@ const profile = (
   id: 'p-1',
   username: 'ana',
   fullName: 'Ana Ruiz',
+  accountType: 'PERSONAL',
+  verificationLevel: 'BASIC',
   isAccountBanned: false,
   suspendedUntil: null,
   suspensionCause: null,
@@ -43,6 +45,38 @@ describe('ProfileSuspensions', () => {
     vi.clearAllMocks();
     api.suspendProfile.mockResolvedValue({} as never);
     api.liftProfileSuspension.mockResolvedValue({} as never);
+  });
+
+  it('says the kind of each Profile, and its badge when it has one', () => {
+    show([
+      profile({}),
+      profile({
+        id: 'p-2',
+        username: 'ana.shop',
+        accountType: 'BUSINESS',
+        verificationLevel: 'BUSINESS',
+      }),
+      profile({
+        id: 'p-3',
+        username: 'ana.photo',
+        accountType: 'CREATOR',
+        verificationLevel: 'VERIFIED',
+      }),
+    ]);
+
+    expect(
+      within(rowOf('ana')).getByText('Personal account'),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf('ana.shop')).getByText(
+        'Business account · Business (gold badge)',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf('ana.photo')).getByText(
+        'Creator account · Verified (blue badge)',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the standing of each Profile on its own', () => {

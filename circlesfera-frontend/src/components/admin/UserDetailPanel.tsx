@@ -32,9 +32,7 @@ import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
-import VerificationBadge, {
-  type VerificationLevel,
-} from '../VerificationBadge';
+import VerificationBadge from '../VerificationBadge';
 import { AdminDetailSkeleton } from './AdminSkeletons';
 import { type AdminTab, adminTabPath } from './adminNav';
 import { adminToast } from './adminToast';
@@ -396,7 +394,7 @@ export default function UserDetailPanel({
                     t('admin.user_preview.default_name')}
                 </h3>
                 <VerificationBadge
-                  level={user.verificationLevel as VerificationLevel}
+                  level={user.profiles?.[0]?.verificationLevel}
                   size={16}
                 />
               </div>
@@ -651,43 +649,33 @@ export default function UserDetailPanel({
 
       <StaffNotes userId={userId} />
 
-      <section className="space-y-3">
-        <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
-          <Database size={12} />
-          {t('admin.user_preview.system_data_title')}
-        </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
-          <SystemField label={t('admin.user_preview.verification_level_label')}>
-            <span className="font-medium text-xs">
-              {user.verificationLevel ||
-                t('admin.user_preview.verification_none')}
-            </span>
-          </SystemField>
-          <SystemField label={t('admin.user_preview.account_type_label')}>
-            <span className="font-medium text-xs">
-              {user.accountType ||
-                t('admin.user_preview.account_type_personal')}
-            </span>
-          </SystemField>
-          {user.identityVerifiedAt && (
-            <SystemField label={t('admin.user_preview.kyc_verified_at')}>
-              <span className="text-xs font-medium">
-                {formatDateTime(user.identityVerifiedAt, i18n.language)}
-              </span>
-            </SystemField>
-          )}
-          {user.stripeIdentitySessionId && (
-            <SystemField label={t('admin.user_preview.stripe_session_label')}>
-              <span
-                className="font-mono text-xs text-white/80 truncate block"
-                title={user.stripeIdentitySessionId}
-              >
-                {user.stripeIdentitySessionId}
-              </span>
-            </SystemField>
-          )}
-        </div>
-      </section>
+      {(user.identityVerifiedAt || user.stripeIdentitySessionId) && (
+        <section className="space-y-3">
+          <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
+            <Database size={12} />
+            {t('admin.user_preview.system_data_title')}
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+            {user.identityVerifiedAt && (
+              <SystemField label={t('admin.user_preview.kyc_verified_at')}>
+                <span className="text-xs font-medium">
+                  {formatDateTime(user.identityVerifiedAt, i18n.language)}
+                </span>
+              </SystemField>
+            )}
+            {user.stripeIdentitySessionId && (
+              <SystemField label={t('admin.user_preview.stripe_session_label')}>
+                <span
+                  className="font-mono text-xs text-white/80 truncate block"
+                  title={user.stripeIdentitySessionId}
+                >
+                  {user.stripeIdentitySessionId}
+                </span>
+              </SystemField>
+            )}
+          </div>
+        </section>
+      )}
 
       <section>
         <h4 className="text-xs font-semibold text-white/60 mb-2 flex items-center gap-1.5">
