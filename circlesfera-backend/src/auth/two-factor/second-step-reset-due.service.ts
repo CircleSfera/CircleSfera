@@ -31,6 +31,10 @@ export const OPEN_RESETS_PER_RUN = 1000;
 // the server that was sending it is gone.
 export const UNTOLD_PATIENCE_MS = 10 * 60 * 1000;
 
+// The least time somebody has to come back and confirm it again. With less, it
+// would run out before they knew that it was needed.
+export const TIME_TO_CONFIRM_AGAIN_MS = 60 * 60 * 1000;
+
 // How long after the confirmation its email may be seen to have left. The rest
 // of the wait, two days at least, is what its person always has to stop it.
 export const TOLD_WITHIN_MS = 24 * 60 * 60 * 1000;
@@ -52,13 +56,12 @@ type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
  * down those nobody confirmed in time.
  *
  * None is done to somebody who was not told. One confirmed whose email never
- * got to the queue is to be confirmed again, while there is time to; past it,
- * or if the email did get there and the server was gone before it wrote so, it
- * ends and its person, who may expect it to be done, is told that it was not.
- * Once in the queue, a run writes
- * down that the email left when it sees so, and only one with that is carried
- * out. One whose email could not be delivered, is not known by the queue or
- * has not left in a day ends.
+ * got to the queue is to be confirmed again, while there is time to; with
+ * hardly any left, or if the email did get there and the server was gone before
+ * it wrote so, it ends and its person, who may expect it to be done, is told
+ * that it was not. Once in the queue, a run writes down that the email left
+ * when it sees so, and only one with that is carried out. One whose email could
+ * not be delivered, is not known by the queue or has not left in a day ends.
  *
  * Each holds its sign-in first, and then takes the reset in the write that
  * checks it is still waiting and its time has come, so a second server, or a
@@ -141,7 +144,8 @@ export class SecondStepResetDueService {
     const email = await this.emailService.queuedEmailState(
       resetEmailJob(reset),
     );
-    if (email !== 'unknown' || confirmBy <= now) {
+    const timeLeft = confirmBy.getTime() - now.getTime();
+    if (email !== 'unknown' || timeLeft < TIME_TO_CONFIRM_AGAIN_MS) {
       await this.end(reset, email, now);
       return;
     }
