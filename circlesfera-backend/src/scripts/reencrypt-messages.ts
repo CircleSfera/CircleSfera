@@ -1,142 +1,92 @@
-// Re-encrypt Message.content and the secrets of the authenticator apps
-// (SignIn.twoFactorSecret) from a legacy ENCRYPTION_KEY to a new one. Recovery
-// codes are kept as fingerprints and cannot be: those made with the legacy key
-// work only while it is set.
+// Encrypts with a new ENCRYPTION_KEY everything the database keeps with the
+// one before (stored-ciphertexts.ts): messages, the authenticator secrets of
+// people and of staff, and the numbers and documents of companies. The app
+// reads both while ENCRYPTION_KEY_LEGACY holds the key before, so it is run
+// with the app up. Safe to run again. In this order:
+// 1. Deploy the app with the new key in ENCRYPTION_KEY and the one before in
+//    ENCRYPTION_KEY_LEGACY. Before that, the app could not read what this
+//    script writes.
+// 2. Take a backup of the database.
+// 3. Run this script until it says that nothing is left with the key before.
+// 4. Only then deploy without ENCRYPTION_KEY_LEGACY.
+// What is kept as a fingerprint cannot be encrypted again: recovery codes made
+// with the key before stop working when it is removed, and it still finds the
+// proofs of answers about ads, so keep it in a safe place (crypto.service.ts).
 // Usage (local, from circlesfera-backend/):
-// ENCRYPTION_KEY_LEGACY='default-secret-key-32-chars-long!' \
-// ENCRYPTION_KEY='your-new-32+-char-secret................' \
+// ENCRYPTION_KEY_LEGACY='the key before' ENCRYPTION_KEY='the new key' \
 // DATABASE_URL='postgresql://...' \
 // Npx tsx src/scripts/reencrypt-messages.ts [--dry-run]
 // Usage (production container, after the build):
 // Docker compose -f docker-compose.prod.yml exec backend \
 // Node dist/scripts/reencrypt-messages.js [--dry-run]
-// If ENCRYPTION_KEY_LEGACY is omitted, the historical insecure default is used.
-// ALWAYS take a DB backup before running without --dry-run.
+// It prints counts and, on failure, only the kind of the error
+// (script-failure.ts), never an id or a value. It ends with code 2 when
+// something opens with neither key.
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import pkg from 'pg';
-import { reencryptAppSecrets } from '../auth/two-factor/reencrypt-app-secrets.js';
+import { CryptoService } from '../common/services/crypto.service.js';
+import { describeFailure, ScriptError } from './script-failure.js';
 import {
-  CryptoService,
-  LEGACY_DEFAULT_ENCRYPTION_KEY,
-} from '../common/services/crypto.service.js';
+  type ReencryptCounts,
+  reencryptColumn,
+  STORED_CIPHERTEXTS,
+  whatIsLeft,
+} from './stored-ciphertexts.js';
 
 const { Pool } = pkg;
 
-const dryRun = process.argv.includes('--dry-run');
-const batchSize = 200;
-
 async function main() {
-  const legacySecret =
-    process.env.ENCRYPTION_KEY_LEGACY || LEGACY_DEFAULT_ENCRYPTION_KEY;
+  const legacySecret = process.env.ENCRYPTION_KEY_LEGACY;
   const newSecret = process.env.ENCRYPTION_KEY;
   const databaseUrl = process.env.DATABASE_URL;
-
   if (!newSecret || newSecret.length < 32) {
-    throw new Error('ENCRYPTION_KEY (new) must be set and at least 32 chars');
+    throw new ScriptError('ENCRYPTION_KEY must be set and at least 32 chars');
+  }
+  if (!legacySecret || legacySecret.length < 32) {
+    throw new ScriptError(
+      'ENCRYPTION_KEY_LEGACY, the key before, must be set and at least 32 chars',
+    );
   }
   if (legacySecret === newSecret) {
-    throw new Error('ENCRYPTION_KEY_LEGACY and ENCRYPTION_KEY must differ');
+    throw new ScriptError(
+      'ENCRYPTION_KEY_LEGACY and ENCRYPTION_KEY must differ',
+    );
   }
-  if (!databaseUrl) {
-    throw new Error('DATABASE_URL must be set');
-  }
+  if (!databaseUrl) throw new ScriptError('DATABASE_URL must be set');
 
+  const dryRun = process.argv.includes('--dry-run');
   const oldKey = CryptoService.deriveKey(legacySecret);
   const newKey = CryptoService.deriveKey(newSecret);
   const pool = new Pool({ connectionString: databaseUrl });
   const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
-
-  let cursor: string | undefined;
-  let scanned = 0;
-  let updated = 0;
-  let alreadyCurrent = 0;
-  let notCiphertext = 0;
-  let failed = 0;
-
-  console.log(
-    dryRun
-      ? '[dry-run] Scanning messages…'
-      : 'Re-encrypting messages… (backup first!)',
-  );
-
   try {
-    for (;;) {
-      const messages = await prisma.message.findMany({
-        take: batchSize,
-        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-        orderBy: { id: 'asc' },
-        select: { id: true, content: true },
+    const all: ReencryptCounts[] = [];
+    for (const stored of STORED_CIPHERTEXTS) {
+      const counts = await reencryptColumn(prisma, stored, oldKey, newKey, {
+        dryRun,
       });
-
-      if (messages.length === 0) break;
-
-      for (const msg of messages) {
-        scanned++;
-        cursor = msg.id;
-        if (!msg.content?.includes(':')) {
-          notCiphertext++;
-          continue;
-        }
-
-        try {
-          const plaintext = CryptoService.decryptWithKey(msg.content, oldKey);
-          const reencrypted = CryptoService.encryptWithKey(plaintext, newKey);
-          if (!dryRun) {
-            await prisma.message.update({
-              where: { id: msg.id },
-              data: { content: reencrypted },
-            });
-          }
-          updated++;
-          continue;
-        } catch {
-          // Try current key below
-        }
-
-        try {
-          CryptoService.decryptWithKey(msg.content, newKey);
-          alreadyCurrent++;
-        } catch {
-          failed++;
-        }
-      }
-
+      all.push(counts);
       console.log(
-        `… scanned=${scanned} updated=${updated} already_current=${alreadyCurrent} not_ciphertext=${notCiphertext} decrypt_miss=${failed}`,
+        `${dryRun ? '[dry-run] ' : ''}${stored.name}: ${Object.entries(counts)
+          .map(([what, count]) => `${what}=${count}`)
+          .join(' ')}`,
       );
     }
-
-    const secrets = await reencryptAppSecrets(prisma, oldKey, newKey, {
-      dryRun,
-      batch: batchSize,
-    });
+    const codes = await prisma.recoveryCode.count({ where: { usedAt: null } });
     console.log(
-      `Authenticator secrets: scanned=${secrets.scanned} updated=${secrets.updated} already_current=${secrets.alreadyCurrent} not_ciphertext=${secrets.notCiphertext} decrypt_miss=${secrets.failed}`,
+      `Recovery codes not used: ${codes}. Those made with the key before stop working when it is removed: their owners need new ones first.`,
     );
-    if (secrets.failed > 0) {
-      console.error(
-        `WARNING: ${secrets.failed} authenticator secret(s) decrypt with neither ENCRYPTION_KEY_LEGACY nor ENCRYPTION_KEY.`,
-      );
-      process.exitCode = 2;
-    }
+    const left = whatIsLeft(all);
+    console.log(left.says);
+    if (left.unreadable) process.exitCode = 2;
   } finally {
     await prisma.$disconnect();
     await pool.end();
   }
-
-  console.log(
-    `Done. scanned=${scanned} updated=${updated} already_current=${alreadyCurrent} not_ciphertext=${notCiphertext} decrypt_miss=${failed}`,
-  );
-  if (failed > 0) {
-    console.error(
-      `WARNING: ${failed} message(s) decrypt with neither ENCRYPTION_KEY_LEGACY nor ENCRYPTION_KEY.`,
-    );
-    process.exitCode = 2;
-  }
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((err: unknown) => {
+  console.error(`Failed: ${describeFailure(err)}`);
   process.exit(1);
 });

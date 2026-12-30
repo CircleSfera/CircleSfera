@@ -89,7 +89,7 @@ Repo-level Playwright suites live in `/e2e`.
 npm run smoke:profile-drift   # from monorepo root — admin User/Profile response smoke
 ```
 
-Message re-encryption after key rotation: `dist/scripts/reencrypt-messages.js` (see runbooks).
+Change of the encryption key: the steps are in `src/scripts/reencrypt-messages.ts`, which encrypts again everything stored with it, not only messages.
 
 ## Security
 
