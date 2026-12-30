@@ -47,7 +47,8 @@ export const authApi = {
     token: string;
     newPassword: string;
     removePasskeys?: boolean;
-  }) => apiClient.post('/auth/reset-password', data),
+  }) =>
+    apiClient.post<{ passkeysKept?: boolean }>('/auth/reset-password', data),
 
   // A signed-in person changes the password of the sign-in they are using.
   // The server signs out the other sessions of that sign-in and keeps this

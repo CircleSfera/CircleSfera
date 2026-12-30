@@ -339,6 +339,35 @@ describe('PasskeySettings', () => {
     },
   );
 
+  it('stays open while the answer is on its way, so a refusal is seen', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    let refuse: (error: Error) => void = () => undefined;
+    vi.mocked(passkeyApi.deletePasskey).mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }) as never,
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    confirmWith(i18n!, 'wrong', 'remove');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    refuse(
+      Object.assign(new Error('refused'), {
+        status: 400,
+        data: { errorCode: 'SIGN_IN_PROOF_INVALID' },
+      }),
+    );
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
   it('says what to do when the server does not accept the new passkey', async () => {
     vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
       data: { challenge: 'r' },

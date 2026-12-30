@@ -10,13 +10,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
+import type { SignInSession } from '../open-session.js';
 import { hashPassword } from '../password.util.js';
 import { SignInNotices } from '../sign-in-notices.js';
-import {
-  type SignInProof,
-  SignInProofs,
-  type SignInSession,
-} from './sign-in-proofs.js';
+import { type SignInProof, SignInProofs } from './sign-in-proofs.js';
 
 // How many new sign-ins one person may create.
 export const NEW_SIGN_INS_PER_HOUR = 1;

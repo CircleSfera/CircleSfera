@@ -131,9 +131,12 @@ describe('PasskeyController', () => {
       .expect(201);
 
     expect(mockPasskey.verifyRegistration).toHaveBeenCalledWith(
-      TEST_USER.userId,
+      expect.objectContaining({
+        userId: TEST_USER.userId,
+        signInId: TEST_USER.signInId,
+        sessionId: TEST_USER.sessionId,
+      }),
       registrationResponse,
-      TEST_USER.signInId,
     );
   });
 

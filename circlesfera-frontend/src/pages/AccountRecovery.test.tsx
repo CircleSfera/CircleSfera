@@ -137,6 +137,33 @@ describe('ResetPassword', () => {
     );
   });
 
+  it('stays to say that the passkeys were kept, and goes on when asked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(authApi.resetPassword).mockResolvedValue({
+      data: { passkeysKept: true },
+    } as never);
+    const { i18n } = renderWithProviders(
+      <ResetPassword />,
+      atReset('?token=t'),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fill(i18n!, 'secret123', 'secret123');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t('auth.reset_password.passkeys_kept'),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n!.t('auth.reset_password.go_to_login'),
+      }),
+    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/login');
+  });
+
   it('refuses a link without a token', async () => {
     const { i18n } = renderWithProviders(<ResetPassword />, atReset(''));
 

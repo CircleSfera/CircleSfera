@@ -82,7 +82,10 @@ export const PasskeySettings: React.FC = () => {
     }
   }, [fetchPasskeys]);
 
-  const closeProof = useCallback(() => setChange(null), []);
+  // Stays while the answer is on its way: it is said in the dialog.
+  const closeProof = useCallback(() => {
+    if (!loading) setChange(null);
+  }, [loading]);
 
   const atLimit = passkeys.length >= MAX_PASSKEYS_PER_ACCOUNT;
 
@@ -309,6 +312,7 @@ export const PasskeySettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => ask(key)}
+                  disabled={loading}
                   className="flex size-11 items-center justify-center rounded-lg text-white/60 transition-all hover:bg-red-500/10 hover:text-red-400"
                   title={t('settings.passkey_settings.remove')}
                   aria-label={t('settings.passkey_settings.remove')}

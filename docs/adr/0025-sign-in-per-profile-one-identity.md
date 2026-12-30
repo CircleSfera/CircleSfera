@@ -90,7 +90,8 @@ Each step is one change, deployable and reversible on its own.
    - A passkey belongs to the sign-in of the session: it is registered, listed and removed there.
      The limit of five counts that sign-in, and the passkey is named after the Profile that
      enters with it.
-   - Removing a passkey needs a fresh confirmation with a passkey of that same sign-in.
+   - Adding or removing a passkey needs a fresh confirmation: the password of that same sign-in or
+     one of its passkeys.
    - A session that names no sign-in uses the account's first one.
    - **Owner decision.** Until then, every passkey was registered on the account's first sign-in,
      so a Profile with its own sign-in added its passkey to the shared one.

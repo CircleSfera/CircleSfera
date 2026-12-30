@@ -114,9 +114,8 @@ export class PasskeyController {
     @Body() body: RegisterPasskeyDto,
   ) {
     return this.passkeyService.verifyRegistration(
-      user.userId,
+      user,
       body.registrationResponse,
-      user.signInId,
     );
   }
 

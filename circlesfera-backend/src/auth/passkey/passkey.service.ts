@@ -21,6 +21,8 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { assertSessionOpen, type SignInSession } from '../open-session.js';
+import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { stopReset } from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
@@ -215,8 +217,6 @@ export class PasskeyService {
     // ones are kept here.
     expectedScope: 'REGISTRATION',
   ): Promise<{ challenge: string; isSensitive: boolean }> {
-    const prisma = this.prisma;
-
     const executeConsumption = async (tx: Prisma.TransactionClient) => {
       const record = await tx.passkeyChallenge.findUnique({
         where: { challenge },
@@ -269,10 +269,7 @@ export class PasskeyService {
       return { challenge: record.challenge, isSensitive };
     };
 
-    if (typeof prisma.$transaction === 'function') {
-      return prisma.$transaction(executeConsumption);
-    }
-    return executeConsumption(prisma);
+    return this.prisma.$transaction(executeConsumption);
   }
 
   // Generate WebAuthn registration options (challenge) for a user.
@@ -361,11 +358,12 @@ export class PasskeyService {
   }
 
   // Verify a WebAuthn registration response, storing the new passkey credential.
-  // Param userId: The authenticated user's ID
+  // Param session: who asks; it must still be open when the passkey is stored
   // Param body: The registration response from the client
   // Returns `{ verified: boolean, userVerified: boolean }`
   // Throws BadRequestException if challenge missing or verification fails
-  async verifyRegistration(userId: string, body: unknown, signInId?: string) {
+  async verifyRegistration(session: SignInSession, body: unknown) {
+    const { userId, signInId } = session;
     const challenge = extractChallengeFromClientResponse(body);
 
     if (!challenge) {
@@ -422,7 +420,7 @@ export class PasskeyService {
       select: { locale: true },
     });
     try {
-      await this.storePasskeyWithinLimit(userId, {
+      await this.storePasskeyWithinLimit(session, {
         userId,
         signInId: signIn.id,
         credentialID: id,
@@ -447,11 +445,14 @@ export class PasskeyService {
     return { verified: true, userVerified };
   }
 
-  // Stores a verified passkey unless the account is already at the limit.
-  // The account row is locked first, until the transaction ends, so
-  // simultaneous registrations for one account are counted in turn.
+  // Stores a verified passkey unless the account is already at the limit or
+  // the session that adds it was closed. The account row is locked first,
+  // until the transaction ends, so simultaneous registrations for one account
+  // are counted in turn. That of the sign-in is locked too: a new password
+  // writes it and closes the sessions together, so it comes either before,
+  // and this finds the session closed, or after the passkey is stored.
   private async storePasskeyWithinLimit(
-    userId: string,
+    session: SignInSession,
     data: {
       userId: string;
       signInId: string;
@@ -461,9 +462,10 @@ export class PasskeyService {
       transports: AuthenticatorTransport[];
     },
   ): Promise<void> {
-    const prisma = this.prisma;
     const store = async (tx: Prisma.TransactionClient) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${session.userId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${data.signInId} FOR UPDATE`;
+      await assertSessionOpen(tx, session);
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });
@@ -473,11 +475,7 @@ export class PasskeyService {
       await tx.passkey.create({ data });
     };
 
-    if (typeof prisma.$transaction === 'function') {
-      await prisma.$transaction(store);
-      return;
-    }
-    await store(prisma);
+    await retryOnDeadlock(() => this.prisma.$transaction(store));
   }
 
   // WebAuthn authentication options (a challenge). To sign in they name no

@@ -1291,6 +1291,8 @@
       "subtitle": "Crea una nueva contraseña para tu cuenta de CircleSfera.",
       "new_password": "Nueva Contraseña",
       "confirm_password": "Confirmar Contraseña",
+      "passkeys_kept": "No hemos quitado las passkeys, porque tienes la verificación en dos pasos. Entra y quita en Ajustes → Seguridad las que no sean tuyas.",
+      "go_to_login": "Iniciar sesión",
       "remove_passkeys": "Quitar también las passkeys de este correo",
       "remove_passkeys_hint": "Márcalo si crees que otra persona ha entrado en tu cuenta. Podrás volver a añadir las tuyas.",
       "submit_loading": "Actualizando...",

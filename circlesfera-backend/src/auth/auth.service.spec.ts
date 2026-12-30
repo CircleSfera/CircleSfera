@@ -195,7 +195,6 @@ describe('AuthService', () => {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     passkey: { deleteMany: vi.fn() },
-    passkeyChallenge: { deleteMany: vi.fn() },
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
     // Signing up locks the username it takes.
@@ -1771,28 +1770,32 @@ describe('AuthService', () => {
     });
 
     it.each([
-      [true, 1],
-      [false, 0],
-      [undefined, 0],
+      ['asked', true, false, 1, false],
+      ['not asked', false, false, 0, false],
+      ['nothing is said', undefined, false, 0, false],
+      ['asked, with two-step verification on', true, true, 0, true],
+      ['not asked, with two-step verification on', false, true, 0, false],
     ])(
-      'removes the passkeys of that sign-in only when asked (%s), and always what was begun to add one',
-      async (removePasskeys, times) => {
+      'removes the passkeys of that sign-in, or says they stay: %s',
+      async (_, removePasskeys, isTwoFactorEnabled, times, passkeysKept) => {
         mockPrismaService.passkey.deleteMany.mockClear();
-        mockPrismaService.passkeyChallenge.deleteMany.mockClear();
-
-        await service.resetPassword({
-          token: 'token',
-          newPassword: 'newPassword123',
-          removePasskeys,
+        mockPrismaService.signIn.update.mockResolvedValueOnce({
+          isTwoFactorEnabled,
         });
 
-        const ofTheSignIn = [{ where: { signInId: 'sign-in-1' } }];
+        await expect(
+          service.resetPassword({
+            token: 'token',
+            newPassword: 'newPassword123',
+            removePasskeys,
+          }),
+        ).resolves.toMatchObject({ passkeysKept });
+
         expect(mockPrismaService.passkey.deleteMany.mock.calls).toEqual(
-          Array.from({ length: times }, () => ofTheSignIn),
+          Array.from({ length: times }, () => [
+            { where: { signInId: 'sign-in-1' } },
+          ]),
         );
-        expect(
-          mockPrismaService.passkeyChallenge.deleteMany.mock.calls,
-        ).toEqual([ofTheSignIn]);
       },
     );
   });

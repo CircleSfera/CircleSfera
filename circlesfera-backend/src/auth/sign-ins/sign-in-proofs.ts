@@ -3,15 +3,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { assertSessionOpen, type SignInSession } from '../open-session.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
-
-/** Who asks: the account and the sign-in of the session. */
-export interface SignInSession {
-  userId: string;
-  signInId?: string;
-}
 
 /** The proof that goes with creating or removing a way to sign in. */
 export interface SignInProof {
@@ -38,6 +33,7 @@ export class SignInProofs {
     if (!proof.currentPassword && !proof.passkeyAssertion) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
     }
+    await assertSessionOpen(this.prisma, session);
     const signIn = await this.prisma.signIn.findFirst({
       where: {
         userId: session.userId,

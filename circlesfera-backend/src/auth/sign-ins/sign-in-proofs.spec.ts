@@ -10,9 +10,12 @@ import { SignInProofs } from './sign-in-proofs.js';
 const PASSWORD = 'Current-Password-1';
 
 describe('SignInProofs', () => {
-  const prisma = { signIn: { findFirst: vi.fn() } };
+  const prisma = {
+    signIn: { findFirst: vi.fn() },
+    refreshToken: { count: vi.fn() },
+  };
   const passkeys = { provesSignIn: vi.fn() };
-  const session = { userId: 'u-1', signInId: 's-1' };
+  const session = { userId: 'u-1', signInId: 's-1', sessionId: 'open' };
   let password: string;
   let redis: FakeRedis;
   let proofs: SignInProofs;
@@ -26,6 +29,7 @@ describe('SignInProofs', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    prisma.refreshToken.count.mockResolvedValue(1);
     // A light hash: what one check costs is not what these tests are about.
     password ??= await argon2.hash(PASSWORD, {
       memoryCost: 1024,
@@ -53,6 +57,20 @@ describe('SignInProofs', () => {
       expect(prisma.signIn.findFirst).not.toHaveBeenCalled();
     },
   );
+
+  it('takes no proof for a session that was closed', async () => {
+    prisma.refreshToken.count.mockResolvedValue(0);
+
+    expect(await outcome({ currentPassword: PASSWORD })).toBe(
+      '409 SESSION_NOT_KNOWN',
+    );
+    expect(prisma.refreshToken.count.mock.calls[0][0].where).toMatchObject({
+      userId: 'u-1',
+      familyId: 'open',
+      isRevoked: false,
+    });
+    expect(prisma.signIn.findFirst).not.toHaveBeenCalled();
+  });
 
   it('accepts the password of the sign-in of the session, looked for inside its account', async () => {
     expect(await outcome({ currentPassword: PASSWORD })).toBe('proven');

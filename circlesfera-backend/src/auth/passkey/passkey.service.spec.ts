@@ -118,6 +118,8 @@ describe('PasskeyService', () => {
       deleteMany: vi.fn(),
     },
     secondStepReset: { updateMany: vi.fn(async () => ({ count: 0 })) },
+    // The live tokens of the session that asks: one, so it is open.
+    refreshToken: { count: vi.fn(async () => 1) },
     passkeyChallenge: {
       create: vi.fn(async ({ data }: { data: any }) => {
         const record = { id: `chall-${Date.now()}-${Math.random()}`, ...data };
@@ -148,6 +150,8 @@ describe('PasskeyService', () => {
     // The account row locked before passkeys are counted.
     $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   };
+
+  const sessionOf = (userId: string) => ({ userId, sessionId: 'session-1' });
 
   const mockConfigService = {
     get: vi.fn((key: string) => {
@@ -376,7 +380,7 @@ describe('PasskeyService', () => {
         challenge: 'expected-challenge',
         response: { transports: ['usb'] },
       };
-      const result = await service.verifyRegistration(userId, body);
+      const result = await service.verifyRegistration(sessionOf(userId), body);
 
       expect(result.verified).toBe(true);
       expect(challengeStore.has('expected-challenge')).toBe(false);
@@ -406,7 +410,7 @@ describe('PasskeyService', () => {
           credential: { id: 'cred-1', publicKey: Buffer.from('k'), counter: 0 },
         },
       } as unknown as VerifiedRegistrationResponse);
-      return service.verifyRegistration('user-1', {
+      return service.verifyRegistration(sessionOf('user-1'), {
         challenge: 'expected-challenge',
         response: {},
       });
@@ -433,7 +437,7 @@ describe('PasskeyService', () => {
       mockPrismaService.signIn.findFirst.mockResolvedValueOnce(null);
 
       await expect(
-        service.verifyRegistration('user-1', {
+        service.verifyRegistration(sessionOf('user-1'), {
           challenge: 'expected-challenge',
           response: {},
         }),
@@ -456,7 +460,7 @@ describe('PasskeyService', () => {
       );
 
       const error = await service
-        .verifyRegistration('user-1', {
+        .verifyRegistration(sessionOf('user-1'), {
           challenge: 'expected-challenge',
           response: {},
         })
@@ -479,30 +483,58 @@ describe('PasskeyService', () => {
         },
       } as unknown as VerifiedRegistrationResponse);
 
-      await service.verifyRegistration('user-1', {
+      await service.verifyRegistration(sessionOf('user-1'), {
         challenge: 'expected-challenge',
         response: {},
       });
 
-      // SELECT … FOR UPDATE on the account's row, not a write to it.
-      const [sql] = mockPrismaService.$queryRaw.mock.calls[0] as unknown as [
+      // SELECT … FOR UPDATE on the rows of the account and of the sign-in,
+      // not a write to them.
+      const locks = mockPrismaService.$queryRaw.mock.calls as unknown as [
         TemplateStringsArray,
-      ];
-      expect(sql.join('?')).toBe(
+      ][];
+      expect(locks.map(([sql]) => sql.join('?'))).toEqual([
         'SELECT id FROM users WHERE id = ? FOR UPDATE',
-      );
-      const lock = mockPrismaService.$queryRaw.mock.invocationCallOrder[0];
+        'SELECT id FROM sign_ins WHERE id = ? FOR UPDATE',
+      ]);
+      const lock = mockPrismaService.$queryRaw.mock.invocationCallOrder[1];
+      const session =
+        mockPrismaService.refreshToken.count.mock.invocationCallOrder[0];
       const count = mockPrismaService.passkey.count.mock.invocationCallOrder[0];
       const create =
         mockPrismaService.passkey.create.mock.invocationCallOrder[0];
-      expect(lock).toBeLessThan(count);
+      expect(lock).toBeLessThan(session);
+      expect(session).toBeLessThan(count);
       expect(count).toBeLessThan(create);
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
     });
 
+    it.each([
+      ['was closed', sessionOf('user-1'), 0],
+      ['is not named', { userId: 'user-1' }, 1],
+    ])('stores no passkey for a session that %s', async (_, session, live) => {
+      keepRegistrationChallenge('expected-challenge', 'user-1');
+      mockVerifyRegistrationResponse.mockResolvedValue({
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-2', publicKey: Buffer.from('k'), counter: 0 },
+        },
+      } as unknown as VerifiedRegistrationResponse);
+      mockPrismaService.refreshToken.count.mockResolvedValueOnce(live);
+
+      await expect(
+        service.verifyRegistration(session, {
+          challenge: 'expected-challenge',
+          response: {},
+        }),
+      ).rejects.toMatchObject({ errorCode: 'SESSION_NOT_KNOWN' });
+      expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
+      expect(notices.tellChanged).not.toHaveBeenCalled();
+    });
+
     it('refuses an answer that names no challenge', async () => {
       await expect(
-        service.verifyRegistration('user-1', {} as any),
+        service.verifyRegistration(sessionOf('user-1'), {} as any),
       ).rejects.toThrow(notAdded('Registration challenge not found'));
     });
   });
@@ -634,7 +666,7 @@ describe('PasskeyService', () => {
       } as unknown as VerifiedRegistrationResponse);
 
       // Ceremony 1 completes
-      const result1 = await service.verifyRegistration(userId, {
+      const result1 = await service.verifyRegistration(sessionOf(userId), {
         response: {
           clientDataJSON: makeClientDataJSON('challenge-tab-1'),
           transports: ['internal'],
@@ -645,7 +677,7 @@ describe('PasskeyService', () => {
       expect(challengeStore.has('challenge-tab-2')).toBe(true); // Still valid for Tab 2!
 
       // Ceremony 2 completes
-      const result2 = await service.verifyRegistration(userId, {
+      const result2 = await service.verifyRegistration(sessionOf(userId), {
         response: {
           clientDataJSON: makeClientDataJSON('challenge-tab-2'),
           transports: ['internal'],
@@ -687,13 +719,16 @@ describe('PasskeyService', () => {
       };
 
       // First verification succeeds
-      const first = await service.verifyRegistration(userId, payload);
+      const first = await service.verifyRegistration(
+        sessionOf(userId),
+        payload,
+      );
       expect(first.verified).toBe(true);
 
       // Replay attempt fails immediately because the challenge was atomically consumed
-      await expect(service.verifyRegistration(userId, payload)).rejects.toThrow(
-        'Challenge not found or already consumed',
-      );
+      await expect(
+        service.verifyRegistration(sessionOf(userId), payload),
+      ).rejects.toThrow('Challenge not found or already consumed');
     });
 
     it('refuses the second of two answers that read the challenge at once, with a 400', async () => {
@@ -718,7 +753,7 @@ describe('PasskeyService', () => {
       } as unknown as VerifiedRegistrationResponse);
 
       const error = await service
-        .verifyRegistration('user-1', {
+        .verifyRegistration(sessionOf('user-1'), {
           challenge: 'raced-challenge',
           response: {},
         })
@@ -756,9 +791,9 @@ describe('PasskeyService', () => {
         },
       };
 
-      await expect(service.verifyRegistration(userId, payload)).rejects.toThrow(
-        notAdded('Challenge has expired'),
-      );
+      await expect(
+        service.verifyRegistration(sessionOf(userId), payload),
+      ).rejects.toThrow(notAdded('Challenge has expired'));
       expect(challengeStore.has('challenge-old')).toBe(false);
     });
 
@@ -793,7 +828,7 @@ describe('PasskeyService', () => {
         };
 
         await expect(
-          service.verifyRegistration(userId, payload),
+          service.verifyRegistration(sessionOf(userId), payload),
         ).rejects.toThrow('Challenge has expired');
       } finally {
         mockPrismaService.passkeyChallenge.delete = origDelete;
@@ -827,7 +862,7 @@ describe('PasskeyService', () => {
 
       // Attempt to use it for REGISTRATION
       await expect(
-        service.verifyRegistration(userId, payload),
+        service.verifyRegistration(sessionOf(userId), payload),
       ).rejects.toMatchObject({
         status: 400,
         errorCode: 'PASSKEY_NOT_ADDED',
@@ -859,7 +894,7 @@ describe('PasskeyService', () => {
 
       // User B tries to consume User A's challenge
       await expect(
-        service.verifyRegistration('user-b', payload),
+        service.verifyRegistration(sessionOf('user-b'), payload),
       ).rejects.toThrow(notAdded('Challenge user mismatch'));
     });
 
@@ -883,12 +918,12 @@ describe('PasskeyService', () => {
       anyAnswerVerifies();
 
       await expect(
-        service.verifyRegistration('user-legacy', {
+        service.verifyRegistration(sessionOf('user-legacy'), {
           response: { clientDataJSON: makeClientDataJSON('legacy-challenge') },
         }),
       ).rejects.toThrow(notAdded('Challenge not found or already consumed'));
       await expect(
-        service.verifyRegistration('user-legacy', {
+        service.verifyRegistration(sessionOf('user-legacy'), {
           challenge: 'legacy-challenge',
           response: {},
         }),
@@ -915,7 +950,7 @@ describe('PasskeyService', () => {
       anyAnswerVerifies();
 
       await expect(
-        service.verifyRegistration('user-1', {
+        service.verifyRegistration(sessionOf('user-1'), {
           response: {
             clientDataJSON: makeClientDataJSON('sensitive-challenge'),
           },
@@ -932,7 +967,7 @@ describe('PasskeyService', () => {
       anyAnswerVerifies();
 
       await expect(
-        service.verifyRegistration('user-1', {
+        service.verifyRegistration(sessionOf('user-1'), {
           challenge: 'other-sign-in-challenge',
           response: {},
         }),
@@ -940,49 +975,6 @@ describe('PasskeyService', () => {
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       // Left for the sign-in it was issued for.
       expect(challengeStore.has('other-sign-in-challenge')).toBe(true);
-    });
-
-    it('handles direct execution when prisma.$transaction is not available', async () => {
-      const userId = 'user-no-tx';
-      const originalTx = mockPrismaService.$transaction;
-      delete (mockPrismaService as any).$transaction;
-
-      try {
-        mockPrismaService.user.findUnique.mockResolvedValue({
-          id: userId,
-          email: 'notx@example.com',
-          passkeys: [],
-        });
-
-        mockGenerateRegistrationOptions.mockResolvedValueOnce({
-          challenge: 'challenge-no-tx',
-        } as PublicKeyCredentialCreationOptionsJSON);
-
-        await service.generateRegistrationOptions(userId);
-
-        mockVerifyRegistrationResponse.mockResolvedValue({
-          verified: true,
-          registrationInfo: {
-            credential: {
-              id: 'cred-no-tx',
-              publicKey: Buffer.from('pub'),
-              counter: 0,
-            },
-          },
-        } as unknown as VerifiedRegistrationResponse);
-
-        const payload = {
-          response: {
-            clientDataJSON: makeClientDataJSON('challenge-no-tx'),
-            transports: ['internal'],
-          },
-        };
-
-        const result = await service.verifyRegistration(userId, payload);
-        expect(result.verified).toBe(true);
-      } finally {
-        mockPrismaService.$transaction = originalTx;
-      }
     });
 
     it("refuses client data that cannot be read, even with a challenge in the account's slot", async () => {
@@ -1001,18 +993,18 @@ describe('PasskeyService', () => {
       };
 
       await expect(
-        service.verifyRegistration('user-corrupt', payload),
+        service.verifyRegistration(sessionOf('user-corrupt'), payload),
       ).rejects.toThrow('Registration challenge not found');
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       expect(challengeStore.has('fallback-ch')).toBe(true);
     });
 
     it('extracts challenge when body is null or primitive without crashing', async () => {
-      await expect(service.verifyRegistration('u-null', null)).rejects.toThrow(
-        'Registration challenge not found',
-      );
       await expect(
-        service.verifyRegistration('u-null', 'string-body'),
+        service.verifyRegistration(sessionOf('u-null'), null),
+      ).rejects.toThrow('Registration challenge not found');
+      await expect(
+        service.verifyRegistration(sessionOf('u-null'), 'string-body'),
       ).rejects.toThrow('Registration challenge not found');
     });
   });
@@ -1032,7 +1024,7 @@ describe('PasskeyService', () => {
         verified: false,
       } as unknown as VerifiedRegistrationResponse);
 
-      const result = await service.verifyRegistration(userId, {
+      const result = await service.verifyRegistration(sessionOf(userId), {
         challenge: 'fail-ch',
       });
       expect(result).toEqual({ verified: false });
@@ -1052,7 +1044,7 @@ describe('PasskeyService', () => {
       const store = (failure: unknown) => {
         mockPrismaService.passkey.create.mockRejectedValueOnce(failure);
         keepRegistrationChallenge('store-ch', 'user-store');
-        return service.verifyRegistration('user-store', {
+        return service.verifyRegistration(sessionOf('user-store'), {
           challenge: 'store-ch',
           response: {},
         });
@@ -1093,7 +1085,7 @@ describe('PasskeyService', () => {
       onTestFinished(() => logged.mockRestore());
 
       await expect(
-        service.verifyRegistration(userId, { challenge: 'err-ch' }),
+        service.verifyRegistration(sessionOf(userId), { challenge: 'err-ch' }),
       ).rejects.toThrow(notAdded('Passkey registration failed'));
       expect(logged).toHaveBeenCalledWith(
         'Passkey registration refused: Cryptographic signature failed',
@@ -1113,7 +1105,9 @@ describe('PasskeyService', () => {
       mockVerifyRegistrationResponse.mockRejectedValue('Unknown string crash');
 
       await expect(
-        service.verifyRegistration(userId, { challenge: 'non-err-ch' }),
+        service.verifyRegistration(sessionOf(userId), {
+          challenge: 'non-err-ch',
+        }),
       ).rejects.toThrow(notAdded('Passkey registration failed'));
     });
   });
@@ -1856,7 +1850,7 @@ describe('PasskeyService', () => {
       };
 
       await expect(
-        service.verifyRegistration('user-uv-fail', body),
+        service.verifyRegistration(sessionOf('user-uv-fail'), body),
       ).rejects.toThrow(
         notAdded(
           'Passkey registration failed: User verification is required for sensitive operations',

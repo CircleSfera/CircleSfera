@@ -204,11 +204,10 @@ describe('Proof to change passkeys (e2e)', () => {
           resetTokenExpires: new Date(Date.now() + 60_000),
         },
       });
-      await send('post', 'reset-password')
+      const res = await send('post', 'reset-password')
         .send({ token, newPassword, removePasskeys })
-        .expect((res) => {
-          expect(res.status).toBeLessThan(300);
-        });
+        .expect(200);
+      return res.body as { passkeysKept: boolean };
     };
     await keep(owner.signInId);
     await keep(otherSignInId);
@@ -218,8 +217,8 @@ describe('Proof to change passkeys (e2e)', () => {
 
     await reset('Second-Password-7');
     await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
-    // The session goes on for a few minutes with the access it had: not even
-    // so is the passkey it had begun to add stored.
+    // The session closed goes on for a few minutes with the access it had:
+    // the passkey it had begun to add is not stored, nor a proof taken.
     await send('post', 'passkey/register-verify')
       .send({
         registrationResponse: softwarePasskey().register(
@@ -227,16 +226,62 @@ describe('Proof to change passkeys (e2e)', () => {
           rp,
         ),
       })
-      .expect((res) => {
-        expect(res.status).toBeGreaterThanOrEqual(400);
-      });
+      .expect(409);
+    const late = await send('post', 'passkey/register-options')
+      .send({ currentPassword: 'Second-Password-7' })
+      .expect(409);
+    expect(late.body.errorCode).toBe('SESSION_NOT_KNOWN');
     await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
 
-    await reset('Third-Password-8', true);
+    // With a second step, the link alone does not remove what counts as one.
+    const secondStep = (isTwoFactorEnabled: boolean) =>
+      prisma.signIn.update({
+        where: { id: owner.signInId },
+        data: { isTwoFactorEnabled },
+      });
+    await secondStep(true);
+    await expect(reset('Other-Password-9', true)).resolves.toMatchObject({
+      passkeysKept: true,
+    });
+    await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
+    await secondStep(false);
+
+    await expect(reset('Third-Password-8', true)).resolves.toMatchObject({
+      passkeysKept: false,
+    });
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
     await expect(passkeysOf(otherSignInId)).resolves.toBe(1);
 
     await signIn('Third-Password-8');
     mail.mockRestore();
+  });
+
+  it('stores no passkey that is answered while a new password is being written', async () => {
+    const begun = await send('post', 'passkey/register-options')
+      .send({ currentPassword: 'Third-Password-8' })
+      .expect(201);
+    let answer: Promise<request.Response> | undefined;
+
+    // As a reset writes it: the sign-in first, then the end of its sessions.
+    await prisma.$transaction(async (tx) => {
+      await tx.signIn.update({
+        where: { id: owner.signInId },
+        data: { passwordResetByEmailAt: new Date() },
+      });
+      answer = send('post', 'passkey/register-verify')
+        .send({
+          registrationResponse: softwarePasskey().register(
+            begun.body.challenge,
+            rp,
+          ),
+        })
+        .then((res) => res);
+      // Long enough for the answer to get as far as it can.
+      await new Promise((done) => setTimeout(done, 1000));
+      await tx.refreshToken.deleteMany({ where: { userId: owner.userId } });
+    });
+
+    expect((await answer)?.status).toBe(409);
+    await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
   });
 });
