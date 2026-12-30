@@ -332,9 +332,11 @@ describe('CreativesTab', () => {
     const facts = dialog.getByLabelText('Explanation');
     fireEvent.change(facts, { target: { value: 'It says free and costs 20' } });
     expect(send).toBeDisabled();
-    // A verified company pays for it: the age of a person is no reason.
+    // It is of a verified company: the age of whoever pays is no reason.
     expect(
-      dialog.queryByRole('option', { name: 'Paid for by someone under 18' }),
+      dialog.queryByRole('option', {
+        name: 'Whoever pays has to be 18 or older',
+      }),
     ).not.toBeInTheDocument();
     fireEvent.change(dialog.getByLabelText('Reason for the rejection'), {
       target: { value: 'MISLEADING' },

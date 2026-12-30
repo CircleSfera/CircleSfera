@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 
 // Ends the promotions of a person who is being erased. One that was paid and
-// has budget left stays, without its owner nor what staff wrote of it: the job
+// has budget left stays, without its owner nor why staff rejected it: the job
 // that refunds what a promotion did not spend gives it back, or leaves it to
 // staff. The others go, as nothing of them can be owed. The caller holds the
 // payments of the person first, in the order the payment notices do.
@@ -24,6 +24,6 @@ export async function endPromotionsOf(
   });
   await tx.promotion.updateMany({
     where: { userId },
-    data: { rejectionReason: null },
+    data: { rejectionRule: null, rejectionReason: null },
   });
 }

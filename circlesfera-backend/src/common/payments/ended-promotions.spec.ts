@@ -11,6 +11,7 @@ describe('endPromotionsOf', () => {
       status: 'ACTIVE',
       budgetCents: 600,
       chargedAt: new Date(),
+      rejectionRule: null,
       rejectionReason: null,
       ...fields,
     });
@@ -29,19 +30,24 @@ describe('endPromotionsOf', () => {
     promotion('active');
     promotion('paused', { status: 'PAUSED' });
     promotion('over', { status: 'COMPLETED' });
-    promotion('rejected', { status: 'REJECTED', rejectionReason: 'Facts' });
+    promotion('rejected', {
+      status: 'REJECTED',
+      rejectionRule: 'BUYER_UNDER_18',
+      rejectionReason: 'Facts',
+    });
     await end();
     expect(
-      db.promotions.map(({ id, status, rejectionReason }) => [
+      db.promotions.map(({ id, status, rejectionRule, rejectionReason }) => [
         id,
         status,
+        rejectionRule,
         rejectionReason,
       ]),
     ).toEqual([
-      ['active', 'CANCELLED', null],
-      ['paused', 'CANCELLED', null],
-      ['over', 'COMPLETED', null],
-      ['rejected', 'REJECTED', null],
+      ['active', 'CANCELLED', null, null],
+      ['paused', 'CANCELLED', null, null],
+      ['over', 'COMPLETED', null, null],
+      ['rejected', 'REJECTED', null, null],
     ]);
   });
 

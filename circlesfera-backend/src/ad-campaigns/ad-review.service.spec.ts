@@ -204,7 +204,7 @@ describe('the review of ads', () => {
     expect(await refused('UGLY')).toEqual(['rule']);
     expect(PROMOTION_REJECTION_RULES).toContain('MEDICINES');
     // The age of whoever pays is a reason for a promotion, never for the ad
-    // of a verified company.
+    // of a campaign.
     expect(await refused('BUYER_UNDER_18')).toEqual(['rule']);
     const promotion = plainToInstance(ReviewPromotionDto, {
       status: 'REJECTED',

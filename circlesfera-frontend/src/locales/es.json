@@ -5333,7 +5333,7 @@
       "DESTINATION": "Enlace que falla o no corresponde",
       "PAYER": "No dice quién paga",
       "COMMUNITY_GUIDELINES": "Normas de la comunidad",
-      "BUYER_UNDER_18": "La ha pagado una persona menor de 18 años"
+      "BUYER_UNDER_18": "Quien paga tiene que tener 18 años o más"
     }
   },
   "time_ago": {

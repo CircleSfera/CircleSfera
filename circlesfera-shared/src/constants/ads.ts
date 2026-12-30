@@ -162,8 +162,8 @@ export const AD_REJECTION_RULES = [
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
 /**
- * The rules staff can name to reject the ad of a campaign: a verified company
- * pays for it, so the age of a person is none of them.
+ * The rules staff can name to reject the ad of a campaign: it is of a verified
+ * company, so the age of whoever pays says nothing of the ad.
  */
 export type CampaignAdRejectionRule = Exclude<
   AdRejectionRule,
