@@ -663,8 +663,12 @@ describe('Files of a Profile for its team members (e2e)', () => {
       const asked = vi
         .spyOn(media, 'mayMemberUse')
         .mockImplementation(async (...of) => {
-          // Fails at once when another connection holds it.
-          await prisma.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR UPDATE NOWAIT`;
+          // Work left from the change before may hold it for a moment. The
+          // request that asks would hold it until it is answered: that fails.
+          await prisma.$transaction([
+            prisma.$executeRaw`SET LOCAL lock_timeout = '2s'`,
+            prisma.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR UPDATE`,
+          ]);
           return mayUse(...of);
         });
       try {
