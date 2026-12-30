@@ -101,6 +101,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     sent as never,
     tries,
     resets,
+    { tellChanged: vi.fn() } as never,
   );
   const auth = new AuthService(
     prisma,
@@ -117,6 +118,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     passwordTries,
     {} as never,
     tries,
+    { tellNewDevice: vi.fn() } as never,
   );
 
   let userId = '';
@@ -956,7 +958,12 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   });
 
   it('is stopped by a passkey of that sign-in given in the settings, and not by that of another', async () => {
-    const passkeys = new PasskeyService(prisma, config, {} as never);
+    const passkeys = new PasskeyService(
+      prisma,
+      config,
+      {} as never,
+      {} as never,
+    );
     const proof = vi.spyOn(passkeys, 'verifyAuthentication');
     const proves = (of: string) => {
       proof.mockResolvedValue({

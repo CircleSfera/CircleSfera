@@ -34,6 +34,12 @@ export class DeletePasskeyDto {
 }
 
 export class AuthenticatePasskeyDto {
+  // What tells this device from others, as password sign-in sends it.
+  @ApiProperty({ required: false, type: () => String })
+  @IsOptional()
+  @IsString()
+  visitorId?: string;
+
   // Accepted and not read: the passkey says whose it is.
   @ApiProperty({ required: false, deprecated: true, type: () => String })
   @IsOptional()

@@ -7,6 +7,7 @@ import { CryptoService } from '../../common/services/crypto.service.js';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { SignInNotices } from '../sign-in-notices.js';
 import { normalizeRecoveryCode } from './recovery-codes.js';
 import { SecondStepResetService } from './second-step-reset.service.js';
 import { TwoFactorService } from './two-factor.service.js';
@@ -72,6 +73,7 @@ describe('TwoFactorService', () => {
   const mockEmailService = {
     sendRecoveryCodeUsedEmail: vi.fn(),
     sendRecoveryCodesMadeEmail: vi.fn(),
+    sendSignInChangedEmail: vi.fn(),
   };
 
   const mockConfigService = {
@@ -139,6 +141,7 @@ describe('TwoFactorService', () => {
       providers: [
         TwoFactorService,
         TwoFactorTries,
+        SignInNotices,
         { provide: REDIS_CLIENT, useValue: redis },
         CryptoService,
         { provide: PrismaService, useValue: mockPrismaService },
@@ -408,6 +411,29 @@ describe('TwoFactorService', () => {
       expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
       expect(mockPrismaService.recoveryCode.createMany).not.toHaveBeenCalled();
     });
+  });
+
+  it('tells the email of the sign-in when it is turned on and when it is turned off', async () => {
+    codeIs(true);
+    signInHolds(cryptoService.encrypt('SECRET'), 'sign-in-1', false);
+    await service.turnOnTwoFactorAuthentication('user-1', '123456');
+    signInHolds(cryptoService.encrypt('SECRET'));
+    await service.turnOffTwoFactorAuthentication('user-1', { code: '123456' });
+
+    expect(mockEmailService.sendSignInChangedEmail.mock.calls).toEqual([
+      ['own@example.com', 'en', 'secondStepOn', undefined],
+      ['own@example.com', 'en', 'secondStepOff', undefined],
+    ]);
+  });
+
+  it('tells nobody of a code that is not right', async () => {
+    codeIs(false);
+    signInHolds(cryptoService.encrypt('SECRET'));
+    await expect(
+      service.turnOffTwoFactorAuthentication('user-1', { code: '123456' }),
+    ).rejects.toMatchObject(wrongCode);
+
+    expect(mockEmailService.sendSignInChangedEmail).not.toHaveBeenCalled();
   });
 
   it('has nothing to turn off when another device did it already', async () => {

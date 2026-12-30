@@ -78,6 +78,7 @@ import {
   SESSION_PROFILE_ORDER,
   SESSION_PROFILE_SELECT,
 } from './services/session-profile.util.js';
+import { SignInNotices } from './sign-in-notices.js';
 import {
   recoveryCodesLeft,
   takeRecoveryCodeOnce,
@@ -168,6 +169,7 @@ export class AuthService {
     private readonly passwordChangeLimit: PasswordChangeLimit,
     @Inject(WaitlistService) private readonly waitlist: WaitlistService,
     @Inject(TwoFactorTries) private readonly twoFactorTries: TwoFactorTries,
+    @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {}
 
   // Whether an account can be created now. While it cannot, the app offers
@@ -747,6 +749,8 @@ export class AuthService {
       namedProfileId,
     );
 
+    // A recovery code that was used has a notice of its own.
+    let isTold = false;
     if (user.isTwoFactorEnabled) {
       const { twoFactorCode, recoveryCode } = dto;
       if (twoFactorCode) {
@@ -768,17 +772,18 @@ export class AuthService {
             recoveryCode,
           ),
         );
+        isTold = true;
       } else {
         throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows
       }
     }
 
-    await this.deviceSignals.recordLogin(user.id, {
+    const isNewDevice = await this.deviceSignals.recordLogin(user.id, {
       ...meta,
       visitorId: dto.visitorId,
     });
 
-    return this.generateTokens(
+    const tokens = await this.generateTokens(
       user.id,
       user.email,
       meta.userAgent || undefined,
@@ -787,6 +792,10 @@ export class AuthService {
       loginProfile?.id,
       signIn.id,
     );
+    if (isNewDevice && !isTold) {
+      await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
+    }
+    return tokens;
   }
 
   // The second step of a sign-in with a code of the authenticator app.
@@ -1189,7 +1198,15 @@ export class AuthService {
     // stored passkey always names its sign-in.
     if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
 
-    return this.generateTokens(
+    // Who to tell is read before the device is remembered: if it cannot be,
+    // the next try still finds the device new, and is told.
+    const signIn = await this.prisma.signIn.findFirst({
+      where: { userId: user.id, ...(signInId && { id: signInId }) },
+      orderBy: FIRST_SIGN_IN_ORDER,
+      select: { id: true, email: true },
+    });
+    const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
+    const tokens = await this.generateTokens(
       user.id,
       user.email,
       meta.userAgent || undefined,
@@ -1198,6 +1215,10 @@ export class AuthService {
       loginProfile?.id,
       signInId,
     );
+    if (isNewDevice && signIn) {
+      await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
+    }
+    return tokens;
   }
 
   // Rotate a refresh token: validates the old one, deletes it, and issues a new pair.

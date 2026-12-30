@@ -93,13 +93,14 @@ trap cleanup EXIT
 
 echo "Signed-in smoke check of $API"
 
-# Sign in. The body goes on stdin, so the password is on no command line.
+# Sign in. The body goes on stdin, so the password is on no command line. It
+# always names the same device: from a new one, its owner would be emailed.
 new_session "$TMP/smoke"
 if [ -z "$csrf" ]; then
   fail "no CSRF token ($code)"
   exit 1
 fi
-printf '{"identifier":"%s","password":"%s"}' \
+printf '{"identifier":"%s","password":"%s","visitorId":"smoke-check"}' \
   "$(json_escape "$SMOKE_TEST_EMAIL")" "$(json_escape "$SMOKE_TEST_PASSWORD")" > "$TMP/login.json"
 call "$TMP/smoke" -H "x-turnstile-bypass: $SMOKE_BYPASS_TOKEN" \
   --data-binary @"$TMP/login.json" "$API/auth/login"
@@ -283,7 +284,7 @@ fi
 # second session of the same account is opened for it.
 smoke_csrf=$csrf
 new_session "$TMP/other"
-printf '{"identifier":"%s","password":"%s"}' \
+printf '{"identifier":"%s","password":"%s","visitorId":"smoke-check"}' \
   "$(json_escape "$SMOKE_TEST_EMAIL")" "$(json_escape "$SMOKE_TEST_PASSWORD")" > "$TMP/login.json"
 call "$TMP/other" -H "x-turnstile-bypass: $SMOKE_BYPASS_TOKEN" \
   --data-binary @"$TMP/login.json" "$API/auth/login"
@@ -317,7 +318,7 @@ fi
 # A banned person who signs in is told so, not that the password is wrong.
 # The banned fixture signs in with the smoke password, in a session of its own.
 new_session "$TMP/banned"
-printf '{"identifier":"%s","password":"%s"}' \
+printf '{"identifier":"%s","password":"%s","visitorId":"smoke-check"}' \
   "$FX_BANNED_EMAIL" "$(json_escape "$SMOKE_TEST_PASSWORD")" > "$TMP/login.json"
 call "$TMP/banned" -H "x-turnstile-bypass: $SMOKE_BYPASS_TOKEN" \
   --data-binary @"$TMP/login.json" "$API/auth/login"
@@ -349,7 +350,7 @@ fi
 # only, so nothing is ever charged. The Creator fixture signs in
 # with the smoke password, in a session of its own.
 new_session "$TMP/creator"
-printf '{"identifier":"%s","password":"%s"}' \
+printf '{"identifier":"%s","password":"%s","visitorId":"smoke-check"}' \
   "$FX_CREATOR_EMAIL" "$(json_escape "$SMOKE_TEST_PASSWORD")" > "$TMP/login.json"
 call "$TMP/creator" -H "x-turnstile-bypass: $SMOKE_BYPASS_TOKEN" \
   --data-binary @"$TMP/login.json" "$API/auth/login"

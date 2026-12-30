@@ -102,10 +102,11 @@ describe('assertEmailVerifiedForWrite', () => {
 describe('DeviceSignalService', () => {
   const prisma = {
     user: { update: vi.fn() },
-    deviceSignal: { upsert: vi.fn() },
+    deviceSignal: { updateMany: vi.fn(), createMany: vi.fn() },
   };
   const hash = {
     hash: vi.fn((v: string | null | undefined) => (v ? `h:${v}` : null)),
+    isConfigured: vi.fn(),
   };
   const service = new DeviceSignalService(prisma as never, hash as never);
 
@@ -113,6 +114,9 @@ describe('DeviceSignalService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T10:00:00.000Z'));
     vi.clearAllMocks();
+    hash.isConfigured.mockReturnValue(true);
+    prisma.deviceSignal.updateMany.mockResolvedValue({ count: 0 });
+    prisma.deviceSignal.createMany.mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => vi.useRealTimers());
@@ -136,16 +140,28 @@ describe('DeviceSignalService', () => {
         signupCountry: 'ES',
       },
     });
-    expect(prisma.deviceSignal.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId_visitorHash: { userId: 'u-1', visitorHash: 'h:v-1' } },
-        create: { userId: 'u-1', visitorHash: 'h:v-1', userAgentHash: 'h:UA' },
-      }),
-    );
+    expect(prisma.deviceSignal.createMany.mock.calls).toEqual([
+      [
+        {
+          data: [
+            { userId: 'u-1', visitorHash: 'h:v-1', userAgentHash: 'h:UA' },
+          ],
+          skipDuplicates: true,
+        },
+      ],
+    ]);
   });
 
   it('records the last sign-in IP and refreshes the device', async () => {
-    await service.recordLogin('u-1', { ip: '198.51.100.4', visitorId: 'v-1' });
+    prisma.deviceSignal.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.recordLogin('u-1', {
+        ip: '198.51.100.4',
+        visitorId: 'v-1',
+        userAgent: 'UA',
+      }),
+    ).resolves.toBe(false);
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u-1' },
@@ -155,11 +171,18 @@ describe('DeviceSignalService', () => {
         lastIpHash: 'h:198.51.100.4',
       },
     });
-    expect(prisma.deviceSignal.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        update: { lastSeenAt: new Date('2026-10-05T10:00:00.000Z') },
-      }),
-    );
+    expect(prisma.deviceSignal.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: { userId: 'u-1', visitorHash: 'h:v-1' },
+          data: {
+            lastSeenAt: new Date('2026-10-05T10:00:00.000Z'),
+            userAgentHash: 'h:UA',
+          },
+        },
+      ],
+    ]);
+    expect(prisma.deviceSignal.createMany).not.toHaveBeenCalled();
   });
 
   it('skips the device when there is no fingerprint, and junk IPs', async () => {
@@ -169,8 +192,30 @@ describe('DeviceSignalService', () => {
       where: { id: 'u-1' },
       data: { lastIpHash: 'h:not-an-ip' },
     });
-    expect(prisma.deviceSignal.upsert).not.toHaveBeenCalled();
+    expect(prisma.deviceSignal.updateMany).not.toHaveBeenCalled();
+    expect(prisma.deviceSignal.createMany).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['one not seen before', { visitorId: 'v-2' }, true, 1, true],
+    [
+      'one another request wrote meanwhile',
+      { visitorId: 'v-2' },
+      true,
+      0,
+      false,
+    ],
+    ['one that says nothing of itself', {}, true, 1, true],
+    ['any when none can be told apart', { visitorId: '' }, false, 1, false],
+  ])(
+    'says whether the device is new: %s',
+    async (_, meta, configured, written, isNew) => {
+      hash.isConfigured.mockReturnValue(configured);
+      prisma.deviceSignal.createMany.mockResolvedValue({ count: written });
+
+      await expect(service.recordLogin('u-1', meta)).resolves.toBe(isNew);
+    },
+  );
 });
 
 describe('linkedAccountsWhere', () => {

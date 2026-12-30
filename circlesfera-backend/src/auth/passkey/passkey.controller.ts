@@ -133,7 +133,7 @@ export class PasskeyController {
     if (result.verified && result.userId) {
       const tokens = await this.authService.loginById(
         result.userId,
-        this.abuseMeta(req),
+        { ...this.abuseMeta(req), visitorId: body.visitorId },
         result.signInId,
       );
       res.cookie(

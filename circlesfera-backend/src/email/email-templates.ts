@@ -3,6 +3,7 @@ import {
   SECOND_STEP_RESET_WAIT_HOURS,
 } from '@circlesfera/shared';
 import type { Locale } from '@prisma/client';
+import { deviceName } from '../common/utils/device-name.util.js';
 import {
   AD_NEXT,
   type AdAfterAppeal,
@@ -205,6 +206,9 @@ function dayText(ctx: EmailContext, date: Date): string {
   });
 }
 
+// What was changed of how a person signs in.
+export type SignInChange = keyof EmailCopy['signInChanged'];
+
 export const EmailTemplates = {
   waitlistOpen: (
     ctx: EmailContext,
@@ -350,6 +354,49 @@ export const EmailTemplates = {
         content: copy.recoveryCodesMade.body,
         button: { text: copy.recoveryCodesMade.button, url: resetUrl },
         note: copy.recoveryCodesMade.footer,
+      }),
+    };
+  },
+
+  // Someone came in from a device the account had not been used from: which,
+  // as far as it says, and when.
+  newSignIn: (
+    ctx: EmailContext,
+    resetUrl: string,
+    { userAgent, at }: { userAgent?: string | null; at: Date },
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    const text = copy.newSignIn;
+    const device = deviceName(userAgent, ctx.locale) ?? text.unknownDevice;
+    const when = inMadrid(ctx.locale, at);
+    return {
+      subject: text.subject,
+      html: layout(ctx, copy, {
+        title: text.title,
+        content: `${text.body}<br><br>${fill(text.device, { device })}<br>${fill(text.when, { when })}<br><br>${text.closing}`,
+        button: { text: text.button, url: resetUrl },
+        note: text.footer,
+      }),
+    };
+  },
+
+  // A way to sign in was changed in the settings.
+  signInChanged: (
+    ctx: EmailContext,
+    resetUrl: string,
+    change: SignInChange,
+    username = '',
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    const text = copy.signInChanged[change];
+    const content = fill(text.body, { username: escapeHtml(username) });
+    return {
+      subject: text.subject,
+      html: layout(ctx, copy, {
+        title: text.title,
+        content,
+        button: { text: text.button, url: resetUrl },
+        note: text.footer,
       }),
     };
   },

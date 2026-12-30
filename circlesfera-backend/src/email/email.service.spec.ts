@@ -311,14 +311,14 @@ describe('EmailService', () => {
 
     it.each([
       [
-        'used to sign in',
+        'a recovery code used to sign in',
         () =>
           service.sendRecoveryCodeUsedEmail('own-sign-in@example.com', 'en', 4),
         'One of your CircleSfera recovery codes was used',
         'Codes you have left: 4.',
       ],
       [
-        'used to turn two-step verification off',
+        'a recovery code used to turn two-step verification off',
         () =>
           service.sendRecoveryCodeUsedEmail(
             'own-sign-in@example.com',
@@ -329,14 +329,35 @@ describe('EmailService', () => {
         'Two-step verification was just turned off',
       ],
       [
-        'made again',
+        'recovery codes made again',
         () =>
           service.sendRecoveryCodesMadeEmail('own-sign-in@example.com', 'en'),
         'You have new CircleSfera recovery codes',
         'The ones you had no longer work.',
       ],
+      [
+        'a new device',
+        () =>
+          service.sendNewSignInEmail('own-sign-in@example.com', 'en', {
+            userAgent: 'Windows Firefox/146.0',
+            at: new Date('2026-01-05T10:30:00.000Z'),
+          }),
+        'New sign-in to CircleSfera',
+        'Firefox on Windows',
+      ],
+      [
+        'a new passkey',
+        () =>
+          service.sendSignInChangedEmail(
+            'own-sign-in@example.com',
+            'en',
+            'passkeyAdded',
+          ),
+        'A passkey was added to your CircleSfera account',
+        'A new password does not remove the passkey',
+      ],
     ])(
-      'queues the notice of recovery codes %s as that of a changed password',
+      'queues the notice of %s as that of a changed password',
       async (_, send, subject, says) => {
         await send();
 

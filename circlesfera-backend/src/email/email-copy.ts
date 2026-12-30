@@ -78,6 +78,30 @@ export interface EmailCopy {
     button: string;
     footer: string;
   };
+  // Someone came in from a device the account had not been used from.
+  newSignIn: {
+    subject: string;
+    title: string;
+    body: string;
+    device: string;
+    unknownDevice: string;
+    when: string;
+    closing: string;
+    button: string;
+    footer: string;
+  };
+  // A way to sign in was changed in the settings, and what to do if it was
+  // not the person.
+  signInChanged: Record<
+    'secondStepOn' | 'secondStepOff' | 'passkeyAdded' | 'profileMoved',
+    {
+      subject: string;
+      title: string;
+      body: string;
+      button: string;
+      footer: string;
+    }
+  >;
   // Staff started to take two-step verification off for whoever lost the app
   // and the codes: to be confirmed from here; confirmed, and when it will be;
   // done; and one that could not be done.
@@ -301,6 +325,52 @@ const en: EmailCopy = {
     button: 'Reset my password',
     footer:
       'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+  },
+  newSignIn: {
+    subject: 'New sign-in to CircleSfera',
+    title: 'New sign-in',
+    body: 'Someone just signed in to CircleSfera with this email from a device we do not recognise.',
+    device: 'Device: {device}',
+    unknownDevice: 'unknown',
+    when: 'When: {when} (Madrid time)',
+    closing: 'If it was you, there is nothing else to do.',
+    button: 'Reset my password',
+    footer:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. A new password does not remove passkeys: see in Settings → Security whether there is one that is not yours. Then write to support@circlesfera.com so we can help you secure your account.',
+  },
+  signInChanged: {
+    secondStepOn: {
+      subject: 'Two-step verification is on in CircleSfera',
+      title: 'Two-step verification is on',
+      body: 'Two-step verification was just turned on in the settings for this email. From now on, signing in with your password also takes a code of your authenticator app.<br><br>If it was you, keep your recovery codes somewhere safe: there is nothing else to do.',
+      button: 'Reset my password',
+      footer:
+        'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. A new password does not turn two-step verification off: write to support@circlesfera.com straight away so we can help you secure your account.',
+    },
+    secondStepOff: {
+      subject: 'Two-step verification is off in CircleSfera',
+      title: 'Two-step verification is off',
+      body: 'Two-step verification was just turned off in the settings for this email. Your password is now enough to sign in, and your recovery codes no longer work.<br><br>If it was you, there is nothing else to do. You can turn it on again in Settings → Security.',
+      button: 'Reset my password',
+      footer:
+        'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. With the new password, sign in and turn two-step verification on again in Settings → Security. Then write to support@circlesfera.com so we can help you secure your account.',
+    },
+    passkeyAdded: {
+      subject: 'A passkey was added to your CircleSfera account',
+      title: 'New passkey',
+      body: 'A passkey was just added in the settings for this email. Whoever has it can sign in without your password.<br><br>If it was you, there is nothing else to do.',
+      button: 'Reset my password',
+      footer:
+        'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. A new password does not remove the passkey: write to support@circlesfera.com straight away so we can help you secure your account.',
+    },
+    profileMoved: {
+      subject: 'A profile no longer signs in to CircleSfera with this email',
+      title: 'A profile changed its email',
+      body: '@{username} no longer signs in to CircleSfera with this email: it was just changed in the settings.<br><br>If it was you, there is nothing else to do.',
+      button: 'Reset my password',
+      footer:
+        'If it was not you, write to support@circlesfera.com straight away so we can help you get the profile back. If you still sign in with this email, reset its password too with the button above: the link to reset it goes only to this email.',
+    },
   },
   secondStepReset: {
     asked: {
@@ -560,6 +630,52 @@ const es: EmailCopy = {
     button: 'Restablecer mi contraseña',
     footer:
       'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+  },
+  newSignIn: {
+    subject: 'Nuevo inicio de sesión en CircleSfera',
+    title: 'Nuevo inicio de sesión',
+    body: 'Alguien acaba de entrar en CircleSfera con este correo desde un dispositivo que no reconocemos.',
+    device: 'Dispositivo: {device}',
+    unknownDevice: 'desconocido',
+    when: 'Cuándo: {when} (hora de Madrid)',
+    closing: 'Si has sido tú, no tienes que hacer nada más.',
+    button: 'Restablecer mi contraseña',
+    footer:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Una contraseña nueva no quita las passkeys: mira en Ajustes → Seguridad si hay alguna que no sea tuya. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+  },
+  signInChanged: {
+    secondStepOn: {
+      subject: 'Verificación en dos pasos activada en CircleSfera',
+      title: 'Verificación en dos pasos activada',
+      body: 'Se acaba de activar en los ajustes la verificación en dos pasos de este correo. A partir de ahora, para entrar con tu contraseña hará falta también un código de tu app de autenticación.<br><br>Si has sido tú, guarda tus códigos de recuperación en un lugar seguro: no tienes que hacer nada más.',
+      button: 'Restablecer mi contraseña',
+      footer:
+        'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Una contraseña nueva no quita la verificación en dos pasos: escribe enseguida a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
+    secondStepOff: {
+      subject: 'Verificación en dos pasos desactivada en CircleSfera',
+      title: 'Verificación en dos pasos desactivada',
+      body: 'Se acaba de desactivar en los ajustes la verificación en dos pasos de este correo. Ahora basta con tu contraseña para entrar, y tus códigos de recuperación ya no sirven.<br><br>Si has sido tú, no tienes que hacer nada más. Puedes volver a activarla en Ajustes → Seguridad.',
+      button: 'Restablecer mi contraseña',
+      footer:
+        'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Con la contraseña nueva, entra y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
+    passkeyAdded: {
+      subject: 'Se ha añadido una passkey a tu cuenta de CircleSfera',
+      title: 'Passkey nueva',
+      body: 'Se acaba de añadir en los ajustes una passkey a este correo. Quien la tenga puede entrar sin tu contraseña.<br><br>Si has sido tú, no tienes que hacer nada más.',
+      button: 'Restablecer mi contraseña',
+      footer:
+        'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Una contraseña nueva no quita la passkey: escribe enseguida a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
+    profileMoved: {
+      subject: 'Un perfil ya no entra en CircleSfera con este correo',
+      title: 'Un perfil ha cambiado de correo',
+      body: '@{username} ya no entra en CircleSfera con este correo: se acaba de cambiar en los ajustes.<br><br>Si has sido tú, no tienes que hacer nada más.',
+      button: 'Restablecer mi contraseña',
+      footer:
+        'Si no has sido tú, escribe enseguida a support@circlesfera.com para que te ayudemos a recuperar el perfil. Si sigues entrando con este correo, restablece también su contraseña con el botón de arriba: el enlace para restablecerla llega solo a este correo.',
+    },
   },
   secondStepReset: {
     asked: {

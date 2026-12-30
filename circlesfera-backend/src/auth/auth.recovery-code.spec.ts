@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { verifySync } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
@@ -43,6 +44,7 @@ describe('AuthService.login with a recovery code', () => {
     $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(prisma)),
   };
   const emailService = { sendRecoveryCodeUsedEmail: vi.fn() };
+  const notices = { tellNewDevice: vi.fn() };
   const deviceSignals = { recordLogin: vi.fn() };
 
   const login = (given: object = {}) =>
@@ -90,6 +92,7 @@ describe('AuthService.login with a recovery code', () => {
       {} as never,
       {} as never,
       new TwoFactorTries(new FakeRedis() as never),
+      notices as never,
     );
   });
 
@@ -172,14 +175,32 @@ describe('AuthService.login with a recovery code', () => {
   });
 
   it('tells the email of the sign-in that a code was used, and how many are left', async () => {
+    deviceSignals.recordLogin.mockResolvedValueOnce(true);
     await login({ recoveryCode: 'abcde-23456' });
 
     expect(emailService.sendRecoveryCodeUsedEmail.mock.calls).toEqual([
       ['own@example.com', 'en', 9],
     ]);
+    // One notice of it is enough, from a new device too.
+    expect(notices.tellNewDevice).not.toHaveBeenCalled();
     expect(prisma.recoveryCode.count).toHaveBeenCalledWith({
       where: { signInId: 'sign-in-1', usedAt: null },
     });
+  });
+
+  it('leaves nobody untold when a recovery code comes with a code of the app, which is the one taken', async () => {
+    deviceSignals.recordLogin.mockResolvedValueOnce(true);
+    prisma.signIn.updateMany.mockResolvedValueOnce({ count: 1 });
+    vi.mocked(verifySync).mockReturnValueOnce({
+      valid: true,
+      delta: 0,
+      timeStep: 1,
+    } as never);
+
+    await login({ twoFactorCode: '123456', recoveryCode: 'x' });
+
+    expect(emailService.sendRecoveryCodeUsedEmail).not.toHaveBeenCalled();
+    expect(notices.tellNewDevice).toHaveBeenCalledTimes(1);
   });
 
   it.each([

@@ -34,12 +34,15 @@ describe('SignInsService', () => {
     }),
     del: vi.fn(),
   };
+  const notices = { tellChanged: vi.fn() };
   const service = new SignInsService(
     prisma as never,
     email as never,
     passkeys as never,
     cache as never,
+    notices as never,
   );
+  const formerSignIn = { id: 's-shared', email: 'main@example.com' };
 
   const session = { userId: 'u-1', signInId: 's-shared' };
   const PASSWORD = 'Current-Password-1';
@@ -77,8 +80,10 @@ describe('SignInsService', () => {
     // The Profile shares its sign-in with another one.
     prisma.profile.findFirst.mockResolvedValue({
       id: 'p-2',
+      username: 'ana.shop',
+      user: { locale: 'es' },
       signInId: 's-shared',
-      signIn: { _count: { profiles: 2 } },
+      signIn: { ...formerSignIn, _count: { profiles: 2 } },
     });
     tx.signIn.create.mockResolvedValue({ id: 's-new' });
   });
@@ -233,6 +238,19 @@ describe('SignInsService', () => {
       });
     });
 
+    it('tells the address the Profile signed in with, once it is done', async () => {
+      await service.giveOwn(session, own, proof);
+
+      expect(notices.tellChanged.mock.calls).toEqual([
+        [
+          expect.objectContaining(formerSignIn),
+          'es',
+          'profileMoved',
+          'ana.shop',
+        ],
+      ]);
+    });
+
     it('refuses a leaked password and creates nothing', async () => {
       expect(
         await codeOf(
@@ -372,8 +390,24 @@ describe('SignInsService', () => {
     beforeEach(() => {
       prisma.profile.findFirst.mockResolvedValue({
         id: 'p-2',
+        username: 'ana.shop',
+        user: { locale: 'es' },
         signInId: 's-own',
+        signIn: { id: 's-own', email: 'shop@example.com' },
       });
+    });
+
+    it('tells the address the Profile signed in with, once it is done', async () => {
+      await service.share(session, back, proof);
+
+      expect(notices.tellChanged.mock.calls).toEqual([
+        [
+          { id: 's-own', email: 'shop@example.com' },
+          'es',
+          'profileMoved',
+          'ana.shop',
+        ],
+      ]);
     });
 
     it('points the Profile to the sign-in chosen and removes the one left with no Profile', async () => {

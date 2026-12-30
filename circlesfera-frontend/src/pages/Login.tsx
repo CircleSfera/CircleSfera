@@ -230,6 +230,7 @@ export default function Login() {
       // 3. Verify on server — returns JWT tokens on success
       await passkeyApi.verifyLogin(
         authenticationResponse as unknown as Record<string, unknown>,
+        (await getVisitorId()) ?? undefined,
       );
 
       // If we reach here without an error, authentication was successful

@@ -119,6 +119,7 @@ describe('AuthService.changePassword', () => {
       new PasswordChangeLimit(redis as never),
       {} as never,
       {} as never,
+      {} as never,
     );
     tokens = [
       // The session that asks, and another of the same sign-in.

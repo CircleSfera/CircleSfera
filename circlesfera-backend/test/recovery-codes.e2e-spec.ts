@@ -54,6 +54,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     notices as never,
     tries,
     { ofSignIn: vi.fn().mockResolvedValue(null) } as never,
+    { tellChanged: vi.fn() } as never,
   );
   const auth = new AuthService(
     prisma,
@@ -70,6 +71,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     {} as never,
     {} as never,
     tries,
+    { tellNewDevice: vi.fn() } as never,
   );
 
   let userId = '';

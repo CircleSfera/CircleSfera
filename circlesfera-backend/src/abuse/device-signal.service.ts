@@ -51,10 +51,14 @@ export class DeviceSignalService {
         ...(signupCountry && { signupCountry }),
       },
     });
-    await this.upsertDevice(userId, meta);
+    await this.rememberDevice(userId, meta);
   }
 
-  async recordLogin(userId: string, meta: AbuseRequestMeta): Promise<void> {
+  // Returns whether the account had not been used from this device: not in the
+  // time a device is remembered. One that says nothing of itself is not known
+  // either. Without the key that hashes them no device can be told apart, and
+  // none is called new.
+  async recordLogin(userId: string, meta: AbuseRequestMeta): Promise<boolean> {
     const lastIp = normalizeIp(meta.ip);
     const lastIpHash = this.abuseHash.hash(lastIp ?? meta.ip);
     await this.prisma.user.update({
@@ -64,30 +68,32 @@ export class DeviceSignalService {
         ...(lastIpHash && { lastIpHash }),
       },
     });
-    await this.upsertDevice(userId, meta);
+    return this.rememberDevice(userId, meta);
   }
 
-  private async upsertDevice(
+  // Whether the device was not remembered yet.
+  private async rememberDevice(
     userId: string,
     meta: AbuseRequestMeta,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const visitorHash = this.abuseHash.hash(meta.visitorId);
-    if (!visitorHash) return;
+    if (!visitorHash) return this.abuseHash.isConfigured();
     const userAgentHash = this.abuseHash.hash(meta.userAgent);
-    await this.prisma.deviceSignal.upsert({
-      where: {
-        userId_visitorHash: { userId, visitorHash },
-      },
-      create: {
-        userId,
-        visitorHash,
-        userAgentHash,
-      },
-      update: {
+    const seen = await this.prisma.deviceSignal.updateMany({
+      where: { userId, visitorHash },
+      data: {
         lastSeenAt: new Date(),
         ...(userAgentHash && { userAgentHash }),
       },
     });
+    if (seen.count > 0) return false;
+    // Of two requests of one device at once, only the one that writes it
+    // finds it new.
+    const added = await this.prisma.deviceSignal.createMany({
+      data: [{ userId, visitorHash, userAgentHash }],
+      skipDuplicates: true,
+    });
+    return added.count > 0;
   }
 }
 

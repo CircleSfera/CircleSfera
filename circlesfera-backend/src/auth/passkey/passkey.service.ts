@@ -21,6 +21,7 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { SignInNotices } from '../sign-in-notices.js';
 import { stopReset } from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
 import {
@@ -155,6 +156,7 @@ export class PasskeyService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ConfigService) private readonly configService: ConfigService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {
     const config = parseWebAuthnConfig(this.configService);
     this.rpID = config.rpID;
@@ -414,6 +416,11 @@ export class PasskeyService {
       );
     }
 
+    // Read before it is stored: once it is, nothing else can fail it.
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { locale: true },
+    });
     try {
       await this.storePasskeyWithinLimit(userId, {
         userId,
@@ -436,6 +443,7 @@ export class PasskeyService {
       throw passkeyNotAdded(PASSKEY_REGISTRATION_FAILED);
     }
 
+    await this.notices.tellChanged(signIn, user?.locale, 'passkeyAdded');
     return { verified: true, userVerified };
   }
 
