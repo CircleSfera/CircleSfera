@@ -195,6 +195,38 @@ describe('SignInsService', () => {
     expect(tx.profile.update).not.toHaveBeenCalled();
   };
 
+  it.each([
+    ['its own', () => service.giveOwn(session, own, proof)],
+    [
+      'the shared one',
+      () => {
+        prisma.profile.findFirst.mockResolvedValue({
+          id: 'p-2',
+          username: 'ana.shop',
+          user: { locale: 'es' },
+          signInId: 's-own',
+          signIn: { id: 's-own', email: 'shop@example.com' },
+        });
+        return service.share(
+          session,
+          { profileId: 'p-2', signInId: 's-shared' },
+          proof,
+        );
+      },
+    ],
+  ])(
+    'runs again when the database ends it to break a deadlock: to %s',
+    async (_, change) => {
+      prisma.$transaction.mockRejectedValueOnce(
+        Object.assign(new Error('deadlock'), { code: 'P2034' }),
+      );
+
+      expect(await codeOf(change())).toBe('no error');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(tx.profile.update).toHaveBeenCalledTimes(1);
+    },
+  );
+
   describe('giving a Profile its own sign-in', () => {
     it('changes nothing when the session was closed meanwhile', () =>
       refusedOnceClosed(() => service.giveOwn(session, own, proof)));

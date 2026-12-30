@@ -12,6 +12,7 @@ import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
 import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { hashPassword } from '../password.util.js';
+import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { type SignInProof, SignInProofs } from './sign-in-proofs.js';
 
@@ -110,22 +111,26 @@ export class SignInsService {
     const link = newConfirmationLink();
 
     try {
-      await this.prisma.$transaction(async (tx) => {
-        await lockOpenSession(tx, session);
-        const created = await tx.signIn.create({
-          data: {
-            userId: session.userId,
-            email,
-            password,
-            ...link,
-          },
-          select: { id: true },
-        });
-        await tx.profile.update({
-          where: { id: profile.id },
-          data: { signInId: created.id },
-        });
-      });
+      // Run again if PostgreSQL ends it to break a deadlock with another
+      // change of the same account.
+      await retryOnDeadlock(() =>
+        this.prisma.$transaction(async (tx) => {
+          await lockOpenSession(tx, session);
+          const created = await tx.signIn.create({
+            data: {
+              userId: session.userId,
+              email,
+              password,
+              ...link,
+            },
+            select: { id: true },
+          });
+          await tx.profile.update({
+            where: { id: profile.id },
+            data: { signInId: created.id },
+          });
+        }),
+      );
     } catch (error) {
       // Two requests for the same address at once: the second finds it taken.
       if (isEmailTaken(error)) {
@@ -188,24 +193,26 @@ export class SignInsService {
     }
 
     const left = profile.signInId;
-    await this.prisma.$transaction(async (tx) => {
-      await lockOpenSession(tx, session);
-      await tx.profile.update({
-        where: { id: profile.id },
-        data: { signInId: target.id },
-      });
-      // A sign-in left with no Profile goes, with its sessions, its passkeys
-      // and its second step. The one just chosen always stays.
-      if (left) {
-        await tx.signIn.deleteMany({
-          where: {
-            id: left,
-            userId: session.userId,
-            profiles: { none: {} },
-          },
+    await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockOpenSession(tx, session);
+        await tx.profile.update({
+          where: { id: profile.id },
+          data: { signInId: target.id },
         });
-      }
-    });
+        // A sign-in left with no Profile goes, with its sessions, its passkeys
+        // and its second step. The one just chosen always stays.
+        if (left) {
+          await tx.signIn.deleteMany({
+            where: {
+              id: left,
+              userId: session.userId,
+              profiles: { none: {} },
+            },
+          });
+        }
+      }),
+    );
     if (profile.signIn) {
       await this.notices.tellChanged(
         profile.signIn,
