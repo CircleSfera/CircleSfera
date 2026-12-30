@@ -25,6 +25,18 @@ describe('CookieConsent', () => {
     expect(getCookieConsent()).toBeNull();
   });
 
+  it('gives both answers the same look', async () => {
+    show();
+    await waitFor(() => expect(banner()).toBeInTheDocument());
+
+    const [no, yes] = ['Essential only', 'Accept all'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    expect(yes.className).toBe(no.className);
+    expect(no.querySelector('svg')).toBeNull();
+    expect(yes.querySelector('svg')).toBeNull();
+  });
+
   it.each([true, false])(
     'does not ask again a person who answered (analytics %s), and starts nothing by itself',
     (analytics) => {
