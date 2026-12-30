@@ -77,6 +77,11 @@ describe('SecondStepResetDueService', () => {
     expect(tx.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
   };
+  // What a run reads: first those left half-way, then those that go on.
+  const reads = (open: object[], unfinished: object[] = []) =>
+    prisma.secondStepReset.findMany.mockImplementation(async ({ where }) =>
+      where.toldAt === null ? unfinished : open,
+    );
   const outcomeWritten = (step: 'done' | 'notDone') => {
     expect(email.secondStepResetOutcomeMail.mock.calls).toEqual([
       ['own@example.com', 'es', step],
@@ -99,7 +104,7 @@ describe('SecondStepResetDueService', () => {
     logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     prisma.$transaction.mockImplementation(async (run) => run(tx));
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
-    prisma.secondStepReset.findMany.mockResolvedValue([DUE]);
+    reads([DUE]);
     email.queuedEmailState.mockResolvedValue('left');
     tx.signIn.findUnique.mockResolvedValue(signIn());
     tx.adminIdentity.count.mockResolvedValue(0);
@@ -114,21 +119,19 @@ describe('SecondStepResetDueService', () => {
     return () => vi.restoreAllMocks();
   });
 
-  it('gives back to be confirmed those whose person was not told, then ends those out of time, and reads the rest', async () => {
-    prisma.secondStepReset.findMany.mockResolvedValue([]);
+  it('looks first at those left half-way, then ends those out of time, and reads the rest', async () => {
+    reads([]);
     await service.run(NOW);
 
+    expect(prisma.secondStepReset.findMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        state: 'WAITING',
+        toldAt: null,
+        confirmedAt: { lte: new Date('2027-03-04T09:50:00.000Z') },
+      },
+      take: OPEN_RESETS_PER_RUN,
+    });
     expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
-      [
-        {
-          where: {
-            state: 'WAITING',
-            toldAt: null,
-            confirmedAt: { lte: new Date('2027-03-04T09:50:00.000Z') },
-          },
-          data: { state: 'UNCONFIRMED', confirmedAt: null },
-        },
-      ],
       [
         {
           where: { state: 'UNCONFIRMED', confirmBy: { lte: NOW } },
@@ -141,7 +144,7 @@ describe('SecondStepResetDueService', () => {
         },
       ],
     ]);
-    expect(prisma.secondStepReset.findMany).toHaveBeenCalledWith(
+    expect(prisma.secondStepReset.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
         where: {
           OR: [
@@ -154,6 +157,79 @@ describe('SecondStepResetDueService', () => {
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(outbox.triggerImmediatePublish).not.toHaveBeenCalled();
+  });
+
+  // Confirmed, its server gone before it wrote that its email was sent.
+  const HALF_WAY = {
+    ...DUE,
+    confirmedAt: new Date(NOW.getTime() - 11 * 60 * 1000),
+    emailLeftAt: null,
+    endsAt: null,
+  };
+  const HALF_WAY_JOB = `second-step-reset-reset-1-${HALF_WAY.confirmedAt.getTime()}`;
+
+  it('gives back to be confirmed one whose email never got to the queue', async () => {
+    reads([], [HALF_WAY]);
+    email.queuedEmailState.mockResolvedValue('unknown');
+
+    await service.run(NOW);
+
+    expect(email.queuedEmailState.mock.calls).toEqual([[HALF_WAY_JOB]]);
+    expect(prisma.secondStepReset.updateMany.mock.calls[0]).toEqual([
+      {
+        where: {
+          id: 'reset-1',
+          state: 'WAITING',
+          confirmedAt: HALF_WAY.confirmedAt,
+          toldAt: null,
+        },
+        data: { state: 'UNCONFIRMED', confirmedAt: null },
+      },
+    ]);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['left', 'waiting', 'givenUp'])(
+    'ends one left half-way whose email is %s, and tells its person that it was not done',
+    async (said) => {
+      reads([], [HALF_WAY]);
+      email.queuedEmailState.mockResolvedValue(said);
+
+      await service.run(NOW);
+
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: {
+              id: 'reset-1',
+              state: 'WAITING',
+              confirmedAt: HALF_WAY.confirmedAt,
+              emailLeftAt: null,
+            },
+            data: {
+              state: 'STOPPED',
+              endedAt: NOW,
+              endedBy: 'NOT_TOLD',
+              tokenHash: null,
+            },
+          },
+        ],
+      ]);
+      nothingTakenOff();
+      outcomeWritten('notDone');
+      expect(email.dropQueuedEmail.mock.calls).toEqual(
+        said === 'waiting' ? [[HALF_WAY_JOB]] : [],
+      );
+    },
+  );
+
+  it('goes on with the rest when one left half-way fails', async () => {
+    reads([DUE], [HALF_WAY]);
+    email.queuedEmailState.mockRejectedValueOnce(new Error('no queue'));
+
+    await service.run(NOW);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(tx.signIn.update).toHaveBeenCalledTimes(1);
   });
 
   it('takes off the second step, its codes and the sessions of that sign-in, in one transaction', async () => {
@@ -220,13 +296,11 @@ describe('SecondStepResetDueService', () => {
   });
 
   it('does nothing to one whose time has not come', async () => {
-    prisma.secondStepReset.findMany.mockResolvedValue([
-      { ...DUE, endsAt: new Date(NOW.getTime() + 1) },
-    ]);
+    reads([{ ...DUE, endsAt: new Date(NOW.getTime() + 1) }]);
 
     await service.run(NOW);
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(prisma.secondStepReset.updateMany).toHaveBeenCalledTimes(2);
+    expect(prisma.secondStepReset.updateMany).toHaveBeenCalledTimes(1);
   });
 
   // One whose email no run has seen to have left, `ago` after it was confirmed.
@@ -236,9 +310,7 @@ describe('SecondStepResetDueService', () => {
     const confirmedAt = ago === null ? null : new Date(NOW.getTime() - ago);
     const state = confirmedAt ? 'WAITING' : 'UNCONFIRMED';
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
-    prisma.secondStepReset.findMany.mockResolvedValue([
-      { ...DUE, state, confirmedAt, emailLeftAt: null },
-    ]);
+    reads([{ ...DUE, state, confirmedAt, emailLeftAt: null }]);
     email.queuedEmailState.mockResolvedValue(said);
     return {
       job: `second-step-reset-reset-1-${confirmedAt?.getTime() ?? 'asked'}`,
@@ -268,7 +340,7 @@ describe('SecondStepResetDueService', () => {
     unseen(ago, said);
 
     await service.run(NOW);
-    expect(prisma.secondStepReset.updateMany).toHaveBeenCalledTimes(2);
+    expect(prisma.secondStepReset.updateMany).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -390,7 +462,7 @@ describe('SecondStepResetDueService', () => {
   });
 
   it('leaves one that fails for the next run, says so without what it was writing, and goes on', async () => {
-    prisma.secondStepReset.findMany.mockResolvedValue([
+    reads([
       { ...DUE, emailLeftAt: null },
       { ...DUE, id: 'reset-2', signInId: 'sign-in-2' },
       { ...DUE, id: 'reset-3', signInId: 'sign-in-3' },

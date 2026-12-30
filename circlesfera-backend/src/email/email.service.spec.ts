@@ -378,6 +378,7 @@ describe('EmailService', () => {
           subject: expect.stringContaining(subject),
           outsideRecipientQuota: true,
           goesFirst: true,
+          mustLeave: true,
         });
         // Before those that wait already, and found again by its name.
         expect(job).toEqual({ jobId: 'the-job', lifo: true });
@@ -1049,6 +1050,15 @@ describe('EmailService', () => {
       }).compile();
       const devService = module.get<EmailService>(EmailService);
 
+      // One that something is done after fails: skipped, it would count as gone.
+      await expect(
+        devService.deliverMail({
+          to: 'must@example.com',
+          subject: 'x',
+          html: 'y',
+          mustLeave: true,
+        }),
+      ).rejects.toThrow('Emails cannot leave');
       await expect(
         devService.deliverMail({
           to: 'x@example.com',
