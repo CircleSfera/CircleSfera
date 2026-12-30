@@ -409,7 +409,7 @@ export class AuthService {
   async resendVerification(
     userId: string,
     signInId?: string,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; sent: boolean }> {
     // The sign-in of the session; the first of the account for a session
     // that names none.
     const user = await this.prisma.signIn.findFirst({
@@ -421,7 +421,7 @@ export class AuthService {
       throw new BadRequestException('User not found');
     }
     if (user.emailVerified) {
-      return { message: 'Email already verified' };
+      return { message: 'Email already verified', sent: false };
     }
     const link = newConfirmationLink();
     await this.prisma.signIn.update({
@@ -432,7 +432,7 @@ export class AuthService {
       user.email,
       link.verificationToken,
     );
-    return { message: 'Verification email sent' };
+    return { message: 'Verification email sent', sent: true };
   }
 
   // Initiate a password reset by generating a token and emailing it.

@@ -78,7 +78,9 @@ describe('VerifyEmail', () => {
     });
 
     it('sends another to whoever is signed in, from the same page', async () => {
-      vi.mocked(authApi.resendVerification).mockResolvedValue({} as never);
+      vi.mocked(authApi.resendVerification).mockResolvedValue({
+        data: { message: 'sent', sent: true },
+      } as never);
       useAuthStore.setState({ isAuthenticated: true, profile: null });
       const { i18n } = renderVerify();
 
@@ -117,7 +119,7 @@ describe('VerifyEmail', () => {
       expect(screen.getByRole('button', { name })).toBeEnabled();
     });
 
-    it('says the email is already confirmed to whoever confirmed it before', async () => {
+    it('says the email is already confirmed to whoever confirmed it before, and offers no other link', async () => {
       vi.mocked(profileApi.getMyProfile).mockResolvedValue({
         data: { id: 'p1', username: 'ana', emailConfirmed: true },
       } as never);
@@ -127,6 +129,57 @@ describe('VerifyEmail', () => {
       expect(
         await screen.findByText(i18n!.t('auth.verify.already')),
       ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: i18n!.t('auth.verify.send_another'),
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(i18n!.t('auth.verify.success_title')),
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not say it sent another when the email turns out to be confirmed', async () => {
+      vi.mocked(profileApi.getMyProfile).mockRejectedValue(new Error('down'));
+      vi.mocked(authApi.resendVerification).mockResolvedValue({
+        data: { message: 'confirmed', sent: false },
+      } as never);
+      useAuthStore.setState({ isAuthenticated: true, profile: null });
+      const { i18n } = renderVerify();
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: i18n!.t('auth.verify.send_another'),
+        }),
+      );
+      expect(
+        await screen.findByText(i18n!.t('auth.verify.already_title')),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(i18n!.t('auth.verify.sent_title')),
+      ).not.toBeInTheDocument();
+    });
+
+    it('sends a member of a team to their own Profile, whatever the email of the team', async () => {
+      vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+        data: {
+          id: 'p1',
+          username: 'shop',
+          emailConfirmed: true,
+          memberRole: 'EDITOR',
+        },
+      } as never);
+      useAuthStore.setState({ isAuthenticated: true, profile: null });
+      const { i18n } = renderVerify();
+
+      expect(
+        await screen.findByText(i18n!.t('auth.verify.link_old_member')),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: i18n!.t('auth.verify.send_another'),
+        }),
+      ).not.toBeInTheDocument();
     });
 
     it('sends a visitor who is not signed in to sign in', async () => {

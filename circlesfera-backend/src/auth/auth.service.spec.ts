@@ -2275,7 +2275,10 @@ describe('AuthService', () => {
         emailVerified: new Date(),
       });
       const result = await service.resendVerification('u-verified');
-      expect(result).toEqual({ message: 'Email already verified' });
+      expect(result).toEqual({
+        message: 'Email already verified',
+        sent: false,
+      });
       expect(mockEmailService.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
@@ -2286,7 +2289,10 @@ describe('AuthService', () => {
         emailVerified: null,
       });
       const result = await service.resendVerification('u-unverified');
-      expect(result).toEqual({ message: 'Verification email sent' });
+      expect(result).toEqual({
+        message: 'Verification email sent',
+        sent: true,
+      });
       expect(mockPrismaService.signIn.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'sign-in-u-unverified' },

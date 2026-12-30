@@ -12,6 +12,34 @@ import { authApi, profileApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
 
+/** What the page says when nothing went wrong and nothing was confirmed. */
+function Note({ title, text }: { title: string; text: string }) {
+  const { t } = useTranslation();
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="flex flex-col items-center gap-4 w-full"
+      role="status"
+    >
+      <Mail
+        className="w-16 h-16 text-brand-primary-text"
+        strokeWidth={1.5}
+        aria-hidden
+      />
+      <div className="text-center w-full">
+        <h1 className="text-2xl font-bold mb-2 tracking-tighter text-white">
+          {title}
+        </h1>
+        <p className="text-white/80 text-sm mb-6">{text}</p>
+        <Link to="/" className={buttonLook('primary')}>
+          {t('auth.verify.enter')}
+        </Link>
+      </div>
+    </motion.div>
+  );
+}
+
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
@@ -27,49 +55,53 @@ export default function VerifyEmail() {
   // signed in with; anyone else signs in first.
   const isSignedIn = useAuthStore((s) => s.isAuthenticated);
   const sendAnother = useMutation({
-    mutationFn: () => authApi.resendVerification(),
+    mutationFn: async () => (await authApi.resendVerification()).data,
   });
+  // What is known of the email of whoever is signed in. A member of a team
+  // is not told of their own: what they read is the Profile of the team, and
+  // only their own can ask for a link.
+  const [own, setOwn] = useState<'confirmed' | 'member' | 'unknown'>('unknown');
+  const isConfirmed = own === 'confirmed' || sendAnother.data?.sent === false;
 
   useEffect(() => {
-    if (!token) return;
-
     // A signed-in account reloads its profile: with the email verified, the
-    // app offers the onboarding steps it held back until now. Whether the
-    // email is confirmed, or nothing when it cannot be known.
+    // app offers the onboarding steps it held back until now.
     const reloadProfile = async () => {
-      if (!useAuthStore.getState().isAuthenticated) return undefined;
+      if (!useAuthStore.getState().isAuthenticated) return 'unknown';
       try {
         const { data } = await profileApi.getMyProfile();
         useAuthStore.getState().setProfile(data);
-        return data.emailConfirmed;
+        if (data.memberRole) return 'member';
+        return data.emailConfirmed ? 'confirmed' : 'unknown';
       } catch {
         // The next session check loads it; the email is as it is anyway.
-        return undefined;
+        return 'unknown';
       }
     };
 
-    const succeed = (text: string) => {
-      setStatus('success');
-      setMessage(text);
-      setTimeout(() => navigate('/'), 3000);
-    };
-
     const verify = async () => {
+      if (!token) {
+        setOwn(await reloadProfile());
+        return;
+      }
       try {
         await authApi.verifyEmail(token);
         await reloadProfile();
-        succeed(t('auth.verify.success'));
+        setStatus('success');
+        setMessage(t('auth.verify.success'));
+        setTimeout(() => navigate('/'), 3000);
       } catch (err: unknown) {
         const isOld = apiErrorCode(err) === 'VERIFICATION_LINK_INVALID';
-        // A link that was already used is an old one too.
-        if (isOld && (await reloadProfile())) {
-          succeed(t('auth.verify.already'));
-          return;
-        }
+        const mine = await reloadProfile();
+        setOwn(mine);
         setStatus('error');
         setMessage(
           isOld && useAuthStore.getState().isAuthenticated
-            ? t('auth.verify.link_old')
+            ? t(
+                mine === 'member'
+                  ? 'auth.verify.link_old_member'
+                  : 'auth.verify.link_old',
+              )
             : apiErrorMessage(err, t, 'auth.verify.error'),
         );
       }
@@ -144,33 +176,21 @@ export default function VerifyEmail() {
               </motion.div>
             )}
 
-            {sendAnother.isSuccess && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="flex flex-col items-center gap-4 w-full"
-                role="status"
-              >
-                <Mail
-                  className="w-16 h-16 text-brand-primary-text"
-                  strokeWidth={1.5}
-                  aria-hidden
-                />
-                <div className="text-center w-full">
-                  <h1 className="text-2xl font-bold mb-2 tracking-tighter text-white">
-                    {t('auth.verify.sent_title')}
-                  </h1>
-                  <p className="text-white/80 text-sm mb-6">
-                    {t('auth.verify.sent_desc')}
-                  </p>
-                  <Link to="/" className={buttonLook('primary')}>
-                    {t('auth.verify.enter')}
-                  </Link>
-                </div>
-              </motion.div>
+            {status === 'error' && isConfirmed && (
+              <Note
+                title={t('auth.verify.already_title')}
+                text={t('auth.verify.already')}
+              />
             )}
 
-            {status === 'error' && !sendAnother.isSuccess && (
+            {sendAnother.isSuccess && !isConfirmed && (
+              <Note
+                title={t('auth.verify.sent_title')}
+                text={t('auth.verify.sent_desc')}
+              />
+            )}
+
+            {status === 'error' && !isConfirmed && !sendAnother.isSuccess && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -201,7 +221,7 @@ export default function VerifyEmail() {
                       {t('auth.verify.sign_in')}
                     </Link>
                   )}
-                  {isSignedIn && (
+                  {isSignedIn && own !== 'member' && (
                     <Button
                       type="button"
                       isLoading={sendAnother.isPending}
