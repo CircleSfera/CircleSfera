@@ -34,13 +34,13 @@
     "brace-expansion@2": "2.1.8",
     "brace-expansion@5": "5.1.6",
     "@capacitor/assets": {
-      "node-html-parser": "9.0.24"
+      "node-html-parser": "9.1.0"
     },
     "fabric": {
       "parse5": "8.1.1"
     },
     "workbox-build": {
-      "glob": "15.0.18"
+      "glob": "15.0.20"
     }
   },
   "dependencies": {
@@ -54,7 +54,7 @@
     "@capacitor/share": "9.0.3",
     "@capacitor/splash-screen": "9.0.3",
     "@capacitor/status-bar": "9.0.4",
-    "@capgo/capacitor-native-biometric": "9.0.2",
+    "@capgo/capacitor-native-biometric": "9.0.3",
     "@circlesfera/shared": "file:../circlesfera-shared",
     "@erase2d/fabric": "1.2.3",
     "@ffmpeg/core": "0.12.10",
@@ -64,16 +64,16 @@
     "@livekit/components-react": "2.9.26",
     "@livekit/components-styles": "1.2.0",
     "@mapbox/search-js-react": "1.6.0",
-    "@sentry/browser": "11.29.0",
-    "@sentry/react": "11.29.0",
+    "@sentry/browser": "11.30.0",
+    "@sentry/react": "11.30.0",
     "@sentry/tracing": "7.120.4",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.109.0",
-    "@tanstack/react-virtual": "3.15.5",
+    "@tanstack/react-virtual": "3.15.6",
     "axios": "1.23.0",
     "clsx": "2.1.1",
     "fabric": "7.4.0",
-    "framer-motion": "15.0.3",
+    "framer-motion": "15.0.4",
     "gsap": "3.15.1",
     "hls.js": "1.7.5",
     "html-to-image": "1.11.13",
@@ -81,7 +81,7 @@
     "i18next-browser-languagedetector": "8.3.2",
     "konva": "10.14.0",
     "livekit-client": "2.26.3",
-    "lucide-react": "1.96.0",
+    "lucide-react": "1.97.0",
     "mapbox-gl": "3.37.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
