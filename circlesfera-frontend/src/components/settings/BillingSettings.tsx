@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { paymentsApi } from '../../services/payments.service';
 import { useAuthStore } from '../../stores/authStore';
+import { reportPaymentError } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { LoadingSpinner } from '../LoadingStates';
@@ -58,9 +59,8 @@ export default function BillingSettings() {
       queryClient.setQueryData(['billingStatus'], status);
       toast.success(t('settings.billing.resume_done'));
     },
-    onError: () => {
-      toast.error(t('settings.billing.resume_error'));
-    },
+    onError: (error) =>
+      reportPaymentError(error, t, 'settings.billing.resume_error'),
   });
 
   const handleBillingPortal = async () => {

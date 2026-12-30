@@ -135,8 +135,8 @@ function PlanChangeDialog({
   useEffect(() => {
     if (!needsIdentity) return;
     onClose();
-    promptIdentityVerification(t);
-  }, [needsIdentity, onClose, t]);
+    promptIdentityVerification(t, error);
+  }, [needsIdentity, error, onClose, t]);
 
   const mutation = useMutation({
     mutationFn: (shown: PlanChangePreview) =>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { paymentsApi } from '../../services/payments.service';
+import { reportPaymentError } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
 import { Button } from '../ui';
@@ -64,7 +65,8 @@ export default function StudioProBilling({
     onSuccess: () => {
       toast.success(t('settings.billing.studio_pro.resume_done'));
     },
-    onError: () => toast.error(t('settings.billing.studio_pro.resume_error')),
+    onError: (error) =>
+      reportPaymentError(error, t, 'settings.billing.studio_pro.resume_error'),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ['billingStatus'] }),
   });

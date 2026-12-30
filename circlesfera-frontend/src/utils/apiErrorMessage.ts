@@ -50,11 +50,13 @@ export function apiErrorDetails(
   return apiErrorBody(error)?.details;
 }
 
-// A purchase refused because the account's identity is not
-// verified yet. The server sends a code for it; servers from before the code
+// A purchase refused until the account's identity is verified: what is bought
+// needs it, or the age of whoever pays has to be shown. The server sends a code for it; servers from before the code
 // existed answer 403 with a Spanish sentence, which is still recognised.
 export function isIdentityVerificationRequired(error: unknown): boolean {
-  if (apiErrorCode(error) === 'IDENTITY_VERIFICATION_REQUIRED') return true;
+  const code = apiErrorCode(error);
+  if (code === 'IDENTITY_VERIFICATION_REQUIRED') return true;
+  if (code === 'PAYER_AGE_PROOF_REQUIRED') return true;
   if (apiErrorStatus(error) !== 403) return false;
   const body = apiErrorBody(error)?.message;
   const text =

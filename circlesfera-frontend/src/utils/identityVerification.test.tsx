@@ -141,6 +141,25 @@ describe('reportPaymentError', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it('says that the age has to be shown when that is why', () => {
+    reportPaymentError(
+      Object.assign(new Error('x'), {
+        status: 403,
+        data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+      }),
+      t,
+      'pricingPage.checkout_error',
+    );
+
+    openNotice();
+    expect(
+      screen.getByText(t('errors.codes.PAYER_AGE_PROOF_REQUIRED')),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(t('pricingPage.verification_required_desc')),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the screen's own message for any other failure", () => {
     reportPaymentError(
       Object.assign(new Error('Internal'), { status: 400, data: {} }),

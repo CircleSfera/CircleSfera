@@ -5002,6 +5002,7 @@
       "PROMOTIONS_NOT_ON_SALE": "Las promociones aún no están a la venta.",
       "PROMOTION_CONTENT_NOT_PUBLIC": "Solo se puede promocionar una publicación pública de un perfil público.",
       "PAYER_UNDER_AGE": "Puedes pagar a partir de los {{minAge}} años, según la fecha de nacimiento de tu cuenta.",
+      "PAYER_AGE_PROOF_REQUIRED": "Rechazamos una promoción tuya porque solo se puede pagar desde los 18 años. Para volver a pagar, verifica tu identidad.",
       "AD_PERSONALISATION_UNDER_AGE": "Los anuncios nunca se personalizan para menores de {{minAge}} años.",
       "AD_CONSENT_TEXT_OUTDATED": "Estos textos han cambiado. Vuelve a cargar la app para ver los actuales.",
       "MESSAGE_REQUESTS_OFF": "Esta cuenta no acepta solicitudes de mensajes.",

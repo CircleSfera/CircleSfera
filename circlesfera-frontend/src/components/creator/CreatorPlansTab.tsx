@@ -88,7 +88,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
     },
     onError: (err: unknown) => {
       if (isIdentityVerificationRequired(err)) {
-        promptIdentityVerification(t);
+        promptIdentityVerification(t, err);
         return;
       }
       onToast(apiErrorMessage(err, t, 'creator.plans.error_checkout'), 'error');

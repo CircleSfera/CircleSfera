@@ -6,6 +6,10 @@ import { creatorApi } from '../../services/creator.service';
 import { renderWithProviders } from '../../test/test-utils';
 import PromoteModal, { type StoryToPromote } from './PromoteModal';
 
+const prompt = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/identityVerification', () => ({
+  promptIdentityVerification: prompt,
+}));
 vi.mock('../../services/creator.service', async (original) => ({
   ...(await original<typeof import('../../services/creator.service')>()),
   creatorApi: {
@@ -386,6 +390,31 @@ describe('PromoteModal', () => {
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith('Error creating promotion', 'error'),
     );
+  });
+
+  it('offers to verify the identity when the age has to be shown first', async () => {
+    const user = userEvent.setup();
+    const refusal = {
+      isAxiosError: true,
+      response: {
+        status: 403,
+        data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+      },
+    };
+    vi.mocked(creatorApi.createPromotion).mockRejectedValue(refusal);
+    await open(post);
+
+    await user.click(
+      screen.getByRole('checkbox', { name: /14-day right of withdrawal/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Pay €35 and promote' }),
+    );
+
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith(expect.any(Function), refusal),
+    );
+    expect(onToast).not.toHaveBeenCalled();
   });
 
   it('says why when the server gives a reason, as content still being checked', async () => {

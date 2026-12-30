@@ -263,6 +263,7 @@ describe('PaymentsService: changing plan', () => {
       isTestAccount: false,
       identityVerifiedAt: new Date('2026-01-01T00:00:00.000Z'),
       dateOfBirth: new Date('1990-01-01T00:00:00.000Z'),
+      dateOfBirthVerified: true,
       identityBirthDate: new Date('1990-01-01T00:00:00.000Z'),
     };
     hold('plus');

@@ -77,6 +77,9 @@ export enum ErrorCode {
   PROMOTION_CONTENT_NOT_PUBLIC = 'PROMOTION_CONTENT_NOT_PUBLIC',
   // Paying for anything needs a verified identity of someone 18 or older.
   PAYER_UNDER_AGE = 'PAYER_UNDER_AGE',
+  // Staff rejected a promotion because whoever paid was under 18: a document
+  // shows the age before anything else is paid for.
+  PAYER_AGE_PROOF_REQUIRED = 'PAYER_AGE_PROOF_REQUIRED',
 
   // Posts & Media
   POST_NOT_FOUND = 'POST_NOT_FOUND',
