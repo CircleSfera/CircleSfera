@@ -283,16 +283,23 @@ describe('SecondStepResetDueService', () => {
 
     await service.run(NOW);
 
-    expect(prisma.secondStepReset.updateMany).toHaveBeenLastCalledWith({
-      where,
-      data: {
-        state: 'STOPPED',
-        endedAt: NOW,
-        endedBy: 'NOT_TOLD',
-        tokenHash: null,
-      },
-    });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+      [
+        {
+          where,
+          data: {
+            state: 'STOPPED',
+            endedAt: NOW,
+            endedBy: 'NOT_TOLD',
+            tokenHash: null,
+          },
+        },
+      ],
+    ]);
+    nothingTakenOff();
+    // Whoever confirmed it was waiting for it.
+    if (ago === null) expect(outbox.enqueue).not.toHaveBeenCalled();
+    else outcomeWritten('notDone');
     // One that waits would say what is no longer so.
     expect(email.dropQueuedEmail.mock.calls).toEqual(
       said === 'waiting' ? [[job]] : [],
@@ -316,10 +323,11 @@ describe('SecondStepResetDueService', () => {
 
   it('leaves the email of one that something else ended or confirmed meanwhile', async () => {
     unseen(DAY, 'waiting');
-    prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+    tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
 
     await service.run(NOW);
     expect(email.dropQueuedEmail).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
   });
 
   it('takes nothing off when another server did it, or something stopped it', async () => {

@@ -119,8 +119,6 @@ export class SecondStepResetDueService {
 
     const job = resetEmailJob(reset);
     const email = await this.emailService.queuedEmailState(job);
-    // Only while that is still its email: another may have been sent.
-    const where = { id, state, confirmedAt, emailLeftAt: null };
     if (email !== 'givenUp') {
       // The one that asks to confirm it: nothing happens without an answer.
       if (!confirmedAt) return;
@@ -128,20 +126,50 @@ export class SecondStepResetDueService {
       if (inTime && email === 'waiting') return;
       if (inTime && email === 'left') {
         await this.prisma.secondStepReset.updateMany({
-          where,
+          // Only while that is still its email: another may have been sent.
+          where: { id, state, confirmedAt, emailLeftAt: null },
           data: { emailLeftAt: now },
         });
         return;
       }
     }
-    const { count } = await this.prisma.secondStepReset.updateMany({
-      where,
-      data: endedReset('STOPPED', now, 'NOT_TOLD'),
-    });
+    const ended = await retryOnDeadlock(() => this.endUntold(reset, now));
+    if (!ended) return;
     // It would say that it is going to be done.
-    if (count > 0 && email === 'waiting') {
-      await this.emailService.dropQueuedEmail(job);
-    }
+    if (email === 'waiting') await this.emailService.dropQueuedEmail(job);
+    this.outbox.triggerImmediatePublish();
+  }
+
+  // Ends one whose email is not known to have left. Whoever confirmed it
+  // expects it to be done, and is told that it was not.
+  private async endUntold(
+    { id, signInId, state, confirmedAt }: OpenRow,
+    now: Date,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, signInId);
+      const { count } = await tx.secondStepReset.updateMany({
+        where: { id, state, confirmedAt, emailLeftAt: null },
+        data: endedReset('STOPPED', now, 'NOT_TOLD'),
+      });
+      if (count === 0) return false;
+      const signIn = confirmedAt
+        ? await tx.signIn.findUnique({
+            where: { id: signInId },
+            select: RESET_SIGN_IN_SELECT,
+          })
+        : null;
+      if (signIn) {
+        await writeOutcomeEmail(
+          tx,
+          { outbox: this.outbox, emailService: this.emailService },
+          'notDone',
+          id,
+          signIn,
+        );
+      }
+      return true;
+    });
   }
 
   private async carryOut({ id, signInId }: OpenRow, now: Date): Promise<void> {

@@ -741,6 +741,8 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       emailLeftAt: null,
     });
     expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
+    // Its person, who confirmed it, is told that it was not done.
+    expect(await outcomes()).toEqual(['notDone']);
     // Staff read it in the account.
     const [first] = await resets.ofAccount(userId);
     expect(first.reset).toMatchObject({
