@@ -1,10 +1,10 @@
 import {
   AD_REJECTION_REASON_MAX_LENGTH,
   AD_REJECTION_REASON_MIN_LENGTH,
-  AD_REJECTION_RULES,
   AD_REVIEW_STATUSES,
-  type AdRejectionRule,
   type AdReviewStatus,
+  CAMPAIGN_AD_REJECTION_RULES,
+  type CampaignAdRejectionRule,
   type DecideAdInput,
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -42,10 +42,10 @@ export class DecideAdDto implements DecideAdInput {
   @IsISO8601({ strict: true })
   submittedAt!: string;
 
-  @ApiProperty({ required: false, enum: AD_REJECTION_RULES })
+  @ApiProperty({ required: false, enum: CAMPAIGN_AD_REJECTION_RULES })
   @ValidateIf((dto: DecideAdDto) => dto.decision === 'REJECTED')
-  @IsIn(AD_REJECTION_RULES)
-  rule?: AdRejectionRule;
+  @IsIn(CAMPAIGN_AD_REJECTION_RULES)
+  rule?: CampaignAdRejectionRule;
 
   @ApiProperty({
     required: false,

@@ -2358,6 +2358,7 @@
       "rule_choose": "Elige un motivo",
       "reason": "Explicación",
       "reason_placeholder": "Qué parte del anuncio incumple la norma y qué hay que cambiar",
+      "reason_placeholder_age": "Cómo se sabe, sin escribir la fecha de nacimiento",
       "confirm": "Rechazar"
     },
     "creatives": {

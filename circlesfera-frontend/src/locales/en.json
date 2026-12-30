@@ -5332,7 +5332,8 @@
       "PERSONAL_ATTRIBUTES": "Sensitive personal attributes",
       "DESTINATION": "Link that fails or does not match",
       "PAYER": "Does not say who pays",
-      "COMMUNITY_GUIDELINES": "Community guidelines"
+      "COMMUNITY_GUIDELINES": "Community guidelines",
+      "BUYER_UNDER_18": "Payers must be 18 or older"
     }
   },
   "time_ago": {

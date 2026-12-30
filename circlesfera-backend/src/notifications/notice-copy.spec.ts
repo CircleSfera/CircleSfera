@@ -241,6 +241,21 @@ describe('renderNotice', () => {
     );
   });
 
+  it('says that whoever paid for a promotion has to be 18 or older, and what comes back', () => {
+    const notice = {
+      key: 'promotion_rejected',
+      rule: 'BUYER_UNDER_18',
+      reason: 'Your document says so',
+      refunded: true,
+    } as const;
+    expect(renderNotice('en', notice)).toMatch(
+      /^We rejected the ad of your post: only people aged 18 or older can pay for a promotion\. Your document says so\. What was not spent is refunded\. You can appeal/,
+    );
+    expect(renderNotice('es', notice)).toMatch(
+      /^Hemos rechazado el anuncio de tu publicación: solo puede pagar una promoción quien tiene 18 años o más\. Your document says so\. Te devolvemos lo que no se haya gastado\. Puedes apelar/,
+    );
+  });
+
   it('says that a rejected ad was of a story when it was', () => {
     const notice = {
       key: 'promotion_rejected',

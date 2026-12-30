@@ -5332,7 +5332,8 @@
       "PERSONAL_ATTRIBUTES": "Datos personales sensibles",
       "DESTINATION": "Enlace que falla o no corresponde",
       "PAYER": "No dice quién paga",
-      "COMMUNITY_GUIDELINES": "Normas de la comunidad"
+      "COMMUNITY_GUIDELINES": "Normas de la comunidad",
+      "BUYER_UNDER_18": "Se paga desde los 18 años"
     }
   },
   "time_ago": {

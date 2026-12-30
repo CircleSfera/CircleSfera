@@ -2358,6 +2358,7 @@
       "rule_choose": "Choose a reason",
       "reason": "Explanation",
       "reason_placeholder": "What in the ad breaks the rule, and what to change",
+      "reason_placeholder_age": "How it is known, without writing the date of birth",
       "confirm": "Reject"
     },
     "creatives": {

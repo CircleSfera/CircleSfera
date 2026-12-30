@@ -417,6 +417,22 @@ describe('PromotionsTab', () => {
       within(why).getByRole('option', { name: 'Misleading' }),
     ).toBeInTheDocument();
     expect(why.querySelector('[value="PAYER"]')).toBeNull();
+    expect(
+      within(why).getByRole('option', {
+        name: 'Payers must be 18 or older',
+      }),
+    ).toHaveValue('BUYER_UNDER_18');
+    // What to write about the ad does not fit that one.
+    expect(explanation).toHaveAttribute(
+      'placeholder',
+      expect.stringMatching(/breaks the rule/),
+    );
+    fireEvent.change(why, { target: { value: 'BUYER_UNDER_18' } });
+    expect(explanation).toHaveAttribute(
+      'placeholder',
+      expect.stringMatching(/without writing the date of birth/),
+    );
+    fireEvent.change(why, { target: { value: '' } });
 
     fireEvent.change(explanation, { target: { value: 'Misleading claims' } });
     expect(send).toBeDisabled();

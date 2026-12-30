@@ -8,6 +8,7 @@ import { $Enums } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReviewPromotionDto } from '../admin/dto/review-promotion.dto.js';
 import {
   askForReview,
   reviewAdsOfPost,
@@ -202,6 +203,15 @@ describe('the review of ads', () => {
     expect(await refused('MEDICINES')).toEqual([]);
     expect(await refused('UGLY')).toEqual(['rule']);
     expect(PROMOTION_REJECTION_RULES).toContain('MEDICINES');
+    // The age of whoever pays is a reason for a promotion, never for the ad
+    // of a campaign.
+    expect(await refused('BUYER_UNDER_18')).toEqual(['rule']);
+    const promotion = plainToInstance(ReviewPromotionDto, {
+      status: 'REJECTED',
+      rule: 'BUYER_UNDER_18',
+      reason: 'The date of birth of the document says so.',
+    });
+    expect(await validate(promotion)).toEqual([]);
   });
 
   describe('the queue', () => {

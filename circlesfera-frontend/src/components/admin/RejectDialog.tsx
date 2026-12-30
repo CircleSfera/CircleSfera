@@ -74,7 +74,13 @@ export function RejectDialog<Rule extends string>({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={
-              reasonPlaceholder ?? t('admin.reject.reason_placeholder')
+              reasonPlaceholder ??
+              // Nothing in the ad is wrong when it is the age of whoever paid.
+              t(
+                rule === 'BUYER_UNDER_18'
+                  ? 'admin.reject.reason_placeholder_age'
+                  : 'admin.reject.reason_placeholder',
+              )
             }
             maxLength={AD_REJECTION_REASON_MAX_LENGTH}
             rows={4}

@@ -319,6 +319,7 @@ const AD_RULE: Record<Locale, Record<AdRejectionRule, string>> = {
       'its link does not work, does not match the ad or asks for data deceptively',
     PAYER: 'it does not say who pays for it',
     COMMUNITY_GUIDELINES: 'it breaks the community guidelines',
+    BUYER_UNDER_18: 'only people aged 18 or older can pay for a promotion',
   },
   es: {
     ILLEGAL: 'anuncia algo ilegal',
@@ -341,6 +342,7 @@ const AD_RULE: Record<Locale, Record<AdRejectionRule, string>> = {
       'su enlace no funciona, no corresponde al anuncio o pide datos de forma engañosa',
     PAYER: 'no dice quién lo paga',
     COMMUNITY_GUIDELINES: 'incumple las normas de la comunidad',
+    BUYER_UNDER_18: 'solo puede pagar una promoción quien tiene 18 años o más',
   },
 };
 
