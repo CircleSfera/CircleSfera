@@ -381,14 +381,16 @@ export const EmailTemplates = {
     ctx: EmailContext,
     resetUrl: string,
     change: SignInChange,
+    username = '',
   ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     const text = copy.signInChanged[change];
+    const content = fill(text.body, { username: escapeHtml(username) });
     return {
       subject: text.subject,
       html: layout(ctx, copy, {
         title: text.title,
-        content: text.body,
+        content,
         button: { text: text.button, url: resetUrl },
         note: text.footer,
       }),

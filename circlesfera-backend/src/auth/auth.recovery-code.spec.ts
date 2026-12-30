@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { verifySync } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
@@ -185,6 +186,21 @@ describe('AuthService.login with a recovery code', () => {
     expect(prisma.recoveryCode.count).toHaveBeenCalledWith({
       where: { signInId: 'sign-in-1', usedAt: null },
     });
+  });
+
+  it('leaves nobody untold when a recovery code comes with a code of the app, which is the one taken', async () => {
+    deviceSignals.recordLogin.mockResolvedValueOnce(true);
+    prisma.signIn.updateMany.mockResolvedValueOnce({ count: 1 });
+    vi.mocked(verifySync).mockReturnValueOnce({
+      valid: true,
+      delta: 0,
+      timeStep: 1,
+    } as never);
+
+    await login({ twoFactorCode: '123456', recoveryCode: 'x' });
+
+    expect(emailService.sendRecoveryCodeUsedEmail).not.toHaveBeenCalled();
+    expect(notices.tellNewDevice).toHaveBeenCalledTimes(1);
   });
 
   it.each([

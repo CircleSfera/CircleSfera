@@ -329,14 +329,16 @@ export class EmailService {
   }
 
   // A way to sign in was changed in the settings: the second step turned on
-  // or off, a passkey added. Sent as the notice of a changed password is.
+  // or off, a passkey added, the Profile of `username` moved to another
+  // sign-in. Sent as the notice of a changed password is.
   async sendSignInChangedEmail(
     email: string,
     locale: EmailContext['locale'],
     change: SignInChange,
+    username?: string,
   ) {
     await this.sendSecurityNotice(email, locale, (ctx, resetUrl) =>
-      EmailTemplates.signInChanged(ctx, resetUrl, change),
+      EmailTemplates.signInChanged(ctx, resetUrl, change, username),
     );
   }
 

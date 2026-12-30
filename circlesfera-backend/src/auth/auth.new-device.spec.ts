@@ -98,7 +98,7 @@ describe('AuthService: signing in from a new device', () => {
   it('tells the first sign-in of the account when the passkey names none', async () => {
     await service.loginById('u-1');
 
-    expect(prisma.signIn.findFirst).toHaveBeenLastCalledWith({
+    expect(prisma.signIn.findFirst).toHaveBeenCalledWith({
       where: { userId: 'u-1' },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, email: true },

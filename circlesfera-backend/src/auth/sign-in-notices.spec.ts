@@ -42,16 +42,18 @@ describe('SignInNotices', () => {
     ]);
   });
 
-  it.each(['secondStepOn', 'secondStepOff', 'passkeyAdded'] as const)(
-    'tells it of a change: %s',
-    async (change) => {
-      await notices.tellChanged(signIn, 'en', change);
+  it.each([
+    ['secondStepOn', undefined],
+    ['secondStepOff', undefined],
+    ['passkeyAdded', undefined],
+    ['profileMoved', 'ana'],
+  ] as const)('tells it of a change: %s', async (change, username) => {
+    await notices.tellChanged(signIn, 'en', change, username);
 
-      expect(emailService.sendSignInChangedEmail.mock.calls).toEqual([
-        ['own@example.com', 'en', change],
-      ]);
-    },
-  );
+    expect(emailService.sendSignInChangedEmail.mock.calls).toEqual([
+      ['own@example.com', 'en', change, username],
+    ]);
+  });
 
   it('sends no more of a kind in a day than its number, and others all the same', async () => {
     for (let i = 0; i <= NOTICES_PER_WINDOW; i++) {
@@ -102,6 +104,15 @@ describe('SignInNotices', () => {
     await told;
 
     expect(emailService.sendNewSignInEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for an email that cannot be queued yet', async () => {
+    emailService.sendNewSignInEmail.mockReturnValue(new Promise(() => {}));
+
+    const told = notices.tellNewDevice(signIn, 'es', 'UA');
+    await vi.advanceTimersByTimeAsync(NOTICES_ANSWER_LIMIT_MS);
+
+    await expect(told).resolves.toBeUndefined();
   });
 
   it.each([

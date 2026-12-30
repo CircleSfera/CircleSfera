@@ -28,8 +28,8 @@ interface SignInTold {
  *
  * Whoever has an account can cause them without end, and they leave with the
  * emails of everybody else: past a number of the same kind in a day no more
- * are sent. Without Redis they are sent all the same: not to be told is worse
- * than to be told too often.
+ * are sent. When they cannot be counted they are sent all the same: not to be
+ * told is worse than to be told too often.
  */
 @Injectable()
 export class SignInNotices {
@@ -56,17 +56,22 @@ export class SignInNotices {
     );
   }
 
-  /** Its second step was turned on or off, or a passkey was added to it. */
+  /**
+   * Its second step was turned on or off, a passkey was added to it, or the
+   * Profile of `username` signs in with another one.
+   */
   async tellChanged(
     signIn: SignInTold,
     locale: Locale | undefined,
     change: SignInChange,
+    username?: string,
   ): Promise<void> {
     await this.tell(change, signIn, () =>
       this.emailService.sendSignInChangedEmail(
         signIn.email,
         toSupportedLocale(locale),
         change,
+        username,
       ),
     );
   }
@@ -83,7 +88,9 @@ export class SignInNotices {
       return;
     }
     try {
-      await send();
+      // Without Redis the queue of emails waits for it: the email leaves when
+      // it is back, and nobody waits for that here.
+      await withTimeout(NOTICES_ANSWER_LIMIT_MS, 'no answer', send);
     } catch (error: unknown) {
       this.logger.error(
         `Notice ${kind} for sign-in ${signIn.id} was not sent: ${this.nameOf(error)}`,

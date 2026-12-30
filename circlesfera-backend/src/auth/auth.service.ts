@@ -749,6 +749,8 @@ export class AuthService {
       namedProfileId,
     );
 
+    // A recovery code that was used has a notice of its own.
+    let isTold = false;
     if (user.isTwoFactorEnabled) {
       const { twoFactorCode, recoveryCode } = dto;
       if (twoFactorCode) {
@@ -770,6 +772,7 @@ export class AuthService {
             recoveryCode,
           ),
         );
+        isTold = true;
       } else {
         throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows
       }
@@ -789,8 +792,7 @@ export class AuthService {
       loginProfile?.id,
       signIn.id,
     );
-    // A recovery code has a notice of its own.
-    if (isNewDevice && !(user.isTwoFactorEnabled && dto.recoveryCode)) {
+    if (isNewDevice && !isTold) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }
     return tokens;
@@ -1197,6 +1199,14 @@ export class AuthService {
     if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
 
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
+    // Read before the session is opened: once it is, nothing else can fail it.
+    const signIn = isNewDevice
+      ? await this.prisma.signIn.findFirst({
+          where: { userId: user.id, ...(signInId && { id: signInId }) },
+          orderBy: FIRST_SIGN_IN_ORDER,
+          select: { id: true, email: true },
+        })
+      : null;
     const tokens = await this.generateTokens(
       user.id,
       user.email,
@@ -1206,15 +1216,8 @@ export class AuthService {
       loginProfile?.id,
       signInId,
     );
-    if (isNewDevice) {
-      const signIn = await this.prisma.signIn.findFirst({
-        where: { userId: user.id, ...(signInId && { id: signInId }) },
-        orderBy: FIRST_SIGN_IN_ORDER,
-        select: { id: true, email: true },
-      });
-      if (signIn) {
-        await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
-      }
+    if (signIn) {
+      await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }
     return tokens;
   }

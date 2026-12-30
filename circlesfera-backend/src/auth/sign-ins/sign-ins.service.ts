@@ -13,6 +13,7 @@ import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { hashPassword, passwordMatches } from '../password.util.js';
+import { SignInNotices } from '../sign-in-notices.js';
 
 /** Who asks: the account and the sign-in of the session. */
 export interface SignInSession {
@@ -42,6 +43,7 @@ export class SignInsService {
     @Inject(EmailService) private readonly emailService: EmailService,
     @Inject(PasskeyService) private readonly passkeys: PasskeyService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {}
 
   /** Each Profile of the person with the sign-in it uses. */
@@ -91,7 +93,15 @@ export class SignInsService {
       where: { id: input.profileId, userId: session.userId },
       select: {
         id: true,
-        signIn: { select: { _count: { select: { profiles: true } } } },
+        username: true,
+        user: { select: { locale: true } },
+        signIn: {
+          select: {
+            id: true,
+            email: true,
+            _count: { select: { profiles: true } },
+          },
+        },
       },
     });
     if (!profile) {
@@ -135,6 +145,13 @@ export class SignInsService {
       throw error;
     }
 
+    // The address it had is told: the other one may not be the person's.
+    await this.notices.tellChanged(
+      profile.signIn,
+      profile.user.locale,
+      'profileMoved',
+      profile.username,
+    );
     await this.countNewSignIn(session.userId);
     // The public view of the Profile says whether its sign-in's email is
     // confirmed, and that sign-in has just changed.
@@ -160,7 +177,13 @@ export class SignInsService {
     const [profile, target] = await Promise.all([
       this.prisma.profile.findFirst({
         where: { id: input.profileId, userId: session.userId },
-        select: { id: true, signInId: true },
+        select: {
+          id: true,
+          username: true,
+          signInId: true,
+          user: { select: { locale: true } },
+          signIn: { select: { id: true, email: true } },
+        },
       }),
       // Looked for inside the account: a sign-in of someone else is not found.
       this.prisma.signIn.findFirst({
@@ -193,6 +216,14 @@ export class SignInsService {
         });
       }
     });
+    if (profile.signIn) {
+      await this.notices.tellChanged(
+        profile.signIn,
+        profile.user.locale,
+        'profileMoved',
+        profile.username,
+      );
+    }
     // The public view of the Profile says whether its sign-in's email is
     // confirmed, and that sign-in has just changed.
     await forgetCachedProfilesOf(this.prisma, this.cache, {

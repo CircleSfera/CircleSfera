@@ -421,8 +421,8 @@ describe('TwoFactorService', () => {
     await service.turnOffTwoFactorAuthentication('user-1', { code: '123456' });
 
     expect(mockEmailService.sendSignInChangedEmail.mock.calls).toEqual([
-      ['own@example.com', 'en', 'secondStepOn'],
-      ['own@example.com', 'en', 'secondStepOff'],
+      ['own@example.com', 'en', 'secondStepOn', undefined],
+      ['own@example.com', 'en', 'secondStepOff', undefined],
     ]);
   });
 

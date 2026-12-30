@@ -131,6 +131,7 @@ describe('EmailTemplates', () => {
     ['secondStepOn', 'is on', 'activada'],
     ['secondStepOff', 'is off', 'desactivada'],
     ['passkeyAdded', 'passkey was added', 'añadido una passkey'],
+    ['profileMoved', 'no longer signs in', 'ya no entra'],
   ] as const)(
     'the notice of a changed way to sign in (%s) says what to do if it was not the person',
     (change, enSays, esSays) => {
@@ -145,6 +146,16 @@ describe('EmailTemplates', () => {
       }
     },
   );
+
+  it('the notice of a Profile that signs in with another email names it, safely', () => {
+    const { html } = EmailTemplates.signInChanged(
+      es,
+      'https://circlesfera.com/forgot-password',
+      'profileMoved',
+      'ana<b>',
+    );
+    expect(html).toContain('@ana&lt;b&gt; ya no entra');
+  });
 
   it('the recovery code emails say what was done and what to do if it was not the person, in each language', () => {
     const resetUrl = 'https://circlesfera.com/forgot-password';
