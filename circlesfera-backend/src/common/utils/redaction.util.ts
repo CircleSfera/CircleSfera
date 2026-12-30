@@ -71,6 +71,8 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'recovery_code',
   'recovery_codes',
   'code_hash',
+  // Support tells a person by it.
+  'date_of_birth',
   'card',
   'card_number',
   'cardnumber',
@@ -335,6 +337,7 @@ export function createPinoRedactPaths(): string[] {
     'req.body.twoFactorSecret',
     'req.body.twoFactorAuthenticationCode',
     'req.body.recoveryCode',
+    'req.body.dateOfBirth',
     // The proof that enrols a staff authenticator, and the step token.
     'req.body.proof',
     'req.body.mfaToken',
@@ -378,6 +381,7 @@ export function createPinoRedactPaths(): string[] {
     'twoFactorAuthenticationCode',
     'recoveryCode',
     'recoveryCodes',
+    'dateOfBirth',
     'proof',
     'mfaToken',
     'csrfToken',
@@ -402,6 +406,7 @@ export function createPinoRedactPaths(): string[] {
     '*.totpSecret',
     '*.recoveryCode',
     '*.recoveryCodes',
+    '*.dateOfBirth',
     '*.cvv',
     '*.cardNumber',
   ];

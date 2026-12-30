@@ -549,6 +549,15 @@
           "use": "Usar un código de recuperación",
           "use_app": "Usar el código de la app",
           "invalid": "Ese código de recuperación no es válido o ya se ha usado. Revísalo o prueba con otro."
+        },
+        "reset": {
+          "title": "Se va a desactivar",
+          "asked_title": "Han pedido desactivarla",
+          "waiting": "La verificación en dos pasos se desactivará el {{when}}, porque alguien confirmó con tu contraseña que perdió la app y los códigos. Si no fuiste tú, detenlo y cambia tu contraseña.",
+          "unconfirmed": "Soporte ha enviado a tu correo un enlace para desactivar la verificación en dos pasos. Si nadie lo confirma antes del {{when}}, no cambiará nada. Si no lo has pedido tú, detenlo.",
+          "stop": "Detenerlo",
+          "stopped": "Lo hemos detenido. La verificación en dos pasos sigue activada.",
+          "stop_error": "No hemos podido detenerlo. Inténtalo de nuevo."
         }
       },
       "biometric_desc": "Requerir FaceID / TouchID al abrir la app",
@@ -1191,6 +1200,7 @@
       "2fa_code": "Código de la verificación en dos pasos",
       "2fa_hint": "Introduce el código de 6 dígitos de tu app autenticadora. Cada código sirve una vez: si no entra, espera al siguiente.",
       "recovery_hint": "Escribe uno de los códigos de recuperación que guardaste. Cada uno sirve una vez.",
+      "recovery_none": "¿Tampoco tienes los códigos? Pulsa «Contacta con soporte», más abajo, y te ayudaremos a entrar.",
       "suspended_compromised": "Este perfil está en pausa para protegerlo, porque otra persona puede haber entrado en él. Escribe a soporte para recuperarlo."
     },
     "register": {
@@ -1268,6 +1278,25 @@
       "submit_loading": "Actualizando...",
       "submit": "Cambiar Contraseña",
       "cancel": "Cancelar y volver al login"
+    },
+    "two_step_reset": {
+      "confirm_title": "¿Desactivar la verificación en dos pasos?",
+      "confirm_text": "Si has perdido tu app autenticadora y tus códigos de recuperación, confírmalo con tu contraseña. La desactivaremos 72 horas después y te avisaremos por correo.",
+      "password": "Tu contraseña",
+      "password_hint": "Si la restableces por correo, esto se detiene y hay que esperar {{days}} días para volver a pedirlo.",
+      "confirm": "Confirmar",
+      "confirm_stop": "¿No lo has pedido tú? Detenlo: no hace falta la contraseña.",
+      "stop": "Detenerlo",
+      "waiting_title": "Vamos a desactivarla",
+      "waiting_text": "La verificación en dos pasos se desactivará el {{when}}. Desde entonces podrás entrar solo con tu contraseña.",
+      "waiting_stop": "Si no lo has pedido tú, o ya has encontrado la app o un código, detenlo.",
+      "stopped_title": "Lo hemos detenido",
+      "stopped_text": "La verificación en dos pasos sigue activada. Si no lo pediste tú, cambia tu contraseña: puede que alguien la sepa.",
+      "invalid_title": "Este enlace ya no sirve",
+      "load_failed_title": "No hemos podido abrir el enlace",
+      "retry": "Volver a intentarlo",
+      "failed": "No hemos podido hacerlo. Inténtalo de nuevo.",
+      "sign_in": "Ir a la página para entrar"
     },
     "captcha_required": "Completa la verificación de seguridad.",
     "captcha_unavailable": "La verificación de seguridad aún no está lista. Recarga la página dentro de un minuto.",
@@ -2751,6 +2780,7 @@
     "just_now": "ahora",
     "view_live": "Ver el directo",
     "view_promotions": "Ver tus promociones",
+    "view_security": "Abrir Seguridad",
     "filters": {
       "label": "Filtrar actividad",
       "all": "Todo",
@@ -4842,6 +4872,18 @@
       "SIGN_UP_UNDER_AGE": "Puedes crear una cuenta a partir de los {{minAge}} años.",
       "VERIFICATION_LINK_INVALID": "Este enlace ya no sirve. Si tu email aún no está confirmado, inicia sesión y pide otro.",
       "RESET_LINK_INVALID": "Este enlace ha caducado o ya se ha usado. Pide otro desde la página de inicio de sesión.",
+      "SECOND_STEP_RESET_LINK_INVALID": "Ya se ha usado o detenido, o ha caducado. Si sigues sin poder entrar, escribe a soporte.",
+      "PASSWORD_TRIES_SPENT": "Demasiados intentos con la contraseña. Espera 15 minutos y vuelve a intentarlo.",
+      "SECOND_STEP_RESET_ENDED": "Ya no hay nada que detener: se detuvo antes o ya se ha hecho.",
+      "SECOND_STEP_RESET_NOT_ON": "Este inicio de sesión no tiene activada la verificación en dos pasos.",
+      "SECOND_STEP_RESET_OPEN": "Este inicio de sesión ya tiene abierta una petición para desactivar la verificación en dos pasos.",
+      "SECOND_STEP_RESET_STAFF": "Esta persona tiene acceso de equipo, así que no se puede hacer desde aquí.",
+      "SECOND_STEP_RESET_ACCOUNT": "La cuenta está bloqueada, suspendida o eliminándose, así que ahora no se puede hacer.",
+      "SECOND_STEP_RESET_NO_BIRTH_DATE": "Esta cuenta no tiene fecha de nacimiento, así que no se puede comprobar lo que dice la persona. La verificación en dos pasos no se puede desactivar desde aquí.",
+      "SECOND_STEP_RESET_CHECK_FAILED": "La fecha de nacimiento no coincide con la de la cuenta. No le digas a la persona cuál falla.",
+      "SECOND_STEP_RESET_CHECKS_SPENT": "Se han probado demasiadas fechas de nacimiento que no son la de esta cuenta. Por seguridad, no se puede volver a intentar hasta el {{until, datetime(dateStyle: long; timeStyle: short)}}.",
+      "SECOND_STEP_RESET_PASSWORD_FIRST": "Este inicio de sesión tiene que restablecer antes su contraseña.",
+      "SECOND_STEP_RESET_PASSWORD_RECENT": "La contraseña se restableció por correo hace poco. Por seguridad, esto no se puede hacer hasta el {{until, datetime(dateStyle: long; timeStyle: short)}}.",
       "APPEAL_DECISION_NOT_FOUND": "No hemos encontrado esa decisión entre las tuyas. Abre la apelación desde el aviso que recibiste.",
       "APPEAL_FORM_EXPIRED": "Ha pasado el tiempo para enviar este formulario. Vuelve atrás, inicia sesión otra vez y envía tu apelación.",
       "PROFILE_PAUSED_TO_PROTECT": "Este perfil está en pausa para protegerlo, así que no hay nada que apelar. Escribe a soporte para recuperarlo.",

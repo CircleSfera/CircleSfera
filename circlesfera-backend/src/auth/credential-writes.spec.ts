@@ -12,6 +12,7 @@ const CREDENTIALS = [
   'resetToken',
   'resetTokenExpires',
   'passwordResetRequiredAt',
+  'passwordResetByEmailAt',
   'isTwoFactorEnabled',
   'twoFactorSecret',
 ];

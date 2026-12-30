@@ -21,6 +21,7 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { stopReset } from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
 import {
   getAssurancePolicy,
@@ -649,12 +650,13 @@ export class PasskeyService {
         { signInId: session.signInId },
         authenticationResponse,
       );
-      return (
+      const isProven =
         stepUp.verified === true &&
         stepUp.userId === session.userId &&
         stepUp.signInId === session.signInId &&
-        stepUp.userVerified === true
-      );
+        stepUp.userVerified === true;
+      if (isProven) await this.keepSecondStep(session.signInId);
+      return isProven;
     } catch {
       return false;
     }
@@ -743,7 +745,14 @@ export class PasskeyService {
       );
     }
 
+    await this.keepSecondStep(signIn.id);
     return this.removePasskey(userId, passkeyId);
+  }
+
+  // Whoever has a passkey of the sign-in can come in with it: its second step
+  // is not taken off as for somebody who lost everything.
+  private async keepSecondStep(signInId: string): Promise<void> {
+    await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
   }
 
   private async removePasskey(userId: string, passkeyId: string) {

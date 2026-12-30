@@ -98,6 +98,27 @@ describe('AuthService', () => {
         }
       : null;
 
+  // The write that stops the reset of the second step a sign-in has open.
+  const stopped = (signInId: string, endedBy: string) => [
+    [
+      {
+        where: {
+          signInId,
+          OR: [
+            { state: 'UNCONFIRMED', confirmBy: { gt: expect.any(Date) } },
+            { state: 'WAITING' },
+          ],
+        },
+        data: {
+          state: 'STOPPED',
+          endedAt: expect.any(Date),
+          endedBy,
+          tokenHash: null,
+        },
+      },
+    ],
+  ];
+
   const mockPrismaService = {
     user: {
       findUnique: vi.fn(),
@@ -167,6 +188,9 @@ describe('AuthService', () => {
       fn(mockPrismaService),
     ),
     waitlist: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    secondStepReset: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
     // Signing up locks the username it takes.
@@ -1194,6 +1218,9 @@ describe('AuthService', () => {
         }),
         data: { twoFactorLastTimeStep: expect.any(Number) },
       });
+      expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual(
+        stopped('sign-in-2fa-user', 'SECOND_STEP'),
+      );
       expect(result).toHaveProperty('accessToken');
     });
 
@@ -1679,10 +1706,21 @@ describe('AuthService', () => {
       const updateArgs = mockPrismaService.signIn.update.mock.calls[
         mockPrismaService.signIn.update.mock.calls.length - 1
       ][0] as {
-        data: { password: string; passwordResetRequiredAt: null };
+        data: {
+          password: string;
+          passwordResetRequiredAt: null;
+          passwordResetByEmailAt: Date;
+        };
       };
       expect(updateArgs.data.password).toContain('$argon2');
       expect(updateArgs.data.passwordResetRequiredAt).toBeNull();
+      // That it was by email is kept: for some days it proves only that.
+      expect(
+        Date.now() - updateArgs.data.passwordResetByEmailAt.getTime(),
+      ).toBeLessThan(60_000);
+      expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual(
+        stopped('sign-in-1', 'PASSWORD'),
+      );
     });
   });
 
@@ -2353,7 +2391,11 @@ describe('AuthService', () => {
         isRootBanned: false,
       });
 
-      const result = await service.loginById('u-good');
+      const result = await service.loginById('u-good', {}, 'sign-in-good');
+      // Whoever has a passkey does not need the second step taken off.
+      expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual(
+        stopped('sign-in-good', 'SECOND_STEP'),
+      );
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
     });

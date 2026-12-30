@@ -88,6 +88,7 @@ describe('MaintenanceService', () => {
     supportTicket: { deleteMany: vi.fn() },
     appeal: { deleteMany: vi.fn() },
     adminAuditLog: { deleteMany: vi.fn() },
+    secondStepReset: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
     adCampaignPayment: { deleteMany: vi.fn() },
     adConsentProof: { deleteMany: vi.fn() },
@@ -1224,6 +1225,7 @@ describe('MaintenanceService', () => {
         'notification',
         'appeal',
         'adminAuditLog',
+        'secondStepReset',
         'dataExportRequest',
         'companyVerification',
         'waitlist',
@@ -1266,6 +1268,28 @@ describe('MaintenanceService', () => {
       expect(mockPrismaService.adminAuditLog.deleteMany).toHaveBeenCalledWith({
         where: { createdAt: { lt: twoYears } },
       });
+      // Never one that goes on: it has no end.
+      expect(mockPrismaService.secondStepReset.deleteMany).toHaveBeenCalledWith(
+        { where: { endedAt: { lt: twoYears } } },
+      );
+      // Of the emails kept in the outbox, only those of a second step reset,
+      // sent or given up: no other is anybody's to delete here.
+      const emails = mockPrismaService.outboxEvent.deleteMany.mock.calls
+        .map(([args]) => args)
+        .filter((args) => /email/i.test(JSON.stringify(args)));
+      expect(emails).toEqual([
+        {
+          where: {
+            status: { in: ['PUBLISHED', 'FAILED'] },
+            queueName: 'email-processing',
+            options: {
+              path: ['jobId'],
+              string_starts_with: 'second-step-reset-',
+            },
+            updatedAt: { lt: new Date(now.getTime() - 7 * DAY) },
+          },
+        },
+      ]);
       expect(
         mockPrismaService.dataExportRequest.deleteMany,
       ).toHaveBeenCalledWith({

@@ -202,6 +202,29 @@ export enum ErrorCode {
   TWO_FACTOR_ALREADY_ON = 'TWO_FACTOR_ALREADY_ON',
   // Too many wrong codes of the second step for the sign-in in a short time.
   TWO_FACTOR_TRIES_SPENT = 'TWO_FACTOR_TRIES_SPENT',
+  // Taking the second step off for whoever lost it. To the person: the link
+  // of its emails was used, stopped, ran out or never existed, one answer to
+  // all; too many wrong passwords; or it ended already.
+  SECOND_STEP_RESET_LINK_INVALID = 'SECOND_STEP_RESET_LINK_INVALID',
+  PASSWORD_TRIES_SPENT = 'PASSWORD_TRIES_SPENT',
+  SECOND_STEP_RESET_ENDED = 'SECOND_STEP_RESET_ENDED',
+  // To staff, why it cannot be started: the second step is off, one is open
+  // already, the person has staff access, the account is not in use, it has no
+  // date of birth to compare, or its password has to be reset first.
+  SECOND_STEP_RESET_NOT_ON = 'SECOND_STEP_RESET_NOT_ON',
+  SECOND_STEP_RESET_OPEN = 'SECOND_STEP_RESET_OPEN',
+  SECOND_STEP_RESET_STAFF = 'SECOND_STEP_RESET_STAFF',
+  SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
+  SECOND_STEP_RESET_NO_BIRTH_DATE = 'SECOND_STEP_RESET_NO_BIRTH_DATE',
+  SECOND_STEP_RESET_PASSWORD_FIRST = 'SECOND_STEP_RESET_PASSWORD_FIRST',
+  // To staff: the date of birth the person gave is not the one of the account;
+  // or too many were not, and no other is compared until `until`, right or
+  // wrong. Neither says a date.
+  SECOND_STEP_RESET_CHECK_FAILED = 'SECOND_STEP_RESET_CHECK_FAILED',
+  SECOND_STEP_RESET_CHECKS_SPENT = 'SECOND_STEP_RESET_CHECKS_SPENT',
+  // To both: its password was reset by email a short time ago. The details
+  // say until when it has to wait (`until`).
+  SECOND_STEP_RESET_PASSWORD_RECENT = 'SECOND_STEP_RESET_PASSWORD_RECENT',
   // The account is suspended, deactivated or on its way to being deleted:
   // which of them is told when signing in.
   ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',

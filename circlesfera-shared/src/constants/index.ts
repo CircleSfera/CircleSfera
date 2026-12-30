@@ -21,6 +21,7 @@ export * from './post-topics.js';
 export * from './profile-pins.js';
 export * from './reserved-usernames.js';
 export * from './review-access.js';
+export * from './second-step-reset.js';
 export * from './sign-up-age.js';
 export * from './staff-access.js';
 export * from './stories.js';

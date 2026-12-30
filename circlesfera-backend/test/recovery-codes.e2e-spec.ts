@@ -53,6 +53,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     crypto,
     notices as never,
     tries,
+    { ofSignIn: vi.fn().mockResolvedValue(null) } as never,
   );
   const auth = new AuthService(
     prisma,
@@ -165,7 +166,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
       expect(JSON.stringify(kept)).not.toContain(code);
       expect(JSON.stringify(kept)).not.toContain(code.replace('-', ''));
     }
-    await expect(twoFactor.status(userId, signInId)).resolves.toEqual({
+    await expect(twoFactor.status(userId, signInId)).resolves.toMatchObject({
       isTwoFactorEnabled: true,
       recoveryCodesLeft: 10,
     });
@@ -179,7 +180,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     ).resolves.toHaveProperty('accessToken');
     await expect(signIn(code)).rejects.toMatchObject(NOT_TAKEN);
 
-    await expect(twoFactor.status(userId, signInId)).resolves.toEqual({
+    await expect(twoFactor.status(userId, signInId)).resolves.toMatchObject({
       isTwoFactorEnabled: true,
       recoveryCodesLeft: 9,
     });

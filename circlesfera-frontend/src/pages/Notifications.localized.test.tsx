@@ -319,6 +319,30 @@ describe('Notifications written for the reader', () => {
     }
   });
 
+  it('leads from a second step about to be taken off to where it is stopped', async () => {
+    const content =
+      'La verificación en dos pasos se desactivará el 4 de marzo.';
+    show([
+      notice({
+        type: 'SYSTEM',
+        senderId: null,
+        sender: null,
+        content,
+        targetType: 'second_step_reset',
+        targetId: 'reset-1',
+      }),
+    ]);
+
+    renderWithProviders(<Notifications />, { lng: 'es' });
+
+    expect(await screen.findByText(content)).toBeInTheDocument();
+    for (const link of screen.getAllByRole('link', {
+      name: 'Abrir Seguridad',
+    })) {
+      expect(link).toHaveAttribute('href', '/accounts/security');
+    }
+  });
+
   it('shows an answer of support as coming from Support, with the way to the request', async () => {
     show([
       notice({

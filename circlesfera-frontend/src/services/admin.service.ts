@@ -4,6 +4,8 @@ import type {
   HandRefundReason,
   HandRefundWay,
   PromotionRejectionRule,
+  SecondStepResetCheck,
+  SecondStepResetStaffCheck,
 } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
@@ -24,6 +26,48 @@ export interface EnhancedStats extends AdminStats {
   reportedContentPercent: number;
   activeUsersToday: number;
   recentActivity: AuditLogEntry[];
+}
+
+/**
+ * What staff checked before a second step may be taken off, and how. The date
+ * of birth is the day the person gave (YYYY-MM-DD): the server compares it.
+ */
+export interface StartTwoStepReset {
+  dateOfBirth: string;
+  checks: SecondStepResetStaffCheck[];
+  note: string;
+}
+
+export interface AdminTwoStepReset {
+  id: string;
+  checks: SecondStepResetCheck[];
+  note: string;
+  state: 'UNCONFIRMED' | 'WAITING' | 'DONE' | 'STOPPED' | 'EXPIRED';
+  createdAt: string;
+  confirmBy: string;
+  endsAt: string | null;
+  endedAt: string | null;
+  endedBy:
+    | 'LINK'
+    | 'SETTINGS'
+    | 'STAFF'
+    | 'PASSWORD'
+    | 'SECOND_STEP'
+    | 'NOT_ALLOWED'
+    | 'NOT_TOLD'
+    | null;
+  startedBy: string | null;
+}
+
+/** A way an account signs in, with the last reset of its second step. */
+export interface AdminSignIn {
+  id: string;
+  email: string;
+  isTwoFactorEnabled: boolean;
+  usernames: string[];
+  /** Whether the account has one to compare what the person says with. */
+  hasDateOfBirth: boolean;
+  reset: AdminTwoStepReset | null;
 }
 
 export interface AuditLogEntry {
@@ -520,7 +564,6 @@ export interface AdminUserDetail {
   createdAt: string;
   identityVerifiedAt?: string | null;
   botLabeledAt?: string | null;
-  botLabelReason?: string | null;
   signupIp?: string | null;
   lastIp?: string | null;
   stripeIdentitySessionId?: string | null;
@@ -1227,6 +1270,20 @@ export const adminApi = {
 
   addStaffNote: (id: string, body: string) =>
     apiClient.post<StaffNote>(`admin/users/${id}/notes`, { body }),
+
+  // The sign-ins of an account, and the way back for whoever lost the second
+  // step of one: started here, confirmed by the person, done after a wait.
+  getUserSignIns: (id: string) =>
+    apiClient.get<AdminSignIn[]>(`admin/users/${id}/sign-ins`),
+
+  startTwoStepReset: (id: string, signInId: string, body: StartTwoStepReset) =>
+    apiClient.post(
+      `admin/users/${id}/sign-ins/${signInId}/second-step-reset`,
+      body,
+    ),
+
+  stopTwoStepReset: (id: string, resetId: string) =>
+    apiClient.post(`admin/users/${id}/second-step-resets/${resetId}/stop`),
 
   // How many devices the account is signed in on.
   getOpenSessions: (id: string) =>

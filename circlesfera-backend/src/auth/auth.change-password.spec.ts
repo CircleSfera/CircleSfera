@@ -83,6 +83,7 @@ describe('AuthService.changePassword', () => {
   // own, so a write that skips the transaction shows on the wrong one.
   const tx = {
     signIn: { updateMany: vi.fn() },
+    secondStepReset: { updateMany: vi.fn() },
     refreshToken: tokenStore(),
     $queryRaw: vi.fn().mockResolvedValue([]),
   };
@@ -133,6 +134,7 @@ describe('AuthService.changePassword', () => {
     ];
     prisma.signIn.findFirst.mockImplementation(async () => signInRow());
     tx.signIn.updateMany.mockResolvedValue({ count: 1 });
+    tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
     prisma.refreshToken.count.mockResolvedValue(1);
     emailService.sendPasswordChangedEmail.mockResolvedValue(undefined);
   });
@@ -184,6 +186,18 @@ describe('AuthService.changePassword', () => {
     expect(prisma.signIn.updateMany).not.toHaveBeenCalled();
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    // Nor does whoever knew the old one take the second step off.
+    expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: expect.objectContaining({ signInId: SIGN_IN }),
+          data: expect.objectContaining({
+            state: 'STOPPED',
+            endedBy: 'PASSWORD',
+          }),
+        },
+      ],
+    ]);
     // A changed password gives its tries back.
     expect(redis.keys()).not.toContain(triesKey);
 

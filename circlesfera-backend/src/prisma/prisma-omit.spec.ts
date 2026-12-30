@@ -31,6 +31,26 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('the reads of an account, through the real Prisma client', () => {
+  it('leave out the date of birth, unless asked for by name', async () => {
+    const where = { id: 'u1' };
+    const [plain, withProfiles, named] = [
+      await sqlOf(() => prisma.user.findMany({ where })),
+      await sqlOf(() =>
+        prisma.user.findMany({ where, include: { profiles: true } }),
+      ),
+      await sqlOf(() =>
+        prisma.user.findMany({ where, select: { dateOfBirth: true } }),
+      ),
+    ];
+    for (const sql of [plain, withProfiles]) {
+      expect(sql).toContain('"identityVerifiedAt"');
+      expect(sql).not.toContain('"dateOfBirth"');
+    }
+    expect(named).toContain('"dateOfBirth"');
+  });
+});
+
 describe('the reads of a recovery code, through the real Prisma client', () => {
   it('leave out what it is found by', async () => {
     const sql = await sqlOf(() =>
@@ -38,6 +58,16 @@ describe('the reads of a recovery code, through the real Prisma client', () => {
     );
     expect(sql).toContain('"usedAt"');
     expect(sql).not.toContain('"codeHash"');
+  });
+});
+
+describe('the reads of a second step reset, through the real Prisma client', () => {
+  it('leave out what its link is found by and what staff wrote', async () => {
+    const sql = await sqlOf(() =>
+      prisma.secondStepReset.findMany({ where: { signInId: 's1' } }),
+    );
+    expect(sql).toContain('"endsAt"');
+    expect(sql).not.toMatch(/"tokenHash"|"checks"|"note"/);
   });
 });
 

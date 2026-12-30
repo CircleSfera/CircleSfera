@@ -22,6 +22,7 @@ vi.mock('../../services/admin.service', () => ({
     addStaffNote: vi.fn(),
     getOpenSessions: vi.fn(),
     closeUserSessions: vi.fn(),
+    getUserSignIns: vi.fn().mockResolvedValue({ data: [] }),
     applyBotLabel: vi.fn(),
     clearBotLabel: vi.fn(),
   },

@@ -2,6 +2,13 @@ import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import type { AuthResponse, LoginDto, RegisterDto } from '../types';
 import { apiClient } from './api';
 
+// The second step that is about to be taken off a sign-in: until when it can
+// be confirmed or, once it is, when it will be.
+export interface OpenTwoStepReset {
+  state: 'UNCONFIRMED' | 'WAITING';
+  until: string;
+}
+
 export const authApi = {
   // Whether an account can be created now, or only the Waitlist joined. The
   // public pages wait for it, so it gives up soon.
@@ -44,11 +51,25 @@ export const authApi = {
 
   generate2fa: () => apiClient.post<{ qrCodeDataUrl: string }>('/2fa/generate'),
 
-  // Whether the second step is on, and how many recovery codes are left.
+  // Whether the second step is on, how many recovery codes are left, and
+  // whether it is about to be taken off for whoever lost it.
   get2faStatus: () =>
-    apiClient.get<{ isTwoFactorEnabled: boolean; recoveryCodesLeft: number }>(
-      '/2fa',
-    ),
+    apiClient.get<{
+      isTwoFactorEnabled: boolean;
+      recoveryCodesLeft: number;
+      reset?: OpenTwoStepReset | null;
+    }>('/2fa'),
+
+  stopTwoStepReset: () => apiClient.post('/2fa/reset/stop'),
+
+  // The link of an email about taking the second step off: what it is for, and
+  // to confirm or stop it. The token goes in the body, never in the address.
+  openTwoStepResetLink: (token: string) =>
+    apiClient.post<OpenTwoStepReset>('/2fa/reset/link', { token }),
+  confirmTwoStepReset: (token: string, password: string) =>
+    apiClient.post<OpenTwoStepReset>('/2fa/reset/confirm', { token, password }),
+  stopTwoStepResetByLink: (token: string) =>
+    apiClient.post('/2fa/reset/stop-by-link', { token }),
 
   // Turning two-factor on takes a current code of the authenticator app,
   // under the name the server reads it by, and gives the recovery codes: the

@@ -47,7 +47,18 @@ export interface SendMailOptions {
   // per-recipient ceiling, which receipts, reminders and reset requests
   // anyone can trigger may have filled. Not sent on to the provider.
   outsideRecipientQuota?: boolean;
+  // Something waits until this one leaves: with no sends left it is tried
+  // again sooner than the others, to be of the first when there are some. Not
+  // sent on to the provider.
+  goesFirst?: boolean;
+  // Something is done only to whoever got this one: where emails cannot leave
+  // it fails, instead of being skipped as if it had gone. Not sent on either.
+  mustLeave?: boolean;
 }
+
+// Where an email handed to the queue is: still to leave, given up for good, or
+// gone. The queue forgets the ended ones in time, and then knows of none.
+export type QueuedEmailState = 'waiting' | 'givenUp' | 'left' | 'unknown';
 
 // Service for sending transactional emails (verification, password reset, welcome).
 // Uses Brevo (formerly Sendinblue) API v3 via the official Node.js SDK (v5+).
@@ -302,6 +313,83 @@ export class EmailService {
       locale,
       EmailTemplates.recoveryCodesMade,
     );
+  }
+
+  // Two-step verification is to be taken off a sign-in whose person lost it:
+  // to be confirmed or, once confirmed, when it will be. The link carries the
+  // token that confirms or stops it. Never held back, as the notice of a
+  // changed password, and put before the emails that wait. The job is named by
+  // the caller, who looks at it later: nothing is done to whoever was not told.
+  async sendSecondStepResetEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    step: 'asked' | 'waiting',
+    { token, jobId, endsAt }: { token: string; jobId: string; endsAt?: Date },
+  ) {
+    const ctx = { locale, frontendUrl: this.frontendUrl() };
+    const url = `${ctx.frontendUrl}/accounts/two-step-reset?token=${token}`;
+    const mail = EmailTemplates.secondStepReset(ctx, step, url, endsAt);
+    await this.queueMail(
+      {
+        to: email,
+        ...mail,
+        outsideRecipientQuota: true,
+        goesFirst: true,
+        mustLeave: true,
+      },
+      { jobId, lifo: true },
+    );
+  }
+
+  // How it ended: it was done, or it could not be. Answered, not sent: the
+  // caller keeps it with what it did, so that it is not lost.
+  secondStepResetOutcomeMail(
+    email: string,
+    locale: EmailContext['locale'],
+    step: 'done' | 'notDone',
+  ): SendMailOptions {
+    const ctx = { locale, frontendUrl: this.frontendUrl() };
+    const { subject, html } = EmailTemplates.secondStepReset(
+      ctx,
+      step,
+      step === 'done'
+        ? `${ctx.frontendUrl}/accounts/login`
+        : `${ctx.frontendUrl}/support`,
+    );
+    return {
+      to: email,
+      subject,
+      html,
+      outsideRecipientQuota: true,
+      goesFirst: true,
+    };
+  }
+
+  /** Where the email of a job is, by the name its caller gave it. */
+  async queuedEmailState(jobId: string): Promise<QueuedEmailState> {
+    const job = await this.emailQueue.getJob(jobId);
+    const state = (await job?.getState()) ?? 'unknown';
+    if (state === 'unknown') return 'unknown';
+    if (state === 'failed') return 'givenUp';
+    return state === 'completed' ? 'left' : 'waiting';
+  }
+
+  /**
+   * Takes an email out of the queue, when what it says is no longer so. One
+   * that is leaving at that moment is not: answers whether it is out.
+   */
+  async dropQueuedEmail(jobId: string): Promise<boolean> {
+    const job = await this.emailQueue.getJob(jobId);
+    try {
+      await job?.remove();
+      return true;
+    } catch (error) {
+      // Named, never its message: it may hold the address.
+      this.logger.warn(
+        `Email ${jobId} was not taken out of the queue: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      return false;
+    }
   }
 
   private async sendSecurityNotice(
@@ -726,7 +814,10 @@ export class EmailService {
   // queued -- callers never block on Brevo's actual response time, and a
   // transient Brevo failure gets BullMQ's retry/backoff instead of being
   // silently dropped. See deliverMail for the actual send.
-  private async queueMail(options: SendMailOptions): Promise<void> {
+  private async queueMail(
+    options: SendMailOptions,
+    job?: { jobId: string; lifo: boolean },
+  ): Promise<void> {
     if (!this.brevo) {
       this.logger.warn(
         `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
@@ -734,7 +825,11 @@ export class EmailService {
       return;
     }
     try {
-      await this.emailQueue.add('send-transactional-email', options);
+      await this.emailQueue.add(
+        'send-transactional-email',
+        options,
+        ...(job ? [job] : []),
+      );
     } catch (error) {
       // Callers (e.g. AuthService) call this after their own DB mutation
       // (user created, reset token stored) -- a Redis/BullMQ enqueue failure
@@ -754,9 +849,13 @@ export class EmailService {
   // by feature code -- use the sendXEmail methods above, which queue.
   // Throws on failure so the caller (EmailProcessor) can retry via BullMQ;
   // does NOT throw for a suppressed (quota-exceeded) send, since that isn't
-  // a failure worth retrying.
+  // a failure worth retrying, nor for one skipped with no key, unless it must
+  // leave.
   async deliverMail(options: SendMailOptions): Promise<void> {
     if (!this.brevo) {
+      if (options.mustLeave) {
+        throw new Error('Emails cannot leave: BREVO_API_KEY not set.');
+      }
       this.logger.warn(
         `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
       );

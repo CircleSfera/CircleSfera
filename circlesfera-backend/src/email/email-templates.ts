@@ -1,5 +1,13 @@
+import {
+  SECOND_STEP_RESET_CONFIRM_HOURS,
+  SECOND_STEP_RESET_WAIT_HOURS,
+} from '@circlesfera/shared';
 import type { Locale } from '@prisma/client';
-import { AD_NEXT, type AdAfterAppeal } from '../notifications/notice-copy.js';
+import {
+  AD_NEXT,
+  type AdAfterAppeal,
+  inMadrid,
+} from '../notifications/notice-copy.js';
 import { EMAIL_COPY, type EmailCopy, escapeHtml, fill } from './email-copy.js';
 
 // Transactional emails in the CircleSfera identity: dark surfaces, the coral
@@ -338,6 +346,34 @@ export const EmailTemplates = {
         content: copy.recoveryCodesMade.body,
         button: { text: copy.recoveryCodesMade.button, url: resetUrl },
         note: copy.recoveryCodesMade.footer,
+      }),
+    };
+  },
+
+  // Taking two-step verification off for whoever lost it: `asked`, with the
+  // link that confirms or stops it; `waiting`, with when it will be and the
+  // link that stops it; `done`, with a link to sign in; `notDone`, when it
+  // could not be, with the way to support.
+  secondStepReset: (
+    ctx: EmailContext,
+    step: keyof EmailCopy['secondStepReset'],
+    url: string,
+    endsAt?: Date,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    const text = copy.secondStepReset[step];
+    const values = {
+      confirm: String(SECOND_STEP_RESET_CONFIRM_HOURS),
+      wait: String(SECOND_STEP_RESET_WAIT_HOURS),
+      when: endsAt ? inMadrid(ctx.locale, endsAt) : '',
+    };
+    return {
+      subject: fill(text.subject, values),
+      html: layout(ctx, copy, {
+        title: text.title,
+        content: fill(text.body, values),
+        button: { text: text.button, url },
+        note: fill(text.footer, values),
       }),
     };
   },

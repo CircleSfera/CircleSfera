@@ -34,9 +34,11 @@ export function databasePoolConfig(
 // The account holds no credentials; only its old passkey challenge slot is
 // left out. Nothing writes or reads that slot any more (a registration
 // challenge has a row of its own), but what older releases left in it stays
-// hidden.
+// hidden. The date of birth is left out too: support tells a person by it, so
+// no answer to staff may carry it, and what needs it selects it by name.
 export const USER_SECRET_OMIT = {
   currentChallenge: true,
+  dateOfBirth: true,
 } as const;
 
 // The same rule for the sign-in, which holds the credentials.
@@ -50,6 +52,14 @@ export const SIGN_IN_SECRET_OMIT = {
 // And for a recovery code: that it exists and whether it was used, never what
 // it is found by.
 export const RECOVERY_CODE_SECRET_OMIT = { codeHash: true } as const;
+
+// And for the way back of whoever lost the second step: never what its link is
+// found by, nor what staff wrote, which only staff read, by name.
+export const SECOND_STEP_RESET_SECRET_OMIT = {
+  tokenHash: true,
+  checks: true,
+  note: true,
+} as const;
 
 // What a member of a chat chose for themselves (muted, pinned). Every read of
 // a chat lists its members, and nobody else may learn these; the readers
@@ -75,6 +85,7 @@ export const CLIENT_OMIT = {
   user: USER_SECRET_OMIT,
   signIn: SIGN_IN_SECRET_OMIT,
   recoveryCode: RECOVERY_CODE_SECRET_OMIT,
+  secondStepReset: SECOND_STEP_RESET_SECRET_OMIT,
   participant: PARTICIPANT_PRIVATE_OMIT,
   post: POST_INTERNAL_OMIT,
   story: MODERATION_NOTE_OMIT,

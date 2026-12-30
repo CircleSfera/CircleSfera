@@ -17,6 +17,7 @@ const NOT_A_RETURN = new Set([
   '/accounts/emailsignup',
   '/verify-email',
   '/reset-password',
+  '/accounts/two-step-reset',
   '/newsletter/unsubscribe',
   '/waitlist/leave',
 ]);

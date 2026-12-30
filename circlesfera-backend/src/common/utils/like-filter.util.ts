@@ -43,9 +43,13 @@ export function usernameEquals(username: string) {
 // in its one form (normalizeEmail); rows saved with capitals before emails
 // had one form are found too (email-one-form.e2e-spec.ts).
 export function emailEquals(email: string) {
-  return {
-    email: { in: [normalizeEmail(email)], mode: 'insensitive' as const },
-  };
+  return emailIn([email]);
+}
+
+// The rows whose email is any of these, compared as emailEquals does.
+export function emailIn(emails: string[]) {
+  const asked = [...new Set(emails.map(normalizeEmail))];
+  return { email: { in: asked, mode: 'insensitive' as const } };
 }
 
 // The row found by usernameEquals, only when its username really is the

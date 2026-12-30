@@ -85,6 +85,19 @@ describe('EmailProcessor', () => {
       expect(token).toBe('lock');
     });
 
+    it('asks again sooner for one that goes first', async () => {
+      mockEmailService.deliverMail.mockRejectedValue(refused[0][1]);
+      const job = emailQueued(HOUR);
+      Object.assign(job.data, { goesFirst: true });
+
+      await expect(
+        processor.process(job as never, 'lock'),
+      ).rejects.toBeInstanceOf(DelayedError);
+      const wait = job.moveToDelayed.mock.calls[0][0] - Date.now();
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(HOUR / 12);
+    });
+
     it('is given up after two days', async () => {
       mockEmailService.deliverMail.mockRejectedValue(refused[0][1]);
       const job = emailQueued(49 * HOUR);

@@ -80,6 +80,7 @@ import {
   recoveryCodesLeft,
   takeRecoveryCodeOnce,
 } from './two-factor/recovery-codes.js';
+import { holdSignIn, stopReset } from './two-factor/second-step-reset-rules.js';
 import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
@@ -501,14 +502,19 @@ export class AuthService {
     assertNotLeakedPassword(dto.newPassword);
     const hashedPassword = await hashPassword(dto.newPassword);
 
-    await this.prisma.signIn.update({
-      where: { id: signIn.id },
-      data: {
-        password: hashedPassword,
-        resetToken: null,
-        resetTokenExpires: null,
-        passwordResetRequiredAt: null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.signIn.update({
+        where: { id: signIn.id },
+        data: {
+          password: hashedPassword,
+          resetToken: null,
+          resetTokenExpires: null,
+          passwordResetRequiredAt: null,
+          passwordResetByEmailAt: new Date(),
+        },
+      });
+      // The second step is not taken off by whoever knew the old password.
+      await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
     });
 
     // Revoke the sessions of this sign-in to prevent hijack persistence. A
@@ -784,16 +790,22 @@ export class AuthService {
       // Each code is accepted once, and only while the sign-in holds the
       // secret it was checked with. A secret kept from before they were
       // encrypted is encrypted by that same write.
-      taken = await takeTotpCodeOnce(
-        this.prisma,
-        signInId,
-        code,
-        secret,
-        storedSecret,
-        storedSecret.includes(':')
-          ? undefined
-          : { twoFactorSecret: this.cryptoService.encrypt(secret) },
-      );
+      const change = storedSecret.includes(':')
+        ? undefined
+        : { twoFactorSecret: this.cryptoService.encrypt(secret) };
+      taken = await this.prisma.$transaction(async (tx) => {
+        const isRight = await takeTotpCodeOnce(
+          tx,
+          signInId,
+          code,
+          secret,
+          storedSecret,
+          change,
+        );
+        // Whoever has the app did not lose it.
+        if (isRight) await stopReset(tx, { signInId }, 'SECOND_STEP');
+        return isRight;
+      });
     } catch {
       throw AppException.Unauthorized(
         ErrorCode.TWO_FACTOR_NOT_CHECKED,
@@ -810,16 +822,22 @@ export class AuthService {
     signIn: { id: string; email: string; locale: Locale },
     code: string,
   ): Promise<void> {
-    if (
-      !(await takeRecoveryCodeOnce(
-        this.prisma,
+    const taken = await this.prisma.$transaction(async (tx) => {
+      // Held before its codes, as everywhere else both are written.
+      await holdSignIn(tx, signIn.id);
+      const isRight = await takeRecoveryCodeOnce(
+        tx,
         this.cryptoService,
         signIn.id,
         code,
-      ))
-    ) {
-      throw this.twoFactorCodeInvalid();
-    }
+      );
+      // Whoever has a code did not lose them all.
+      if (isRight) {
+        await stopReset(tx, { signInId: signIn.id }, 'SECOND_STEP');
+      }
+      return isRight;
+    });
+    if (!taken) throw this.twoFactorCodeInvalid();
 
     try {
       await this.emailService.sendRecoveryCodeUsedEmail(
@@ -981,6 +999,8 @@ export class AuthService {
           data: { password: hashedPassword, passwordResetRequiredAt: null },
         });
         if (count === 0) return false;
+        // The second step is not taken off by whoever knew the old password.
+        await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
         // The sessions of this sign-in but the one that asks. A stored token
         // that names no sign-in is closed too, never spared.
         await deleteRefreshTokens(
@@ -1146,6 +1166,10 @@ export class AuthService {
       user.id,
       signInId,
     );
+
+    // Whoever comes in with a passkey does not need the second step off. A
+    // stored passkey always names its sign-in.
+    if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
 
     return this.generateTokens(
       user.id,

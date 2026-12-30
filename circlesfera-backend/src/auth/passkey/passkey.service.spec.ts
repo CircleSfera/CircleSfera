@@ -115,6 +115,7 @@ describe('PasskeyService', () => {
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
+    secondStepReset: { updateMany: vi.fn(async () => ({ count: 0 })) },
     passkeyChallenge: {
       create: vi.fn(async ({ data }: { data: any }) => {
         const record = { id: `chall-${Date.now()}-${Math.random()}`, ...data };
@@ -1562,6 +1563,19 @@ describe('PasskeyService', () => {
     });
   });
 
+  // The second step of the sign-in is not taken off for its person as lost.
+  const expectSecondStepKept = () =>
+    expect(
+      mockPrismaService.secondStepReset.updateMany.mock.calls,
+    ).toMatchObject([
+      [
+        {
+          where: { signInId: 'sign-in-1' },
+          data: { state: 'STOPPED', endedBy: 'SECOND_STEP' },
+        },
+      ],
+    ]);
+
   describe('provesSignIn', () => {
     const session = {
       userId: 'user-1',
@@ -1587,6 +1601,7 @@ describe('PasskeyService', () => {
         { signInId: 'sign-in-1' },
         { id: 'cred-1' },
       );
+      expectSecondStepKept();
       verify.mockRestore();
     });
 
@@ -1603,6 +1618,9 @@ describe('PasskeyService', () => {
       await expect(
         service.provesSignIn(session, { id: 'cred-1' }),
       ).resolves.toBe(false);
+      expect(
+        mockPrismaService.secondStepReset.updateMany,
+      ).not.toHaveBeenCalled();
       verify.mockRestore();
     });
 
@@ -1733,6 +1751,7 @@ describe('PasskeyService', () => {
       const result = await service.deletePasskey('user-1', 'pk-1', assertion);
 
       expect(result).toEqual({ deleted: true });
+      expectSecondStepKept();
       expect(verify).toHaveBeenCalledWith({ signInId: 'sign-in-1' }, assertion);
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalledWith({
         where: { id: 'pk-1', userId: 'user-1' },

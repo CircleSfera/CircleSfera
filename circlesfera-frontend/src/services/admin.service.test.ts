@@ -234,6 +234,36 @@ const cases: Case[] = [
     ['admin/users/u1/sessions/close'],
   ],
   [
+    'getUserSignIns',
+    () => adminApi.getUserSignIns('u1'),
+    'get',
+    ['admin/users/u1/sign-ins'],
+  ],
+  [
+    'startTwoStepReset',
+    () =>
+      adminApi.startTwoStepReset('u1', 's1', {
+        dateOfBirth: '1990-01-15',
+        checks: ['LAST_PAYMENT'],
+        note: 'Said both by email',
+      }),
+    'post',
+    [
+      'admin/users/u1/sign-ins/s1/second-step-reset',
+      {
+        dateOfBirth: '1990-01-15',
+        checks: ['LAST_PAYMENT'],
+        note: 'Said both by email',
+      },
+    ],
+  ],
+  [
+    'stopTwoStepReset',
+    () => adminApi.stopTwoStepReset('u1', 'r1'),
+    'post',
+    ['admin/users/u1/second-step-resets/r1/stop'],
+  ],
+  [
     'getLinkedAccounts',
     () => adminApi.getLinkedAccounts('u1'),
     'get',

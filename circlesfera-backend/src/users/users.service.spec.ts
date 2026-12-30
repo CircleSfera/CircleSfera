@@ -472,6 +472,15 @@ describe('UsersService', () => {
             createdAt: new Date('2026-01-01'),
             profiles: [{ username: 'exporter' }],
             _count: { recoveryCodes: 9 },
+            secondStepResets: [
+              {
+                state: 'STOPPED',
+                checks: ['DATE_OF_BIRTH'],
+                note: 'Wrote from the address of the account',
+                createdAt: new Date('2026-05-01'),
+              },
+            ],
+            passwordResetByEmailAt: new Date('2026-04-01'),
             // Never part of the export, whatever the row carries.
             password: 'hash',
             twoFactorSecret: 'secret',
@@ -485,6 +494,8 @@ describe('UsersService', () => {
             createdAt: new Date('2026-02-01'),
             profiles: [{ username: 'exporter.shop' }],
             _count: { recoveryCodes: 0 },
+            secondStepResets: [],
+            passwordResetByEmailAt: null,
           },
         ],
       };
@@ -641,6 +652,15 @@ describe('UsersService', () => {
           emailVerified: new Date('2026-01-01'),
           twoFactorEnabled: true,
           recoveryCodesLeft: 9,
+          twoFactorResets: [
+            {
+              state: 'STOPPED',
+              checks: ['DATE_OF_BIRTH'],
+              note: 'Wrote from the address of the account',
+              createdAt: new Date('2026-05-01'),
+            },
+          ],
+          lastResetByEmailAt: new Date('2026-04-01'),
           createdAt: new Date('2026-01-01'),
           profiles: ['exporter'],
         },
@@ -649,6 +669,8 @@ describe('UsersService', () => {
           emailVerified: null,
           twoFactorEnabled: false,
           recoveryCodesLeft: 0,
+          twoFactorResets: [],
+          lastResetByEmailAt: null,
           createdAt: new Date('2026-02-01'),
           profiles: ['exporter.shop'],
         },
@@ -656,6 +678,21 @@ describe('UsersService', () => {
       expect(JSON.stringify(res.signIns)).not.toMatch(
         /password|twoFactorSecret|resetToken|hash/,
       );
+      // Of a second step that staff started to take off, what they checked
+      // and wrote and how it ended. Not the link, nor who of the staff it was.
+      const asked = mockPrismaService.user.findUnique.mock.calls
+        .map(([args]) => args.select?.signIns?.select.secondStepResets?.select)
+        .find(Boolean);
+      expect(Object.keys(asked)).toEqual([
+        'state',
+        'checks',
+        'note',
+        'createdAt',
+        'confirmedAt',
+        'endsAt',
+        'endedAt',
+        'endedBy',
+      ]);
 
       expect(res.id).toBe('u_exp');
       expect(res.email).toBe('exp@test.com');

@@ -17,8 +17,9 @@ export const PASSWORD_CHANGE_TRIES_PER_WINDOW = 5;
 export const PASSWORD_CHANGE_WINDOW_SECONDS = 15 * 60;
 
 /**
- * How many times one sign-in may try to change its password, whatever the
- * address the tries come from. Each try takes its place on an atomic Redis
+ * How many times one sign-in may give its current password to change it, or to
+ * confirm that its second step is taken off, whatever the address the tries
+ * come from. Each try takes its place on an atomic Redis
  * counter before its current password is checked, so tries sent together
  * cannot all be checked: past the allowance none is. Without Redis no try
  * is taken: the current password is never checked without a limit.
@@ -29,8 +30,15 @@ export class PasswordChangeLimit {
 
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
-  /** Takes a place for one try of this sign-in, or refuses it (429, 503). */
-  async take(signInId: string): Promise<void> {
+  /**
+   * Takes a place for one try of this sign-in, or refuses it (429, 503).
+   * `spent` is what the refusal says when the password is asked for something
+   * other than to change it.
+   */
+  async take(
+    signInId: string,
+    spent: ErrorCode = ErrorCode.PASSWORD_CHANGE_LIMIT_REACHED,
+  ): Promise<void> {
     const key = this.key(signInId);
     const tries = await this.count(key);
     if (tries <= PASSWORD_CHANGE_TRIES_PER_WINDOW) return;
@@ -41,12 +49,9 @@ export class PasswordChangeLimit {
     const left = await this.redis.ttl(key).catch(() => -1);
     const retryAfterSeconds =
       left > 0 ? left : left === 0 ? 1 : PASSWORD_CHANGE_WINDOW_SECONDS;
-    throw new AppException(
-      ErrorCode.PASSWORD_CHANGE_LIMIT_REACHED,
-      HttpStatus.TOO_MANY_REQUESTS,
-      undefined,
-      { retryAfterSeconds },
-    );
+    throw new AppException(spent, HttpStatus.TOO_MANY_REQUESTS, undefined, {
+      retryAfterSeconds,
+    });
   }
 
   /**
@@ -73,7 +78,7 @@ export class PasswordChangeLimit {
         `Limit of password changes unavailable: ${err instanceof Error ? err.name : 'unknown error'}`,
       );
       throw new ServiceUnavailableException(
-        'The password cannot be changed right now: try again in a few minutes',
+        'The password cannot be checked right now: try again in a few minutes',
       );
     }
   }

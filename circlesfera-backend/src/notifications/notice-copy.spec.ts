@@ -55,6 +55,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },
   { key: 'bot_labeled' },
+  { key: 'second_step_reset', endsAt: new Date('2027-01-05T10:00:00Z') },
   { key: 'promotion_approved' },
   { key: 'promotion_not_shown', reason: 'POST_NOT_FOUND' as never },
   { key: 'promotion_not_shown', reason: 'STORY_NOT_FOUND' as never },
@@ -536,6 +537,18 @@ describe('company verification notices', () => {
     );
     expect(es).toMatch(/apel|reclam/i);
     expect(renderNotice('en', notice)).toContain('took back');
+  });
+
+  it('says when a second step is taken off by the clock its email uses', () => {
+    // The next day there already, when it is still this one in UTC.
+    const notice: Notice = {
+      key: 'second_step_reset',
+      endsAt: new Date('2027-07-05T22:30:00Z'),
+    };
+    expect(renderNotice('en', notice)).toMatch(/6 July.*00:30 \(Madrid time\)/);
+    expect(renderNotice('es', notice)).toMatch(
+      /6 de julio.*0:30 \(hora de Madrid\)/,
+    );
   });
 
   it('says which rule a rejected ad breaks, why, and how to appeal', () => {

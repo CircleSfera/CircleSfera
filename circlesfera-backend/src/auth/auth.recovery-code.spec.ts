@@ -38,6 +38,9 @@ describe('AuthService.login with a recovery code', () => {
     profile: { findMany: vi.fn(async () => []) },
     recoveryCode: { updateMany: vi.fn(), count: vi.fn() },
     refreshToken: { create: vi.fn() },
+    secondStepReset: { updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(prisma)),
   };
   const emailService = { sendRecoveryCodeUsedEmail: vi.fn() };
   const deviceSignals = { recordLogin: vi.fn() };
@@ -70,6 +73,7 @@ describe('AuthService.login with a recovery code', () => {
     };
     prisma.recoveryCode.updateMany.mockResolvedValue({ count: 1 });
     prisma.recoveryCode.count.mockResolvedValue(9);
+    prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
     emailService.sendRecoveryCodeUsedEmail.mockResolvedValue(undefined);
     service = new AuthService(
       prisma as never,
@@ -142,6 +146,23 @@ describe('AuthService.login with a recovery code', () => {
     expect(prisma.signIn.updateMany).not.toHaveBeenCalled();
   });
 
+  it('stops taking the second step off, with the write that takes the code', async () => {
+    await login({ recoveryCode: 'abcde-23456' });
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: expect.objectContaining({ signInId: 'sign-in-1' }),
+          data: expect.objectContaining({
+            state: 'STOPPED',
+            endedBy: 'SECOND_STEP',
+          }),
+        },
+      ],
+    ]);
+  });
+
   it('opens it even when the secret of the app cannot be used', async () => {
     signIn.twoFactorSecret = null;
 
@@ -194,6 +215,7 @@ describe('AuthService.login with a recovery code', () => {
     for (const answer of answers) expect(answer).toMatchObject(wrongCode);
     expect(answers[0].getResponse()).toEqual(answers[1].getResponse());
     expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    expect(prisma.secondStepReset.updateMany).not.toHaveBeenCalled();
     expect(emailService.sendRecoveryCodeUsedEmail).not.toHaveBeenCalled();
   });
 

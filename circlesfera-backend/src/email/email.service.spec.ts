@@ -55,7 +55,7 @@ vi.mock('@getbrevo/brevo', () => {
 describe('EmailService', () => {
   let service: EmailService;
   let mockConfigService: { get: Mock };
-  let mockEmailQueue: { add: Mock };
+  let mockEmailQueue: { add: Mock; getJob: Mock };
   let mBrevoInstance: {
     transactionalEmails: { sendTransacEmail: Mock };
   };
@@ -74,7 +74,7 @@ describe('EmailService', () => {
       return null;
     });
 
-    mockEmailQueue = { add: vi.fn().mockResolvedValue({}) };
+    mockEmailQueue = { add: vi.fn().mockResolvedValue({}), getJob: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -354,6 +354,99 @@ describe('EmailService', () => {
         expect(queued.html).not.toContain('token=');
       },
     );
+
+    it.each([
+      ['asked', undefined, 'Confirm that you want to turn off'],
+      ['waiting', new Date('2027-01-05T10:30:00Z'), 'will be turned off on'],
+    ] as const)(
+      'queues the email of a second step reset %s with its link, never held back',
+      async (step, endsAt, subject) => {
+        await service.sendSecondStepResetEmail(
+          'own-sign-in@example.com',
+          'en',
+          step,
+          { token: 'the-token', jobId: 'the-job', endsAt },
+        );
+
+        const [, queued, job] = mockEmailQueue.add.mock.lastCall as [
+          string,
+          { html: string },
+          object,
+        ];
+        expect(queued).toMatchObject({
+          to: 'own-sign-in@example.com',
+          subject: expect.stringContaining(subject),
+          outsideRecipientQuota: true,
+          goesFirst: true,
+          mustLeave: true,
+        });
+        // Before those that wait already, and found again by its name.
+        expect(job).toEqual({ jobId: 'the-job', lifo: true });
+        expect(queued.html).toContain(
+          '/accounts/two-step-reset?token=the-token"',
+        );
+      },
+    );
+
+    it.each([
+      ['done', 'Two-step verification is off on CircleSfera', 'accounts/login'],
+      ['notDone', 'We did not turn off two-step verification', 'support'],
+    ] as const)(
+      'answers the email of a second step reset %s, without a token, for the caller to keep',
+      (step, subject, page) => {
+        mockEmailQueue.add.mockClear();
+        const mail = service.secondStepResetOutcomeMail(
+          'own-sign-in@example.com',
+          'en',
+          step,
+        );
+
+        expect(mail).toMatchObject({
+          to: 'own-sign-in@example.com',
+          subject,
+          outsideRecipientQuota: true,
+          goesFirst: true,
+        });
+        expect(mail.html).toContain(`/${page}"`);
+        expect(mail.html).not.toContain('token=');
+        expect(mockEmailQueue.add).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['failed', 'givenUp'],
+      ['completed', 'left'],
+      ['unknown', 'unknown'],
+      ['waiting', 'waiting'],
+      ['active', 'waiting'],
+      ['delayed', 'waiting'],
+    ])('says where a queued email is: %s, so %s', async (state, said) => {
+      mockEmailQueue.getJob.mockResolvedValueOnce({
+        getState: async () => state,
+      });
+      await expect(service.queuedEmailState('the-job')).resolves.toBe(said);
+      expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
+    });
+
+    it('does not take an email the queue does not know as gone', async () => {
+      mockEmailQueue.getJob.mockResolvedValueOnce(undefined);
+      await expect(service.queuedEmailState('the-job')).resolves.toBe(
+        'unknown',
+      );
+    });
+
+    it('takes an email out of the queue, and says when it is not, for one that is leaving', async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      mockEmailQueue.getJob.mockResolvedValue({ remove });
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
+      expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
+      expect(remove).toHaveBeenCalledTimes(1);
+
+      remove.mockRejectedValue(new Error('locked'));
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(false);
+      mockEmailQueue.getJob.mockResolvedValue(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
+    });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
@@ -957,6 +1050,15 @@ describe('EmailService', () => {
       }).compile();
       const devService = module.get<EmailService>(EmailService);
 
+      // One that something is done after fails: skipped, it would count as gone.
+      await expect(
+        devService.deliverMail({
+          to: 'must@example.com',
+          subject: 'x',
+          html: 'y',
+          mustLeave: true,
+        }),
+      ).rejects.toThrow('Emails cannot leave');
       await expect(
         devService.deliverMail({
           to: 'x@example.com',

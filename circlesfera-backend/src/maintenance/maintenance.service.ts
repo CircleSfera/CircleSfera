@@ -11,6 +11,7 @@ import {
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
+  SENT_EMAIL_TASK_RETENTION_DAYS,
   SENT_POST_TASK_RETENTION_DAYS,
   SERVER_TASK_RUN_RETENTION_DAYS,
   SETTLED_PROMOTION_RETENTION_DAYS,
@@ -18,6 +19,10 @@ import {
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
   WAITLIST_RETENTION_MONTHS,
 } from '../common/constants/data-retention.constants.js';
+import {
+  QUEUE_NAMES,
+  SECOND_STEP_RESET_JOB_PREFIX,
+} from '../common/constants/queue-policy.constants.js';
 import {
   errorCode,
   refusedForGood,
@@ -722,6 +727,13 @@ export class MaintenanceService {
           }),
       ],
       [
+        'ended second step resets',
+        () =>
+          this.prisma.secondStepReset.deleteMany({
+            where: { endedAt: { lt: caseCutoff } },
+          }),
+      ],
+      [
         'staff audit log entries',
         () =>
           this.prisma.adminAuditLog.deleteMany({
@@ -795,6 +807,23 @@ export class MaintenanceService {
         () =>
           this.prisma.waitlist.deleteMany({
             where: { createdAt: { lt: monthsAgo(WAITLIST_RETENTION_MONTHS) } },
+          }),
+      ],
+      [
+        // How a second step reset ended, by email, on its way or given up:
+        // its row holds the address, and is of no more use.
+        'emails of ended second step resets',
+        () =>
+          this.prisma.outboxEvent.deleteMany({
+            where: {
+              status: { in: ['PUBLISHED', 'FAILED'] },
+              queueName: QUEUE_NAMES.EMAIL_PROCESSING,
+              options: {
+                path: ['jobId'],
+                string_starts_with: SECOND_STEP_RESET_JOB_PREFIX,
+              },
+              updatedAt: { lt: daysAgo(SENT_EMAIL_TASK_RETENTION_DAYS) },
+            },
           }),
       ],
       [

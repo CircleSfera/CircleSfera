@@ -55,6 +55,43 @@ describe('EmailTemplates', () => {
     expect(esMail.html).toContain('support@circlesfera.com');
   });
 
+  it('the emails of a second step reset say what happens, when, and how to stop it, in each language', () => {
+    // An hour of winter and one of summer, each as Madrid has it.
+    const winter = new Date('2027-01-05T10:30:00Z');
+    const summer = new Date('2027-07-05T10:30:00Z');
+    const url = 'https://circlesfera.com/link';
+    const [enMails, esMails] = [en, es].map((ctx) => ({
+      asked: EmailTemplates.secondStepReset(ctx, 'asked', url),
+      waiting: EmailTemplates.secondStepReset(ctx, 'waiting', url, winter),
+      done: EmailTemplates.secondStepReset(ctx, 'done', url),
+      notDone: EmailTemplates.secondStepReset(ctx, 'notDone', url),
+    }));
+    for (const mail of [enMails, esMails].flatMap((of) => Object.values(of))) {
+      expect(mail.html).toContain(`href="${url}"`);
+      expect(mail.html + mail.subject).not.toMatch(/\{\w+\}/);
+    }
+
+    expect(enMails.asked.html).toContain('confirm with your password');
+    expect(enMails.asked.html).toContain('72 hours later');
+    expect(enMails.asked.html).toContain('no password is needed');
+    expect(enMails.asked.html).toContain('expires in 24 hours');
+    expect(enMails.waiting.subject).toContain('5 January');
+    expect(enMails.waiting.html).toContain('11:30');
+    expect(enMails.waiting.html).toContain('(Madrid time)');
+    expect(enMails.waiting.html).toContain('reset your password');
+    expect(enMails.done.html).toContain('turn it on again');
+    expect(esMails.asked.html).toContain('confírmalo con tu contraseña');
+    expect(esMails.asked.html).toContain('72 horas después');
+    expect(esMails.waiting.subject).toContain('5 de enero');
+    expect(esMails.waiting.html).toContain('(hora de Madrid)');
+    expect(esMails.done.html).toContain('vuelve a activarla');
+    expect(enMails.notDone.html).toContain('write to support');
+    expect(esMails.notDone.html).toContain('escribe a soporte');
+    expect(
+      EmailTemplates.secondStepReset(es, 'waiting', url, summer).html,
+    ).toContain('12:30');
+  });
+
   it('the recovery code emails say what was done and what to do if it was not the person, in each language', () => {
     const resetUrl = 'https://circlesfera.com/forgot-password';
     const mails = [en, es].map((ctx) => ({

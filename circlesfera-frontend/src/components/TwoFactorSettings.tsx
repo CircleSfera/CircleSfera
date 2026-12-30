@@ -5,9 +5,10 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { useLeaveGuard, useUnloadGuard } from '../hooks/useLeaveGuard';
-import { authApi } from '../services/auth.service';
+import { authApi, type OpenTwoStepReset } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
+import { formatMoment } from '../utils/format';
 import { RecoveryCodesOnce } from './two-factor/RecoveryCodesOnce';
 import {
   type SecondStepCode,
@@ -16,6 +17,68 @@ import {
 import { Button } from './ui';
 
 const STATUS_KEY = ['twoFactorStatus'];
+
+/**
+ * That the second step is about to be taken off, as whoever lost the app and
+ * the codes asks support, and the button that stops it.
+ */
+function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  // Until the person confirms it, nothing is going to change.
+  const isWaiting = reset.state === 'WAITING';
+  const stop = useMutation({
+    mutationFn: () => authApi.stopTwoStepReset(),
+    onSuccess: () => {
+      toast.success(t('settings.security.2fa.reset.stopped'));
+    },
+    onError: (error) => {
+      toast.error(
+        apiErrorMessage(error, t, 'settings.security.2fa.reset.stop_error'),
+      );
+    },
+    // Also when it failed: it may have ended meanwhile.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
+  });
+
+  return (
+    <section
+      aria-labelledby="two-step-reset"
+      className="space-y-4 border-t border-white/5 pt-4"
+    >
+      <div className="space-y-1">
+        <h4
+          id="two-step-reset"
+          className="text-base font-semibold text-amber-400"
+        >
+          {t(
+            isWaiting
+              ? 'settings.security.2fa.reset.title'
+              : 'settings.security.2fa.reset.asked_title',
+          )}
+        </h4>
+        <p className="text-sm text-white/80">
+          {t(
+            isWaiting
+              ? 'settings.security.2fa.reset.waiting'
+              : 'settings.security.2fa.reset.unconfirmed',
+            { when: formatMoment(reset.until, i18n.language) },
+          )}
+        </p>
+      </div>
+      <Button
+        variant="primary"
+        type="button"
+        onClick={() => stop.mutate()}
+        isLoading={stop.isPending}
+        disabled={stop.isPending}
+        className="button-alone button-alone-wide"
+      >
+        {t('settings.security.2fa.reset.stop')}
+      </Button>
+    </section>
+  );
+}
 
 export function TwoFactorSettings() {
   const { t } = useTranslation();
@@ -164,6 +227,7 @@ export function TwoFactorSettings() {
         <RecoveryCodesOnce codes={newCodes} onSaved={() => setNewCodes(null)} />
       ) : is2FAEnabled ? (
         <>
+          {status.data?.reset && <OpenReset reset={status.data.reset} />}
           {open !== 'disable' && (
             <section
               aria-labelledby="recovery-codes"

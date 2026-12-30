@@ -217,11 +217,27 @@ export class UsersService {
               email: true,
               emailVerified: true,
               isTwoFactorEnabled: true,
+              passwordResetByEmailAt: true,
               createdAt: true,
               profiles: { select: { username: true } },
               // Only how many recovery codes are left.
               _count: {
                 select: { recoveryCodes: { where: { usedAt: null } } },
+              },
+              // That staff started to take its second step off, what they
+              // checked and wrote about it, and how it ended. Never the link.
+              secondStepResets: {
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  state: true,
+                  checks: true,
+                  note: true,
+                  createdAt: true,
+                  confirmedAt: true,
+                  endsAt: true,
+                  endedAt: true,
+                  endedBy: true,
+                },
               },
             },
           },
@@ -452,6 +468,8 @@ export class UsersService {
         emailVerified: signIn.emailVerified,
         twoFactorEnabled: signIn.isTwoFactorEnabled,
         recoveryCodesLeft: signIn._count.recoveryCodes,
+        twoFactorResets: signIn.secondStepResets,
+        lastResetByEmailAt: signIn.passwordResetByEmailAt,
         createdAt: signIn.createdAt,
         profiles: signIn.profiles.map((profile) => profile.username),
       })),
