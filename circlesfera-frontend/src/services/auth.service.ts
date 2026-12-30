@@ -34,8 +34,11 @@ export const authApi = {
   unsubscribeNewsletter: (token: string) =>
     apiClient.post('/newsletter/unsubscribe', { token }),
 
+  // `sent` is false when the email was already confirmed, so none is sent.
   resendVerification: () =>
-    apiClient.post<{ message: string }>('/auth/resend-verification'),
+    apiClient.post<{ message: string; sent: boolean }>(
+      '/auth/resend-verification',
+    ),
 
   requestReset: (email: string) =>
     apiClient.post('/auth/request-reset', { email }),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CONFIRMATION_LINK_DAYS } from '../auth/confirmation-link.js';
 import { AD_NEXT, type AdAfterAppeal } from '../notifications/notice-copy.js';
 import { EMAIL_COPY, escapeHtml, fill } from './email-copy.js';
 import { type EmailContext, EmailTemplates } from './email-templates.js';
@@ -25,6 +26,16 @@ describe('EmailTemplates', () => {
     expect(verifyEs.html).toContain('<html lang="es">');
     expect(verifyEs.html).toContain('Verificar email');
     expect(verifyEs.html).toContain('Todos los derechos reservados');
+  });
+
+  it('the email with the confirmation link says for how many days it works, in each language', () => {
+    const url = 'https://x/verify';
+    expect(EmailTemplates.verification(en, url).html).toContain(
+      `This link works for ${CONFIRMATION_LINK_DAYS} days`,
+    );
+    expect(EmailTemplates.verification(es, url).html).toContain(
+      `Este enlace sirve durante ${CONFIRMATION_LINK_DAYS} días`,
+    );
   });
 
   it('the staff set-up email says the link works once and for 24 hours, in each language', () => {

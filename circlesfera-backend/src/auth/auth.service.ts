@@ -14,6 +14,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -54,6 +55,7 @@ import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constant
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
+import { newConfirmationLink } from './confirmation-link.js';
 import type {
   ChangePasswordDto,
   LoginDto,
@@ -269,8 +271,7 @@ export class AuthService {
     assertNotLeakedPassword(dto.password);
     const hashedPassword = await hashPassword(dto.password);
 
-    // Generate high-entropy token
-    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const link = newConfirmationLink();
 
     // The account, its sign-in (which holds the credentials) and its first
     // Profile, signing in with that sign-in, are created together. Another
@@ -309,7 +310,7 @@ export class AuthService {
           userId: account.id,
           email,
           password: hashedPassword,
-          verificationToken,
+          ...link,
         },
         select: { id: true },
       });
@@ -339,7 +340,7 @@ export class AuthService {
     // Send verification email
     await this.emailService.sendVerificationEmail(
       user.email,
-      verificationToken,
+      link.verificationToken,
     );
 
     await this.deviceSignals.recordSignup(user.id, {
@@ -366,10 +367,18 @@ export class AuthService {
     // The token is looked for, and the verification written, on the sign-in.
     const signIn = await this.prisma.signIn.findUnique({
       where: { verificationToken: dto.token },
-      select: { id: true, userId: true, email: true },
+      select: {
+        id: true,
+        userId: true,
+        email: true,
+        verificationTokenExpires: true,
+      },
     });
 
-    if (!signIn) {
+    if (
+      !signIn?.verificationTokenExpires ||
+      signIn.verificationTokenExpires < new Date()
+    ) {
       throw AppException.BadRequest(
         ErrorCode.VERIFICATION_LINK_INVALID,
         'Invalid or expired verification token',
@@ -384,6 +393,7 @@ export class AuthService {
         data: {
           emailVerified: new Date(),
           verificationToken: null,
+          verificationTokenExpires: null,
         },
       });
       await tx.waitlist.deleteMany({ where: emailEquals(signIn.email) });
@@ -400,7 +410,7 @@ export class AuthService {
   async resendVerification(
     userId: string,
     signInId?: string,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; sent: boolean }> {
     // The sign-in of the session; the first of the account for a session
     // that names none.
     const user = await this.prisma.signIn.findFirst({
@@ -412,18 +422,26 @@ export class AuthService {
       throw new BadRequestException('User not found');
     }
     if (user.emailVerified) {
-      return { message: 'Email already verified' };
+      return { message: 'Email already verified', sent: false };
     }
-    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const link = newConfirmationLink();
     await this.prisma.signIn.update({
       where: { id: user.id },
-      data: { verificationToken },
+      data: link,
     });
-    await this.emailService.sendVerificationEmail(
-      user.email,
-      verificationToken,
-    );
-    return { message: 'Verification email sent' };
+    // Whoever asks for another waits for it: they are told when it could not
+    // go out, and ask again.
+    try {
+      await this.emailService.failingWhenUnqueued(() =>
+        this.emailService.sendVerificationEmail(
+          user.email,
+          link.verificationToken,
+        ),
+      );
+    } catch {
+      throw new ServiceUnavailableException('The email could not be sent');
+    }
+    return { message: 'Verification email sent', sent: true };
   }
 
   // Initiate a password reset by generating a token and emailing it.

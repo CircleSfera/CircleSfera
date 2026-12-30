@@ -156,6 +156,9 @@ model SignIn {
   password                String
   emailVerified           DateTime?
   verificationToken       String?   @unique
+  /// When the link that confirms the email stops working. A link without it
+  /// does not work.
+  verificationTokenExpires DateTime?
   resetToken              String?   @unique
   resetTokenExpires       DateTime?
   passwordResetRequiredAt DateTime?

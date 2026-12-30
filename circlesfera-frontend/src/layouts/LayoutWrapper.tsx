@@ -37,6 +37,7 @@ export default function LayoutWrapper({
     '/accounts/signup',
     '/accounts/emailsignup',
     '/onboarding',
+    '/verify-email',
   ];
 
   const shell = getContentShell(location.pathname);

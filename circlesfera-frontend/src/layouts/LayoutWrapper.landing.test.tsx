@@ -63,11 +63,11 @@ vi.mock('../components/common/GlobalKeyboardShortcuts', () => ({
   GlobalKeyboardShortcuts: () => null,
 }));
 
-function renderRoot() {
+function renderAt(path: string) {
   return renderWithProviders(
     <Routes>
       <Route
-        path="/"
+        path={path}
         element={
           <LayoutWrapper>
             <div data-testid="page">Page</div>
@@ -75,7 +75,7 @@ function renderRoot() {
         }
       />
     </Routes>,
-    { routerProps: { initialEntries: ['/'] } },
+    { routerProps: { initialEntries: [path] } },
   );
 }
 
@@ -91,15 +91,28 @@ describe('LayoutWrapper at the root address', () => {
   });
 
   it('adds no bottom padding under the landing of a visitor', () => {
-    renderRoot();
+    renderAt('/');
 
     expect(paddedWrapper()).not.toHaveClass('md:pb-8');
   });
 
   it('keeps the bottom padding of the home feed once signed in', () => {
     session.isAuthenticated = true;
-    renderRoot();
+    renderAt('/');
 
     expect(paddedWrapper()).toHaveClass('md:pb-8');
+    expect(screen.getByLabelText('Top navigation')).toBeInTheDocument();
+  });
+});
+
+describe('LayoutWrapper at the link that confirms an email', () => {
+  // The page asks for another link itself: the menu, and the notice that asks
+  // for the same thing, stay away.
+  it('shows the page alone to whoever is signed in', () => {
+    session.isAuthenticated = true;
+    renderAt('/verify-email');
+
+    expect(screen.getByTestId('page')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Top navigation')).not.toBeInTheDocument();
   });
 });

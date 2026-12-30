@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -10,6 +9,7 @@ import { emailEquals } from '../../common/utils/like-filter.util.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
+import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { hashPassword, passwordMatches } from '../password.util.js';
@@ -109,7 +109,7 @@ export class SignInsService {
 
     assertNotLeakedPassword(input.password);
     const password = await hashPassword(input.password);
-    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const link = newConfirmationLink();
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -118,7 +118,7 @@ export class SignInsService {
             userId: session.userId,
             email,
             password,
-            verificationToken,
+            ...link,
           },
           select: { id: true },
         });
@@ -141,7 +141,10 @@ export class SignInsService {
     await forgetCachedProfilesOf(this.prisma, this.cache, {
       userId: session.userId,
     });
-    await this.emailService.sendVerificationEmail(email, verificationToken);
+    await this.emailService.sendVerificationEmail(
+      email,
+      link.verificationToken,
+    );
 
     return this.list(session);
   }

@@ -9,6 +9,7 @@ const CREDENTIALS = [
   'password',
   'emailVerified',
   'verificationToken',
+  'verificationTokenExpires',
   'resetToken',
   'resetTokenExpires',
   'passwordResetRequiredAt',
