@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, PromotionStatus } from '@prisma/client';
 import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
-import { withPrimaryProfile } from '../../../../common/utils/user-profile-shape.util.js';
+import {
+  FIRST_PROFILE_ORDER,
+  withPrimaryProfile,
+} from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 @Injectable()
@@ -35,7 +38,7 @@ export class GetPromotionsQuery {
         orderBy: { createdAt: 'desc' },
         include: {
           user: {
-            include: { profiles: true },
+            include: { profiles: { orderBy: FIRST_PROFILE_ORDER } },
           },
         },
       }),

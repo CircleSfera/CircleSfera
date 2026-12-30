@@ -15,7 +15,10 @@ import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
-import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
+import {
+  FIRST_PROFILE_ORDER,
+  withPrimaryProfile,
+} from '../common/utils/user-profile-shape.util.js';
 import { EmailService } from '../email/email.service.js';
 import type { AdAfterAppeal } from '../notifications/notice-copy.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -370,6 +373,7 @@ export class AppealsService {
               email: true,
               isActive: true,
               profiles: {
+                orderBy: FIRST_PROFILE_ORDER,
                 select: {
                   username: true,
                   fullName: true,
@@ -822,7 +826,11 @@ export class AppealsService {
       where: { id: appeal.userId },
       select: {
         email: true,
-        profiles: { select: { username: true, fullName: true }, take: 1 },
+        profiles: {
+          orderBy: FIRST_PROFILE_ORDER,
+          select: { username: true, fullName: true },
+          take: 1,
+        },
       },
     });
     // Only a decision is emailed; moving an appeal back to pending is not.

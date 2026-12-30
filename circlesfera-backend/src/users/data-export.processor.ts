@@ -5,6 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ZipArchive } from 'archiver';
 import { type Job, UnrecoverableError } from 'bullmq';
+import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
 import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -164,7 +165,11 @@ export class DataExportProcessor extends WorkerHost {
         where: { id: userId },
         select: {
           email: true,
-          profiles: { take: 1, select: { fullName: true, username: true } },
+          profiles: {
+            orderBy: FIRST_PROFILE_ORDER,
+            take: 1,
+            select: { fullName: true, username: true },
+          },
         },
       });
 

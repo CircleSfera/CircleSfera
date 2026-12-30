@@ -21,6 +21,13 @@ export function toAdminUser(profile: ProfileSnippet | null | undefined) {
     : null;
 }
 
+// The first Profile of an account, the oldest: the one shown where the account
+// is shown as a whole. Without an order the database may give another each time.
+export const FIRST_PROFILE_ORDER = [
+  { createdAt: 'asc' as const },
+  { id: 'asc' as const },
+];
+
 // Primary Profile.id for a User — Notification and Report FKs need this, not User.id.
 export async function primaryProfileIdForUser(
   prisma: PrismaService,
@@ -29,12 +36,13 @@ export async function primaryProfileIdForUser(
   const profile = await prisma.profile.findFirst({
     where: { userId },
     select: { id: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: FIRST_PROFILE_ORDER,
   });
   return profile?.id;
 }
 
-// Maps User.profiles[0] onto user.profile for list/detail UIs.
+// Maps User.profiles[0] onto user.profile for list/detail UIs. The Profiles
+// are read in FIRST_PROFILE_ORDER.
 export function withPrimaryProfile<
   T extends { profiles?: ProfileSnippet[] | null },
 >(user: T) {

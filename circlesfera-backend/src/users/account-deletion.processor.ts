@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Prisma } from '@prisma/client';
 import { type Job, type Queue, UnrecoverableError } from 'bullmq';
+import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { getFinancialAuditRecords } from './data-retention.constants.js';
@@ -96,6 +97,7 @@ export class AccountDeletionProcessor extends WorkerHost {
         where: { id: userId },
         include: {
           profiles: {
+            orderBy: FIRST_PROFILE_ORDER,
             select: {
               id: true,
               avatar: true,

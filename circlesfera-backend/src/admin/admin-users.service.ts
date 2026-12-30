@@ -33,6 +33,7 @@ import {
   containsIgnoringCase,
   emailEquals,
 } from '../common/utils/like-filter.util.js';
+import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
 import { followProfileKind } from '../company-verification/company-retention.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -292,7 +293,10 @@ export class AdminUsersService {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
-          profiles: { include: { _count: { select: { posts: true } } } },
+          profiles: {
+            orderBy: FIRST_PROFILE_ORDER,
+            include: { _count: { select: { posts: true } } },
+          },
           linkedAdminIdentities: { where: { status: 'ACTIVE' } },
         },
       }),
@@ -374,6 +378,7 @@ export class AdminUsersService {
         data: { isActive: false, isRootBanned: true },
         include: {
           profiles: {
+            orderBy: FIRST_PROFILE_ORDER,
             select: { id: true, username: true, fullName: true, avatar: true },
           },
         },
@@ -470,7 +475,7 @@ export class AdminUsersService {
     if (data.verificationLevel || data.accountType) {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
-        include: { profiles: { take: 1 } },
+        include: { profiles: { orderBy: FIRST_PROFILE_ORDER, take: 1 } },
       });
       if (user?.profiles[0]) {
         const updateData: Prisma.ProfileUpdateInput = {};
@@ -789,6 +794,7 @@ export class AdminUsersService {
         signupIp: true,
         lastIp: true,
         profiles: {
+          orderBy: FIRST_PROFILE_ORDER,
           include: {
             posts: {
               orderBy: { createdAt: 'desc' },
@@ -961,6 +967,7 @@ export class AdminUsersService {
           botLabeledAt: true,
           isActive: true,
           profiles: {
+            orderBy: FIRST_PROFILE_ORDER,
             select: {
               username: true,
               fullName: true,
@@ -1215,6 +1222,7 @@ export class AdminUsersService {
       orderBy: { createdAt: 'desc' },
       include: {
         profiles: {
+          orderBy: FIRST_PROFILE_ORDER,
           include: {
             _count: { select: { posts: true } },
           },

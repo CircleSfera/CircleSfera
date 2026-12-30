@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { $Enums, Prisma } from '@prisma/client';
 import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import {
+  FIRST_PROFILE_ORDER,
   toAdminUser,
   withPrimaryProfile,
 } from '../../../../common/utils/user-profile-shape.util.js';
@@ -208,7 +209,10 @@ export class GetContentQuery {
           user: {
             select: {
               email: true,
-              profiles: { select: { username: true } },
+              profiles: {
+                orderBy: FIRST_PROFILE_ORDER,
+                select: { username: true },
+              },
             },
           },
         },
