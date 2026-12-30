@@ -231,6 +231,7 @@ describe('AuthService', () => {
   const mockEmailService = {
     sendVerificationEmail: vi.fn(),
     sendPasswordResetEmail: vi.fn(),
+    failingWhenUnqueued: vi.fn((act: () => Promise<unknown>) => act()),
   };
 
   const mockUsersQueue = {
@@ -2303,6 +2304,21 @@ describe('AuthService', () => {
         }),
       );
       expect(mockEmailService.sendVerificationEmail).toHaveBeenCalled();
+    });
+
+    it('says that it could not be sent when the email is not queued', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'u-unverified',
+        email: 'unv@example.com',
+        emailVerified: null,
+      });
+      // Only a caller that asks to know is told.
+      mockEmailService.failingWhenUnqueued.mockRejectedValueOnce(
+        new Error('no queue'),
+      );
+      await expect(
+        service.resendVerification('u-unverified'),
+      ).rejects.toMatchObject({ status: 503 });
     });
   });
 

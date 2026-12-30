@@ -14,6 +14,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -428,10 +429,18 @@ export class AuthService {
       where: { id: user.id },
       data: link,
     });
-    await this.emailService.sendVerificationEmail(
-      user.email,
-      link.verificationToken,
-    );
+    // Whoever asks for another waits for it: they are told when it could not
+    // go out, and ask again.
+    try {
+      await this.emailService.failingWhenUnqueued(() =>
+        this.emailService.sendVerificationEmail(
+          user.email,
+          link.verificationToken,
+        ),
+      );
+    } catch {
+      throw new ServiceUnavailableException('The email could not be sent');
+    }
     return { message: 'Verification email sent', sent: true };
   }
 
