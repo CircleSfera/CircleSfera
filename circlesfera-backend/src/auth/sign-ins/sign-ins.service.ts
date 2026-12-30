@@ -2,7 +2,6 @@ import { ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
-import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { isEmailTaken, normalizeEmail } from '../../common/utils/email.util.js';
 import { emailEquals } from '../../common/utils/like-filter.util.js';
@@ -11,21 +10,13 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
-import { PasskeyService } from '../passkey/passkey.service.js';
-import { hashPassword, passwordMatches } from '../password.util.js';
+import { hashPassword } from '../password.util.js';
 import { SignInNotices } from '../sign-in-notices.js';
-
-/** Who asks: the account and the sign-in of the session. */
-export interface SignInSession {
-  userId: string;
-  signInId?: string;
-}
-
-/** The proof that goes with creating or removing a way to sign in. */
-export interface SignInProof {
-  currentPassword?: string;
-  passkeyAssertion?: Record<string, unknown>;
-}
+import {
+  type SignInProof,
+  SignInProofs,
+  type SignInSession,
+} from './sign-in-proofs.js';
 
 // How many new sign-ins one person may create.
 export const NEW_SIGN_INS_PER_HOUR = 1;
@@ -41,7 +32,7 @@ export class SignInsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EmailService) private readonly emailService: EmailService,
-    @Inject(PasskeyService) private readonly passkeys: PasskeyService,
+    @Inject(SignInProofs) private readonly proofs: SignInProofs,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {}
@@ -87,7 +78,7 @@ export class SignInsService {
     input: { profileId: string; email: string; password: string },
     proof: SignInProof,
   ) {
-    await this.assertProof(session, proof);
+    await this.proofs.assert(session, proof);
 
     const profile = await this.prisma.profile.findFirst({
       where: { id: input.profileId, userId: session.userId },
@@ -172,7 +163,7 @@ export class SignInsService {
     input: { profileId: string; signInId: string },
     proof: SignInProof,
   ) {
-    await this.assertProof(session, proof);
+    await this.proofs.assert(session, proof);
 
     const [profile, target] = await Promise.all([
       this.prisma.profile.findFirst({
@@ -231,37 +222,6 @@ export class SignInsService {
     });
 
     return this.list(session);
-  }
-
-  // A session alone is not enough to create or remove a way to sign in.
-  private async assertProof(session: SignInSession, proof: SignInProof) {
-    if (!proof.currentPassword && !proof.passkeyAssertion) {
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
-    }
-    const signIn = await this.prisma.signIn.findFirst({
-      where: {
-        userId: session.userId,
-        ...(session.signInId && { id: session.signInId }),
-      },
-      orderBy: FIRST_SIGN_IN_ORDER,
-      select: { id: true, email: true, password: true },
-    });
-    if (!signIn) {
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
-    }
-
-    const proven = proof.currentPassword
-      ? await passwordMatches(signIn.password, proof.currentPassword)
-      : await this.passkeys.provesSignIn(
-          { userId: session.userId, signInId: signIn.id, email: signIn.email },
-          proof.passkeyAssertion,
-        );
-    if (!proven) {
-      // Not 401: the session is fine, it is the proof that is not. Not 403
-      // either: the app answers a 403 by renewing its write token and
-      // sending the request again, which would try the wrong proof twice.
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
-    }
   }
 
   // The answer never says whose the address is. Held in any case is held:

@@ -535,6 +535,11 @@ export class AuthService {
       });
       // The second step is not taken off by whoever knew the old password.
       await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+      // Nor is a passkey they had begun to add stored after this.
+      await tx.passkeyChallenge.deleteMany({ where: { signInId: signIn.id } });
+      if (dto.removePasskeys) {
+        await tx.passkey.deleteMany({ where: { signInId: signIn.id } });
+      }
     });
 
     // Revoke the sessions of this sign-in to prevent hijack persistence. A
@@ -1028,6 +1033,10 @@ export class AuthService {
         if (count === 0) return false;
         // The second step is not taken off by whoever knew the old password.
         await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+        // Nor is a passkey they had begun to add stored after this.
+        await tx.passkeyChallenge.deleteMany({
+          where: { signInId: signIn.id },
+        });
         // The sessions of this sign-in but the one that asks. A stored token
         // that names no sign-in is closed too, never spared.
         await deleteRefreshTokens(

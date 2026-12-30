@@ -1,0 +1,127 @@
+import * as argon2 from 'argon2';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeRedis } from '../../common/testing/fake-redis.js';
+import {
+  PASSWORD_CHANGE_TRIES_PER_WINDOW,
+  PasswordChangeLimit,
+} from '../password-change-limit.js';
+import { SignInProofs } from './sign-in-proofs.js';
+
+const PASSWORD = 'Current-Password-1';
+
+describe('SignInProofs', () => {
+  const prisma = { signIn: { findFirst: vi.fn() } };
+  const passkeys = { provesSignIn: vi.fn() };
+  const session = { userId: 'u-1', signInId: 's-1' };
+  let password: string;
+  let redis: FakeRedis;
+  let proofs: SignInProofs;
+
+  const outcome = (proof: object) =>
+    proofs.assert(session, proof).then(
+      () => 'proven',
+      (error: { status?: number; errorCode?: string }) =>
+        `${error.status} ${error.errorCode}`,
+    );
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    // A light hash: what one check costs is not what these tests are about.
+    password ??= await argon2.hash(PASSWORD, {
+      memoryCost: 1024,
+      timeCost: 2,
+      parallelism: 1,
+    });
+    prisma.signIn.findFirst.mockResolvedValue({
+      id: 's-1',
+      email: 'main@example.com',
+      password,
+      passwordResetRequiredAt: null,
+    });
+    redis = new FakeRedis();
+    proofs = new SignInProofs(
+      prisma as never,
+      passkeys as never,
+      new PasswordChangeLimit(redis as never),
+    );
+  });
+
+  it.each([{}, { currentPassword: '' }])(
+    'refuses a session alone, before anything is looked at',
+    async (proof) => {
+      expect(await outcome(proof)).toBe('400 SIGN_IN_PROOF_REQUIRED');
+      expect(prisma.signIn.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts the password of the sign-in of the session, looked for inside its account', async () => {
+    expect(await outcome({ currentPassword: PASSWORD })).toBe('proven');
+    expect(prisma.signIn.findFirst.mock.calls[0][0].where).toEqual({
+      userId: 'u-1',
+      id: 's-1',
+    });
+  });
+
+  it('refuses a wrong password with 400: not 401, which reads as an expired session, nor 403, which the app sends again', async () => {
+    expect(await outcome({ currentPassword: 'wrong' })).toBe(
+      '400 SIGN_IN_PROOF_INVALID',
+    );
+  });
+
+  it('checks no more passwords after a few wrong ones, not even the right one, and still takes a passkey', async () => {
+    for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
+      await outcome({ currentPassword: 'wrong' });
+    }
+    passkeys.provesSignIn.mockResolvedValue(true);
+
+    expect(await outcome({ currentPassword: PASSWORD })).toBe(
+      '429 PASSWORD_TRIES_SPENT',
+    );
+    expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
+      'proven',
+    );
+  });
+
+  it('gives the tries back with the right password', async () => {
+    await outcome({ currentPassword: 'wrong' });
+    await outcome({ currentPassword: PASSWORD });
+
+    expect(redis.keys()).toEqual([]);
+  });
+
+  it('takes no password that has to be reset, right or not', async () => {
+    prisma.signIn.findFirst.mockResolvedValue({
+      id: 's-1',
+      email: 'main@example.com',
+      password,
+      passwordResetRequiredAt: new Date(),
+    });
+
+    expect(await outcome({ currentPassword: PASSWORD })).toBe(
+      '409 PASSWORD_RESET_REQUIRED',
+    );
+  });
+
+  it('accepts a passkey of the sign-in of the session, and refuses one that does not prove it', async () => {
+    const assertion = { id: 'cred-1' };
+    passkeys.provesSignIn.mockResolvedValueOnce(true);
+    expect(await outcome({ passkeyAssertion: assertion })).toBe('proven');
+    expect(passkeys.provesSignIn).toHaveBeenCalledWith(
+      { userId: 'u-1', signInId: 's-1', email: 'main@example.com' },
+      assertion,
+    );
+
+    passkeys.provesSignIn.mockResolvedValueOnce(false);
+    expect(await outcome({ passkeyAssertion: assertion })).toBe(
+      '400 SIGN_IN_PROOF_INVALID',
+    );
+  });
+
+  it('refuses when the session has no sign-in', async () => {
+    prisma.signIn.findFirst.mockResolvedValue(null);
+
+    expect(await outcome({ currentPassword: PASSWORD })).toBe(
+      '400 SIGN_IN_PROOF_INVALID',
+    );
+  });
+});

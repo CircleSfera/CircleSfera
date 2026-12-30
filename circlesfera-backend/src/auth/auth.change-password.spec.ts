@@ -84,6 +84,7 @@ describe('AuthService.changePassword', () => {
   const tx = {
     signIn: { updateMany: vi.fn() },
     secondStepReset: { updateMany: vi.fn() },
+    passkeyChallenge: { deleteMany: vi.fn() },
     refreshToken: tokenStore(),
     $queryRaw: vi.fn().mockResolvedValue([]),
   };

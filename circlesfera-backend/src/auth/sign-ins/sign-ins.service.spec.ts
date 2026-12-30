@@ -1,6 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import * as argon2 from 'argon2';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppException } from '../../common/errors/app.exception.js';
 import {
   NEW_SIGN_INS_PER_DAY,
   NEW_SIGN_INS_PER_HOUR,
@@ -25,7 +26,7 @@ describe('SignInsService', () => {
     ),
   };
   const email = { sendVerificationEmail: vi.fn() };
-  const passkeys = { provesSignIn: vi.fn() };
+  const proofs = { assert: vi.fn() };
   const counters = new Map<string, number>();
   const cache = {
     get: vi.fn(async (key: string) => counters.get(key)),
@@ -38,7 +39,7 @@ describe('SignInsService', () => {
   const service = new SignInsService(
     prisma as never,
     email as never,
-    passkeys as never,
+    proofs as never,
     cache as never,
     notices as never,
   );
@@ -151,58 +152,32 @@ describe('SignInsService', () => {
   });
 
   describe('proof of who asks', () => {
-    it('refuses without a password or a passkey, before anything is looked at', async () => {
-      expect(await codeOf(service.giveOwn(session, own, {}))).toBe(
-        `400 ${ErrorCode.SIGN_IN_PROOF_REQUIRED}`,
-      );
-      expect(prisma.profile.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('refuses a wrong password with 400: not 401, which reads as an expired session, nor 403, which the app sends again', async () => {
-      expect(
-        await codeOf(
-          service.giveOwn(session, own, { currentPassword: 'wrong' }),
-        ),
-      ).toBe(`400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`);
-      expect(tx.signIn.create).not.toHaveBeenCalled();
-    });
-
-    it('checks the password of the sign-in of the session, inside its account', async () => {
-      await service.giveOwn(session, own, proof);
-
-      expect(prisma.signIn.findFirst.mock.calls[0][0].where).toEqual({
-        userId: 'u-1',
-        id: 's-shared',
-      });
-    });
-
-    it('accepts a passkey of the sign-in of the session, and refuses one that does not prove it', async () => {
-      const assertion = { id: 'cred-1' };
-      passkeys.provesSignIn.mockResolvedValueOnce(true);
-      await service.giveOwn(session, own, { passkeyAssertion: assertion });
-      expect(passkeys.provesSignIn).toHaveBeenCalledWith(
-        { userId: 'u-1', signInId: 's-shared', email: 'main@example.com' },
-        assertion,
-      );
-
-      passkeys.provesSignIn.mockResolvedValueOnce(false);
-      expect(
-        await codeOf(
+    it.each([
+      ['own', () => service.giveOwn(session, own, proof)],
+      [
+        'shared',
+        () =>
           service.share(
             session,
             { profileId: 'p-2', signInId: 's-other' },
-            { passkeyAssertion: assertion },
+            proof,
           ),
-        ),
-      ).toBe(`400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`);
-    });
+      ],
+    ])(
+      'is asked before anything is looked at, for a sign-in that is %s',
+      async (_, change) => {
+        proofs.assert.mockRejectedValueOnce(
+          AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
+        );
 
-    it('refuses when the session has no sign-in', async () => {
-      prisma.signIn.findFirst.mockResolvedValue(null);
-      expect(await codeOf(service.giveOwn(session, own, proof))).toBe(
-        `400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`,
-      );
-    });
+        expect(await codeOf(change())).toBe(
+          `400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`,
+        );
+        expect(proofs.assert).toHaveBeenCalledWith(session, proof);
+        expect(prisma.profile.findFirst).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('giving a Profile its own sign-in', () => {
@@ -429,10 +404,7 @@ describe('SignInsService', () => {
     });
 
     it('looks for the sign-in chosen inside the account: one of someone else is not found', async () => {
-      // The first read is the proof; the second is the sign-in chosen.
-      prisma.signIn.findFirst
-        .mockImplementationOnce(async () => sessionSignIn)
-        .mockImplementationOnce(async () => null);
+      prisma.signIn.findFirst.mockResolvedValueOnce(null);
 
       expect(
         await codeOf(
@@ -443,7 +415,7 @@ describe('SignInsService', () => {
           ),
         ),
       ).toBe(`404 ${ErrorCode.SIGN_IN_NOT_FOUND}`);
-      expect(prisma.signIn.findFirst.mock.calls[1][0].where).toEqual({
+      expect(prisma.signIn.findFirst.mock.calls[0][0].where).toEqual({
         id: 's-of-another',
         userId: 'u-1',
       });

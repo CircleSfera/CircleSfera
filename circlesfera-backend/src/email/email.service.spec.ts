@@ -354,7 +354,7 @@ describe('EmailService', () => {
             'passkeyAdded',
           ),
         'A passkey was added to your CircleSfera account',
-        'A new password does not remove the passkey',
+        'tick “Also remove the passkeys of this email”',
       ],
     ])(
       'queues the notice of %s as that of a changed password',

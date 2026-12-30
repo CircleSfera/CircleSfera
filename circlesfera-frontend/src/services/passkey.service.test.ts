@@ -14,7 +14,7 @@ describe('passkeyApi', () => {
   it('calls the passkey endpoints with the browser responses', async () => {
     const response = { id: 'cred' };
 
-    await passkeyApi.getRegistrationOptions();
+    await passkeyApi.getRegistrationOptions({ currentPassword: 'secret' });
     await passkeyApi.verifyRegistration(response);
     await passkeyApi.getLoginOptions();
     await passkeyApi.verifyLogin(response);
@@ -24,6 +24,7 @@ describe('passkeyApi', () => {
     expect(apiClient.post).toHaveBeenNthCalledWith(
       1,
       'auth/passkey/register-options',
+      { currentPassword: 'secret' },
     );
     expect(apiClient.post).toHaveBeenNthCalledWith(
       2,
@@ -47,13 +48,14 @@ describe('passkeyApi', () => {
     );
   });
 
-  it('removes a passkey only with a fresh passkey confirmation', async () => {
-    const assertion = { id: 'assertion' };
-
-    await passkeyApi.deletePasskey('pk 1', assertion);
+  it.each([
+    { currentPassword: 'secret' },
+    { passkeyAssertion: { id: 'assertion' } },
+  ])('sends who it is with the passkey to remove', async (proof) => {
+    await passkeyApi.deletePasskey('pk 1', proof);
 
     expect(apiClient.delete).toHaveBeenCalledWith('auth/passkey/pk 1', {
-      data: { authenticationResponse: assertion },
+      data: proof,
     });
   });
 });

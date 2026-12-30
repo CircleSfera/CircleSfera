@@ -730,6 +730,16 @@
       "empty": "You don't have any passkeys yet.",
       "register_error": "Could not register the passkey.",
       "remove_error": "Could not remove the passkey. Confirm with your fingerprint, face or PIN and try again.",
+      "remove_failed": "The passkey could not be removed. Try again.",
+      "proof": {
+        "add_title": "Add a passkey",
+        "add_text": "Enter your password to confirm it is you. Your device will then ask you to create the passkey.",
+        "add_confirm": "Continue",
+        "remove_title": "Remove this passkey?",
+        "remove_text": "Nobody will be able to sign in with it again. Enter your password to confirm it is you.",
+        "remove_confirm": "Remove",
+        "use_passkey": "Confirm with a passkey"
+      },
       "load_error": "Your passkeys could not be loaded. Reload the page and try again.",
       "biometric_available": "Biometrics available",
       "created_on": "Created {{date}}",
@@ -1281,6 +1291,8 @@
       "subtitle": "Create a new password for your CircleSfera account.",
       "new_password": "New Password",
       "confirm_password": "Confirm Password",
+      "remove_passkeys": "Also remove the passkeys of this email",
+      "remove_passkeys_hint": "Tick it if you think someone else came into your account. You can add yours again.",
       "submit_loading": "Updating...",
       "submit": "Change Password",
       "cancel": "Cancel and back to login"

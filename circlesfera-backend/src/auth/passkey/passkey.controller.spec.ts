@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
@@ -9,6 +10,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { AppException } from '../../common/errors/app.exception.js';
 import {
   BEARER,
   createControllerApp,
@@ -16,6 +18,8 @@ import {
 } from '../../common/testing/http-controller.js';
 import { AuthService } from '../auth.service.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { SignInProofs } from '../sign-ins/sign-in-proofs.js';
+import { codeTriesPerMinute } from '../two-factor/two-factor.controller.js';
 import {
   PasskeyController,
   passkeySignInPerMinute,
@@ -61,6 +65,7 @@ describe('PasskeyController', () => {
   const mockAuth = {
     loginById: vi.fn(),
   };
+  const mockProofs = { assert: vi.fn() };
 
   beforeAll(async () => {
     app = await createControllerApp({
@@ -68,6 +73,7 @@ describe('PasskeyController', () => {
       providers: [
         { provide: PasskeyService, useValue: mockPasskey },
         { provide: AuthService, useValue: mockAuth },
+        { provide: SignInProofs, useValue: mockProofs },
       ],
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
@@ -99,6 +105,7 @@ describe('PasskeyController', () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/passkey/register-options')
       .set(BEARER)
+      .send({ currentPassword: 'the-password' })
       .expect(201);
 
     // Both act on the sign-in of the session.
@@ -242,31 +249,64 @@ describe('PasskeyController', () => {
     });
   });
 
-  it('deletes a passkey as the caller userId with the step-up assertion', async () => {
+  it('deletes a passkey as the caller userId', async () => {
     mockPasskey.deletePasskey.mockResolvedValue({ ok: true });
 
     await request(app.getHttpServer())
       .delete('/api/v1/auth/passkey/pk-1')
       .set(BEARER)
-      .send({ authenticationResponse: { id: 'cred-1' } })
+      .send({ passkeyAssertion: { id: 'cred-1' } })
       .expect(200);
 
     expect(mockPasskey.deletePasskey).toHaveBeenCalledWith(
       TEST_USER.userId,
       'pk-1',
-      { id: 'cred-1' },
       TEST_USER.signInId,
     );
   });
 
-  it('rejects a passkey deletion without a step-up assertion', async () => {
-    await request(app.getHttpServer())
-      .delete('/api/v1/auth/passkey/pk-1')
-      .set(BEARER)
-      .expect(400);
+  it.each([
+    ['add', 'post', 'register-options', 'generateRegistrationOptions'],
+    ['remove', 'delete', 'pk-1', 'deletePasskey'],
+  ] as const)(
+    'does nothing to %s a passkey until the person of the session is proven',
+    async (_, verb, path, action) => {
+      const proof = {
+        currentPassword: 'the-password',
+        passkeyAssertion: { id: 'cred-1' },
+      };
+      mockProofs.assert.mockRejectedValueOnce(
+        AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
+      );
 
-    expect(mockPasskey.deletePasskey).not.toHaveBeenCalled();
-  });
+      await request(app.getHttpServer())
+        [verb](`/api/v1/auth/passkey/${path}`)
+        .set(BEARER)
+        .send(proof)
+        .expect(400);
+
+      expect(mockProofs.assert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: TEST_USER.userId,
+          signInId: TEST_USER.signInId,
+        }),
+        proof,
+      );
+      expect(mockPasskey[action]).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['generateRegistrationOptions', 'deletePasskey'] as const)(
+    'limits the proofs of %s per IP a minute',
+    (handler) => {
+      const method = PasskeyController.prototype[handler];
+
+      expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(
+        codeTriesPerMinute(),
+      );
+      expect(Reflect.getMetadata('THROTTLER:TTLshort', method)).toBe(60_000);
+    },
+  );
 
   it('issues step-up options for the signed-in user', async () => {
     mockPasskey.generateStepUpOptions.mockResolvedValue({ challenge: 'c' });

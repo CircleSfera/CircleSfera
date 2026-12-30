@@ -20,6 +20,16 @@ describe('signInError', () => {
     });
   });
 
+  it.each(['PASSWORD_TRIES_SPENT', 'PASSWORD_RESET_REQUIRED'])(
+    'puts %s next to the password, as it is said everywhere',
+    (code) => {
+      expect(signInError(refused(code), t)).toEqual({
+        field: 'currentPassword',
+        message: `errors.codes.${code}`,
+      });
+    },
+  );
+
   it.each([
     ['a code it does not know', refused('SOMETHING_ELSE')],
     ['no code', refused()],

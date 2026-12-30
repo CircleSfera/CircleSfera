@@ -40,7 +40,9 @@ describe('Passkey registration (e2e)', () => {
       .set('Cookie', cookies)
       .set('x-csrf-token', csrfToken);
   const registerOptions = async (): Promise<string> => {
-    const res = await post('register-options').expect(201);
+    const res = await post('register-options')
+      .send({ currentPassword: account.password })
+      .expect(201);
     return res.body.challenge as string;
   };
   const passkeysOfTheSignIn = () =>

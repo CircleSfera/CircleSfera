@@ -16,6 +16,7 @@ export default function ResetPassword() {
   const [searchParams] = useSearchParams();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [removePasskeys, setRemovePasskeys] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -38,7 +39,7 @@ export default function ResetPassword() {
     setError('');
 
     try {
-      await authApi.resetPassword({ token, newPassword });
+      await authApi.resetPassword({ token, newPassword, removePasskeys });
       setSuccess(true);
       setTimeout(() => navigate('/accounts/login'), 3000);
     } catch (err: unknown) {
@@ -137,6 +138,22 @@ export default function ResetPassword() {
                 autoComplete="new-password"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="flex min-h-11 items-center gap-3 text-sm text-white">
+              <input
+                type="checkbox"
+                checked={removePasskeys}
+                onChange={(e) => setRemovePasskeys(e.target.checked)}
+                aria-describedby="removePasskeysHint"
+                className="h-5 w-5 shrink-0 accent-brand-primary"
+              />
+              {t('auth.reset_password.remove_passkeys')}
+            </label>
+            <p id="removePasskeysHint" className="pl-8 text-xs text-white/60">
+              {t('auth.reset_password.remove_passkeys_hint')}
+            </p>
           </div>
 
           {error && (

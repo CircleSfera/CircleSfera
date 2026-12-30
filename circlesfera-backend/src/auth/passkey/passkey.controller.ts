@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Req,
@@ -27,9 +28,11 @@ import {
   type CurrentUserData,
 } from '../decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { SignInProofDto } from '../sign-ins/dto/sign-in-proof.dto.js';
+import { SignInProofs } from '../sign-ins/sign-in-proofs.js';
+import { codeTriesPerMinute } from '../two-factor/two-factor.controller.js';
 import {
   AuthenticatePasskeyDto,
-  DeletePasskeyDto,
   GetPasskeyOptionsDto,
   RegisterPasskeyDto,
 } from './dto/passkey.dto.js';
@@ -63,12 +66,17 @@ const PASSKEY_SIGN_IN_THROTTLE = {
   short: { limit: passkeySignInPerMinute(), ttl: 60_000 },
 };
 
+// How many proofs one address may send a minute; those of one sign-in with a
+// wrong password are counted apart, whatever the address.
+const PROOF_THROTTLE = { short: { limit: codeTriesPerMinute(), ttl: 60_000 } };
+
 // REST controller for FIDO2/WebAuthn passkey registration and authentication.
 @Controller('auth/passkey')
 export class PasskeyController {
   constructor(
     private readonly passkeyService: PasskeyService,
     private readonly authService: AuthService,
+    @Inject(SignInProofs) private readonly proofs: SignInProofs,
   ) {}
 
   // List all registered passkeys for the current user.
@@ -79,11 +87,17 @@ export class PasskeyController {
     return this.passkeyService.getUserPasskeys(user.userId, user.signInId);
   }
 
-  // Generate WebAuthn registration options (requires auth).
+  // Generate WebAuthn registration options (requires auth, and the password
+  // or a passkey of the sign-in: without these options none can be added).
   @UseGuards(JwtAuthGuard)
   @Post('register-options')
+  @Throttle(PROOF_THROTTLE)
   @ApiResponse({ status: 201, type: Object })
-  async generateRegistrationOptions(@CurrentUser() user: CurrentUserData) {
+  async generateRegistrationOptions(
+    @CurrentUser() user: CurrentUserData,
+    @Body() proof: SignInProofDto,
+  ) {
+    await this.proofs.assert(user, proof);
     return this.passkeyService.generateRegistrationOptions(
       user.userId,
       undefined,
@@ -165,19 +179,21 @@ export class PasskeyController {
     );
   }
 
-  // Delete a registered passkey (requires auth and a fresh step-up assertion).
+  // Delete a registered passkey (requires auth, and the password or a passkey
+  // of the sign-in: whoever has no passkey at hand can remove one too).
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
+  @Throttle(PROOF_THROTTLE)
   @ApiResponse({ status: 200 })
   async deletePasskey(
     @CurrentUser() user: CurrentUserData,
     @Param('id') passkeyId: string,
-    @Body() body: DeletePasskeyDto,
+    @Body() proof: SignInProofDto,
   ) {
+    await this.proofs.assert(user, proof);
     return this.passkeyService.deletePasskey(
       user.userId,
       passkeyId,
-      body.authenticationResponse,
       user.signInId,
     );
   }

@@ -713,21 +713,13 @@ export class PasskeyService {
     return signIn.id;
   }
 
-  // Delete a passkey by its ID (only if it belongs to the user). Requires a
-  // fresh passkey assertion with user verification from the same user, so a
-  // stolen session alone cannot remove credentials.
-  async deletePasskey(
-    userId: string,
-    passkeyId: string,
-    authenticationResponse: unknown,
-    signInId?: string,
-  ) {
+  // Delete a passkey by its ID, only one of the sign-in of the session. Who
+  // is at that session was proven before, with its password or a passkey.
+  async deletePasskey(userId: string, passkeyId: string, signInId?: string) {
     const owned = await this.prisma.passkey.findUnique({
       where: { id: passkeyId },
     });
 
-    // Only a passkey of the sign-in of the session, confirmed with that
-    // same sign-in.
     const signIn = await this.sessionSignInOf(userId, signInId);
     if (
       !owned ||
@@ -738,22 +730,6 @@ export class PasskeyService {
       throw passkeyNotFound();
     }
 
-    const stepUp = await this.verifyAuthentication(
-      { signInId: signIn.id },
-      authenticationResponse,
-    );
-    if (
-      !stepUp.verified ||
-      stepUp.userId !== userId ||
-      stepUp.userVerified !== true
-    ) {
-      throw AppException.Unauthorized(
-        ErrorCode.PASSKEY_REFUSED,
-        'Confirm with your passkey (biometric or PIN) to remove a passkey',
-      );
-    }
-
-    await this.keepSecondStep(signIn.id);
     return this.removePasskey(userId, passkeyId);
   }
 
@@ -773,6 +749,7 @@ export class PasskeyService {
       throw passkeyNotFound();
     }
 
-    return { deleted: true };
+    // The name the passkey was kept under, for the device to stop offering it.
+    return { deleted: true, rpId: this.rpID };
   }
 }

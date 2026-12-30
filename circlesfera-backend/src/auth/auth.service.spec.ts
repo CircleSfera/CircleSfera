@@ -194,6 +194,8 @@ describe('AuthService', () => {
     secondStepReset: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    passkey: { deleteMany: vi.fn() },
+    passkeyChallenge: { deleteMany: vi.fn() },
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
     // Signing up locks the username it takes.
@@ -1767,6 +1769,32 @@ describe('AuthService', () => {
         stopped('sign-in-1', 'PASSWORD'),
       );
     });
+
+    it.each([
+      [true, 1],
+      [false, 0],
+      [undefined, 0],
+    ])(
+      'removes the passkeys of that sign-in only when asked (%s), and always what was begun to add one',
+      async (removePasskeys, times) => {
+        mockPrismaService.passkey.deleteMany.mockClear();
+        mockPrismaService.passkeyChallenge.deleteMany.mockClear();
+
+        await service.resetPassword({
+          token: 'token',
+          newPassword: 'newPassword123',
+          removePasskeys,
+        });
+
+        const ofTheSignIn = [{ where: { signInId: 'sign-in-1' } }];
+        expect(mockPrismaService.passkey.deleteMany.mock.calls).toEqual(
+          Array.from({ length: times }, () => ofTheSignIn),
+        );
+        expect(
+          mockPrismaService.passkeyChallenge.deleteMany.mock.calls,
+        ).toEqual([ofTheSignIn]);
+      },
+    );
   });
 
   describe('refreshToken', () => {

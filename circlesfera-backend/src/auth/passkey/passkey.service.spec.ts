@@ -1687,14 +1687,12 @@ describe('PasskeyService', () => {
   });
 
   describe('deletePasskey', () => {
-    const assertion = { id: 'cred-1' };
-
     it('says a passkey that does not exist is not found', async () => {
       mockPrismaService.passkey.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.deletePasskey('user-1', 'pk-999', assertion),
-      ).rejects.toThrow(passkeyNotFound);
+      await expect(service.deletePasskey('user-1', 'pk-999')).rejects.toThrow(
+        passkeyNotFound,
+      );
     });
 
     it('answers the passkey of another account as one that does not exist', async () => {
@@ -1703,9 +1701,9 @@ describe('PasskeyService', () => {
         userId: 'user-other',
       });
 
-      await expect(
-        service.deletePasskey('user-1', 'pk-1', assertion),
-      ).rejects.toThrow(passkeyNotFound);
+      await expect(service.deletePasskey('user-1', 'pk-1')).rejects.toThrow(
+        passkeyNotFound,
+      );
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -1719,48 +1717,14 @@ describe('PasskeyService', () => {
         id: 'sign-in-1',
         email: 'me@example.com',
       });
-      const verify = vi.spyOn(service, 'verifyAuthentication');
 
       await expect(
-        service.deletePasskey('user-1', 'pk-1', assertion, 'sign-in-1'),
+        service.deletePasskey('user-1', 'pk-1', 'sign-in-1'),
       ).rejects.toThrow(passkeyNotFound);
-      expect(verify).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
-      verify.mockRestore();
     });
 
-    it('refuses to delete without a verified step-up from the same user', async () => {
-      mockPrismaService.passkey.findUnique.mockResolvedValue({
-        id: 'pk-1',
-        userId: 'user-1',
-        signInId: 'sign-in-1',
-      });
-      mockPrismaService.signIn.findFirst.mockResolvedValue({
-        id: 'sign-in-1',
-        email: 'me@example.com',
-      });
-      const verify = vi.spyOn(service, 'verifyAuthentication');
-
-      for (const result of [
-        { verified: false },
-        { verified: true, userId: 'user-other', userVerified: true },
-        { verified: true, userId: 'user-1', userVerified: false },
-      ]) {
-        verify.mockResolvedValueOnce(result as never);
-        await expect(
-          service.deletePasskey('user-1', 'pk-1', assertion),
-        ).rejects.toMatchObject({
-          status: 401,
-          errorCode: 'PASSKEY_REFUSED',
-          message:
-            'Confirm with your passkey (biometric or PIN) to remove a passkey',
-        });
-      }
-      expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
-      verify.mockRestore();
-    });
-
-    it('deletes the passkey after a verified step-up', async () => {
+    it('deletes a passkey of the sign-in of the session', async () => {
       mockPrismaService.passkey.findUnique.mockResolvedValue({
         id: 'pk-1',
         userId: 'user-1',
@@ -1770,24 +1734,14 @@ describe('PasskeyService', () => {
         id: 'sign-in-1',
         email: 'me@example.com',
       });
-      const verify = vi
-        .spyOn(service, 'verifyAuthentication')
-        .mockResolvedValue({
-          verified: true,
-          userId: 'user-1',
-          userVerified: true,
-        } as never);
       mockPrismaService.passkey.deleteMany.mockResolvedValue({ count: 1 });
 
-      const result = await service.deletePasskey('user-1', 'pk-1', assertion);
+      const result = await service.deletePasskey('user-1', 'pk-1');
 
-      expect(result).toEqual({ deleted: true });
-      expectSecondStepKept();
-      expect(verify).toHaveBeenCalledWith({ signInId: 'sign-in-1' }, assertion);
+      expect(result).toEqual({ deleted: true, rpId: 'localhost' });
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalledWith({
         where: { id: 'pk-1', userId: 'user-1' },
       });
-      verify.mockRestore();
     });
   });
 
@@ -1802,21 +1756,13 @@ describe('PasskeyService', () => {
         id: 'sign-in-1',
         email: 'me@example.com',
       });
-      const verify = vi
-        .spyOn(service, 'verifyAuthentication')
-        .mockResolvedValue({
-          verified: true,
-          userId: 'user-1',
-          userVerified: true,
-        } as never);
       mockPrismaService.passkey.deleteMany.mockResolvedValue({ count: 0 });
 
-      await expect(
-        service.deletePasskey('user-1', 'pk-1', { id: 'cred-1' }),
-      ).rejects.toThrow(passkeyNotFound);
+      await expect(service.deletePasskey('user-1', 'pk-1')).rejects.toThrow(
+        passkeyNotFound,
+      );
       // It got as far as the removal, which found nothing.
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalled();
-      verify.mockRestore();
     });
   });
 
