@@ -16,7 +16,6 @@
     "db:lint-migrations": "node scripts/lint-migration-safety.mjs",
     "db:test-rollback": "./scripts/test-migration-rollback.sh",
     "env:upload": "./scripts/upload-prod-env.sh",
-    "ops:diagnose-crypto": "node scripts/diagnose-message-crypto.mjs",
     "repo:verify-protection": "node scripts/verify-branch-protection.mjs",
     "repo:enforce-protection": "node scripts/verify-branch-protection.mjs --enforce",
     "nginx:lint": "node scripts/test-nginx-config.mjs",
