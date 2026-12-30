@@ -36,7 +36,7 @@ describe('Promotion audience by Profile (e2e)', () => {
   const country = (who: string) => `${tag}-${who}`;
   const userIds: string[] = [];
   const subscriptionIds: string[] = [];
-  let planId: string;
+  let planId = '';
   let byCountry: Awaited<ReturnType<typeof audienceByCountry>>;
 
   const ofAge = new Date('1990-03-10T00:00:00Z');

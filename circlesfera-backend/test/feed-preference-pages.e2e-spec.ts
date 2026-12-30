@@ -19,7 +19,7 @@ describe('Feed preference pages (e2e)', () => {
   let prisma: PrismaService;
   let cookies: string[];
   let csrfToken: string;
-  let profileId: string;
+  let profileId = '';
   const otherUserIds: string[] = [];
   const authorIds: string[] = [];
   const postIds: string[] = [];

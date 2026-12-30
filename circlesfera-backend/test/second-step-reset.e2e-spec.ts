@@ -119,10 +119,10 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     tries,
   );
 
-  let userId: string;
-  let signInId: string;
-  let otherSignInId: string;
-  let staffId: string;
+  let userId = '';
+  let signInId = '';
+  let otherSignInId = '';
+  let staffId = '';
   let password: string;
   let secret: string;
   let codes: string[];

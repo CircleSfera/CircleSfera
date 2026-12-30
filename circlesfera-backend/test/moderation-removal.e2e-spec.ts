@@ -31,7 +31,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 describe('Content removed by moderation (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let adminId: string;
+  let adminId = '';
   const userIds: string[] = [];
   const staffIds: string[] = [];
   const suffix = uniqueSuffix();

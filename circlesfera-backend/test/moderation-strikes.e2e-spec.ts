@@ -25,7 +25,7 @@ describe('Moderation strikes (e2e)', () => {
   let prisma: PrismaService;
   let reviewReport: ReviewReportUseCase;
   let appeals: AppealsService;
-  let adminId: string;
+  let adminId = '';
   let reporter: Profile;
   const userIds: string[] = [];
   const suffix = uniqueSuffix();

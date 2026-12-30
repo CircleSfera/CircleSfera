@@ -22,7 +22,7 @@ const SIGN_IN_SECRET_FIELDS = [
 describe('Secret columns are omitted by default (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let userId: string;
+  let userId = '';
   let email: string;
   let username: string;
   let csrf: string;

@@ -78,12 +78,12 @@ describe('Link previews and search engines (e2e)', () => {
   };
 
   let ofAge: { id: string; username: string };
-  let ofAgePostId: string;
+  let ofAgePostId = '';
   // A Creator's and a Business's post search engines may list, and the
   // posts they may not, by why.
   let creator: { id: string; userId: string };
-  let creatorPostId: string;
-  let businessPostId: string;
+  let creatorPostId = '';
+  let businessPostId = '';
   const unlisted: Record<string, string> = {};
   // Posts with a collaborator that do not keep them out.
   const listedCollab: Record<string, string> = {};

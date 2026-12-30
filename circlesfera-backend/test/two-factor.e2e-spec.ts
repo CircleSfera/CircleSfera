@@ -20,8 +20,8 @@ describe('Two-step verification of a sign-in (e2e)', () => {
   let crypto: CryptoService;
   let csrfToken: string;
   let cookies: string[];
-  let signInId: string;
-  let otherSignInId: string;
+  let signInId = '';
+  let otherSignInId = '';
   const databaseUrl = process.env.DATABASE_URL ?? '';
 
   const id = uniqueSuffix();

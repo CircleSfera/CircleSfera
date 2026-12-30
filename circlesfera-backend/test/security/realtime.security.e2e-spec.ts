@@ -27,8 +27,8 @@ describe('Realtime Security (e2e)', () => {
   };
 
   let validToken: string;
-  let testUserId: string;
-  let testProfileId: string;
+  let testUserId = '';
+  let testProfileId = '';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({

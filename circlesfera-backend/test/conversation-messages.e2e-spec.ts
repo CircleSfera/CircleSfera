@@ -17,9 +17,9 @@ describe('Conversation messages, latest first (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let cookies: string[];
-  let profileId: string;
-  let otherUserId: string;
-  let conversationId: string;
+  let profileId = '';
+  let otherUserId = '';
+  let conversationId = '';
   // Oldest first.
   const sent: { id: string; createdAt: Date }[] = [];
 
