@@ -415,7 +415,7 @@ describe('EmailService', () => {
     it.each([
       ['failed', 'givenUp'],
       ['completed', 'left'],
-      ['unknown', 'left'],
+      ['unknown', 'unknown'],
       ['waiting', 'waiting'],
       ['active', 'waiting'],
       ['delayed', 'waiting'],
@@ -427,9 +427,24 @@ describe('EmailService', () => {
       expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
     });
 
-    it('takes an email the queue forgot as gone', async () => {
+    it('does not take an email the queue does not know as gone', async () => {
       mockEmailQueue.getJob.mockResolvedValueOnce(undefined);
-      await expect(service.queuedEmailState('the-job')).resolves.toBe('left');
+      await expect(service.queuedEmailState('the-job')).resolves.toBe(
+        'unknown',
+      );
+    });
+
+    it('takes an email out of the queue, and lets go one that is leaving', async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      mockEmailQueue.getJob.mockResolvedValue({ remove });
+      await service.dropQueuedEmail('the-job');
+      expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
+      expect(remove).toHaveBeenCalledTimes(1);
+
+      remove.mockRejectedValue(new Error('locked'));
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
+      mockEmailQueue.getJob.mockResolvedValue(undefined);
+      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(undefined);
     });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {

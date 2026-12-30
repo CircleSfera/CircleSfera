@@ -58,6 +58,8 @@ export interface AdminSignIn {
   email: string;
   isTwoFactorEnabled: boolean;
   usernames: string[];
+  /** Whether the account has one to compare what the person says with. */
+  hasDateOfBirth: boolean;
   reset: AdminTwoStepReset | null;
 }
 

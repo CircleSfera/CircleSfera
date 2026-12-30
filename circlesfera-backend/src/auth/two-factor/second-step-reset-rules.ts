@@ -80,6 +80,7 @@ export const RESET_SIGN_IN_SELECT = {
     select: {
       email: true,
       signIns: { select: { email: true } },
+      dateOfBirth: true,
       locale: true,
       isActive: true,
       isRootBanned: true,

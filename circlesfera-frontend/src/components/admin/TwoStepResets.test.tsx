@@ -46,6 +46,7 @@ const signIns = (...given: object[]) =>
       email: `ana${i + 1}@example.com`,
       isTwoFactorEnabled: true,
       usernames: [`ana${i + 1}`],
+      hasDateOfBirth: true,
       reset: null,
       ...over,
     })),
@@ -107,13 +108,31 @@ describe('TwoStepResets', () => {
     fireEvent.click(dialog.getByLabelText(TEXT.check.ACCOUNT_CREATED));
     fireEvent.click(dialog.getByLabelText(TEXT.check.RECENT_ACTIVITY));
     expect(send).toBeEnabled();
-    // Without the date of birth.
+    // Without the date of birth, not even with the last payment.
     fireEvent.click(dialog.getByLabelText(TEXT.check.DATE_OF_BIRTH));
+    expect(send).toBeDisabled();
+    fireEvent.click(dialog.getByLabelText(TEXT.check.LAST_PAYMENT));
 
     expect(send).toBeDisabled();
     expect(
-      dialog.getByText(/one has to be the date of birth or the last payment/),
+      dialog.getByText(/one has to be the date of birth$/),
     ).toBeInTheDocument();
+  });
+
+  it('says that it cannot be started for an account without a date of birth, in place of the button', async () => {
+    signIns(
+      { hasDateOfBirth: false },
+      { hasDateOfBirth: false, isTwoFactorEnabled: false },
+      { hasDateOfBirth: false, reset: reset() },
+    );
+    open();
+
+    expect(await screen.findAllByText(/has no date of birth/)).toHaveLength(1);
+    expect(
+      screen.queryByRole('button', { name: TEXT.start }),
+    ).not.toBeInTheDocument();
+    // One that goes on can be stopped all the same.
+    expect(screen.getByRole('button', { name: TEXT.stop })).toBeEnabled();
   });
 
   it('asks for the code of the staff member when the server does, and goes on by itself', async () => {
@@ -190,7 +209,7 @@ describe('TwoStepResets', () => {
     );
     open();
     expect(
-      await screen.findByText(/The email that told them could not be deliver/),
+      await screen.findByText(/We don't know that our email reached them/),
     ).toBeInTheDocument();
 
     expect(

@@ -4879,6 +4879,7 @@
       "SECOND_STEP_RESET_OPEN": "This sign-in already has a request open to turn off two-step verification.",
       "SECOND_STEP_RESET_STAFF": "This person has staff access, so it can't be done from here.",
       "SECOND_STEP_RESET_ACCOUNT": "The account is banned, suspended or being deleted, so it can't be done now.",
+      "SECOND_STEP_RESET_NO_BIRTH_DATE": "This account has no date of birth, so what the person says can't be checked. Two-step verification can't be turned off from here.",
       "SECOND_STEP_RESET_PASSWORD_FIRST": "This sign-in has to reset its password first.",
       "SECOND_STEP_RESET_PASSWORD_RECENT": "The password was reset by email a short time ago. For safety, this can't be done until {{until, datetime(dateStyle: long; timeStyle: short)}}.",
       "APPEAL_DECISION_NOT_FOUND": "We couldn't find that decision among yours. Open the appeal from the notice you received.",

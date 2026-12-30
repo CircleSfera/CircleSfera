@@ -28,11 +28,16 @@ export const OPEN_RESETS_PER_RUN = 1000;
 // the server that was sending it is gone.
 export const UNTOLD_PATIENCE_MS = 10 * 60 * 1000;
 
+// How long after the confirmation its email may be seen to have left. The rest
+// of the wait, two days at least, is what its person always has to stop it.
+export const TOLD_WITHIN_MS = 24 * 60 * 60 * 1000;
+
 const OPEN_SELECT = {
   id: true,
   signInId: true,
   state: true,
   confirmedAt: true,
+  emailLeftAt: true,
   endsAt: true,
 } satisfies Prisma.SecondStepResetSelect;
 type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
@@ -42,8 +47,10 @@ type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
  * down those nobody confirmed in time.
  *
  * None is done to somebody who was not told. One confirmed whose email never
- * got to the queue is to be confirmed again; one whose email could not be
- * delivered ends; and one whose email still waits to leave waits with it.
+ * got to the queue is to be confirmed again. Once in the queue, a run writes
+ * down that the email left when it sees so, and only one with that is carried
+ * out. One whose email could not be delivered, is not known by the queue or
+ * has not left in a day ends.
  *
  * Each holds its sign-in first, and then takes the reset in the write that
  * checks it is still waiting and its time has come, so a second server, or a
@@ -102,23 +109,39 @@ export class SecondStepResetDueService {
 
   // What is to be done now with one that goes on, by where its email is.
   private async look(reset: OpenRow, now: Date): Promise<void> {
-    const email = await this.emailService.queuedEmailState(
-      resetEmailJob(reset),
-    );
-    if (email === 'givenUp') {
-      const { id, state, confirmedAt } = reset;
-      // Only while that is still its email: another may have been sent.
-      await this.prisma.secondStepReset.updateMany({
-        where: { id, state, confirmedAt },
-        data: endedReset('STOPPED', now, 'NOT_TOLD'),
-      });
+    const { id, state, confirmedAt, emailLeftAt, endsAt } = reset;
+    if (emailLeftAt) {
+      if (!endsAt || endsAt > now) return;
+      await retryOnDeadlock(() => this.carryOut(reset, now));
+      this.outbox.triggerImmediatePublish();
       return;
     }
-    const isDue =
-      reset.state === 'WAITING' && reset.endsAt && reset.endsAt <= now;
-    if (!isDue || email === 'waiting') return;
-    await retryOnDeadlock(() => this.carryOut(reset, now));
-    this.outbox.triggerImmediatePublish();
+
+    const job = resetEmailJob(reset);
+    const email = await this.emailService.queuedEmailState(job);
+    // Only while that is still its email: another may have been sent.
+    const where = { id, state, confirmedAt, emailLeftAt: null };
+    if (email !== 'givenUp') {
+      // The one that asks to confirm it: nothing happens without an answer.
+      if (!confirmedAt) return;
+      const inTime = now.getTime() - confirmedAt.getTime() < TOLD_WITHIN_MS;
+      if (inTime && email === 'waiting') return;
+      if (inTime && email === 'left') {
+        await this.prisma.secondStepReset.updateMany({
+          where,
+          data: { emailLeftAt: now },
+        });
+        return;
+      }
+    }
+    const { count } = await this.prisma.secondStepReset.updateMany({
+      where,
+      data: endedReset('STOPPED', now, 'NOT_TOLD'),
+    });
+    // It would say that it is going to be done.
+    if (count > 0 && email === 'waiting') {
+      await this.emailService.dropQueuedEmail(job);
+    }
   }
 
   private async carryOut({ id, signInId }: OpenRow, now: Date): Promise<void> {
@@ -139,7 +162,7 @@ export class SecondStepResetDueService {
         where: {
           id,
           state: 'WAITING',
-          toldAt: { not: null },
+          emailLeftAt: { not: null },
           endsAt: { lte: now },
         },
         data: refused

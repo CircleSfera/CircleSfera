@@ -467,9 +467,14 @@ export const QUEUE_POLICIES: Record<QueueName, QueuePolicyConfig> = {
         type: 'exponential',
         delay: 25000,
       },
+      // A run every 5 minutes looks here for the emails of a second step reset
+      // that left, up to a day after they were queued: they outlast a stop of
+      // the server that long, and as many emails as the workers can send
+      // between two runs. Each email that ends removes the old ones of all, so
+      // it cannot be asked for those alone.
       removeOnComplete: {
-        age: 86400,
-        count: 2000,
+        age: 2 * 86400,
+        count: 5000,
       },
       removeOnFail: {
         age: 7 * 86400,

@@ -119,6 +119,7 @@ export class SecondStepResetService {
         id: true,
         email: true,
         isTwoFactorEnabled: true,
+        user: { select: { dateOfBirth: true } },
         profiles: { select: { username: true } },
         secondStepResets: {
           orderBy: { createdAt: 'desc' },
@@ -139,17 +140,21 @@ export class SecondStepResetService {
       },
     });
     const now = new Date();
-    return signIns.map(({ profiles, secondStepResets: [last], ...signIn }) => ({
-      ...signIn,
-      usernames: profiles.map((profile) => profile.username),
-      reset: last
-        ? {
-            ...last,
-            state: shownState(last, now),
-            startedBy: last.startedBy?.displayName ?? null,
-          }
-        : null,
-    }));
+    return signIns.map(
+      ({ user, profiles, secondStepResets: [last], ...signIn }) => ({
+        ...signIn,
+        usernames: profiles.map((profile) => profile.username),
+        // Whether there is one to compare, never the date itself.
+        hasDateOfBirth: user.dateOfBirth !== null,
+        reset: last
+          ? {
+              ...last,
+              state: shownState(last, now),
+              startedBy: last.startedBy?.displayName ?? null,
+            }
+          : null,
+      }),
+    );
   }
 
   /** Starts the reset of one sign-in of an account, and emails its person. */
@@ -170,6 +175,10 @@ export class SecondStepResetService {
       if (!signIn) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
       const refused = await whyNoReset(tx, signIn, now);
       if (refused) throw this.refusal(refused);
+      // Without it there is nothing to compare what the person says with.
+      if (!signIn.user.dateOfBirth) {
+        throw this.refusal({ code: ErrorCode.SECOND_STEP_RESET_NO_BIRTH_DATE });
+      }
 
       // One nobody confirmed in time gives its place to the new one.
       await tx.secondStepReset.updateMany({

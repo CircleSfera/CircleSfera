@@ -19,6 +19,13 @@ import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 const isOpen = (reset: AdminTwoStepReset | null): reset is AdminTwoStepReset =>
   reset?.state === 'UNCONFIRMED' || reset?.state === 'WAITING';
 
+// It cannot be started: said in place of the button, before anything is
+// written. A server from before this says nothing, and then it may be.
+const lacksDateOfBirth = (signIn: AdminSignIn) =>
+  signIn.isTwoFactorEnabled &&
+  !isOpen(signIn.reset) &&
+  signIn.hasDateOfBirth === false;
+
 // How the last request went: until when it waits, or how and when it ended.
 function ResetState({ reset }: { reset: AdminTwoStepReset }) {
   const { t, i18n } = useTranslation();
@@ -136,6 +143,11 @@ export default function TwoStepResets({ userId }: { userId: string }) {
                 ].join(' · ')}
               </p>
               {signIn.reset && <ResetState reset={signIn.reset} />}
+              {lacksDateOfBirth(signIn) && (
+                <p className="mt-1 text-xs text-white/60">
+                  {t('errors.codes.SECOND_STEP_RESET_NO_BIRTH_DATE')}
+                </p>
+              )}
             </div>
             {canWrite &&
               (isOpen(signIn.reset) ? (
@@ -154,7 +166,8 @@ export default function TwoStepResets({ userId }: { userId: string }) {
                   {t('admin.two_step_reset.stop')}
                 </Button>
               ) : (
-                signIn.isTwoFactorEnabled && (
+                signIn.isTwoFactorEnabled &&
+                !lacksDateOfBirth(signIn) && (
                   <Button
                     type="button"
                     variant="secondary"

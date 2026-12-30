@@ -2,7 +2,7 @@ import {
   isEnoughForSecondStepReset,
   SECOND_STEP_RESET_CHECKS,
   SECOND_STEP_RESET_MIN_CHECKS,
-  SECOND_STEP_RESET_PRIVATE_CHECKS,
+  SECOND_STEP_RESET_PRIVATE_CHECK,
   type SecondStepResetCheck,
   STAFF_NOTE_MAX_LENGTH,
   STAFF_NOTE_MIN_LENGTH,
@@ -20,9 +20,9 @@ import {
 } from 'class-validator';
 
 export class StartSecondStepResetDto {
-  // What staff compared with what the account says: one at least that nobody
-  // reads on the Profile. Never a document: the Privacy Policy does not cover
-  // asking for one here.
+  // What staff compared with what the account says: the date of birth always,
+  // which neither the Profile nor our emails say. Never a document: the
+  // Privacy Policy does not cover asking for one here.
   @ApiProperty({ enum: SECOND_STEP_RESET_CHECKS, isArray: true })
   @IsArray()
   @ArrayMinSize(SECOND_STEP_RESET_MIN_CHECKS)
@@ -34,7 +34,7 @@ export class StartSecondStepResetDto {
       validate: (value) =>
         Array.isArray(value) && isEnoughForSecondStepReset(value),
       defaultMessage: () =>
-        `checks must have one of ${SECOND_STEP_RESET_PRIVATE_CHECKS.join(', ')}`,
+        `checks must have ${SECOND_STEP_RESET_PRIVATE_CHECK}`,
     },
   })
   checks!: SecondStepResetCheck[];

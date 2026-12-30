@@ -109,6 +109,10 @@ describe('AdminSecondStepResetController', () => {
       'only what anybody reads on the Profile',
       { checks: ['ACCOUNT_CREATED', 'RECENT_ACTIVITY'] },
     ],
+    [
+      'the last payment without the date of birth',
+      { checks: ['LAST_PAYMENT', 'RECENT_ACTIVITY', 'ACCOUNT_CREATED'] },
+    ],
     ['nothing checked', { checks: undefined }],
     ['no note', { note: '            ' }],
     ['a note too long', { note: 'x'.repeat(501) }],

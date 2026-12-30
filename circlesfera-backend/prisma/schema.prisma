@@ -233,7 +233,8 @@ enum SecondStepResetEnd {
   // It could no longer be done: the account was not in use, had staff access,
   // had to change its password, or its second step was off already.
   NOT_ALLOWED
-  // One of its emails could not be delivered, so its person may not know.
+  // One of its emails could not be delivered, or is not known to have left in
+  // time, so its person may not know.
   NOT_TOLD
 }
 
@@ -259,6 +260,9 @@ model SecondStepReset {
   /// When the email that says it is going to be done was handed to the queue.
   /// The wait is counted from then: without it nothing is carried out.
   toldAt      DateTime?
+  /// When that email was first seen to have left the queue. Only a reset that
+  /// has it is carried out.
+  emailLeftAt DateTime?
   endsAt      DateTime?
   endedAt     DateTime?
   endedBy     SecondStepResetEnd?

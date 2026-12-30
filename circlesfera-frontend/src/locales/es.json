@@ -4879,6 +4879,7 @@
       "SECOND_STEP_RESET_OPEN": "Este inicio de sesión ya tiene abierta una petición para desactivar la verificación en dos pasos.",
       "SECOND_STEP_RESET_STAFF": "Esta persona tiene acceso de equipo, así que no se puede hacer desde aquí.",
       "SECOND_STEP_RESET_ACCOUNT": "La cuenta está bloqueada, suspendida o eliminándose, así que ahora no se puede hacer.",
+      "SECOND_STEP_RESET_NO_BIRTH_DATE": "Esta cuenta no tiene fecha de nacimiento, así que no se puede comprobar lo que dice la persona. La verificación en dos pasos no se puede desactivar desde aquí.",
       "SECOND_STEP_RESET_PASSWORD_FIRST": "Este inicio de sesión tiene que restablecer antes su contraseña.",
       "SECOND_STEP_RESET_PASSWORD_RECENT": "La contraseña se restableció por correo hace poco. Por seguridad, esto no se puede hacer hasta el {{until, datetime(dateStyle: long; timeStyle: short)}}.",
       "APPEAL_DECISION_NOT_FOUND": "No hemos encontrado esa decisión entre las tuyas. Abre la apelación desde el aviso que recibiste.",

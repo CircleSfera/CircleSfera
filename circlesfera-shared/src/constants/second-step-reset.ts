@@ -15,10 +15,10 @@ export type SecondStepResetCheck = (typeof SECOND_STEP_RESET_CHECKS)[number];
 // How many of them, at least, to start it.
 export const SECOND_STEP_RESET_MIN_CHECKS = 2;
 
-// What only the person knows, not whoever looks at their Profile: one of them
-// is always among those checked.
-export const SECOND_STEP_RESET_PRIVATE_CHECKS: readonly SecondStepResetCheck[] =
-  ['DATE_OF_BIRTH', 'LAST_PAYMENT'];
+// What is always among those checked: the one fact that neither the Profile
+// nor the emails we send say. The last payment is in its receipt.
+export const SECOND_STEP_RESET_PRIVATE_CHECK: SecondStepResetCheck =
+  'DATE_OF_BIRTH';
 
 // Whether what was checked is enough to start it.
 export function isEnoughForSecondStepReset(
@@ -26,7 +26,7 @@ export function isEnoughForSecondStepReset(
 ): boolean {
   return (
     new Set(checks).size >= SECOND_STEP_RESET_MIN_CHECKS &&
-    checks.some((check) => SECOND_STEP_RESET_PRIVATE_CHECKS.includes(check))
+    checks.includes(SECOND_STEP_RESET_PRIVATE_CHECK)
   );
 }
 

@@ -70,6 +70,7 @@ describe('SecondStepResetService', () => {
     user: {
       email: 'Account@example.com',
       signIns: [{ email: 'own@example.com' }, { email: 'shop@example.com' }],
+      dateOfBirth: new Date('1990-01-15'),
       locale: 'en',
       isActive: true,
       isRootBanned: false,
@@ -181,6 +182,13 @@ describe('SecondStepResetService', () => {
       await refused(signIn({ passwordResetRequiredAt: NOW }), {
         status: 409,
         errorCode: 'SECOND_STEP_RESET_PASSWORD_FIRST',
+      });
+    });
+
+    it('is refused for an account without a date of birth: there is nothing to compare', async () => {
+      await refused(signIn({ user: { dateOfBirth: null } }), {
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_NO_BIRTH_DATE',
       });
     });
 
@@ -735,6 +743,7 @@ describe('SecondStepResetService', () => {
         id,
         email: `${id}@example.com`,
         isTwoFactorEnabled: true,
+        user: { dateOfBirth: id === 'one' ? null : NOW },
         profiles: [{ username: `of-${id}` }],
         secondStepResets,
       });
@@ -767,7 +776,11 @@ describe('SecondStepResetService', () => {
         email: 'one@example.com',
         usernames: ['of-one'],
         isTwoFactorEnabled: true,
+        hasDateOfBirth: false,
       });
+      // Whether there is one, never which.
+      expect(listed[1]).toMatchObject({ hasDateOfBirth: true });
+      expect(listed[1]).not.toHaveProperty('user');
       const asked = JSON.stringify(prisma.signIn.findMany.mock.calls);
       expect(asked).not.toMatch(/tokenHash|twoFactorSecret|recoveryCode/);
     });

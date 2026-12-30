@@ -63,6 +63,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     failingWhenUnqueued: (act: () => Promise<unknown>) => act(),
     sends: true,
     sendSecondStepResetEmail: vi.fn().mockResolvedValue(undefined),
+    dropQueuedEmail: vi.fn().mockResolvedValue(undefined),
     secondStepResetOutcomeMail: (to: string, _: string, step: string) => ({
       to,
       subject: step,
@@ -131,11 +132,18 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   const start = (of = signInId) => resets.start(staffId, userId, of, CHECKED);
   const lastToken = () =>
     sent.sendSecondStepResetEmail.mock.lastCall?.[3].token as string;
-  const waiting = async () => {
+  const confirmed = async () => {
     await start();
     await resets.confirm(lastToken(), PASSWORD);
     return lastToken();
   };
+  // Confirmed, and a run saw already that its email left.
+  const waiting = async () => {
+    const token = await confirmed();
+    await due.run();
+    return token;
+  };
+  const dayLater = () => new Date(Date.now() + 24 * HOUR);
   const over = () => new Date(Date.now() + 73 * HOUR);
   const last = () =>
     prisma.secondStepReset.findFirstOrThrow({
@@ -278,6 +286,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
 
     await resets.confirm(lastToken(), PASSWORD);
+    await due.run();
     await due.run(new Date(Date.now() + 71 * HOUR));
     expect(await stateOf()).toEqual({
       on: true,
@@ -708,24 +717,118 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       data: { state: 'WAITING', confirmedAt: over(), endsAt: new Date(0) },
     });
     await due.run(over());
+    expect(sent.queuedEmailState).not.toHaveBeenCalled();
 
     expect(await last()).toMatchObject({ state: 'WAITING' });
     expect(await stateOf()).toMatchObject({ on: true });
   });
 
   it('waits while its email has not left, and ends when it could not be delivered', async () => {
-    await waiting();
+    await confirmed();
     sent.queuedEmailState.mockResolvedValueOnce('waiting');
-    await due.run(over());
-    expect(await last()).toMatchObject({ state: 'WAITING' });
+    await due.run();
+    expect(await last()).toMatchObject({ state: 'WAITING', emailLeftAt: null });
 
     sent.queuedEmailState.mockResolvedValueOnce('givenUp');
-    await due.run(over());
+    await due.run();
+    await notTold();
+    expect(sent.dropQueuedEmail).not.toHaveBeenCalled();
+  });
+
+  const notTold = async () => {
     expect(await last()).toMatchObject({
       state: 'STOPPED',
       endedBy: 'NOT_TOLD',
+      emailLeftAt: null,
     });
     expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
+    // Staff read it in the account.
+    const [first] = await resets.ofAccount(userId);
+    expect(first.reset).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'NOT_TOLD',
+    });
+  };
+
+  it('ends when a day after the confirmation its email has not left, and the email leaves no more', async () => {
+    const token = await confirmed();
+    sent.queuedEmailState.mockResolvedValueOnce('waiting');
+    await due.run(dayLater());
+
+    await notTold();
+    const { id: resetId, confirmedAt } = await last();
+    expect(sent.dropQueuedEmail.mock.calls).toEqual([
+      [`second-step-reset-${resetId}-${confirmedAt?.getTime()}`],
+    ]);
+    await expect(resets.ofLink(token)).rejects.toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
+    });
+  });
+
+  it.each([
+    ['the queue does not know its email', 'unknown', () => new Date()],
+    ['its email is first seen to have left too late', 'left', dayLater],
+  ])('ends when %s', async (_, state, at) => {
+    await confirmed();
+    sent.queuedEmailState.mockResolvedValueOnce(state);
+    await due.run(at());
+    await notTold();
+  });
+
+  it('leaves two days at least from when its email is seen to have left', async () => {
+    await confirmed();
+    const seen = new Date(Date.now() + 24 * HOUR - 5000);
+    await due.run(seen);
+
+    const { state, emailLeftAt, endsAt } = await last();
+    expect({ state, emailLeftAt }).toEqual({
+      state: 'WAITING',
+      emailLeftAt: seen,
+    });
+    expect((endsAt?.getTime() ?? 0) - seen.getTime()).toBeGreaterThanOrEqual(
+      48 * HOUR,
+    );
+    // From then on the queue may forget it.
+    sent.queuedEmailState.mockClear();
+    await due.run(over());
+    expect(sent.queuedEmailState).not.toHaveBeenCalled();
+    expect(await last()).toMatchObject({ state: 'DONE' });
+  });
+
+  it('is never done in the run that first sees its email left, however late that run is', async () => {
+    await confirmed();
+    await due.run(over());
+    await notTold();
+    expect(await done()).toBe(0);
+  });
+
+  it('is not started for an account without a date of birth, and staff see so before', async () => {
+    const dateOfBirth = new Date('1990-01-15');
+    const born = (date: Date | null) =>
+      prisma.user.update({
+        where: { id: userId },
+        data: { dateOfBirth: date },
+      });
+    expect(await resets.ofAccount(userId)).toMatchObject([
+      { hasDateOfBirth: true },
+      { hasDateOfBirth: true },
+    ]);
+    await born(null);
+    const [listed, refusal] = [
+      await resets.ofAccount(userId),
+      await start().catch((error: unknown) => error),
+    ];
+    await born(dateOfBirth);
+
+    expect(listed).toMatchObject([
+      { hasDateOfBirth: false },
+      { hasDateOfBirth: false },
+    ]);
+    expect(JSON.stringify(listed)).not.toMatch(/dateOfBirth"/);
+    expect(refusal).toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_NO_BIRTH_DATE',
+    });
+    expect(await prisma.secondStepReset.count({ where: { signInId } })).toBe(0);
   });
 
   it('is stopped by a passkey of that sign-in given in the settings, and not by that of another', async () => {

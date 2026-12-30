@@ -33,6 +33,7 @@ CREATE TABLE "second_step_resets" (
     "confirmBy" TIMESTAMP(3) NOT NULL,
     "confirmedAt" TIMESTAMP(3),
     "toldAt" TIMESTAMP(3),
+    "emailLeftAt" TIMESTAMP(3),
     "endsAt" TIMESTAMP(3),
     "endedAt" TIMESTAMP(3),
     "endedBy" "SecondStepResetEnd",

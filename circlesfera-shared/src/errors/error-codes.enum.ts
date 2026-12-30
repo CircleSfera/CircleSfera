@@ -209,12 +209,13 @@ export enum ErrorCode {
   PASSWORD_TRIES_SPENT = 'PASSWORD_TRIES_SPENT',
   SECOND_STEP_RESET_ENDED = 'SECOND_STEP_RESET_ENDED',
   // To staff, why it cannot be started: the second step is off, one is open
-  // already, the person has staff access, the account is not in use, or its
-  // password has to be reset first.
+  // already, the person has staff access, the account is not in use, it has no
+  // date of birth to compare, or its password has to be reset first.
   SECOND_STEP_RESET_NOT_ON = 'SECOND_STEP_RESET_NOT_ON',
   SECOND_STEP_RESET_OPEN = 'SECOND_STEP_RESET_OPEN',
   SECOND_STEP_RESET_STAFF = 'SECOND_STEP_RESET_STAFF',
   SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
+  SECOND_STEP_RESET_NO_BIRTH_DATE = 'SECOND_STEP_RESET_NO_BIRTH_DATE',
   SECOND_STEP_RESET_PASSWORD_FIRST = 'SECOND_STEP_RESET_PASSWORD_FIRST',
   // To both: its password was reset by email a short time ago. The details
   // say until when it has to wait (`until`).

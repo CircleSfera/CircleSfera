@@ -2042,7 +2042,7 @@
       "stop": "Stop it",
       "start_title": "Turn off two-step verification",
       "start_text": "For someone who lost the app and the recovery codes. We will send a link to {{email}}: the person has 24 hours to confirm it with their password, and it is turned off 72 hours later.",
-      "checks": "What you checked: at least {{min}}, and one has to be the date of birth or the last payment",
+      "checks": "What you checked: at least {{min}}, and one has to be the date of birth",
       "check": {
         "DATE_OF_BIRTH": "Date of birth",
         "ACCOUNT_CREATED": "When they made the account",
@@ -2072,7 +2072,7 @@
         "PASSWORD": "They changed the password.",
         "SECOND_STEP": "They used their app, a code or a passkey.",
         "NOT_ALLOWED": "It could no longer be done for this account.",
-        "NOT_TOLD": "The email that told them could not be delivered."
+        "NOT_TOLD": "We don't know that our email reached them in time. Check the address before you ask again."
       }
     },
     "profile_suspension": {

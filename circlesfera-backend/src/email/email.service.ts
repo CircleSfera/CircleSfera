@@ -54,8 +54,8 @@ export interface SendMailOptions {
 }
 
 // Where an email handed to the queue is: still to leave, given up for good, or
-// gone (or no longer kept by the queue, which forgets those that left).
-export type QueuedEmailState = 'waiting' | 'givenUp' | 'left';
+// gone. The queue forgets the ended ones in time, and then knows of none.
+export type QueuedEmailState = 'waiting' | 'givenUp' | 'left' | 'unknown';
 
 // Service for sending transactional emails (verification, password reset, welcome).
 // Uses Brevo (formerly Sendinblue) API v3 via the official Node.js SDK (v5+).
@@ -359,11 +359,24 @@ export class EmailService {
   /** Where the email of a job is, by the name its caller gave it. */
   async queuedEmailState(jobId: string): Promise<QueuedEmailState> {
     const job = await this.emailQueue.getJob(jobId);
-    const state = await job?.getState();
+    const state = (await job?.getState()) ?? 'unknown';
+    if (state === 'unknown') return 'unknown';
     if (state === 'failed') return 'givenUp';
-    return !state || state === 'completed' || state === 'unknown'
-      ? 'left'
-      : 'waiting';
+    return state === 'completed' ? 'left' : 'waiting';
+  }
+
+  /**
+   * Takes an email out of the queue, when what it says is no longer so. One
+   * that is leaving at that moment leaves.
+   */
+  async dropQueuedEmail(jobId: string): Promise<void> {
+    const job = await this.emailQueue.getJob(jobId);
+    await job?.remove().catch((error: unknown) =>
+      // Named, never its message: it may hold the address.
+      this.logger.warn(
+        `Email ${jobId} was not taken out of the queue: ${error instanceof Error ? error.name : 'unknown error'}`,
+      ),
+    );
   }
 
   private async sendSecurityNotice(
