@@ -25,6 +25,7 @@ const FORBIDDEN_KEYS = [
   'resetToken',
   'resetTokenExpires',
   'verificationToken',
+  'verificationTokenExpires',
   'currentChallenge',
   'signupIp',
   'lastIp',

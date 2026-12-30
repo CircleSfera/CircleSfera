@@ -77,6 +77,10 @@ export class UserEntity implements User {
 
   @ApiHideProperty()
   @Exclude()
+  verificationTokenExpires!: Date | null;
+
+  @ApiHideProperty()
+  @Exclude()
   isTwoFactorEnabled!: boolean;
 
   @ApiHideProperty()

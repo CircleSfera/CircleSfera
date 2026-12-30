@@ -78,6 +78,22 @@ describe('Authentication Flows (e2e)', () => {
     const verificationToken = user?.verificationToken;
     expect(verificationToken).toBeDefined();
 
+    // A link whose time has passed confirms nothing.
+    const works = user?.verificationTokenExpires as Date;
+    expect(works.getTime()).toBeGreaterThan(Date.now());
+    const endsAt = (verificationTokenExpires: Date) =>
+      prisma.signIn.update({
+        where: { email: testUser.email },
+        data: { verificationTokenExpires },
+      });
+    await endsAt(new Date(Date.now() - 1000));
+    const late = await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verificationToken })
+      .expect(400);
+    expect(late.body.errorCode).toBe('VERIFICATION_LINK_INVALID');
+    await endsAt(works);
+
     await request(app.getHttpServer())
       .post('/api/v1/auth/verify-email')
       .send({ token: verificationToken })

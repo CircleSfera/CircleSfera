@@ -209,6 +209,7 @@ describe('SignInsService', () => {
         userId: 'u-1',
         email: 'shop@example.com',
         verificationToken: expect.stringMatching(/^[0-9a-f]{64}$/),
+        verificationTokenExpires: expect.any(Date),
       });
       // The password is stored hashed, never as typed.
       expect(created.password).toMatch(/^\$argon2/);

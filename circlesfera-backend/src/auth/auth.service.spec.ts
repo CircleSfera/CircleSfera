@@ -92,6 +92,8 @@ describe('AuthService', () => {
           emailVerified: account.emailVerified ?? null,
           passwordResetRequiredAt: account.passwordResetRequiredAt ?? null,
           resetTokenExpires: account.resetTokenExpires ?? null,
+          verificationTokenExpires:
+            account.verificationTokenExpires ?? new Date(Date.now() + 100000),
           isTwoFactorEnabled: account.isTwoFactorEnabled ?? false,
           twoFactorSecret: account.twoFactorSecret ?? null,
           user: account,
@@ -343,6 +345,10 @@ describe('AuthService', () => {
       expect(signIn.data).toMatchObject({ userId: '1', email: dto.email });
       expect(signIn.data.password).toContain('$argon2');
       expect(signIn.data).toHaveProperty('verificationToken');
+      expect(signIn.data).toHaveProperty(
+        'verificationTokenExpires',
+        expect.any(Date),
+      );
       // The first Profile signs in with that sign-in.
       expect(mockPrismaService.profile.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -1461,11 +1467,20 @@ describe('AuthService', () => {
       // The token is looked for, and the verification written, on the sign-in.
       expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith({
         where: { verificationToken: 'token' },
-        select: { id: true, userId: true, email: true },
+        select: {
+          id: true,
+          userId: true,
+          email: true,
+          verificationTokenExpires: true,
+        },
       });
       expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
         where: { id: 'sign-in-1' },
-        data: { emailVerified: expect.any(Date), verificationToken: null },
+        data: {
+          emailVerified: expect.any(Date),
+          verificationToken: null,
+          verificationTokenExpires: null,
+        },
       });
       expect(result.message).toContain('successfully');
     });
@@ -1475,6 +1490,7 @@ describe('AuthService', () => {
         id: 'sign-in-1',
         userId: '1',
         email: 'ana@example.com',
+        verificationTokenExpires: new Date(Date.now() + 100000),
       } as never);
       await service.verifyEmail({ token: 'token' });
       expect(mockPrismaService.waitlist.deleteMany).toHaveBeenCalledWith({
@@ -1492,6 +1508,32 @@ describe('AuthService', () => {
         message: 'Invalid or expired verification token',
       });
     });
+
+    it.each([
+      ['whose time has passed', new Date(Date.now() - 1000)],
+      ['with no end date', null],
+    ])(
+      'confirms nothing with a link %s, and answers as for one that does not exist',
+      async (_what, verificationTokenExpires) => {
+        mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
+          id: 'sign-in-1',
+          userId: '1',
+          email: 'ana@example.com',
+          verificationTokenExpires,
+        } as never);
+        mockPrismaService.signIn.update.mockClear();
+        mockPrismaService.waitlist.deleteMany.mockClear();
+        await expect(
+          service.verifyEmail({ token: 'token' }),
+        ).rejects.toMatchObject({
+          status: 400,
+          errorCode: 'VERIFICATION_LINK_INVALID',
+          message: 'Invalid or expired verification token',
+        });
+        expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
+        expect(mockPrismaService.waitlist.deleteMany).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('requestPasswordReset', () => {
@@ -2250,6 +2292,7 @@ describe('AuthService', () => {
           where: { id: 'sign-in-u-unverified' },
           data: expect.objectContaining({
             verificationToken: expect.any(String),
+            verificationTokenExpires: expect.any(Date),
           }),
         }),
       );

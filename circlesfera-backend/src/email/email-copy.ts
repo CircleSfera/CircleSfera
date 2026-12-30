@@ -242,7 +242,7 @@ const en: EmailCopy = {
     body: 'To keep your account secure and join the community, please verify your email address.',
     button: 'Verify email',
     footer:
-      'If you did not create this account, you can safely ignore this email.',
+      'This link works for 7 days. If you did not create this account, you can safely ignore this email.',
   },
   companyDecided: {
     approvedSubject: 'Your company is verified on CircleSfera',
@@ -501,7 +501,7 @@ const es: EmailCopy = {
     body: 'Para garantizar la seguridad de tu cuenta y unirte a la comunidad, necesitamos que verifiques tu dirección de correo electrónico.',
     button: 'Verificar email',
     footer:
-      'Si no has creado esta cuenta, puedes ignorar este correo de forma segura.',
+      'Este enlace sirve durante 7 días. Si no has creado esta cuenta, puedes ignorar este correo de forma segura.',
   },
   companyDecided: {
     approvedSubject: 'Tu empresa está verificada en CircleSfera',
