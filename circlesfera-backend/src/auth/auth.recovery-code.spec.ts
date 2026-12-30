@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { verifySync } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
 import { AuthService } from './auth.service.js';
-import { hashPassword } from './password.util.js';
 import {
   TwoFactorTries,
   WRONG_CODES_PER_WINDOW,
@@ -56,7 +56,13 @@ describe('AuthService.login with a recovery code', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    password ??= await hashPassword(PASSWORD);
+    // A light hash: these tests check the password many times in a row, and
+    // what one check costs is not what they are about.
+    password ??= await argon2.hash(PASSWORD, {
+      memoryCost: 1024,
+      timeCost: 2,
+      parallelism: 1,
+    });
     signIn = {
       id: 'sign-in-1',
       userId: 'u-1',

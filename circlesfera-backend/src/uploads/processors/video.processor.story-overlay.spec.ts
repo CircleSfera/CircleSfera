@@ -275,16 +275,19 @@ describe.skipIf(!hasFfmpeg)(
     });
 
     it('keeps nothing when the story changed while it was being joined', async () => {
-      const { uploads, processor } = setup(
+      const { storage, uploads, processor } = setup(
         { id: 's-1', url: videoUrl, overlayUrl: layerUrl, mediaId: null },
         0,
       );
-      const before = new Set(fs.readdirSync(uploadsDir));
+      const upload = vi.spyOn(storage, 'upload');
 
       await processor.process(job('s-1'));
 
-      const added = fs.readdirSync(uploadsDir).filter((f) => !before.has(f));
-      expect(added).toEqual([]);
+      // The file it stored, by name: other tests write in the same folder.
+      expect(upload).toHaveBeenCalledTimes(1);
+      const { url } = await upload.mock.results[0].value;
+      made.push(path.basename(url));
+      expect(fs.existsSync(path.join(process.cwd(), url))).toBe(false);
       expect(uploads.enqueueTranscode).not.toHaveBeenCalled();
       expect(fs.existsSync(path.join(process.cwd(), videoUrl))).toBe(true);
     });
