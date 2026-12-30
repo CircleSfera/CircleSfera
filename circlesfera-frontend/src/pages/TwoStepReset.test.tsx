@@ -70,6 +70,35 @@ describe('TwoStepReset', () => {
     expect(screen.getByRole('button', { name: TEXT.stop })).toBeEnabled();
   });
 
+  it('goes on saying until when it waits while it is being stopped, and when that fails', async () => {
+    vi.mocked(authApi.confirmTwoStepReset).mockResolvedValue({
+      data: { state: 'WAITING', until },
+    } as never);
+    let fail: (error: unknown) => void = () => {};
+    vi.mocked(authApi.stopTwoStepResetByLink).mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }) as never,
+    );
+    open();
+    await title(TEXT.confirm_title);
+    fireEvent.change(password(), { target: { value: 'MyPassword1!' } });
+    press(TEXT.confirm);
+    await title(TEXT.waiting_title);
+
+    press(TEXT.stop);
+    await waitFor(() =>
+      expect(authApi.stopTwoStepResetByLink).toHaveBeenCalledTimes(1),
+    );
+    await title(TEXT.waiting_title);
+    fail(new Error('Network Error'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.failed);
+    await title(TEXT.waiting_title);
+    expect(screen.getByText(/turned off on .*March/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TEXT.stop })).toBeEnabled();
+  });
+
   it('says a wrong password is not right, empties the box and can be tried again', async () => {
     vi.mocked(authApi.confirmTwoStepReset).mockRejectedValue(
       refused(400, 'CURRENT_PASSWORD_INCORRECT'),

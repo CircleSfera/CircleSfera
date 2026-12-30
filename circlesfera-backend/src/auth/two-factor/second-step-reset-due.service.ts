@@ -1,7 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { AdminAction, type Prisma } from '@prisma/client';
-import { EmailService } from '../../email/email.service.js';
+import {
+  EmailService,
+  type QueuedEmailState,
+} from '../../email/email.service.js';
 import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
@@ -37,6 +40,7 @@ const OPEN_SELECT = {
   signInId: true,
   state: true,
   confirmedAt: true,
+  toldAt: true,
   emailLeftAt: true,
   endsAt: true,
 } satisfies Prisma.SecondStepResetSelect;
@@ -47,7 +51,9 @@ type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
  * down those nobody confirmed in time.
  *
  * None is done to somebody who was not told. One confirmed whose email never
- * got to the queue is to be confirmed again. Once in the queue, a run writes
+ * got to the queue is to be confirmed again; if it did get there and the
+ * server was gone before it wrote so, it ends, since its person may have been
+ * told of a wait that never began. Once in the queue, a run writes
  * down that the email left when it sees so, and only one with that is carried
  * out. One whose email could not be delivered, is not known by the queue or
  * has not left in a day ends.
@@ -71,14 +77,17 @@ export class SecondStepResetDueService {
   @Cron(CronExpression.EVERY_5_MINUTES)
   async run(now: Date = new Date()): Promise<void> {
     try {
-      await this.prisma.secondStepReset.updateMany({
+      const unfinished = await this.prisma.secondStepReset.findMany({
         where: {
           state: 'WAITING',
           toldAt: null,
           confirmedAt: { lte: new Date(now.getTime() - UNTOLD_PATIENCE_MS) },
         },
-        data: { state: 'UNCONFIRMED', confirmedAt: null },
+        orderBy: { createdAt: 'asc' },
+        take: OPEN_RESETS_PER_RUN,
+        select: OPEN_SELECT,
       });
+      await this.each(unfinished, (reset) => this.finish(reset, now));
       await this.prisma.secondStepReset.updateMany({
         where: { state: 'UNCONFIRMED', confirmBy: { lte: now } },
         data: endedReset('EXPIRED', now),
@@ -94,17 +103,42 @@ export class SecondStepResetDueService {
         take: OPEN_RESETS_PER_RUN,
         select: OPEN_SELECT,
       });
-      for (const reset of open) {
-        await this.look(reset, now).catch((error: unknown) =>
-          // Named, never its message: it may hold what it was writing.
-          this.logger.error(
-            `Second step reset ${reset.id} was not looked at: ${error instanceof Error ? error.name : 'unknown error'}`,
-          ),
-        );
-      }
+      await this.each(open, (reset) => this.look(reset, now));
     } catch (error) {
       this.logger.error('Error in the second step resets cron job', error);
     }
+  }
+
+  // One that fails does not keep the others from being looked at.
+  private async each(
+    resets: OpenRow[],
+    act: (reset: OpenRow) => Promise<void>,
+  ): Promise<void> {
+    for (const reset of resets) {
+      await act(reset).catch((error: unknown) =>
+        // Named, never its message: it may hold what it was writing.
+        this.logger.error(
+          `Second step reset ${reset.id} was not looked at: ${error instanceof Error ? error.name : 'unknown error'}`,
+        ),
+      );
+    }
+  }
+
+  // One confirmed whose server was gone before it wrote that its email was
+  // handed to the queue.
+  private async finish(reset: OpenRow, now: Date): Promise<void> {
+    const { id, state, confirmedAt } = reset;
+    const email = await this.emailService.queuedEmailState(
+      resetEmailJob(reset),
+    );
+    if (email !== 'unknown') {
+      await this.end(reset, email, now);
+      return;
+    }
+    await this.prisma.secondStepReset.updateMany({
+      where: { id, state, confirmedAt, toldAt: null },
+      data: { state: 'UNCONFIRMED', confirmedAt: null },
+    });
   }
 
   // What is to be done now with one that goes on, by where its email is.
@@ -117,8 +151,9 @@ export class SecondStepResetDueService {
       return;
     }
 
-    const job = resetEmailJob(reset);
-    const email = await this.emailService.queuedEmailState(job);
+    const email = await this.emailService.queuedEmailState(
+      resetEmailJob(reset),
+    );
     if (email !== 'givenUp') {
       // The one that asks to confirm it: nothing happens without an answer.
       if (!confirmedAt) return;
@@ -133,23 +168,38 @@ export class SecondStepResetDueService {
         return;
       }
     }
+    await this.end(reset, email, now);
+  }
+
+  private async end(
+    reset: OpenRow,
+    email: QueuedEmailState,
+    now: Date,
+  ): Promise<void> {
+    // It would say that it is going to be done, after the one that says that
+    // it was not: it goes first, and one that is leaving at this moment is
+    // left for the next run.
+    if (
+      email === 'waiting' &&
+      !(await this.emailService.dropQueuedEmail(resetEmailJob(reset)))
+    ) {
+      return;
+    }
     const ended = await retryOnDeadlock(() => this.endUntold(reset, now));
-    if (!ended) return;
-    // It would say that it is going to be done.
-    if (email === 'waiting') await this.emailService.dropQueuedEmail(job);
-    this.outbox.triggerImmediatePublish();
+    if (ended) this.outbox.triggerImmediatePublish();
   }
 
   // Ends one whose email is not known to have left. Whoever confirmed it
   // expects it to be done, and is told that it was not.
   private async endUntold(
-    { id, signInId, state, confirmedAt }: OpenRow,
+    { id, signInId, state, confirmedAt, toldAt }: OpenRow,
     now: Date,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       await holdSignIn(tx, signInId);
       const { count } = await tx.secondStepReset.updateMany({
-        where: { id, state, confirmedAt, emailLeftAt: null },
+        // As it was read: its confirmation may have ended meanwhile.
+        where: { id, state, confirmedAt, toldAt, emailLeftAt: null },
         data: endedReset('STOPPED', now, 'NOT_TOLD'),
       });
       if (count === 0) return false;

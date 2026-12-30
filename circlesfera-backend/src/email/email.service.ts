@@ -51,6 +51,9 @@ export interface SendMailOptions {
   // again sooner than the others, to be of the first when there are some. Not
   // sent on to the provider.
   goesFirst?: boolean;
+  // Something is done only to whoever got this one: where emails cannot leave
+  // it fails, instead of being skipped as if it had gone. Not sent on either.
+  mustLeave?: boolean;
 }
 
 // Where an email handed to the queue is: still to leave, given up for good, or
@@ -327,7 +330,13 @@ export class EmailService {
     const url = `${ctx.frontendUrl}/accounts/two-step-reset?token=${token}`;
     const mail = EmailTemplates.secondStepReset(ctx, step, url, endsAt);
     await this.queueMail(
-      { to: email, ...mail, outsideRecipientQuota: true, goesFirst: true },
+      {
+        to: email,
+        ...mail,
+        outsideRecipientQuota: true,
+        goesFirst: true,
+        mustLeave: true,
+      },
       { jobId, lifo: true },
     );
   }
@@ -367,16 +376,20 @@ export class EmailService {
 
   /**
    * Takes an email out of the queue, when what it says is no longer so. One
-   * that is leaving at that moment leaves.
+   * that is leaving at that moment is not: answers whether it is out.
    */
-  async dropQueuedEmail(jobId: string): Promise<void> {
+  async dropQueuedEmail(jobId: string): Promise<boolean> {
     const job = await this.emailQueue.getJob(jobId);
-    await job?.remove().catch((error: unknown) =>
+    try {
+      await job?.remove();
+      return true;
+    } catch (error) {
       // Named, never its message: it may hold the address.
       this.logger.warn(
         `Email ${jobId} was not taken out of the queue: ${error instanceof Error ? error.name : 'unknown error'}`,
-      ),
-    );
+      );
+      return false;
+    }
   }
 
   private async sendSecurityNotice(
@@ -836,9 +849,13 @@ export class EmailService {
   // by feature code -- use the sendXEmail methods above, which queue.
   // Throws on failure so the caller (EmailProcessor) can retry via BullMQ;
   // does NOT throw for a suppressed (quota-exceeded) send, since that isn't
-  // a failure worth retrying.
+  // a failure worth retrying, nor for one skipped with no key, unless it must
+  // leave.
   async deliverMail(options: SendMailOptions): Promise<void> {
     if (!this.brevo) {
+      if (options.mustLeave) {
+        throw new Error('Emails cannot leave: BREVO_API_KEY not set.');
+      }
       this.logger.warn(
         `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
       );
