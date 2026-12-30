@@ -33,6 +33,8 @@ describe('profile colours', () => {
       '--brand-primary-rgb': '20, 184, 166',
       '--color-brand-primary': '#14b8a6',
       '--color-brand-primary-text': '#14b8a6',
+      '--action-fill-from': 'color-mix(in srgb, #14b8a6 85%, white)',
+      '--action-fill-to': '#14b8a6',
     });
   });
 
@@ -56,6 +58,8 @@ describe('profile colours', () => {
       expect(profileColorStyle(key)).toMatchObject({
         '--on-brand-primary': on,
       });
+      // The main button keeps its dark text, which has to be read as text.
+      expect(contrast(hex, '#0a0a0a'), key).toBeGreaterThanOrEqual(4.5);
     }
     // White is kept where it reads; the light colours get the dark tone.
     expect(PROFILE_COLORS.blue.on).toBe('#ffffff');

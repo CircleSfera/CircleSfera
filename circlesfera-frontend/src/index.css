@@ -247,8 +247,8 @@
      purple fills; this tone is what is written in purple. */
   --brand-primary-text: #a97eff;
   --brand-secondary: #ff5757; /* Coral red */
-  /* The main button: the silver of the name, under dark text. Its colour is
-     the same on every screen, whatever colour a profile chose. */
+  /* The main button: the silver of the name, under dark text. On the page of
+     a profile that chose a colour it takes that colour. */
   --action-fill-from: #f4f4f6;
   --action-fill-to: #cdcdd4;
   --on-action: #0a0a0a;
