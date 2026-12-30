@@ -1198,15 +1198,14 @@ export class AuthService {
     // stored passkey always names its sign-in.
     if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
 
+    // Who to tell is read before the device is remembered: if it cannot be,
+    // the next try still finds the device new, and is told.
+    const signIn = await this.prisma.signIn.findFirst({
+      where: { userId: user.id, ...(signInId && { id: signInId }) },
+      orderBy: FIRST_SIGN_IN_ORDER,
+      select: { id: true, email: true },
+    });
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
-    // Read before the session is opened: once it is, nothing else can fail it.
-    const signIn = isNewDevice
-      ? await this.prisma.signIn.findFirst({
-          where: { userId: user.id, ...(signInId && { id: signInId }) },
-          orderBy: FIRST_SIGN_IN_ORDER,
-          select: { id: true, email: true },
-        })
-      : null;
     const tokens = await this.generateTokens(
       user.id,
       user.email,
@@ -1216,7 +1215,7 @@ export class AuthService {
       loginProfile?.id,
       signInId,
     );
-    if (signIn) {
+    if (isNewDevice && signIn) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }
     return tokens;

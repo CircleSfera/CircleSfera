@@ -117,7 +117,7 @@ describe('AuthService: signing in from a new device', () => {
     },
   );
 
-  it('opens no session with a passkey when who to tell cannot be read', async () => {
+  it('remembers no device and opens no session with a passkey when who to tell cannot be read', async () => {
     // Only that read asks for the email: the one that opens the session goes on.
     prisma.signIn.findFirst.mockImplementation(
       async ({ select }: { select?: { email?: boolean } }) => {
@@ -128,6 +128,7 @@ describe('AuthService: signing in from a new device', () => {
 
     await expect(ways['a passkey']()).rejects.toThrow('database down');
 
+    expect(deviceSignals.recordLogin).not.toHaveBeenCalled();
     expect(prisma.refreshToken.create).not.toHaveBeenCalled();
   });
 
