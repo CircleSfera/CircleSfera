@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { Link } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../locales/en.json';
 import { authApi } from '../services/auth.service';
@@ -208,6 +209,33 @@ describe('TwoStepReset', () => {
     await screen.findByRole('button', { name: TEXT.stop });
     press(TEXT.stop);
     await title(TEXT.invalid_title);
+  });
+
+  it('starts from nothing with another link opened on the same page', async () => {
+    renderWithProviders(
+      <>
+        <TwoStepReset />
+        <Link to="/accounts/two-step-reset?token=another">another link</Link>
+      </>,
+      {
+        routerProps: {
+          initialEntries: ['/accounts/two-step-reset?token=the-token'],
+        },
+      },
+    );
+    await title(TEXT.confirm_title);
+    fireEvent.change(password(), { target: { value: 'MyPassword1!' } });
+    press(TEXT.stop);
+    await title(TEXT.stopped_title);
+
+    linkIs('WAITING');
+    fireEvent.click(screen.getByText('another link'));
+    await title(TEXT.waiting_title);
+    expect(authApi.openTwoStepResetLink).toHaveBeenLastCalledWith('another');
+
+    press(TEXT.stop);
+    await title(TEXT.stopped_title);
+    expect(authApi.stopTwoStepResetByLink).toHaveBeenLastCalledWith('another');
   });
 
   it('says the same without a token, and asks the server nothing', async () => {

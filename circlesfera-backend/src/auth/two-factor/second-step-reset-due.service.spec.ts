@@ -151,9 +151,17 @@ describe('SecondStepResetDueService', () => {
         where: {
           OR: [
             { state: 'UNCONFIRMED' },
-            { state: 'WAITING', toldAt: { not: null } },
+            {
+              state: 'WAITING',
+              toldAt: { not: null },
+              OR: [{ emailLeftAt: null }, { endsAt: { lte: NOW } }],
+            },
           ],
         },
+        orderBy: [
+          { confirmedAt: { sort: 'asc', nulls: 'last' } },
+          { createdAt: 'asc' },
+        ],
         take: OPEN_RESETS_PER_RUN,
       }),
     );
