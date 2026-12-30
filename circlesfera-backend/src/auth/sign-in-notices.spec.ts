@@ -128,7 +128,9 @@ describe('SignInNotices', () => {
       ).resolves.toBeUndefined();
 
       expect(failed.mock.calls).toEqual([
-        [`Notice secondStepOff for sign-in sign-in-1 was not sent: ${named}`],
+        [
+          `Notice secondStepOff for sign-in sign-in-1 may not have been sent: ${named}`,
+        ],
       ]);
     },
   );

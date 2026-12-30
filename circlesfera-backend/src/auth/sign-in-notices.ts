@@ -88,12 +88,12 @@ export class SignInNotices {
       return;
     }
     try {
-      // Without Redis the queue of emails waits for it: the email leaves when
-      // it is back, and nobody waits for that here.
+      // Without Redis the queue of emails waits for it a few minutes, and the
+      // email leaves if it is back by then: nobody waits for that here.
       await withTimeout(NOTICES_ANSWER_LIMIT_MS, 'no answer', send);
     } catch (error: unknown) {
       this.logger.error(
-        `Notice ${kind} for sign-in ${signIn.id} was not sent: ${this.nameOf(error)}`,
+        `Notice ${kind} for sign-in ${signIn.id} may not have been sent: ${this.nameOf(error)}`,
       );
     }
   }

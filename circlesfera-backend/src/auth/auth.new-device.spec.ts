@@ -117,6 +117,14 @@ describe('AuthService: signing in from a new device', () => {
     },
   );
 
+  it('opens no session with a passkey when who to tell cannot be read', async () => {
+    prisma.signIn.findFirst.mockRejectedValue(new Error('database down'));
+
+    await expect(ways['a passkey']()).rejects.toThrow('database down');
+
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
   it('tells nobody when the session is not opened', async () => {
     await expect(
       service.login(
