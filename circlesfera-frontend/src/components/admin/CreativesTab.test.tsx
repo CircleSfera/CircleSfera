@@ -335,7 +335,7 @@ describe('CreativesTab', () => {
     // It is of a verified company: the age of whoever pays is no reason.
     expect(
       dialog.queryByRole('option', {
-        name: 'Whoever pays has to be 18 or older',
+        name: 'Payers must be 18 or older',
       }),
     ).not.toBeInTheDocument();
     fireEvent.change(dialog.getByLabelText('Reason for the rejection'), {

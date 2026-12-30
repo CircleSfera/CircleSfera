@@ -419,7 +419,7 @@ describe('PromotionsTab', () => {
     expect(why.querySelector('[value="PAYER"]')).toBeNull();
     expect(
       within(why).getByRole('option', {
-        name: 'Whoever pays has to be 18 or older',
+        name: 'Payers must be 18 or older',
       }),
     ).toHaveValue('BUYER_UNDER_18');
     // What to write about the ad does not fit that one.
