@@ -24,8 +24,8 @@ describe('Encrypting what is stored with a new key (e2e)', () => {
   const newKey = CryptoService.deriveKey(`the-new-key-${id}-of-32-characters!`);
   const seal = (text: string) => CryptoService.encryptWithKey(text, oldKey);
   const userIds: string[] = [];
-  let adminId: string;
-  let conversationId: string;
+  let adminId = '';
+  let conversationId = '';
   // One row of each, by where it is kept.
   const rows: Record<string, { id: string; text: string }> = {};
 
