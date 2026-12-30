@@ -309,6 +309,52 @@ describe('EmailService', () => {
       expect(html).not.toContain('token=');
     });
 
+    it.each([
+      [
+        'used to sign in',
+        () =>
+          service.sendRecoveryCodeUsedEmail('own-sign-in@example.com', 'en', 4),
+        'One of your CircleSfera recovery codes was used',
+        'Codes you have left: 4.',
+      ],
+      [
+        'used to turn two-step verification off',
+        () =>
+          service.sendRecoveryCodeUsedEmail(
+            'own-sign-in@example.com',
+            'en',
+            null,
+          ),
+        'One of your CircleSfera recovery codes was used',
+        'Two-step verification was just turned off',
+      ],
+      [
+        'made again',
+        () =>
+          service.sendRecoveryCodesMadeEmail('own-sign-in@example.com', 'en'),
+        'You have new CircleSfera recovery codes',
+        'The ones you had no longer work.',
+      ],
+    ])(
+      'queues the notice of recovery codes %s as that of a changed password',
+      async (_, send, subject, says) => {
+        await send();
+
+        expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+        const queued = mockEmailQueue.add.mock.calls.at(-1)?.[1] as {
+          html: string;
+        };
+        expect(queued).toMatchObject({
+          to: 'own-sign-in@example.com',
+          subject,
+          outsideRecipientQuota: true,
+        });
+        expect(queued.html).toContain(says);
+        expect(queued.html).toContain('/forgot-password"');
+        expect(queued.html).not.toContain('token=');
+      },
+    );
+
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
       await service.sendCompanyDomainCode(

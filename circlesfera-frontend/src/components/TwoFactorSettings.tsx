@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -6,7 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
+import { RecoveryCodesOnce } from './two-factor/RecoveryCodesOnce';
+import {
+  type SecondStepCode,
+  TwoFactorCodeForm,
+} from './two-factor/TwoFactorCodeForm';
 import { Button } from './ui';
+
+const STATUS_KEY = ['twoFactorStatus'];
 
 export function TwoFactorSettings() {
   const { t } = useTranslation();
@@ -15,18 +22,34 @@ export function TwoFactorSettings() {
   const queryClient = useQueryClient();
 
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
-  const [verificationCode, setVerificationCode] = useState('');
-  // Turning it off takes a current code as well: the form that asks for it
-  // opens from the button.
-  const [isDisabling, setIsDisabling] = useState(false);
-  const [disableCode, setDisableCode] = useState('');
+  // Turning it off and making new recovery codes take a current code as well:
+  // the form that asks for it opens from its button.
+  const [open, setOpen] = useState<'disable' | 'codes' | null>(null);
+  // The recovery codes just made: nothing else is shown until the person says
+  // they are saved.
+  const [newCodes, setNewCodes] = useState<string[] | null>(null);
 
   const is2FAEnabled = profile?.user?.isTwoFactorEnabled || false;
+  const status = useQuery({
+    queryKey: STATUS_KEY,
+    queryFn: async () => (await authApi.get2faStatus()).data,
+    enabled: is2FAEnabled,
+    // A code used to sign in from another device is told the next time.
+    staleTime: 0,
+  });
   const showAs = (isTwoFactorEnabled: boolean) => {
     if (profile?.user) {
       setProfile({ ...profile, user: { ...profile.user, isTwoFactorEnabled } });
     }
     queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+    queryClient.removeQueries({ queryKey: STATUS_KEY });
+  };
+  const showCodes = (codes: string[]) => {
+    setNewCodes(codes);
+    queryClient.setQueryData(STATUS_KEY, {
+      isTwoFactorEnabled: true,
+      recoveryCodesLeft: codes.length,
+    });
   };
 
   const generateMutation = useMutation({
@@ -46,11 +69,11 @@ export function TwoFactorSettings() {
 
   const enableMutation = useMutation({
     mutationFn: (code: string) => authApi.enable2fa({ code }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(t('settings.security.2fa.enable_success'));
       setQrCodeDataUrl(null);
-      setVerificationCode('');
       showAs(true);
+      showCodes(res.data.recoveryCodes);
     },
     onError: (error) => {
       toast.error(
@@ -59,39 +82,43 @@ export function TwoFactorSettings() {
     },
   });
 
-  const disableMutation = useMutation({
-    mutationFn: (code: string) => authApi.disable2fa({ code }),
-    onSuccess: () => {
-      toast.success(t('settings.security.2fa.disable_success'));
-      setIsDisabling(false);
-      setDisableCode('');
-      showAs(false);
+  const makeCodesMutation = useMutation({
+    mutationFn: (code: string) => authApi.makeRecoveryCodes({ code }),
+    onSuccess: (res) => {
+      setOpen(null);
+      showCodes(res.data.recoveryCodes);
     },
     onError: (error) => {
       toast.error(
-        apiErrorMessage(error, t, 'settings.security.2fa.disable_error'),
+        apiErrorMessage(error, t, 'settings.security.2fa.recovery.make_error'),
       );
     },
   });
 
-  const handleDisableSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (disableCode.length === 6) {
-      disableMutation.mutate(disableCode);
-    }
-  };
-
-  const handleEnableSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (verificationCode.length === 6) {
-      enableMutation.mutate(verificationCode);
-    }
-  };
+  const disableMutation = useMutation({
+    mutationFn: (given: SecondStepCode) => authApi.disable2fa(given),
+    onSuccess: () => {
+      toast.success(t('settings.security.2fa.disable_success'));
+      setOpen(null);
+      showAs(false);
+    },
+    onError: (error, given) => {
+      // The words for a wrong code of the app ask to wait for the next one.
+      const wrongRecoveryCode =
+        'recoveryCode' in given &&
+        apiErrorCode(error) === 'TWO_FACTOR_CODE_INVALID';
+      toast.error(
+        wrongRecoveryCode
+          ? t('settings.security.2fa.recovery.invalid')
+          : apiErrorMessage(error, t, 'settings.security.2fa.disable_error'),
+      );
+    },
+  });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+        <div className="w-10 h-10 shrink-0 rounded-xl bg-blue-500/10 flex items-center justify-center">
           {is2FAEnabled ? (
             <ShieldCheck size={20} className="text-green-400" />
           ) : (
@@ -110,7 +137,115 @@ export function TwoFactorSettings() {
         </div>
       </div>
 
-      {!is2FAEnabled && !qrCodeDataUrl && (
+      {newCodes ? (
+        <RecoveryCodesOnce codes={newCodes} onSaved={() => setNewCodes(null)} />
+      ) : is2FAEnabled ? (
+        <>
+          {open !== 'disable' && (
+            <section
+              aria-labelledby="recovery-codes"
+              className="space-y-4 border-t border-white/5 pt-4"
+            >
+              <div className="space-y-1">
+                <h4
+                  id="recovery-codes"
+                  className="text-base font-semibold text-white"
+                >
+                  {t('settings.security.2fa.recovery.title')}
+                </h4>
+                {status.isError ? (
+                  <p className="text-sm text-white/80">
+                    {t('settings.security.2fa.recovery.load_error')}
+                  </p>
+                ) : status.data ? (
+                  <p
+                    className={`text-sm ${status.data.recoveryCodesLeft > 0 ? 'text-white/80' : 'text-amber-400'}`}
+                  >
+                    {status.data.recoveryCodesLeft > 0
+                      ? t('settings.security.2fa.recovery.left', {
+                          count: status.data.recoveryCodesLeft,
+                        })
+                      : t('settings.security.2fa.recovery.none_left')}
+                  </p>
+                ) : null}
+              </div>
+              {open === 'codes' ? (
+                <>
+                  <p className="text-sm text-white/80">
+                    {t('settings.security.2fa.recovery.make_instructions')}
+                  </p>
+                  <TwoFactorCodeForm
+                    submitLabel={t(
+                      'settings.security.2fa.recovery.make_submit',
+                    )}
+                    isPending={makeCodesMutation.isPending}
+                    onCode={(code) => makeCodesMutation.mutate(code)}
+                    onCancel={() => setOpen(null)}
+                  />
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setOpen('codes')}
+                  className="button-alone button-alone-wide"
+                >
+                  {t(
+                    status.data?.recoveryCodesLeft === 0
+                      ? 'settings.security.2fa.recovery.make_first'
+                      : 'settings.security.2fa.recovery.make_new',
+                  )}
+                </Button>
+              )}
+            </section>
+          )}
+
+          {open === 'disable' && (
+            <div className="space-y-4">
+              <p className="text-sm text-white/80 font-medium">
+                {t('settings.security.2fa.confirm_disable')}{' '}
+                {t('settings.security.2fa.disable_instructions')}
+              </p>
+              <TwoFactorCodeForm
+                submitLabel={t('settings.security.2fa.disable_submit')}
+                variant="danger"
+                isPending={disableMutation.isPending}
+                onCode={(code) => disableMutation.mutate({ code })}
+                onRecoveryCode={(recoveryCode) =>
+                  disableMutation.mutate({ recoveryCode })
+                }
+                onCancel={() => setOpen(null)}
+              />
+            </div>
+          )}
+          {open === null && (
+            <Button
+              variant="danger"
+              type="button"
+              onClick={() => setOpen('disable')}
+              className="button-alone button-alone-wide"
+            >
+              {t('settings.security.2fa.disable_btn')}
+            </Button>
+          )}
+        </>
+      ) : qrCodeDataUrl ? (
+        <div className="space-y-4">
+          <p className="text-sm text-white/80 font-medium">
+            {t('settings.security.2fa.instructions')}
+          </p>
+          <img
+            src={qrCodeDataUrl}
+            alt={t('settings.security.2fa.qr_alt')}
+            className="mx-auto h-56 w-56 rounded-xl bg-white p-4"
+          />
+          <TwoFactorCodeForm
+            submitLabel={t('settings.security.2fa.verify_btn')}
+            isPending={enableMutation.isPending}
+            onCode={(code) => enableMutation.mutate(code)}
+          />
+        </div>
+      ) : (
         <Button
           variant="secondary"
           type="button"
@@ -125,103 +260,6 @@ export function TwoFactorSettings() {
           )}
           {t('settings.security.2fa.setup_btn')}
         </Button>
-      )}
-
-      {qrCodeDataUrl && !is2FAEnabled && (
-        <div className="bg-white/5 border border-white/10 rounded-lg p-6 space-y-4">
-          <p className="text-sm text-white/80 font-medium">
-            {t('settings.security.2fa.instructions')}
-          </p>
-          <div className="bg-white inline-block p-4 rounded-xl">
-            <img
-              src={qrCodeDataUrl}
-              alt={t('settings.security.2fa.qr_alt')}
-              className="w-48 h-48"
-            />
-          </div>
-
-          <form onSubmit={handleEnableSubmit} className="flex gap-3 max-w-sm">
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={verificationCode}
-              onChange={(e) =>
-                setVerificationCode(e.target.value.replace(/\D/g, ''))
-              }
-              placeholder="000000"
-              aria-label={t('settings.security.2fa.code_label')}
-              className="flex-1 min-w-0 min-h-12 bg-surface-elevated/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
-            />
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={
-                verificationCode.length !== 6 || enableMutation.isPending
-              }
-            >
-              {enableMutation.isPending ? (
-                <Loader2 size={20} className="animate-spin" />
-              ) : (
-                t('settings.security.2fa.verify_btn')
-              )}
-            </Button>
-          </form>
-        </div>
-      )}
-
-      {is2FAEnabled && !isDisabling && (
-        <Button
-          variant="danger"
-          type="button"
-          onClick={() => setIsDisabling(true)}
-        >
-          {t('settings.security.2fa.disable_btn')}
-        </Button>
-      )}
-
-      {is2FAEnabled && isDisabling && (
-        <div className="bg-white/5 border border-white/10 rounded-lg p-4 space-y-4">
-          <p className="text-sm text-white/80 font-medium">
-            {t('settings.security.2fa.confirm_disable')}{' '}
-            {t('settings.security.2fa.disable_instructions')}
-          </p>
-          <form onSubmit={handleDisableSubmit} className="flex gap-3 max-w-sm">
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={disableCode}
-              onChange={(e) =>
-                setDisableCode(e.target.value.replace(/\D/g, ''))
-              }
-              placeholder="000000"
-              aria-label={t('settings.security.2fa.code_label')}
-              className="flex-1 min-w-0 min-h-12 bg-surface-elevated/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
-            />
-            <Button
-              variant="danger"
-              type="submit"
-              disabled={disableCode.length !== 6 || disableMutation.isPending}
-            >
-              {disableMutation.isPending
-                ? t('settings.security.2fa.disabling')
-                : t('settings.security.2fa.disable_btn')}
-            </Button>
-          </form>
-          <button
-            type="button"
-            onClick={() => {
-              setIsDisabling(false);
-              setDisableCode('');
-            }}
-            className="min-h-11 px-4 text-sm font-semibold text-white/80 hover:text-white rounded-full"
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
       )}
     </div>
   );

@@ -271,10 +271,48 @@ export class EmailService {
     email: string,
     locale: EmailContext['locale'],
   ) {
+    await this.sendSecurityNotice(
+      email,
+      locale,
+      EmailTemplates.passwordChanged,
+    );
+  }
+
+  // A recovery code of a sign-in was used: to come in, with how many are
+  // left, or to turn two-step verification off (`null`: none is left). Sent
+  // as the notice of a changed password is.
+  async sendRecoveryCodeUsedEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    left: number | null,
+  ) {
+    await this.sendSecurityNotice(email, locale, (ctx, resetUrl) =>
+      EmailTemplates.recoveryCodeUsed(ctx, resetUrl, left),
+    );
+  }
+
+  // New recovery codes took the place of the ones a sign-in had. Sent as the
+  // notice of a changed password is.
+  async sendRecoveryCodesMadeEmail(
+    email: string,
+    locale: EmailContext['locale'],
+  ) {
+    await this.sendSecurityNotice(
+      email,
+      locale,
+      EmailTemplates.recoveryCodesMade,
+    );
+  }
+
+  private async sendSecurityNotice(
+    email: string,
+    locale: EmailContext['locale'],
+    write: (ctx: EmailContext, resetUrl: string) => RenderedEmail,
+  ) {
     const ctx = { locale, frontendUrl: this.frontendUrl() };
     await this.send(
       email,
-      EmailTemplates.passwordChanged(ctx, `${ctx.frontendUrl}/forgot-password`),
+      write(ctx, `${ctx.frontendUrl}/forgot-password`),
       undefined,
       undefined,
       true,

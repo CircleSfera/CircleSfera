@@ -45,6 +45,25 @@ describe('CryptoService', () => {
     ).not.toBe(one);
   });
 
+  it('knows the fingerprints of the key in use and, while it is changed, of the one before', () => {
+    const before = 'other-32-character-secret-key!!!';
+    const changing = new CryptoService({
+      get: (key: string) =>
+        key === 'ENCRYPTION_KEY' ? 'test-32-character-secret-key!!!!' : before,
+    } as never);
+    const now = service.fingerprint('a', 'value');
+
+    expect(service.knownFingerprints('a', 'value')).toEqual([now]);
+    expect(changing.knownFingerprints('a', 'value')).toEqual([
+      now,
+      CryptoService.fingerprintWithKey(
+        'a',
+        'value',
+        CryptoService.deriveKey(before),
+      ),
+    ]);
+  });
+
   it('should refuse to boot without ENCRYPTION_KEY', async () => {
     await expect(
       Test.createTestingModule({

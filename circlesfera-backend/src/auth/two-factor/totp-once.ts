@@ -1,6 +1,5 @@
 import type { Prisma } from '@prisma/client';
 import { verifySync } from 'otplib';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
  * Takes a two-step verification code for a sign-in, once: a right code is
@@ -14,7 +13,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
  * written by that same write.
  */
 export async function takeTotpCodeOnce(
-  prisma: Pick<PrismaService, 'signIn'>,
+  prisma: Pick<Prisma.TransactionClient, 'signIn'>,
   signInId: string,
   token: string,
   secret: string,

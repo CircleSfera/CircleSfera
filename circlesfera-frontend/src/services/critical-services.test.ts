@@ -131,6 +131,19 @@ const cases: Case[] = [
     'post',
     ['/2fa/turn-off', { twoFactorAuthenticationCode: '123456' }],
   ],
+  [
+    'auth.disable2fa with a recovery code',
+    () => authApi.disable2fa({ recoveryCode: 'abcde-23456' }),
+    'post',
+    ['/2fa/turn-off', { recoveryCode: 'abcde-23456' }],
+  ],
+  ['auth.get2faStatus', () => authApi.get2faStatus(), 'get', ['/2fa']],
+  [
+    'auth.makeRecoveryCodes',
+    () => authApi.makeRecoveryCodes({ code: '123456' }),
+    'post',
+    ['/2fa/recovery-codes', { twoFactorAuthenticationCode: '123456' }],
+  ],
   // Saving a post
   [
     'bookmarks.toggle',

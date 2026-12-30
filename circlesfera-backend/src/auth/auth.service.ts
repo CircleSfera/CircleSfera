@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import type { Locale } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import type { Queue } from 'bullmq';
@@ -75,6 +76,10 @@ import {
   SESSION_PROFILE_ORDER,
   SESSION_PROFILE_SELECT,
 } from './services/session-profile.util.js';
+import {
+  recoveryCodesLeft,
+  takeRecoveryCodeOnce,
+} from './two-factor/recovery-codes.js';
 import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 
 // Service responsible for authentication, registration, and session management.
@@ -717,46 +722,23 @@ export class AuthService {
     );
 
     if (user.isTwoFactorEnabled) {
-      if (!dto.twoFactorCode) {
-        throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows
-      }
-
-      if (!user.twoFactorSecret) {
-        throw AppException.Unauthorized(
-          ErrorCode.TWO_FACTOR_NOT_CHECKED,
-          '2FA configuration error',
-        );
-      }
-
-      try {
-        const rawSecret = user.twoFactorSecret;
-        const secret = this.cryptoService.decrypt(rawSecret);
-        // Each code is accepted once, and only while the sign-in holds the
-        // secret it was checked with. A secret kept from before they were
-        // encrypted is encrypted by that same write.
-        const isTwoFactorCodeValid = await takeTotpCodeOnce(
-          this.prisma,
+      if (dto.twoFactorCode) {
+        await this.takeTwoFactorCode(
           signIn.id,
+          user.twoFactorSecret,
           dto.twoFactorCode,
-          secret,
-          rawSecret,
-          rawSecret.includes(':')
-            ? undefined
-            : { twoFactorSecret: this.cryptoService.encrypt(secret) },
         );
-
-        if (!isTwoFactorCodeValid) {
-          throw AppException.Unauthorized(
-            ErrorCode.TWO_FACTOR_CODE_INVALID,
-            'Invalid 2FA code',
-          );
-        }
-      } catch (err) {
-        if (err instanceof AppException) throw err;
-        throw AppException.Unauthorized(
-          ErrorCode.TWO_FACTOR_NOT_CHECKED,
-          'Invalid 2FA code or configuration',
+      } else if (dto.recoveryCode) {
+        await this.takeRecoveryCode(
+          {
+            id: signIn.id,
+            email: signIn.email,
+            locale: toSupportedLocale(user.locale),
+          },
+          dto.recoveryCode,
         );
+      } else {
+        throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows
       }
     }
 
@@ -773,6 +755,84 @@ export class AuthService {
       undefined,
       loginProfile?.id,
       signIn.id,
+    );
+  }
+
+  // The second step of a sign-in with a code of the authenticator app.
+  private async takeTwoFactorCode(
+    signInId: string,
+    storedSecret: string | null,
+    code: string,
+  ): Promise<void> {
+    if (!storedSecret) {
+      throw AppException.Unauthorized(
+        ErrorCode.TWO_FACTOR_NOT_CHECKED,
+        '2FA configuration error',
+      );
+    }
+
+    let taken: boolean;
+    try {
+      const secret = this.cryptoService.decrypt(storedSecret);
+      // Each code is accepted once, and only while the sign-in holds the
+      // secret it was checked with. A secret kept from before they were
+      // encrypted is encrypted by that same write.
+      taken = await takeTotpCodeOnce(
+        this.prisma,
+        signInId,
+        code,
+        secret,
+        storedSecret,
+        storedSecret.includes(':')
+          ? undefined
+          : { twoFactorSecret: this.cryptoService.encrypt(secret) },
+      );
+    } catch {
+      throw AppException.Unauthorized(
+        ErrorCode.TWO_FACTOR_NOT_CHECKED,
+        'Invalid 2FA code or configuration',
+      );
+    }
+    if (!taken) throw this.twoFactorCodeInvalid();
+  }
+
+  // The second step of a sign-in with a recovery code, for whoever no longer
+  // has the app: one that is wrong, used or of another sign-in is answered
+  // as a wrong code of the app. The second step stays on.
+  private async takeRecoveryCode(
+    signIn: { id: string; email: string; locale: Locale },
+    code: string,
+  ): Promise<void> {
+    if (
+      !(await takeRecoveryCodeOnce(
+        this.prisma,
+        this.cryptoService,
+        signIn.id,
+        code,
+      ))
+    ) {
+      throw this.twoFactorCodeInvalid();
+    }
+
+    try {
+      await this.emailService.sendRecoveryCodeUsedEmail(
+        signIn.email,
+        signIn.locale,
+        await recoveryCodesLeft(this.prisma, signIn.id),
+      );
+    } catch (error: unknown) {
+      // The code is right either way: the person comes in. Named, never its
+      // message: it may hold the address.
+      this.logger.error(
+        `Recovery code notice for sign-in ${signIn.id} was not sent: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
+  }
+
+  private twoFactorCodeInvalid() {
+    return AppException.Unauthorized(
+      ErrorCode.TWO_FACTOR_CODE_INVALID,
+      'Invalid 2FA code',
     );
   }
 

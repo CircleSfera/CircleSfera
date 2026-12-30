@@ -106,6 +106,14 @@ export class CryptoService {
     return CryptoService.fingerprintWithKey(purpose, value, this.key);
   }
 
+  // The fingerprints `value` may have been kept with: the one of the key in
+  // use and, while the key is being changed, the one of the key before.
+  knownFingerprints(purpose: string, value: string): string[] {
+    return [this.key, ...(this.legacyKey ? [this.legacyKey] : [])].map((key) =>
+      CryptoService.fingerprintWithKey(purpose, value, key),
+    );
+  }
+
   static fingerprintWithKey(
     purpose: string,
     value: string,

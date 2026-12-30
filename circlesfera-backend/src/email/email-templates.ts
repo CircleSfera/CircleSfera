@@ -303,6 +303,42 @@ export const EmailTemplates = {
     };
   },
 
+  // A recovery code was used to sign in (`left` says how many remain) or to
+  // turn two-step verification off (none does: `null`). It carries no code.
+  recoveryCodeUsed: (
+    ctx: EmailContext,
+    resetUrl: string,
+    left: number | null,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: copy.recoveryCodeUsed.subject,
+      html: layout(ctx, copy, {
+        title: copy.recoveryCodeUsed.title,
+        content:
+          left === null
+            ? copy.recoveryCodeUsed.turnedOff
+            : fill(copy.recoveryCodeUsed.signedIn, { left: String(left) }),
+        button: { text: copy.recoveryCodeUsed.button, url: resetUrl },
+        note: copy.recoveryCodeUsed.footer,
+      }),
+    };
+  },
+
+  // New recovery codes were made in the settings. It carries none of them.
+  recoveryCodesMade: (ctx: EmailContext, resetUrl: string): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: copy.recoveryCodesMade.subject,
+      html: layout(ctx, copy, {
+        title: copy.recoveryCodesMade.title,
+        content: copy.recoveryCodesMade.body,
+        button: { text: copy.recoveryCodesMade.button, url: resetUrl },
+        note: copy.recoveryCodesMade.footer,
+      }),
+    };
+  },
+
   // Staff-written broadcast: subject, title and content are used as written
   // (the content may contain basic HTML by design).
   // A newsletter also carries the link that unsubscribes its reader.

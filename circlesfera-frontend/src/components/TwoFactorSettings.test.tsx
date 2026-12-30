@@ -13,6 +13,8 @@ vi.mock('../services/auth.service', () => ({
     generate2fa: vi.fn(),
     enable2fa: vi.fn(),
     disable2fa: vi.fn(),
+    get2faStatus: vi.fn(),
+    makeRecoveryCodes: vi.fn(),
   },
 }));
 
@@ -55,6 +57,12 @@ const me: ProfileWithUser = {
   },
 };
 
+const CODES = ['abcde-23456', 'fghij-23456'];
+const left = (recoveryCodesLeft: number) =>
+  vi.mocked(authApi.get2faStatus).mockResolvedValue({
+    data: { isTwoFactorEnabled: true, recoveryCodesLeft },
+  } as never);
+
 const setProfile = vi.fn();
 
 function mockAuth(profile: ProfileWithUser = me) {
@@ -78,6 +86,7 @@ describe('TwoFactorSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuth();
+    left(10);
     vi.mocked(authApi.generate2fa).mockResolvedValue({
       data: {
         secret: 'SECRET',
@@ -159,8 +168,35 @@ describe('TwoFactorSettings', () => {
       await screen.findByAltText('Authenticator QR code');
     }
 
+    it('shows the recovery codes made with it, once, until the person says they are saved', async () => {
+      vi.mocked(authApi.enable2fa).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
+      // The screen follows what is written in the store.
+      setProfile.mockImplementationOnce((profile) => mockAuth(profile));
+      await showQr();
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      expect(await screen.findByText('abcde-23456')).toBeInTheDocument();
+      expect(screen.getByText('fghij-23456')).toBeInTheDocument();
+      // Nothing else to press meanwhile.
+      expect(
+        screen.queryByRole('button', { name: 'Disable 2FA' }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: "I've saved them" }));
+
+      expect(screen.queryByText('abcde-23456')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Disable 2FA' }),
+      ).toBeInTheDocument();
+    });
+
     it('sends the typed code and says it is on', async () => {
-      vi.mocked(authApi.enable2fa).mockResolvedValue({ data: {} } as never);
+      vi.mocked(authApi.enable2fa).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
       await showQr();
 
       fireEvent.change(code(), { target: { value: '12a34 56' } });
@@ -240,12 +276,103 @@ describe('TwoFactorSettings', () => {
     });
   });
 
+  const on: ProfileWithUser = {
+    ...me,
+    user: { ...me.user!, isTwoFactorEnabled: true },
+  };
+
+  describe('the recovery codes', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    beforeEach(() => mockAuth(on));
+
+    it('are not asked about while it is off', () => {
+      mockAuth();
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(authApi.get2faStatus).not.toHaveBeenCalled();
+      expect(screen.queryByText('Recovery codes')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [7, /You have 7 unused codes left/],
+      [1, /You have 1 unused code left/],
+    ])('says how many are left: %i', async (count, text) => {
+      left(count);
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(button('Make new codes')).toBeInTheDocument();
+    });
+
+    it('tells whoever has none to make theirs', async () => {
+      left(0);
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(
+        await screen.findByText(/You have no recovery codes. Make yours/),
+      ).toBeInTheDocument();
+      expect(button('Make my codes')).toBeInTheDocument();
+    });
+
+    it('says so when how many are left cannot be read, and never that there are none', async () => {
+      vi.mocked(authApi.get2faStatus).mockRejectedValue(new Error('down'));
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(
+        await screen.findByText(/We couldn't check how many codes/),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/You have no recovery codes/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('are made again with a current code, and shown once', async () => {
+      left(3);
+      vi.mocked(authApi.makeRecoveryCodes).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
+      renderWithProviders(<TwoFactorSettings />);
+      await screen.findByText(/You have 3 unused/);
+      left(2);
+
+      fireEvent.click(button('Make new codes'));
+      expect(button('Make codes')).toBeDisabled();
+      // Another recovery code is not enough to make new ones.
+      expect(
+        screen.queryByRole('button', { name: 'Use a recovery code' }),
+      ).not.toBeInTheDocument();
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(button('Make codes'));
+
+      expect(await screen.findByText('abcde-23456')).toBeInTheDocument();
+      expect(authApi.makeRecoveryCodes).toHaveBeenCalledWith({
+        code: '123456',
+      });
+      fireEvent.click(button("I've saved them"));
+      expect(screen.getByText(/You have 2 unused/)).toBeInTheDocument();
+    });
+
+    it('stay as they were when the code is wrong, or the form is left', async () => {
+      vi.mocked(authApi.makeRecoveryCodes).mockRejectedValue(wrongCode);
+      renderWithProviders(<TwoFactorSettings />);
+
+      fireEvent.click(button('Make new codes'));
+      fireEvent.change(code(), { target: { value: '000000' } });
+      fireEvent.click(button('Make codes'));
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(WRONG_CODE_TEXT),
+      );
+      fireEvent.click(button('Cancel'));
+      expect(button('Make new codes')).toBeInTheDocument();
+      expect(screen.queryByText('abcde-23456')).not.toBeInTheDocument();
+    });
+  });
+
   describe('turning it off', () => {
-    const on: ProfileWithUser = {
-      ...me,
-      user: { ...me.user!, isTwoFactorEnabled: true },
-    };
-    const off = () => screen.getByRole('button', { name: 'Disable 2FA' });
+    // The button that opens the form, or the one that sends it: never both.
+    const off = () => screen.getByRole('button', { name: /^Disable( 2FA)?$/ });
 
     beforeEach(() => mockAuth(on));
 
@@ -310,6 +437,54 @@ describe('TwoFactorSettings', () => {
         expect(code()).toBeInTheDocument();
       },
     );
+
+    const recoveryBox = () =>
+      screen.getByRole('textbox', { name: 'Recovery code' });
+
+    it('takes a recovery code from whoever lost the phone, as it is written', async () => {
+      vi.mocked(authApi.disable2fa).mockResolvedValue({ data: {} } as never);
+      renderWithProviders(<TwoFactorSettings />);
+
+      fireEvent.click(off());
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Use a recovery code' }),
+      );
+      expect(off()).toBeDisabled();
+      fireEvent.change(recoveryBox(), { target: { value: 'ABCDE 23456' } });
+      fireEvent.click(off());
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          'Two-Factor Authentication disabled',
+        ),
+      );
+      expect(authApi.disable2fa).toHaveBeenCalledWith({
+        recoveryCode: 'ABCDE 23456',
+      });
+    });
+
+    it('says a wrong recovery code is not right in its own words, and goes back to the app', async () => {
+      vi.mocked(authApi.disable2fa).mockRejectedValue(wrongCode);
+      renderWithProviders(<TwoFactorSettings />);
+
+      fireEvent.click(off());
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Use a recovery code' }),
+      );
+      fireEvent.change(recoveryBox(), { target: { value: 'abcde-23456' } });
+      fireEvent.click(off());
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          en.settings.security['2fa'].recovery.invalid,
+        ),
+      );
+      expect(recoveryBox()).toHaveValue('abcde-23456');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Use the code from the app' }),
+      );
+      expect(code()).toHaveValue('');
+    });
 
     it('can be left without turning anything off', () => {
       renderWithProviders(<TwoFactorSettings />);

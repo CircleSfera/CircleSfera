@@ -198,6 +198,7 @@ export default defineConfig({
         'src/services/admin-auth.service.ts': { statements: 100, lines: 100 },
         'src/utils/signInErrors.ts': { statements: 100, lines: 100 },
         'src/components/TwoFactorSettings.tsx': { statements: 100, lines: 100 },
+        'src/components/two-factor/**': { statements: 100, lines: 100 },
         'src/components/settings/ActiveSessionsSettings.tsx': {
           statements: 100,
           lines: 100,

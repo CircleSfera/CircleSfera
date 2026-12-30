@@ -84,6 +84,9 @@ export default function Login() {
   // The step that asks for the code of the authenticator app, and the code.
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
+  // Whoever no longer has the app writes a recovery code instead.
+  const [byRecovery, setByRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState('');
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
   // What signing out had to say (useAuthStore logout): shown once here, after
@@ -107,12 +110,15 @@ export default function Login() {
   // Appeal state
   const [appealToken, setAppealToken] = useState<string | null>(null);
   const [appealReason, setAppealReason] = useState('');
+  // Why the appeal cannot be sent yet, said once something is written.
+  const reasonIsShort = appealReason.trim().length < APPEAL_REASON_MIN_LENGTH;
+  const saysReasonShort = reasonIsShort && appealReason !== '';
 
   const appealMutation = useMutation({
     mutationFn: async () => {
       const res = await apiClient.post(
         '/appeals',
-        { targetType: 'ACCOUNT_BAN', reason: appealReason },
+        { targetType: 'ACCOUNT_BAN', reason: appealReason.trim() },
         { headers: { 'x-appeal-token': appealToken } },
       );
       return res.data;
@@ -148,10 +154,12 @@ export default function Login() {
       // here; an account that cannot come in is told in the form.
       setCodeStep(
         said === ApiErrorCode.TWO_FA_REQUIRED ||
-          (!!sent.twoFactorCode && !OUTCOMES_OF_THE_FORM.includes(said)),
+          (!!(sent.twoFactorCode || sent.recoveryCode) &&
+            !OUTCOMES_OF_THE_FORM.includes(said)),
       );
     },
-    // The security check and the code are good for one try each.
+    // The security check and the code are good for one try each. A recovery
+    // code stays written: it may only need a letter put right.
     onSettled: () => {
       securityCheck.renew();
       setCode('');
@@ -169,10 +177,19 @@ export default function Login() {
     signIn({ identifier, password, twoFactorCode: code });
   }, [codeReady, signIn, identifier, password, code]);
 
+  // From the code of the app to a recovery code and back, with what was said
+  // of the other one gone.
+  const askForRecovery = (asked: boolean) => {
+    setByRecovery(asked);
+    setCode('');
+    setRecoveryCode('');
+    setError(null);
+    loginMutation.reset();
+  };
+
   const leaveCodeStep = () => {
     setCodeStep(false);
-    setCode('');
-    loginMutation.reset();
+    askForRecovery(false);
     // An answer given for the code is not kept for the password: its time
     // may have passed by then.
     securityCheck.renew();
@@ -235,8 +252,8 @@ export default function Login() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // The code is sent by itself.
-    if (codeStep) return;
+    // The code of the app is sent by itself.
+    if (codeStep && (!byRecovery || isSigningIn)) return;
     setError(null);
     if (siteKey && !securityCheck.token) {
       setError(t('auth.captcha_required'));
@@ -246,7 +263,11 @@ export default function Login() {
       setError(t('auth.captcha_unavailable'));
       return;
     }
-    loginMutation.mutate({ identifier, password });
+    loginMutation.mutate({
+      identifier,
+      password,
+      ...(codeStep && { recoveryCode }),
+    });
   };
 
   const err = loginMutation.error as any;
@@ -261,7 +282,11 @@ export default function Login() {
     ? undefined
     : errorCode && REFUSED_CHECKS.includes(errorCode)
       ? t(`errors.codes.${errorCode}`)
-      : apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true });
+      : // The words for a wrong code of the app ask to wait for the next one.
+        errorCode === 'TWO_FACTOR_CODE_INVALID' &&
+          loginMutation.variables?.recoveryCode
+        ? t('settings.security.2fa.recovery.invalid')
+        : apiErrorMessage(err, t, 'auth.login.default_error', { signIn: true });
   // Ban and suspension details arrive under `details`.
   const errorDetails = apiErrorDetails(err) as
     | {
@@ -428,9 +453,22 @@ export default function Login() {
                     onChange={(e) => setAppealReason(e.target.value)}
                     required
                     rows={4}
+                    aria-describedby={
+                      saysReasonShort ? 'appealReasonShort' : undefined
+                    }
                     className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-sm resize-none"
                     placeholder={t('auth.login.appeal_reason_placeholder')}
                   />
+                  {saysReasonShort && (
+                    <p
+                      id="appealReasonShort"
+                      className="mt-1 px-1 text-xs text-white/60"
+                    >
+                      {t('settings.appeals.reason_short', {
+                        min: APPEAL_REASON_MIN_LENGTH,
+                      })}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-3 pt-2">
                   <div className={BUTTON_ROW}>
@@ -439,10 +477,7 @@ export default function Login() {
                       variant="primary"
                       onClick={() => appealMutation.mutate()}
                       isLoading={appealMutation.isPending}
-                      disabled={
-                        appealMutation.isPending ||
-                        appealReason.length < APPEAL_REASON_MIN_LENGTH
-                      }
+                      disabled={appealMutation.isPending || reasonIsShort}
                       className={BUTTON_FIT}
                     >
                       {t('auth.login.submit_appeal')}
@@ -463,31 +498,64 @@ export default function Login() {
               </div>
             ) : codeStep ? (
               <div className="space-y-4 animate-in fade-in">
-                <div>
-                  <label
-                    htmlFor="twoFactorCode"
-                    className="block text-xs font-bold text-white/60 mb-1 px-1"
-                  >
-                    {t('auth.login.2fa_code')}
-                  </label>
-                  <input
-                    id="twoFactorCode"
-                    type="text"
-                    inputMode="numeric"
-                    value={code}
-                    onChange={(e) =>
-                      setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                    }
-                    readOnly={isSigningIn}
-                    aria-busy={isSigningIn}
-                    className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-[0.5em] font-mono text-center"
-                    placeholder="000000"
-                    autoComplete="one-time-code"
-                  />
-                  <p className="text-xs text-white/60 mt-2 text-center">
-                    {t('auth.login.2fa_hint')}
-                  </p>
-                </div>
+                {byRecovery ? (
+                  <div>
+                    <label
+                      htmlFor="recoveryCode"
+                      className="block text-xs font-bold text-white/60 mb-1 px-1"
+                    >
+                      {t('settings.security.2fa.recovery.code_label')}
+                    </label>
+                    <input
+                      id="recoveryCode"
+                      type="text"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      required
+                      maxLength={64}
+                      readOnly={isSigningIn}
+                      className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base font-mono text-center"
+                      placeholder="xxxxx-xxxxx"
+                      aria-describedby="recoveryHint"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                    <p
+                      id="recoveryHint"
+                      className="text-xs text-white/60 mt-2 text-center"
+                    >
+                      {t('auth.login.recovery_hint')}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label
+                      htmlFor="twoFactorCode"
+                      className="block text-xs font-bold text-white/60 mb-1 px-1"
+                    >
+                      {t('auth.login.2fa_code')}
+                    </label>
+                    <input
+                      id="twoFactorCode"
+                      type="text"
+                      inputMode="numeric"
+                      value={code}
+                      onChange={(e) =>
+                        setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      }
+                      readOnly={isSigningIn}
+                      aria-busy={isSigningIn}
+                      className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-[0.5em] font-mono text-center"
+                      placeholder="000000"
+                      autoComplete="one-time-code"
+                    />
+                    <p className="text-xs text-white/60 mt-2 text-center">
+                      {t('auth.login.2fa_hint')}
+                    </p>
+                  </div>
+                )}
                 {loginMutation.isError && !isCodeAskedFor && (
                   <p role="alert" className="text-center text-sm text-red-400">
                     {errorMessage}
@@ -505,15 +573,40 @@ export default function Login() {
                     {t('auth.captcha_required')}
                   </p>
                 )}
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={leaveCodeStep}
-                  disabled={isSigningIn}
-                  className="button-alone"
-                >
-                  {t('auth.login.back_to_login')}
-                </Button>
+                <div className="space-y-3">
+                  {byRecovery && (
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      isLoading={isSigningIn}
+                      className="button-alone button-alone-wide"
+                    >
+                      {t('auth.login.sign_in')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={() => askForRecovery(!byRecovery)}
+                    disabled={isSigningIn}
+                    className="button-alone button-alone-wide"
+                  >
+                    {t(
+                      byRecovery
+                        ? 'settings.security.2fa.recovery.use_app'
+                        : 'settings.security.2fa.recovery.use',
+                    )}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={leaveCodeStep}
+                    disabled={isSigningIn}
+                    className="button-alone button-alone-wide"
+                  >
+                    {t('auth.login.back_to_login')}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="space-y-3 pt-2">

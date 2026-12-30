@@ -471,10 +471,12 @@ describe('UsersService', () => {
             isTwoFactorEnabled: true,
             createdAt: new Date('2026-01-01'),
             profiles: [{ username: 'exporter' }],
+            _count: { recoveryCodes: 9 },
             // Never part of the export, whatever the row carries.
             password: 'hash',
             twoFactorSecret: 'secret',
             resetToken: 'token',
+            recoveryCodes: [{ codeHash: 'hash' }],
           },
           {
             email: 'shop@test.com',
@@ -482,6 +484,7 @@ describe('UsersService', () => {
             isTwoFactorEnabled: false,
             createdAt: new Date('2026-02-01'),
             profiles: [{ username: 'exporter.shop' }],
+            _count: { recoveryCodes: 0 },
           },
         ],
       };
@@ -637,6 +640,7 @@ describe('UsersService', () => {
           email: 'exp@test.com',
           emailVerified: new Date('2026-01-01'),
           twoFactorEnabled: true,
+          recoveryCodesLeft: 9,
           createdAt: new Date('2026-01-01'),
           profiles: ['exporter'],
         },
@@ -644,6 +648,7 @@ describe('UsersService', () => {
           email: 'shop@test.com',
           emailVerified: null,
           twoFactorEnabled: false,
+          recoveryCodesLeft: 0,
           createdAt: new Date('2026-02-01'),
           profiles: ['exporter.shop'],
         },
