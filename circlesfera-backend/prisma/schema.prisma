@@ -248,7 +248,8 @@ model SecondStepReset {
   signInId    String
   state       SecondStepResetState   @default(UNCONFIRMED)
   checks      SecondStepResetCheck[]
-  // What staff wrote about it, for staff only.
+  // What staff wrote about it. The app does not show it to the person, but it
+  // is part of the export of their data.
   note        String
   startedById String?
   /// The hash of the token of the emails' link, never the token. None once

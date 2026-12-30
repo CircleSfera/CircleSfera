@@ -30,6 +30,11 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /auth/verify-email': 'email verification',
   'POST /auth/request-reset': 'password reset',
   'POST /auth/reset-password': 'password reset',
+  // Whoever lost the second step cannot sign in: the link of an email, which
+  // also asks for the password to confirm.
+  'POST /2fa/reset/link': 'second step reset, with the link of its email',
+  'POST /2fa/reset/confirm': 'second step reset: that link and the password',
+  'POST /2fa/reset/stop-by-link': 'second step reset: that link stops it',
   'POST /auth/passkey/login-options': 'sign-in with a passkey',
   'POST /auth/passkey/login-verify': 'sign-in with a passkey',
   'GET /profiles/check-username/:username': 'sign-up: is the name free',

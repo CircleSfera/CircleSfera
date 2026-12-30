@@ -224,12 +224,14 @@ export class UsersService {
               _count: {
                 select: { recoveryCodes: { where: { usedAt: null } } },
               },
-              // That staff started to take its second step off, and how it
-              // ended. Never the link, nor what staff checked and wrote.
+              // That staff started to take its second step off, what they
+              // checked and wrote about it, and how it ended. Never the link.
               secondStepResets: {
                 orderBy: { createdAt: 'asc' },
                 select: {
                   state: true,
+                  checks: true,
+                  note: true,
                   createdAt: true,
                   confirmedAt: true,
                   endsAt: true,
