@@ -26,6 +26,7 @@ import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { softwarePasskey } from '../../common/testing/software-passkey.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { SignInNotices } from '../sign-in-notices.js';
 import {
   counterGoesBack,
   MAX_PASSKEYS_PER_SIGN_IN,
@@ -65,6 +66,7 @@ const passkeyNotFound = AppException.NotFound(
 
 describe('PasskeyService', () => {
   let service: PasskeyService;
+  const notices = { tellChanged: vi.fn() };
 
   const challengeStore = new Map<string, any>();
   const removeChallenge = (id: string) => {
@@ -201,6 +203,7 @@ describe('PasskeyService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: REDIS_CLIENT, useValue: redis },
+        { provide: SignInNotices, useValue: notices },
       ],
     }).compile();
 
@@ -387,9 +390,36 @@ describe('PasskeyService', () => {
           signInId: 'sign-in-1',
         }),
       });
-      // The account's old single slot is neither read nor written.
-      expect(mockPrismaService.user.findUnique).not.toHaveBeenCalled();
+      // The account's old single slot is neither read nor written: only the
+      // language is, for the notice.
+      expect(mockPrismaService.user.findUnique.mock.calls).toEqual([
+        [{ where: { id: userId }, select: { locale: true } }],
+      ]);
       expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
+
+    const register = () => {
+      keepRegistrationChallenge('expected-challenge', 'user-1');
+      mockVerifyRegistrationResponse.mockResolvedValue({
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-1', publicKey: Buffer.from('k'), counter: 0 },
+        },
+      } as unknown as VerifiedRegistrationResponse);
+      return service.verifyRegistration('user-1', {
+        challenge: 'expected-challenge',
+        response: {},
+      });
+    };
+
+    it('tells the email of the sign-in that it has a new passkey, in the language of the account', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({ locale: 'es' });
+
+      await register();
+
+      expect(notices.tellChanged.mock.calls).toEqual([
+        [SIGN_IN, 'es', 'passkeyAdded'],
+      ]);
     });
 
     it('does not store a passkey for an account with no sign-in to hold it', async () => {
@@ -410,6 +440,7 @@ describe('PasskeyService', () => {
       ).rejects.toThrow('Sign-in not found');
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
+      expect(notices.tellChanged).not.toHaveBeenCalled();
     });
 
     it('does not store a passkey that would go past the limit, even after a valid ceremony', async () => {
@@ -1936,6 +1967,7 @@ describe('PasskeyService', () => {
             mockPrismaService as any,
             prodConfigService as any,
             redis as any,
+            notices as any,
           ),
       ).toThrow(
         'WEBAUTHN_RP_ID environment variable is required in production and cannot be localhost',
@@ -1958,6 +1990,7 @@ describe('PasskeyService', () => {
             mockPrismaService as any,
             prodConfigService as any,
             redis as any,
+            notices as any,
           ),
       ).toThrow(
         'WEBAUTHN_ORIGIN environment variable is required in production',
@@ -1980,6 +2013,7 @@ describe('PasskeyService', () => {
             mockPrismaService as any,
             prodConfigService as any,
             redis as any,
+            notices as any,
           ),
       ).toThrow(
         "Insecure WebAuthn origin 'http://circlesfera.com' is forbidden in production; HTTPS required",

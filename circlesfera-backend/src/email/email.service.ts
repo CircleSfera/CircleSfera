@@ -22,6 +22,7 @@ import {
   type PlanChangeComing,
   type PlanChanged,
   type RenderedEmail,
+  type SignInChange,
 } from './email-templates.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
 import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
@@ -312,6 +313,30 @@ export class EmailService {
       email,
       locale,
       EmailTemplates.recoveryCodesMade,
+    );
+  }
+
+  // Someone came in from a device the account had not been used from. Sent as
+  // the notice of a changed password is.
+  async sendNewSignInEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    from: { userAgent?: string | null; at: Date },
+  ) {
+    await this.sendSecurityNotice(email, locale, (ctx, resetUrl) =>
+      EmailTemplates.newSignIn(ctx, resetUrl, from),
+    );
+  }
+
+  // A way to sign in was changed in the settings: the second step turned on
+  // or off, a passkey added. Sent as the notice of a changed password is.
+  async sendSignInChangedEmail(
+    email: string,
+    locale: EmailContext['locale'],
+    change: SignInChange,
+  ) {
+    await this.sendSecurityNotice(email, locale, (ctx, resetUrl) =>
+      EmailTemplates.signInChanged(ctx, resetUrl, change),
     );
   }
 

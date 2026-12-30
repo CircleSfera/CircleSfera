@@ -103,6 +103,49 @@ describe('EmailTemplates', () => {
     ).toContain('12:30');
   });
 
+  it('the notice of a new sign-in says the device and when, and nothing of what was sent, in each language', () => {
+    const url = 'https://circlesfera.com/forgot-password';
+    const at = new Date('2026-01-05T10:30:00.000Z');
+    const mail = (ctx: typeof en, userAgent?: string) =>
+      EmailTemplates.newSignIn(ctx, url, { userAgent, at });
+
+    const enMail = mail(en, 'Windows Chrome/143.0.0.0 Safari/537.36');
+    expect(enMail.subject).toBe('New sign-in to CircleSfera');
+    expect(enMail.html).toContain('Device: Chrome on Windows');
+    expect(enMail.html).toContain('5 January');
+    expect(enMail.html).toContain('11:30 (Madrid time)');
+    expect(enMail.html).toContain(`href="${url}"`);
+    const esMail = mail(es, 'iPhone Version/19.1 Safari/604.1');
+    expect(esMail.subject).toBe('Nuevo inicio de sesión en CircleSfera');
+    expect(esMail.html).toContain('Dispositivo: Safari en iPhone');
+    expect(esMail.html).toContain('5 de enero');
+    expect(esMail.html).toContain('(hora de Madrid)');
+
+    const unknown = mail(en, '<script>alert(1)</script>').html;
+    expect(unknown).toContain('Device: unknown');
+    expect(unknown).not.toContain('<script>');
+    expect(mail(es).html).toContain('Dispositivo: desconocido');
+  });
+
+  it.each([
+    ['secondStepOn', 'is on', 'activada'],
+    ['secondStepOff', 'is off', 'desactivada'],
+    ['passkeyAdded', 'passkey was added', 'añadido una passkey'],
+  ] as const)(
+    'the notice of a changed way to sign in (%s) says what to do if it was not the person',
+    (change, enSays, esSays) => {
+      const url = 'https://circlesfera.com/forgot-password';
+      const enMail = EmailTemplates.signInChanged(en, url, change);
+      const esMail = EmailTemplates.signInChanged(es, url, change);
+      expect(enMail.subject).toContain(enSays);
+      expect(esMail.subject).toContain(esSays);
+      for (const { html } of [enMail, esMail]) {
+        expect(html).toContain(`href="${url}"`);
+        expect(html).toContain('support@circlesfera.com');
+      }
+    },
+  );
+
   it('the recovery code emails say what was done and what to do if it was not the person, in each language', () => {
     const resetUrl = 'https://circlesfera.com/forgot-password';
     const mails = [en, es].map((ctx) => ({

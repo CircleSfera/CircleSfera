@@ -37,6 +37,7 @@ import {
 import { spendPasswordCheck } from './password.util.js';
 import { PasswordChangeLimit } from './password-change-limit.js';
 import { AccountStateService } from './services/account-state.service.js';
+import { SignInNotices } from './sign-in-notices.js';
 import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
 // Watched, to see when a refusal spends a password check of its own.
@@ -300,6 +301,7 @@ describe('AuthService', () => {
           provide: TwoFactorTries,
           useValue: new TwoFactorTries(new FakeRedis() as never),
         },
+        { provide: SignInNotices, useValue: { tellNewDevice: vi.fn() } },
       ],
     }).compile();
 

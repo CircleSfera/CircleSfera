@@ -15,6 +15,7 @@ import {
 import { authApi, passkeyApi, profileApi } from '../services';
 import { apiClient } from '../services/api';
 import { renderWithProviders } from '../test/test-utils';
+import { getVisitorId } from '../utils/visitorId';
 import Login from './Login';
 
 const mockNavigate = vi.fn();
@@ -993,6 +994,7 @@ describe('Login Page Integration', () => {
       } as never);
       vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
       vi.mocked(passkeyApi.verifyLogin).mockResolvedValue({} as never);
+      vi.mocked(getVisitorId).mockResolvedValueOnce('v-1');
       const { i18n } = renderWithProviders(<Login />);
 
       clickPasskey(i18n!);
@@ -1004,7 +1006,10 @@ describe('Login Page Integration', () => {
       expect(startAuthentication).toHaveBeenCalledWith({
         optionsJSON: { challenge: 'c' },
       });
-      expect(passkeyApi.verifyLogin).toHaveBeenCalledWith({ id: 'cred' });
+      expect(passkeyApi.verifyLogin).toHaveBeenCalledWith(
+        { id: 'cred' },
+        'v-1',
+      );
       expect(authApi.login).not.toHaveBeenCalled();
     });
 

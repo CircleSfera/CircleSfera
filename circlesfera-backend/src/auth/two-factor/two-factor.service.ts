@@ -18,6 +18,7 @@ import { AppException } from '../../common/errors/app.exception.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { SignInNotices } from '../sign-in-notices.js';
 import {
   recoveryCodesLeft,
   replaceRecoveryCodes,
@@ -48,6 +49,7 @@ export class TwoFactorService {
     @Inject(TwoFactorTries) private readonly tries: TwoFactorTries,
     @Inject(SecondStepResetService)
     private readonly resets: SecondStepResetService,
+    @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {}
 
   // The sign-in of the session: the one it names, or the first of the
@@ -131,7 +133,7 @@ export class TwoFactorService {
   ): Promise<string[]> {
     const signIn = await this.signInOf({ id: userId, signInId });
     if (signIn?.isTwoFactorEnabled) throw this.alreadyOn();
-    return this.withAppCode(
+    const codes = await this.withAppCode(
       signIn,
       code,
       (secret, storedSecret) => ({
@@ -144,6 +146,11 @@ export class TwoFactorService {
       (tx, id) => replaceRecoveryCodes(tx, this.cryptoService, id),
       { onlyWhileOff: true },
     );
+    if (signIn) {
+      const { locale } = signIn.user;
+      await this.notices.tellChanged(signIn, locale, 'secondStepOn');
+    }
+    return codes;
   }
 
   // Makes new recovery codes, given a code of the app: those the sign-in had,
@@ -183,6 +190,10 @@ export class TwoFactorService {
         () => SWITCHED_OFF,
         (tx, id) => tx.recoveryCode.deleteMany({ where: { signInId: id } }),
       );
+      if (signIn) {
+        const { locale } = signIn.user;
+        await this.notices.tellChanged(signIn, locale, 'secondStepOff');
+      }
       return;
     }
 

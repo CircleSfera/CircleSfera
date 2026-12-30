@@ -175,7 +175,7 @@ describe('PasskeyController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/passkey/login-verify')
       .set(ABUSE_HEADERS)
-      .send({ authenticationResponse: { id: 'cred-1' } })
+      .send({ authenticationResponse: { id: 'cred-1' }, visitorId: 'v-1' })
       .expect(200);
 
     expect(res.body).toEqual({ message: 'Passkey login successful' });
@@ -187,7 +187,7 @@ describe('PasskeyController', () => {
     // The session is opened by the sign-in the passkey belongs to.
     expect(mockAuth.loginById).toHaveBeenCalledWith(
       'user-1',
-      expectedAbuseMeta,
+      { ...expectedAbuseMeta, visitorId: 'v-1' },
       'sign-in-1',
     );
   });
