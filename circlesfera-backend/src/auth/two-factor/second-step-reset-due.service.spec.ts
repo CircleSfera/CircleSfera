@@ -173,6 +173,7 @@ describe('SecondStepResetDueService', () => {
   const HALF_WAY = {
     ...DUE,
     confirmedAt: new Date(NOW.getTime() - 11 * 60 * 1000),
+    confirmBy: new Date(NOW.getTime() + 1),
     toldAt: null,
     emailLeftAt: null,
     endsAt: null,
@@ -200,10 +201,16 @@ describe('SecondStepResetDueService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it.each(['left', 'waiting', 'givenUp'])(
+  it.each([
+    ['left', HALF_WAY.confirmBy],
+    ['waiting', HALF_WAY.confirmBy],
+    ['givenUp', HALF_WAY.confirmBy],
+    // It can no longer be confirmed again.
+    ['unknown', NOW],
+  ])(
     'ends one left half-way whose email is %s, and tells its person that it was not done',
-    async (said) => {
-      reads([], [HALF_WAY]);
+    async (said, confirmBy) => {
+      reads([], [{ ...HALF_WAY, confirmBy }]);
       email.queuedEmailState.mockResolvedValue(said);
 
       await service.run(NOW);

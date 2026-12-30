@@ -39,6 +39,7 @@ const OPEN_SELECT = {
   id: true,
   signInId: true,
   state: true,
+  confirmBy: true,
   confirmedAt: true,
   toldAt: true,
   emailLeftAt: true,
@@ -51,9 +52,10 @@ type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
  * down those nobody confirmed in time.
  *
  * None is done to somebody who was not told. One confirmed whose email never
- * got to the queue is to be confirmed again; if it did get there and the
- * server was gone before it wrote so, it ends, since its person may have been
- * told of a wait that never began. Once in the queue, a run writes
+ * got to the queue is to be confirmed again, while there is time to; past it,
+ * or if the email did get there and the server was gone before it wrote so, it
+ * ends and its person, who may expect it to be done, is told that it was not.
+ * Once in the queue, a run writes
  * down that the email left when it sees so, and only one with that is carried
  * out. One whose email could not be delivered, is not known by the queue or
  * has not left in a day ends.
@@ -135,11 +137,11 @@ export class SecondStepResetDueService {
   // One confirmed whose server was gone before it wrote that its email was
   // handed to the queue.
   private async finish(reset: OpenRow, now: Date): Promise<void> {
-    const { id, state, confirmedAt } = reset;
+    const { id, state, confirmBy, confirmedAt } = reset;
     const email = await this.emailService.queuedEmailState(
       resetEmailJob(reset),
     );
-    if (email !== 'unknown') {
+    if (email !== 'unknown' || confirmBy <= now) {
       await this.end(reset, email, now);
       return;
     }
