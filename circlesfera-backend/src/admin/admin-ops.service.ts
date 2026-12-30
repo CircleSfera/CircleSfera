@@ -12,7 +12,10 @@ import type Stripe from 'stripe';
 import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
-import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
+import {
+  FIRST_PROFILE_ORDER,
+  withPrimaryProfile,
+} from '../common/utils/user-profile-shape.util.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -133,6 +136,7 @@ export class AdminOpsService {
             select: {
               id: true,
               profiles: {
+                orderBy: FIRST_PROFILE_ORDER,
                 select: { avatar: true, fullName: true, username: true },
               },
             },
@@ -172,7 +176,14 @@ export class AdminOpsService {
       update: { variant },
       create: { userId, experimentKey, variant },
       include: {
-        user: { select: { profiles: { select: { username: true } } } },
+        user: {
+          select: {
+            profiles: {
+              orderBy: FIRST_PROFILE_ORDER,
+              select: { username: true },
+            },
+          },
+        },
       },
     });
 
@@ -191,7 +202,14 @@ export class AdminOpsService {
     const experiment = await this.prisma.userExperiment.delete({
       where: { id },
       include: {
-        user: { select: { profiles: { select: { username: true } } } },
+        user: {
+          select: {
+            profiles: {
+              orderBy: FIRST_PROFILE_ORDER,
+              select: { username: true },
+            },
+          },
+        },
       },
     });
 

@@ -98,12 +98,12 @@ describe('Public responses never carry account-level User columns (e2e)', () => 
   const marker = `probe${id.replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
 
   let authorUsername: string;
-  let authorProfileId: string;
-  let postId: string;
-  let conversationId: string;
-  let highlightId: string;
-  let streamId: string;
-  let pollId: string;
+  let authorProfileId = '';
+  let postId = '';
+  let conversationId = '';
+  let highlightId = '';
+  let streamId = '';
+  let pollId = '';
   const userIds: string[] = [];
 
   beforeAll(async () => {

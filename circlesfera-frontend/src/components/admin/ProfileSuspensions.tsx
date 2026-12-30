@@ -24,8 +24,20 @@ const BAN_FOLLOWS: SuspensionCause[] = ['CHILD_EXPLOITATION', 'ILLEGAL'];
 const FIELD =
   'mt-1 w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white focus:outline-none focus:border-brand-primary/60';
 
-// Each Profile of the person with its own standing, and the direct
-// suspension of one of them for a serious cause. The other Profiles of the
+const KIND_KEY = {
+  PERSONAL: 'admin.verification.account_personal',
+  CREATOR: 'admin.verification.account_creator',
+  BUSINESS: 'admin.verification.account_business',
+} as const;
+const BADGE_KEY = {
+  BASIC: null,
+  VERIFIED: 'admin.verification.level_verified',
+  BUSINESS: 'admin.verification.level_business',
+  ELITE: 'admin.verification.level_elite',
+} as const;
+
+// Each Profile of the person with its kind, its badge and its own standing,
+// and the direct suspension of one of them for a serious cause. The other Profiles of the
 // person are not touched.
 export default function ProfileSuspensions({
   userId,
@@ -100,6 +112,13 @@ export default function ProfileSuspensions({
       : until;
   };
 
+  const kind = ({ accountType, verificationLevel }: AdminProfileStanding) => {
+    const badge = BADGE_KEY[verificationLevel];
+    return badge
+      ? `${t(KIND_KEY[accountType])} · ${t(badge)}`
+      : t(KIND_KEY[accountType]);
+  };
+
   return (
     <section className="space-y-2" data-testid="user-profiles">
       <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
@@ -114,6 +133,7 @@ export default function ProfileSuspensions({
           >
             <div className="min-w-0">
               <p className="text-sm text-white truncate">@{profile.username}</p>
+              <p className="text-xs text-white/60">{kind(profile)}</p>
               <p
                 className={`text-xs ${
                   profile.isAccountBanned || profile.suspendedUntil

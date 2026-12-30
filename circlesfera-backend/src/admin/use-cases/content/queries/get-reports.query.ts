@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { $Enums, Prisma } from '@prisma/client';
 import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
-import { toAdminUser } from '../../../../common/utils/user-profile-shape.util.js';
+import {
+  FIRST_PROFILE_ORDER,
+  toAdminUser,
+} from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 const ReportReason = $Enums.ReportReason;
@@ -177,6 +180,7 @@ export class GetReportsQuery {
               select: {
                 email: true,
                 profiles: {
+                  orderBy: FIRST_PROFILE_ORDER,
                   select: { username: true, avatar: true, fullName: true },
                 },
               },

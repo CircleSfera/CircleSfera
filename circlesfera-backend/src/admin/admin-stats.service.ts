@@ -3,7 +3,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
-import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
+import {
+  FIRST_PROFILE_ORDER,
+  withPrimaryProfile,
+} from '../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recurringIncomeCents } from './recurring-income.service.js';
 
@@ -340,6 +343,7 @@ export class AdminStatsService {
       select: {
         id: true,
         profiles: {
+          orderBy: FIRST_PROFILE_ORDER,
           select: {
             username: true,
             avatar: true,
@@ -422,7 +426,10 @@ export class AdminStatsService {
           sender: {
             select: {
               email: true,
-              profiles: { select: { username: true } },
+              profiles: {
+                orderBy: FIRST_PROFILE_ORDER,
+                select: { username: true },
+              },
             },
           },
         },

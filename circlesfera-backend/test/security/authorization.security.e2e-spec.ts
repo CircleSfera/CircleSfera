@@ -13,7 +13,7 @@ describe('Authorization Security (e2e)', () => {
 
   let userACookie: string;
   let userACsrf: string;
-  let postAId: string;
+  let postAId = '';
 
   let userBCookie: string;
   let userBCsrf: string;

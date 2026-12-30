@@ -17,11 +17,11 @@ import { signIn } from './utils/sign-in.js';
 describe('Public author fields (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let userId: string;
-  let viewerUserId: string;
+  let userId = '';
+  let viewerUserId = '';
   let viewerCookie: string;
   let username: string;
-  let postId: string;
+  let postId = '';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({

@@ -27,9 +27,27 @@ const ROW: Record<string, unknown> = {
       id: 'p1',
       username: 'ana',
       fullName: 'Ana',
+      accountType: 'PERSONAL',
+      verificationLevel: 'BASIC',
+      isAccountBanned: false,
+      suspendedUntil: null,
+      suspensionCause: null,
       posts: [],
       strikes: [],
       _count: { posts: 2 },
+    },
+    {
+      id: 'p2',
+      username: 'ana.shop',
+      fullName: 'Ana Shop',
+      accountType: 'BUSINESS',
+      verificationLevel: 'BUSINESS',
+      isAccountBanned: false,
+      suspendedUntil: null,
+      suspensionCause: null,
+      posts: [],
+      strikes: [],
+      _count: { posts: 0 },
     },
   ],
   linkedAdminIdentities: [],
@@ -89,6 +107,30 @@ describe('AdminUsersService: the detail of an account', () => {
       profile: { username: 'ana' },
       _count: { posts: 2 },
     });
+    // The kind and the badge are of each Profile, not of the account.
+    const standing = {
+      isAccountBanned: false,
+      suspendedUntil: null,
+      suspensionCause: null,
+    };
+    expect(detail.profiles).toEqual([
+      {
+        id: 'p1',
+        username: 'ana',
+        fullName: 'Ana',
+        accountType: 'PERSONAL',
+        verificationLevel: 'BASIC',
+        ...standing,
+      },
+      {
+        id: 'p2',
+        username: 'ana.shop',
+        fullName: 'Ana Shop',
+        accountType: 'BUSINESS',
+        verificationLevel: 'BUSINESS',
+        ...standing,
+      },
+    ]);
     expect(JSON.stringify(detail)).not.toMatch(/1990|OfBirth|hash-|cus_1/);
   });
 });

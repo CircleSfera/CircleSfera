@@ -11,7 +11,7 @@ import { uniqueSuffix } from '../utils/unique-id.js';
 describe('Forced password reset (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let userId: string;
+  let userId = '';
   let email: string;
   let csrf: string;
   let csrfCookie: string;

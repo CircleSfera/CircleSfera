@@ -5,6 +5,7 @@ import { AdminAction } from '@prisma/client';
 import { accessNotExpired } from '../admin-auth/external-reviewer.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import {
+  FIRST_PROFILE_ORDER,
   primaryProfileIdForUser,
   withPrimaryProfile,
 } from '../common/utils/user-profile-shape.util.js';
@@ -59,6 +60,7 @@ export class CircleSferaRequesterDirectory implements RequesterDirectory {
         id: true,
         email: true,
         profiles: {
+          orderBy: FIRST_PROFILE_ORDER,
           select: { username: true, avatar: true, fullName: true },
         },
       },

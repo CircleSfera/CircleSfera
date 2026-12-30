@@ -45,8 +45,8 @@ describe('Promoted posts in the feed (e2e)', () => {
   const onSale = new Set<string>();
   const shown: string[] = [];
   let viewer: { userId: string; profileId: string };
-  let viewerId: string;
-  let viewerUserId: string;
+  let viewerId = '';
+  let viewerUserId = '';
   let advertiser: typeof viewer;
 
   async function person() {

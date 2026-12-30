@@ -17,7 +17,7 @@ describe('Staff list pages (e2e)', () => {
   let prisma: PrismaService;
   let users: AdminUsersService;
   let domains: AdminLinkDomainsService;
-  let userId: string;
+  let userId = '';
   const id = uniqueSuffix()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
