@@ -17,7 +17,7 @@ const BASE =
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'brand-fill text-white border border-brand-primary/30 shadow-[0_4px_16px_-2px_rgba(var(--brand-primary-rgb),0.45),inset_0_1px_0_rgba(255,255,255,0.18)] focus-visible:ring-brand-primary/60',
+    'action-fill border border-white/30 shadow-[0_4px_16px_-6px_rgba(255,255,255,0.2)] hover:brightness-105 focus-visible:ring-white/70',
   secondary:
     'bg-white/10 text-white hover:bg-white/18 focus-visible:ring-white/30 border border-white/8',
   danger:
