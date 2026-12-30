@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
+import { apiErrorMessage } from '../utils/apiErrorMessage';
 import { Button } from './ui';
 
 export function TwoFactorSettings() {
@@ -46,8 +47,10 @@ export function TwoFactorSettings() {
       }
       queryClient.invalidateQueries({ queryKey: ['myProfile'] });
     },
-    onError: () => {
-      toast.error(t('settings.security.2fa.invalid_code'));
+    onError: (error) => {
+      toast.error(
+        apiErrorMessage(error, t, 'settings.security.2fa.invalid_code'),
+      );
     },
   });
 
@@ -65,12 +68,9 @@ export function TwoFactorSettings() {
       }
       queryClient.invalidateQueries({ queryKey: ['myProfile'] });
     },
-    onError: (error: { response?: { status?: number } }) => {
-      // The server answers 400 to a code that is not the current one.
+    onError: (error) => {
       toast.error(
-        error?.response?.status === 400
-          ? t('settings.security.2fa.invalid_code')
-          : t('settings.security.2fa.disable_error'),
+        apiErrorMessage(error, t, 'settings.security.2fa.disable_error'),
       );
     },
   });

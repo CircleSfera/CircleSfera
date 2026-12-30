@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { ApiErrorCode, ErrorCode } from '@circlesfera/shared';
+import { ApiErrorCode, ErrorCode, SIGN_UP_MIN_AGE } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -84,9 +84,29 @@ const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
 // so signing in never tells which emails and usernames have an account.
 export const SIGN_IN_REFUSED = 'Invalid email, username or password';
 
+function signInRefused(): AppException {
+  return AppException.Unauthorized(ErrorCode.SIGN_IN_REFUSED, SIGN_IN_REFUSED);
+}
+
 // The one answer to a sign-up with an email an account or a sign-in already
 // holds, in whatever case, and to one that lost the race for it.
 export const EMAIL_ALREADY_REGISTERED = 'Email already registered';
+
+function emailAlreadyRegistered(): AppException {
+  return AppException.Conflict(
+    ErrorCode.EMAIL_ALREADY_REGISTERED,
+    EMAIL_ALREADY_REGISTERED,
+  );
+}
+
+// The one answer to a sign-up with a username a Profile has, in any case,
+// and to one that lost the race for it.
+function usernameTaken(): AppException {
+  return AppException.Conflict(
+    ErrorCode.USERNAME_TAKEN,
+    'Username already taken',
+  );
+}
 
 // A bcrypt hash bcrypt can read: its version, a cost it accepts, and the
 // salt and hash (53 characters of its own base64).
@@ -171,7 +191,10 @@ export class AuthService {
 
     const given = new Date(dto.dateOfBirth);
     if (Number.isNaN(given.getTime())) {
-      throw new BadRequestException('Invalid date of birth');
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'Invalid date of birth',
+      );
     }
     // A date of birth is a day: kept at midnight UTC, as the sign-up form
     // sends it, so an API client's time of day never moves an age by a day.
@@ -179,11 +202,13 @@ export class AuthService {
       Date.UTC(given.getUTCFullYear(), given.getUTCMonth(), given.getUTCDate()),
     );
     const minimumDob = new Date();
-    minimumDob.setFullYear(minimumDob.getFullYear() - 16);
+    minimumDob.setFullYear(minimumDob.getFullYear() - SIGN_UP_MIN_AGE);
     minimumDob.setHours(0, 0, 0, 0);
     if (dateOfBirth > minimumDob) {
-      throw new BadRequestException(
-        'You must be at least 16 years old to register',
+      throw AppException.BadRequest(
+        ErrorCode.SIGN_UP_UNDER_AGE,
+        `You must be at least ${SIGN_UP_MIN_AGE} years old to register`,
+        { minAge: SIGN_UP_MIN_AGE },
       );
     }
 
@@ -206,7 +231,7 @@ export class AuthService {
     ]);
 
     if (existingUser || existingSignIn) {
-      throw new ConflictException(EMAIL_ALREADY_REGISTERED);
+      throw emailAlreadyRegistered();
     }
 
     // Check if username is taken, whatever its case
@@ -215,7 +240,7 @@ export class AuthService {
     });
 
     if (existingProfile) {
-      throw new ConflictException('Username already taken');
+      throw usernameTaken();
     }
 
     // Hash password
@@ -240,7 +265,7 @@ export class AuthService {
           select: { id: true },
         })
       ) {
-        throw new ConflictException('Username already taken');
+        throw usernameTaken();
       }
       const account = await tx.user.create({
         data: {
@@ -279,16 +304,14 @@ export class AuthService {
         })
         .catch((error: unknown) => {
           if (isUsernameTaken(error)) {
-            throw new ConflictException('Username already taken');
+            throw usernameTaken();
           }
           throw error;
         });
       return { ...account, profiles: [profile] };
     });
     const user = await signUp.catch((error: unknown) => {
-      throw isEmailTaken(error)
-        ? new ConflictException(EMAIL_ALREADY_REGISTERED)
-        : error;
+      throw isEmailTaken(error) ? emailAlreadyRegistered() : error;
     });
 
     // Send verification email
@@ -325,7 +348,10 @@ export class AuthService {
     });
 
     if (!signIn) {
-      throw new BadRequestException('Invalid or expired verification token');
+      throw AppException.BadRequest(
+        ErrorCode.VERIFICATION_LINK_INVALID,
+        'Invalid or expired verification token',
+      );
     }
     // The person has the account they were waiting for: their email leaves
     // the Waitlist. Only now, since a sign-up alone does not show that the
@@ -444,7 +470,10 @@ export class AuthService {
       !signIn ||
       (signIn.resetTokenExpires && signIn.resetTokenExpires < new Date())
     ) {
-      throw new BadRequestException('Invalid or expired reset token');
+      throw AppException.BadRequest(
+        ErrorCode.RESET_LINK_INVALID,
+        'Invalid or expired reset token',
+      );
     }
     const user = { id: signIn.userId };
 
@@ -537,7 +566,7 @@ export class AuthService {
     // as long as a wrong password and reads the same.
     if (!signIn?.user) {
       await spendPasswordCheck(dto.password);
-      throw new UnauthorizedException(SIGN_IN_REFUSED);
+      throw signInRefused();
     }
     const user = {
       ...signIn.user,
@@ -556,7 +585,7 @@ export class AuthService {
     );
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException(SIGN_IN_REFUSED);
+      throw signInRefused();
     }
 
     // The right password, stored the old way: it is stored again as argon2.
@@ -679,7 +708,10 @@ export class AuthService {
       }
 
       if (!user.twoFactorSecret) {
-        throw new UnauthorizedException('2FA configuration error');
+        throw AppException.Unauthorized(
+          ErrorCode.TWO_FACTOR_NOT_CHECKED,
+          '2FA configuration error',
+        );
       }
 
       try {
@@ -711,7 +743,10 @@ export class AuthService {
         }
       } catch (err) {
         if (err instanceof AppException) throw err;
-        throw new UnauthorizedException('Invalid 2FA code or configuration');
+        throw AppException.Unauthorized(
+          ErrorCode.TWO_FACTOR_NOT_CHECKED,
+          'Invalid 2FA code or configuration',
+        );
       }
     }
 
@@ -796,10 +831,7 @@ export class AuthService {
       !sessionId ||
       !(await this.isSessionOpen(userId, sessionId))
     ) {
-      throw AppException.Conflict(
-        ErrorCode.SESSION_NOT_KNOWN,
-        'The current session is not known',
-      );
+      throw this.sessionNotKnown();
     }
 
     const signIn = await this.prisma.signIn.findFirst({
@@ -813,10 +845,7 @@ export class AuthService {
       },
     });
     if (!signIn) {
-      throw AppException.Conflict(
-        ErrorCode.SESSION_NOT_KNOWN,
-        'The current session is not known',
-      );
+      throw this.sessionNotKnown();
     }
     // A password marked as exposed proves nothing, not even to replace
     // itself: only the reset link sent to the sign-in's email does.
@@ -910,6 +939,13 @@ export class AuthService {
     }
 
     return { message: 'Password changed' };
+  }
+
+  private sessionNotKnown() {
+    return AppException.Conflict(
+      ErrorCode.SESSION_NOT_KNOWN,
+      'The current session is not known',
+    );
   }
 
   private currentPasswordIncorrect() {
@@ -1512,7 +1548,7 @@ export class AuthService {
         },
       })) > 0;
     if (!currentSessionId || !open) {
-      throw new ConflictException('The current session is not known');
+      throw this.sessionNotKnown();
     }
     await deleteRefreshTokens(this.prisma, {
       userId,

@@ -5,7 +5,6 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
@@ -47,8 +46,24 @@ export const MAX_PASSKEYS_PER_SIGN_IN = 5;
 // sign-in asked, an answer that does not verify.
 export const PASSKEY_SIGN_IN_REFUSED = 'Passkey authentication failed';
 
-export function passkeySignInRefused(): BadRequestException {
-  return new BadRequestException(PASSKEY_SIGN_IN_REFUSED);
+export function passkeySignInRefused(): AppException {
+  return AppException.BadRequest(
+    ErrorCode.PASSKEY_REFUSED,
+    PASSKEY_SIGN_IN_REFUSED,
+  );
+}
+
+// A passkey that is not registered: whatever its message says, the person
+// is told the same, to start again.
+function passkeyNotAdded(message: string): AppException {
+  return AppException.BadRequest(ErrorCode.PASSKEY_NOT_ADDED, message);
+}
+
+function passkeyNotFound(): AppException {
+  return AppException.NotFound(
+    ErrorCode.PASSKEY_NOT_FOUND,
+    'Passkey not found',
+  );
 }
 
 // The challenge of a ceremony (sign-in, step-up), kept in Redis until it is
@@ -200,17 +215,15 @@ export class PasskeyService {
       });
 
       if (!record) {
-        throw new BadRequestException(
-          'Challenge not found or already consumed',
-        );
+        throw passkeyNotAdded('Challenge not found or already consumed');
       }
 
       if (record.userId !== expectedUserId) {
-        throw new BadRequestException('Challenge user mismatch');
+        throw passkeyNotAdded('Challenge user mismatch');
       }
 
       if (record.signInId !== expectedSignInId) {
-        throw new BadRequestException('Challenge sign-in mismatch');
+        throw passkeyNotAdded('Challenge sign-in mismatch');
       }
 
       const scopePrefix = `${expectedScope}`;
@@ -218,7 +231,7 @@ export class PasskeyService {
         record.scope !== scopePrefix &&
         !record.scope.startsWith(`${scopePrefix}:`)
       ) {
-        throw new BadRequestException(
+        throw passkeyNotAdded(
           `Challenge scope mismatch: expected ${expectedScope}, got ${record.scope}`,
         );
       }
@@ -230,7 +243,7 @@ export class PasskeyService {
         await tx.passkeyChallenge
           .delete({ where: { id: record.id } })
           .catch(() => undefined);
-        throw new BadRequestException('Challenge has expired');
+        throw passkeyNotAdded('Challenge has expired');
       }
 
       // Taken once: of two answers that read the row at the same time, the
@@ -239,9 +252,7 @@ export class PasskeyService {
         where: { id: record.id },
       });
       if (count === 0) {
-        throw new BadRequestException(
-          'Challenge not found or already consumed',
-        );
+        throw passkeyNotAdded('Challenge not found or already consumed');
       }
 
       const isSensitive =
@@ -350,7 +361,7 @@ export class PasskeyService {
     const challenge = extractChallengeFromClientResponse(body);
 
     if (!challenge) {
-      throw new BadRequestException('Registration challenge not found');
+      throw passkeyNotAdded('Registration challenge not found');
     }
 
     // The sign-in of the session: the challenge must have been issued for
@@ -413,7 +424,7 @@ export class PasskeyService {
     } catch (error: unknown) {
       if (error instanceof AppException) throw error;
       const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new BadRequestException(`Passkey registration failed: ${message}`);
+      throw passkeyNotAdded(`Passkey registration failed: ${message}`);
     }
   }
 
@@ -704,7 +715,7 @@ export class PasskeyService {
       !signIn ||
       owned.signInId !== signIn.id
     ) {
-      throw new NotFoundException('Passkey not found');
+      throw passkeyNotFound();
     }
 
     const stepUp = await this.verifyAuthentication(
@@ -716,7 +727,8 @@ export class PasskeyService {
       stepUp.userId !== userId ||
       stepUp.userVerified !== true
     ) {
-      throw new UnauthorizedException(
+      throw AppException.Unauthorized(
+        ErrorCode.PASSKEY_REFUSED,
         'Confirm with your passkey (biometric or PIN) to remove a passkey',
       );
     }
@@ -731,7 +743,7 @@ export class PasskeyService {
       where: { id: passkeyId, userId },
     });
     if (count === 0) {
-      throw new NotFoundException('Passkey not found');
+      throw passkeyNotFound();
     }
 
     return { deleted: true };

@@ -45,6 +45,17 @@ const SIGN_IN_PAGES = new Set([
   '/accounts/emailsignup',
 ]);
 
+/**
+ * What a session that is still good is refused with a 401 for: a wrong
+ * current password (changing it), a passkey that does not confirm the person,
+ * and the pass of the appeal form of the sign-in page, once it ran out.
+ */
+const REFUSED_FOR_WHAT_WAS_SENT: ReadonlySet<unknown> = new Set([
+  'CURRENT_PASSWORD_INCORRECT',
+  'PASSKEY_REFUSED',
+  'APPEAL_FORM_EXPIRED',
+]);
+
 export type { RenewalPath };
 
 // One session renewal at a time. Each renewal replaces the refresh cookie,
@@ -286,6 +297,7 @@ class ApiClient {
             originalRequest.url?.includes('/admin-auth/step-up') ||
             originalRequest.url?.includes('/admin-auth/refresh')
           : originalRequest.url?.includes('/auth/login') ||
+            originalRequest.url?.includes('/auth/passkey/login') ||
             originalRequest.url?.includes('/auth/register') ||
             originalRequest.url?.includes('/auth/refresh');
 
@@ -310,18 +322,18 @@ class ApiClient {
         const asksToConfirm =
           error.response?.data?.message === 'ADMIN_STEP_UP_REQUIRED';
 
-        // A wrong current password (changing the password) is refused with
-        // a 401 too, by a session that is still valid: renewing it and
-        // sending the same password again would only be refused twice.
-        const wrongPassword =
-          error.response?.data?.errorCode === 'CURRENT_PASSWORD_INCORRECT';
+        // Refused with a 401 for what was sent, not for the session: renewing
+        // it and sending the same again would only be refused twice.
+        const refusedForWhatWasSent = REFUSED_FOR_WHAT_WAS_SENT.has(
+          error.response?.data?.errorCode,
+        );
 
         if (
           error.response?.status === 401 &&
           !originalRequest._retry &&
           !isAuthRequest &&
           !asksToConfirm &&
-          !wrongPassword
+          !refusedForWhatWasSent
         ) {
           originalRequest._retry = true;
 

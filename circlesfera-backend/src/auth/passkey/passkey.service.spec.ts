@@ -1,9 +1,5 @@
-import {
-  BadRequestException,
-  HttpException,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -17,6 +13,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { softwarePasskey } from '../../common/testing/software-passkey.js';
@@ -43,6 +40,19 @@ const mockGenerateAuthenticationOptions = vi.mocked(
 );
 const mockVerifyAuthenticationResponse = vi.mocked(
   verifyAuthenticationResponse,
+);
+
+// The one refusal of a passkey ceremony, whatever failed in it.
+const refused = AppException.BadRequest(
+  ErrorCode.PASSKEY_REFUSED,
+  PASSKEY_SIGN_IN_REFUSED,
+);
+// The refusals of a new passkey: each its sentence, one code for all.
+const notAdded = (message: string) =>
+  AppException.BadRequest(ErrorCode.PASSKEY_NOT_ADDED, message);
+const passkeyNotFound = AppException.NotFound(
+  ErrorCode.PASSKEY_NOT_FOUND,
+  'Passkey not found',
 );
 
 describe('PasskeyService', () => {
@@ -450,10 +460,10 @@ describe('PasskeyService', () => {
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException if challenge is missing', async () => {
+    it('refuses an answer that names no challenge', async () => {
       await expect(
         service.verifyRegistration('user-1', {} as any),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(notAdded('Registration challenge not found'));
     });
   });
 
@@ -674,9 +684,8 @@ describe('PasskeyService', () => {
         })
         .catch((e: unknown) => e);
 
-      expect(error).toBeInstanceOf(BadRequestException);
-      expect((error as BadRequestException).message).toBe(
-        'Challenge not found or already consumed',
+      expect(error).toEqual(
+        notAdded('Challenge not found or already consumed'),
       );
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
@@ -708,7 +717,7 @@ describe('PasskeyService', () => {
       };
 
       await expect(service.verifyRegistration(userId, payload)).rejects.toThrow(
-        'Challenge has expired',
+        notAdded('Challenge has expired'),
       );
       expect(challengeStore.has('challenge-old')).toBe(false);
     });
@@ -777,9 +786,13 @@ describe('PasskeyService', () => {
       };
 
       // Attempt to use it for REGISTRATION
-      await expect(service.verifyRegistration(userId, payload)).rejects.toThrow(
-        /Challenge scope mismatch/,
-      );
+      await expect(
+        service.verifyRegistration(userId, payload),
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'PASSKEY_NOT_ADDED',
+        message: expect.stringMatching(/Challenge scope mismatch/),
+      });
     });
 
     it('rejects challenge if user mismatches (cross-account challenge injection)', async () => {
@@ -807,7 +820,7 @@ describe('PasskeyService', () => {
       // User B tries to consume User A's challenge
       await expect(
         service.verifyRegistration('user-b', payload),
-      ).rejects.toThrow('Challenge user mismatch');
+      ).rejects.toThrow(notAdded('Challenge user mismatch'));
     });
 
     // A registration that verifies whatever it is sent, so only the
@@ -833,13 +846,13 @@ describe('PasskeyService', () => {
         service.verifyRegistration('user-legacy', {
           response: { clientDataJSON: makeClientDataJSON('legacy-challenge') },
         }),
-      ).rejects.toThrow('Challenge not found or already consumed');
+      ).rejects.toThrow(notAdded('Challenge not found or already consumed'));
       await expect(
         service.verifyRegistration('user-legacy', {
           challenge: 'legacy-challenge',
           response: {},
         }),
-      ).rejects.toThrow('Challenge not found or already consumed');
+      ).rejects.toThrow(notAdded('Challenge not found or already consumed'));
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
     });
@@ -867,7 +880,7 @@ describe('PasskeyService', () => {
             clientDataJSON: makeClientDataJSON('sensitive-challenge'),
           },
         }),
-      ).rejects.toThrow('Challenge not found or already consumed');
+      ).rejects.toThrow(notAdded('Challenge not found or already consumed'));
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
     });
@@ -883,7 +896,7 @@ describe('PasskeyService', () => {
           challenge: 'other-sign-in-challenge',
           response: {},
         }),
-      ).rejects.toThrow('Challenge sign-in mismatch');
+      ).rejects.toThrow(notAdded('Challenge sign-in mismatch'));
       expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
       // Left for the sign-in it was issued for.
       expect(challengeStore.has('other-sign-in-challenge')).toBe(true);
@@ -1020,13 +1033,11 @@ describe('PasskeyService', () => {
 
       await expect(
         service.verifyRegistration(userId, { challenge: 'non-err-ch' }),
-      ).rejects.toThrow('Passkey registration failed: Unknown error');
+      ).rejects.toThrow(notAdded('Passkey registration failed: Unknown error'));
     });
   });
 
   describe('verifyAuthentication error handling', () => {
-    const refused = new BadRequestException(PASSKEY_SIGN_IN_REFUSED);
-
     it.each([
       ['no answer at all', null],
       ['an answer without a challenge', {}],
@@ -1401,7 +1412,10 @@ describe('PasskeyService', () => {
       const taken = vi.spyOn(redis, 'getdel');
       const outcome = await service
         .verifyAuthentication('anyone', answer)
-        .catch((error: BadRequestException) => error.getResponse());
+        .catch((error: HttpException) => ({
+          status: error.getStatus(),
+          ...(error.getResponse() as object),
+        }));
       return {
         outcome,
         cost: {
@@ -1432,9 +1446,9 @@ describe('PasskeyService', () => {
       });
       expect(forged.outcome).toEqual({ verified: false });
       expect(unknown.outcome).toEqual({
-        statusCode: 400,
+        status: 400,
         message: PASSKEY_SIGN_IN_REFUSED,
-        error: 'Bad Request',
+        errorCode: 'PASSKEY_REFUSED',
       });
     });
 
@@ -1577,15 +1591,15 @@ describe('PasskeyService', () => {
   describe('deletePasskey', () => {
     const assertion = { id: 'cred-1' };
 
-    it('throws NotFoundException when passkey is not found', async () => {
+    it('says a passkey that does not exist is not found', async () => {
       mockPrismaService.passkey.findUnique.mockResolvedValue(null);
 
       await expect(
         service.deletePasskey('user-1', 'pk-999', assertion),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(passkeyNotFound);
     });
 
-    it('throws NotFoundException when passkey belongs to another user', async () => {
+    it('answers the passkey of another account as one that does not exist', async () => {
       mockPrismaService.passkey.findUnique.mockResolvedValue({
         id: 'pk-1',
         userId: 'user-other',
@@ -1593,7 +1607,7 @@ describe('PasskeyService', () => {
 
       await expect(
         service.deletePasskey('user-1', 'pk-1', assertion),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(passkeyNotFound);
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -1611,7 +1625,7 @@ describe('PasskeyService', () => {
 
       await expect(
         service.deletePasskey('user-1', 'pk-1', assertion, 'sign-in-1'),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(passkeyNotFound);
       expect(verify).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
       verify.mockRestore();
@@ -1637,7 +1651,12 @@ describe('PasskeyService', () => {
         verify.mockResolvedValueOnce(result as never);
         await expect(
           service.deletePasskey('user-1', 'pk-1', assertion),
-        ).rejects.toThrow(UnauthorizedException);
+        ).rejects.toMatchObject({
+          status: 401,
+          errorCode: 'PASSKEY_REFUSED',
+          message:
+            'Confirm with your passkey (biometric or PIN) to remove a passkey',
+        });
       }
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
       verify.mockRestore();
@@ -1695,7 +1714,7 @@ describe('PasskeyService', () => {
 
       await expect(
         service.deletePasskey('user-1', 'pk-1', { id: 'cred-1' }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(passkeyNotFound);
       // It got as far as the removal, which found nothing.
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalled();
       verify.mockRestore();
@@ -1822,7 +1841,7 @@ describe('PasskeyService', () => {
             ).toString('base64url'),
           },
         }),
-      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
+      ).rejects.toThrow(refused);
       expect(mockVerifyAuthenticationResponse).toHaveBeenCalledWith(
         expect.objectContaining({ requireUserVerification: true }),
       );

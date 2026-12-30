@@ -281,11 +281,13 @@ describe('AppealsSettings form and list', () => {
     expect(getMyAppeals).toHaveBeenCalledTimes(1);
   });
 
-  it('says why the server refused: past the six months, or already appealed', async () => {
+  it('says why the server refused: past the six months, already appealed, or nothing to appeal', async () => {
     const view = show();
     for (const [status, code] of [
       [400, 'APPEAL_WINDOW_CLOSED'],
       [409, 'APPEAL_ALREADY_MADE'],
+      [404, 'APPEAL_DECISION_NOT_FOUND'],
+      [400, 'PROFILE_PAUSED_TO_PROTECT'],
     ] as const) {
       vi.mocked(toast.error).mockClear();
       vi.mocked(createAppeal).mockRejectedValueOnce({

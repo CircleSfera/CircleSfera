@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateSecret, generateURI } from 'otplib';
@@ -6,6 +7,7 @@ import {
   FIRST_SIGN_IN_ORDER,
   sessionSignInWhere,
 } from '../../common/auth/sign-in-lookup.js';
+import { AppException } from '../../common/errors/app.exception.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { takeTotpCodeOnce } from './totp-once.js';
@@ -120,7 +122,10 @@ export class TwoFactorService {
     );
     const signIn = isCodeValid ? await this.signInOf(user) : null;
     if (!signIn) {
-      throw new BadRequestException('Invalid authentication code');
+      throw AppException.BadRequest(
+        ErrorCode.TWO_FACTOR_CODE_INVALID,
+        'Invalid authentication code',
+      );
     }
 
     await this.prisma.signIn.update({ where: { id: signIn.id }, data });

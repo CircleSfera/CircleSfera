@@ -28,6 +28,14 @@ export enum ErrorCode {
   APPEAL_WINDOW_CLOSED = 'APPEAL_WINDOW_CLOSED',
   // The decision was already appealed; each decision is appealed once.
   APPEAL_ALREADY_MADE = 'APPEAL_ALREADY_MADE',
+  // No strike or restriction of the person has this id.
+  APPEAL_DECISION_NOT_FOUND = 'APPEAL_DECISION_NOT_FOUND',
+  // Whoever cannot sign in appeals with a pass that lasts a few minutes: it
+  // ran out, and signing in again gives another.
+  APPEAL_FORM_EXPIRED = 'APPEAL_FORM_EXPIRED',
+  // The Profile is paused because somebody else got into it: that is no
+  // sanction, and support gives it back.
+  PROFILE_PAUSED_TO_PROTECT = 'PROFILE_PAUSED_TO_PROTECT',
 
   // Payments
   INSUFFICIENT_FUNDS = 'INSUFFICIENT_FUNDS',
@@ -177,6 +185,32 @@ export enum ErrorCode {
   LIVE_REMINDER_OWN_LIVE = 'LIVE_REMINDER_OWN_LIVE',
 
   // Sign-in
+  // The one answer to an identifier that names nobody and to a wrong
+  // password: which of the two it was is never told.
+  SIGN_IN_REFUSED = 'SIGN_IN_REFUSED',
+  // The one answer to a passkey that is not taken, to sign in or to confirm
+  // it is the person: what failed is never told.
+  PASSKEY_REFUSED = 'PASSKEY_REFUSED',
+  // A new passkey was not taken: its request ran out, was answered already
+  // or is of another session, or the person was not verified.
+  PASSKEY_NOT_ADDED = 'PASSKEY_NOT_ADDED',
+  // No passkey of the session's sign-in has this id.
+  PASSKEY_NOT_FOUND = 'PASSKEY_NOT_FOUND',
+  // The second step could not be checked: the code or its setup.
+  TWO_FACTOR_NOT_CHECKED = 'TWO_FACTOR_NOT_CHECKED',
+  // The account is suspended, deactivated or on its way to being deleted:
+  // which of them is told when signing in.
+  ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',
+  // Signing up: an account or a sign-in already holds the email.
+  EMAIL_ALREADY_REGISTERED = 'EMAIL_ALREADY_REGISTERED',
+  // Signing up: another Profile has the username, in any case.
+  USERNAME_TAKEN = 'USERNAME_TAKEN',
+  // Signing up: under the age to have an account; details carry it.
+  SIGN_UP_UNDER_AGE = 'SIGN_UP_UNDER_AGE',
+  // The link that confirms an email, or the one that sets a new password,
+  // was used, replaced by a newer one, ran out or never existed.
+  VERIFICATION_LINK_INVALID = 'VERIFICATION_LINK_INVALID',
+  RESET_LINK_INVALID = 'RESET_LINK_INVALID',
   // The account already has as many passkeys as it may register; details
   // carry the limit.
   PASSKEY_LIMIT_REACHED = 'PASSKEY_LIMIT_REACHED',

@@ -224,7 +224,7 @@ describe('Passkey sign-in (e2e)', () => {
         statusCode: 400,
         path: '/api/v1/auth/passkey/login-verify',
         message: PASSKEY_SIGN_IN_REFUSED,
-        errorCode: 'HTTP_EXCEPTION',
+        errorCode: 'PASSKEY_REFUSED',
         details: null,
       },
     });

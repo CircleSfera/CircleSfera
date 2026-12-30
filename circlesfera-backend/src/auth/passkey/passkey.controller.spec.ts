@@ -235,7 +235,10 @@ describe('PasskeyController', () => {
     expect(nobody).toEqual(notVerified);
     expect(nobody).toMatchObject({
       status: 400,
-      body: { message: PASSKEY_SIGN_IN_REFUSED },
+      body: {
+        message: PASSKEY_SIGN_IN_REFUSED,
+        errorCode: 'PASSKEY_REFUSED',
+      },
     });
   });
 

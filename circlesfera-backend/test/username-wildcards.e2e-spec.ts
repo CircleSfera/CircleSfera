@@ -253,7 +253,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       expect(answer(wrong)).toMatchObject({
         statusCode: 401,
         message: 'Invalid email, username or password',
-        errorCode: 'HTTP_EXCEPTION',
+        errorCode: 'SIGN_IN_REFUSED',
       });
     });
   });

@@ -76,7 +76,12 @@ export class AppealsService {
           where: { id: targetId, profile: { userId } },
           select: { id: true, moderatedAt: true, updatedAt: true },
         });
-        if (!post) throw new NotFoundException('Post not found');
+        if (!post) {
+          throw AppException.NotFound(
+            ErrorCode.POST_NOT_FOUND,
+            'Post not found',
+          );
+        }
         return {
           targetId,
           recordedAt: post.moderatedAt,
@@ -93,7 +98,12 @@ export class AppealsService {
           },
           select: { id: true, createdAt: true },
         });
-        if (!strike) throw new NotFoundException('Strike not found');
+        if (!strike) {
+          throw AppException.NotFound(
+            ErrorCode.APPEAL_DECISION_NOT_FOUND,
+            'Strike not found',
+          );
+        }
         return { targetId, recordedAt: strike.createdAt, latestAt: null };
       }
       case 'RESTRICTION': {
@@ -102,7 +112,12 @@ export class AppealsService {
           where: { id: targetId, profile: { userId } },
           select: { id: true, restrictedAt: true, createdAt: true },
         });
-        if (!riskCase) throw new NotFoundException('Restriction not found');
+        if (!riskCase) {
+          throw AppException.NotFound(
+            ErrorCode.APPEAL_DECISION_NOT_FOUND,
+            'Restriction not found',
+          );
+        }
         return {
           targetId,
           recordedAt: riskCase.restrictedAt ?? riskCase.createdAt,
@@ -127,7 +142,12 @@ export class AppealsService {
             updatedAt: true,
           },
         });
-        if (!profile) throw new NotFoundException('Profile not found');
+        if (!profile) {
+          throw AppException.NotFound(
+            ErrorCode.PROFILE_NOT_FOUND,
+            'Profile not found',
+          );
+        }
         // A Profile paused because someone else got into it is protected,
         // not sanctioned: support gives it back, there is nothing to appeal.
         if (
@@ -136,7 +156,8 @@ export class AppealsService {
           profile.suspendedUntil &&
           profile.suspendedUntil > new Date()
         ) {
-          throw new BadRequestException(
+          throw AppException.BadRequest(
+            ErrorCode.PROFILE_PAUSED_TO_PROTECT,
             'This profile is paused to protect it; contact support to get it back',
           );
         }
@@ -164,7 +185,12 @@ export class AppealsService {
           where: { id: targetId, userId, status: 'REJECTED' },
           select: { id: true, reviewedAt: true, updatedAt: true },
         });
-        if (!promotion) throw new NotFoundException('Promotion not found');
+        if (!promotion) {
+          throw AppException.NotFound(
+            ErrorCode.PROMOTION_NOT_FOUND,
+            'Promotion not found',
+          );
+        }
         return {
           targetId,
           recordedAt: promotion.reviewedAt,

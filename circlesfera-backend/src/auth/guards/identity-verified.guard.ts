@@ -1,10 +1,5 @@
 import { ErrorCode } from '@circlesfera/shared';
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/errors/app.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -17,7 +12,8 @@ export class IdentityVerifiedGuard implements CanActivate {
     const user = request.user;
 
     if (!user?.userId) {
-      throw new ForbiddenException(
+      throw AppException.Forbidden(
+        ErrorCode.UNAUTHORIZED,
         'Debes iniciar sesión para realizar esta acción.',
       );
     }
@@ -28,11 +24,17 @@ export class IdentityVerifiedGuard implements CanActivate {
     });
 
     if (!dbUser) {
-      throw new ForbiddenException('Usuario no encontrado.');
+      throw AppException.Forbidden(
+        ErrorCode.USER_NOT_FOUND,
+        'Usuario no encontrado.',
+      );
     }
 
     if (!dbUser.isActive) {
-      throw new ForbiddenException('Tu cuenta está suspendida o inactiva.');
+      throw AppException.Forbidden(
+        ErrorCode.ACCOUNT_NOT_ACTIVE,
+        'Tu cuenta está suspendida o inactiva.',
+      );
     }
 
     if (!dbUser.identityVerifiedAt) {

@@ -15,6 +15,12 @@ vi.mock('otplib', () => ({
   verifySync: vi.fn(),
 }));
 
+const wrongCode = {
+  status: 400,
+  errorCode: 'TWO_FACTOR_CODE_INVALID',
+  message: 'Invalid authentication code',
+};
+
 vi.mock('qrcode', () => ({
   toDataURL: vi.fn(async (url: string) => `data:image/png;base64,${url}`),
 }));
@@ -349,7 +355,7 @@ describe('TwoFactorService', () => {
       expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
     });
 
-    it('throws BadRequestException when the code is invalid', async () => {
+    it('says the code is not right when it is invalid', async () => {
       const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
       mockPrismaService.user.findUnique.mockResolvedValue({
         twoFactorSecret: encryptedSecret,
@@ -358,7 +364,7 @@ describe('TwoFactorService', () => {
 
       await expect(
         service.turnOnTwoFactorAuthentication('user-1', 'bad-code'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toMatchObject(wrongCode);
     });
   });
 
@@ -382,7 +388,7 @@ describe('TwoFactorService', () => {
       });
     });
 
-    it('throws BadRequestException when the code is invalid', async () => {
+    it('says the code is not right when it is invalid', async () => {
       const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
       mockPrismaService.user.findUnique.mockResolvedValue({
         twoFactorSecret: encryptedSecret,
@@ -391,7 +397,7 @@ describe('TwoFactorService', () => {
 
       await expect(
         service.turnOffTwoFactorAuthentication('user-1', 'bad-code'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toMatchObject(wrongCode);
     });
   });
 });

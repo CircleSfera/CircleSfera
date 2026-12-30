@@ -21,8 +21,11 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 }));
 
 // The error the API client rejects with: the server text must never show.
-const apiError = (status: number) =>
-  Object.assign(new Error('server text, never shown'), { status, data: {} });
+const apiError = (status: number, errorCode?: string) =>
+  Object.assign(new Error('server text, never shown'), {
+    status,
+    data: { errorCode },
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -159,6 +162,22 @@ describe('ResetPassword', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/server text/)).not.toBeInTheDocument();
   });
+
+  it('says to ask for another link when this one no longer works', async () => {
+    vi.mocked(authApi.resetPassword).mockRejectedValue(
+      apiError(400, 'RESET_LINK_INVALID'),
+    );
+    const { i18n } = renderWithProviders(
+      <ResetPassword />,
+      atReset('?token=t'),
+    );
+
+    fill(i18n!, 'secret123', 'secret123');
+
+    expect(
+      await screen.findByText(i18n!.t('errors.codes.RESET_LINK_INVALID')),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('VerifyEmail', () => {
@@ -203,5 +222,18 @@ describe('VerifyEmail', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(i18n!.t('auth.verify.error'))).toBeInTheDocument();
     expect(screen.queryByText(/server text/)).not.toBeInTheDocument();
+  });
+
+  it('says how to get another link when this one no longer works', async () => {
+    vi.mocked(authApi.verifyEmail).mockRejectedValue(
+      apiError(400, 'VERIFICATION_LINK_INVALID'),
+    );
+    const { i18n } = renderWithProviders(<VerifyEmail />, atVerify('?token=t'));
+
+    expect(
+      await screen.findByText(
+        i18n!.t('errors.codes.VERIFICATION_LINK_INVALID'),
+      ),
+    ).toBeInTheDocument();
   });
 });

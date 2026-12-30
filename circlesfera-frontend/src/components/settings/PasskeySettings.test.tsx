@@ -195,6 +195,79 @@ describe('PasskeySettings', () => {
     );
   });
 
+  describe('when the server refuses to remove it', () => {
+    const removeRefusedWith = async (status: number, errorCode: string) => {
+      vi.mocked(passkeyApi.listPasskeys).mockResolvedValueOnce(
+        ONE_KEY as never,
+      );
+      vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+        data: { challenge: 'c' },
+      } as never);
+      vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+      vi.mocked(passkeyApi.deletePasskey).mockRejectedValue(
+        Object.assign(new Error('refused'), { status, data: { errorCode } }),
+      );
+      catchLoggedError();
+      const { i18n } = renderWithProviders(<PasskeySettings />);
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: i18n!.t('settings.passkey_settings.remove'),
+        }),
+      );
+      return i18n!;
+    };
+
+    it('says it is gone and reads the list again when it was already removed', async () => {
+      const i18n = await removeRefusedWith(404, 'PASSKEY_NOT_FOUND');
+
+      expect(
+        await screen.findByText(i18n.t('errors.codes.PASSKEY_NOT_FOUND')),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(i18n.t('settings.passkey_settings.empty')),
+      ).toBeInTheDocument();
+      expect(passkeyApi.listPasskeys).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps it when the passkey used to confirm is refused', async () => {
+      const i18n = await removeRefusedWith(401, 'PASSKEY_REFUSED');
+
+      expect(
+        await screen.findByText(
+          i18n.t('settings.passkey_settings.remove_error'),
+        ),
+      ).toBeInTheDocument();
+      expect(passkeyApi.listPasskeys).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('says what to do when the server does not accept the new passkey', async () => {
+    vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
+      data: { challenge: 'r' },
+    } as never);
+    vi.mocked(startRegistration).mockResolvedValue({ id: 'new' } as never);
+    vi.mocked(passkeyApi.verifyRegistration).mockRejectedValue(
+      Object.assign(new Error('Challenge has expired'), {
+        status: 400,
+        data: { errorCode: 'PASSKEY_NOT_ADDED' },
+      }),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n!.t('settings.passkey_settings.add_new'),
+      }),
+    );
+
+    expect(
+      await screen.findByText(i18n!.t('errors.codes.PASSKEY_NOT_ADDED')),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Challenge/)).not.toBeInTheDocument();
+  });
+
   it('adds a passkey after the browser creates it and lists it', async () => {
     vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
       data: { challenge: 'r' },

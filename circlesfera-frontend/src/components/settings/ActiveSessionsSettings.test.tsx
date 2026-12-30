@@ -235,4 +235,24 @@ describe('ActiveSessionsSettings', () => {
     await waitFor(() => expect(all).toBeEnabled());
     expect(rows()).toHaveLength(2);
   });
+
+  it('asks to sign in again when the server does not know which session is this one', async () => {
+    api.getSessions.mockResolvedValue({
+      data: [session('1'), session('2')],
+    } as never);
+    api.revokeOtherSessions.mockRejectedValue({
+      status: 409,
+      data: { errorCode: 'SESSION_NOT_KNOWN' },
+    });
+    show();
+
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Log out other sessions' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Sign in again and try once more/,
+    );
+  });
 });
