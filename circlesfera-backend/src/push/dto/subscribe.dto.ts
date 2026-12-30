@@ -7,6 +7,7 @@ import {
   IsString,
   ValidateNested,
 } from 'class-validator';
+import { IsPushEndpoint, PUSH_ENDPOINT_MAX_BYTES } from '../push-endpoint.js';
 
 export class PushSubscriptionKeysDto {
   @ApiProperty({ required: true, type: () => String })
@@ -21,9 +22,13 @@ export class PushSubscriptionKeysDto {
 }
 
 export class SubscribePushDto {
-  @ApiProperty({ required: true, type: () => String })
-  @IsNotEmpty()
-  @IsString()
+  @ApiProperty({
+    required: true,
+    type: () => String,
+    format: 'uri',
+    maxLength: PUSH_ENDPOINT_MAX_BYTES,
+  })
+  @IsPushEndpoint()
   endpoint!: string;
 
   @ApiProperty({ required: true, type: () => PushSubscriptionKeysDto })

@@ -299,6 +299,17 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(JSON.stringify(scrubbed)).not.toContain('a-grant');
     });
 
+    it('keeps the address of a push subscription out of what Sentry collects', () => {
+      const name = 'endpoint';
+      expect(SENTRY_DENIED_FIELDS.some((field) => name.includes(field))).toBe(
+        true,
+      );
+      const scrubbed = scrubSentryEvent({
+        request: { url: `/push/unsubscribe?${name}=https://push/an-address` },
+      });
+      expect(JSON.stringify(scrubbed)).not.toContain('an-address');
+    });
+
     it('scrubs full Sentry event data, request, exception, and stack variables', () => {
       const event = {
         message: 'Failure in payment sk_live_51OzTestKey123456789012345678',

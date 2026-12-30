@@ -672,7 +672,11 @@ const cases: Case[] = [
     'push.unsubscribe',
     () => pushApi.unsubscribe('https://push.example/a?b=1'),
     'delete',
-    ['/push/unsubscribe?endpoint=https%3A%2F%2Fpush.example%2Fa%3Fb%3D1'],
+    [
+      '/push/unsubscribe?endpoint=https%3A%2F%2Fpush.example%2Fa%3Fb%3D1',
+      // Refused, it neither renews the session nor sends to sign in.
+      { _retry: true },
+    ],
   ],
 
   // Chat

@@ -109,6 +109,9 @@ export const SENTRY_DENIED_FIELDS = [
   'referer',
   // What tells a renewal sent again from a stolen session.
   'renewal-id',
+  // The address of a browser's push subscription: whoever has it can address
+  // that browser.
+  'endpoint',
 ];
 
 export const SENSITIVE_KEY_NAMES: ReadonlySet<string> = new Set([

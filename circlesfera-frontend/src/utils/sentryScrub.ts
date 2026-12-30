@@ -5,9 +5,11 @@
 
 const REDACTED = '[REDACTED]';
 
-// Query parameter names whose values must never be sent to telemetry.
+// Query parameter names whose values must never be sent to telemetry. An
+// endpoint is the address of a push subscription: whoever has it can address
+// that browser.
 const SENSITIVE_PARAM =
-  /token|secret|password|passwd|code|signature|session_id|api[_-]?key|auth|enrol/i;
+  /token|secret|password|passwd|code|signature|session_id|api[_-]?key|auth|enrol|endpoint/i;
 
 function scrubQuery(query: string): string {
   return query

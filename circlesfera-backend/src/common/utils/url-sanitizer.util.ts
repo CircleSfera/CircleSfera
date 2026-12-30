@@ -16,6 +16,9 @@ const SENSITIVE_PARAM_NAMES = new Set([
   'sig',
   'signature',
   'credential',
+  // The address of a browser's push subscription: whoever has it can address
+  // that browser.
+  'endpoint',
 ]);
 
 /**
