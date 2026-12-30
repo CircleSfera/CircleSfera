@@ -13,6 +13,7 @@ import type {
   GenerateAuthenticationOptionsOpts,
   GenerateRegistrationOptionsOpts,
   VerifiedAuthenticationResponse,
+  VerifiedRegistrationResponse,
   VerifyAuthenticationResponseOpts,
   VerifyRegistrationResponseOpts,
 } from '@simplewebauthn/server';
@@ -58,6 +59,10 @@ export function passkeySignInRefused(): AppException {
 function passkeyNotAdded(message: string): AppException {
   return AppException.BadRequest(ErrorCode.PASSKEY_NOT_ADDED, message);
 }
+
+// The answer when a new passkey cannot be verified or stored: why is in the
+// log only.
+const PASSKEY_REGISTRATION_FAILED = 'Passkey registration failed';
 
 function passkeyNotFound(): AppException {
   return AppException.NotFound(
@@ -386,46 +391,51 @@ export class PasskeyService {
       requireUserVerification: consumed.isSensitive,
     };
 
+    let verification: VerifiedRegistrationResponse;
     try {
-      const verification = await verifyRegistrationResponse(opts);
+      verification = await verifyRegistrationResponse(opts);
+    } catch (error: unknown) {
+      // An answer that cannot be verified: what was wrong is logged, never
+      // answered.
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(`Passkey registration refused: ${message}`);
+      throw passkeyNotAdded(PASSKEY_REGISTRATION_FAILED);
+    }
 
-      if (verification.verified && verification.registrationInfo) {
-        const { credential } = verification.registrationInfo;
-        const { id, publicKey, counter } = credential;
-        const userVerified =
-          verification.registrationInfo.userVerified !== undefined
-            ? verification.registrationInfo.userVerified
-            : true;
+    const { verified, registrationInfo } = verification;
+    if (!verified || !registrationInfo) return { verified: false };
 
-        if (consumed.isSensitive && userVerified === false) {
-          throw new BadRequestException(
-            'User verification is required for sensitive operations',
-          );
-        }
+    const { id, publicKey, counter } = registrationInfo.credential;
+    const userVerified = registrationInfo.userVerified ?? true;
+    if (consumed.isSensitive && !userVerified) {
+      throw passkeyNotAdded(
+        `${PASSKEY_REGISTRATION_FAILED}: User verification is required for sensitive operations`,
+      );
+    }
 
-        await this.storePasskeyWithinLimit(userId, {
-          userId,
-          signInId: signIn.id,
-          credentialID: id,
-          publicKey: Buffer.from(publicKey),
-          counter: BigInt(counter),
-          transports:
-            (
-              body as {
-                response: { transports?: AuthenticatorTransport[] };
-              }
-            ).response.transports || [],
-        });
-
-        return { verified: true, userVerified };
-      }
-
-      return { verified: false };
+    try {
+      await this.storePasskeyWithinLimit(userId, {
+        userId,
+        signInId: signIn.id,
+        credentialID: id,
+        publicKey: Buffer.from(publicKey),
+        counter: BigInt(counter),
+        transports:
+          (body as { response: { transports?: AuthenticatorTransport[] } })
+            .response.transports || [],
+      });
     } catch (error: unknown) {
       if (error instanceof AppException) throw error;
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw passkeyNotAdded(`Passkey registration failed: ${message}`);
+      // The text of a database error can carry what was being stored: only
+      // its name and code are logged.
+      const code = (error as { code?: unknown } | null)?.code;
+      this.logger.error(
+        `Passkey not stored: ${error instanceof Error ? error.name : 'unknown error'}${typeof code === 'string' ? ` ${code}` : ''}`,
+      );
+      throw passkeyNotAdded(PASSKEY_REGISTRATION_FAILED);
     }
+
+    return { verified: true, userVerified };
   }
 
   // Stores a verified passkey unless the account is already at the limit.

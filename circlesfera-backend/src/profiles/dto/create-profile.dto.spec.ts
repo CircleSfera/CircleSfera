@@ -8,16 +8,9 @@ const usernameErrors = async (username: string) =>
     .filter((error) => error.property === 'username')
     .flatMap((error) => Object.keys(error.constraints ?? {}));
 
-// A Profile's page is circlesfera.com/<username>: a new Profile may not take
-// the name of an address of the site (RESERVED_USERNAMES).
+// The shape of a name only: a reserved one is refused by the service, with
+// its own code.
 describe('CreateProfileDto: username', () => {
-  it.each(['explore', 'Explore', 'pricing', 'api', 'robots.txt'])(
-    'refuses %s, an address of the site',
-    async (username) => {
-      expect(await usernameErrors(username)).toContain('notReservedUsername');
-    },
-  );
-
   it.each(['ana', 'explorer.mike', 'apiary', 'p_1', 'an.a', '_ana_'])(
     'accepts %s',
     async (username) => {

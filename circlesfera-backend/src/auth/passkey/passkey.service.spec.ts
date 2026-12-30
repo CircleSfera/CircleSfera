@@ -1,5 +1,5 @@
 import { ErrorCode } from '@circlesfera/shared';
-import { HttpException, NotFoundException } from '@nestjs/common';
+import { HttpException, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -12,7 +12,15 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
@@ -998,7 +1006,45 @@ describe('PasskeyService', () => {
       expect(result).toEqual({ verified: false });
     });
 
-    it('catches and wraps Error instances into BadRequestException', async () => {
+    it('answers a passkey that cannot be stored without the reason, and logs its name and code only', async () => {
+      keepRegistrationChallenge('store-ch', 'user-store');
+      mockVerifyRegistrationResponse.mockResolvedValue({
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-x', publicKey: Buffer.from('k'), counter: 0 },
+          userVerified: true,
+        },
+      } as unknown as VerifiedRegistrationResponse);
+      const logged = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
+      onTestFinished(() => logged.mockRestore());
+      const store = (failure: unknown) => {
+        mockPrismaService.passkey.create.mockRejectedValueOnce(failure);
+        keepRegistrationChallenge('store-ch', 'user-store');
+        return service.verifyRegistration('user-store', {
+          challenge: 'store-ch',
+          response: {},
+        });
+      };
+
+      await expect(
+        store(
+          Object.assign(new Error('Invalid create() with user-store'), {
+            name: 'PrismaClientKnownRequestError',
+            code: 'P2002',
+          }),
+        ),
+      ).rejects.toThrow(notAdded('Passkey registration failed'));
+      await expect(store('no error object')).rejects.toThrow(
+        notAdded('Passkey registration failed'),
+      );
+
+      expect(logged.mock.calls).toEqual([
+        ['Passkey not stored: PrismaClientKnownRequestError P2002'],
+        ['Passkey not stored: unknown error'],
+      ]);
+    });
+
+    it('answers an answer that cannot be verified without the reason, which is logged', async () => {
       const userId = 'user-err';
       challengeStore.set('err-ch', {
         id: 'c-err',
@@ -1011,15 +1057,18 @@ describe('PasskeyService', () => {
       mockVerifyRegistrationResponse.mockRejectedValue(
         new Error('Cryptographic signature failed'),
       );
+      const logged = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      onTestFinished(() => logged.mockRestore());
 
       await expect(
         service.verifyRegistration(userId, { challenge: 'err-ch' }),
-      ).rejects.toThrow(
-        'Passkey registration failed: Cryptographic signature failed',
+      ).rejects.toThrow(notAdded('Passkey registration failed'));
+      expect(logged).toHaveBeenCalledWith(
+        'Passkey registration refused: Cryptographic signature failed',
       );
     });
 
-    it('catches and wraps non-Error instances into BadRequestException', async () => {
+    it('answers a failure that is not an Error the same', async () => {
       const userId = 'user-non-err';
       challengeStore.set('non-err-ch', {
         id: 'c-non-err',
@@ -1033,7 +1082,7 @@ describe('PasskeyService', () => {
 
       await expect(
         service.verifyRegistration(userId, { challenge: 'non-err-ch' }),
-      ).rejects.toThrow(notAdded('Passkey registration failed: Unknown error'));
+      ).rejects.toThrow(notAdded('Passkey registration failed'));
     });
   });
 
@@ -1813,7 +1862,9 @@ describe('PasskeyService', () => {
       await expect(
         service.verifyRegistration('user-uv-fail', body),
       ).rejects.toThrow(
-        'Passkey registration failed: User verification is required for sensitive operations',
+        notAdded(
+          'Passkey registration failed: User verification is required for sensitive operations',
+        ),
       );
     });
 

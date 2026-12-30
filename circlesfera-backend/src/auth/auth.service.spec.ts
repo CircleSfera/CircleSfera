@@ -466,6 +466,22 @@ describe('AuthService', () => {
       expect(recorded).toEqual([LEGAL_NOTICE_SEEN, null]);
     });
 
+    // A Profile's page is circlesfera.com/<username>: no account signs up with
+    // the name of an address of the site.
+    it.each(['explore', 'Pricing', 'api', 'robots.txt'])(
+      'refuses the reserved username %s, and creates nothing',
+      async (username) => {
+        await expect(
+          service.register({ ...dto, username }),
+        ).rejects.toMatchObject({
+          status: 400,
+          errorCode: 'USERNAME_RESERVED',
+          message: 'This username is reserved',
+        });
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+      },
+    );
+
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
@@ -1190,8 +1206,13 @@ describe('AuthService', () => {
       expect(mockCryptoService.encrypt).toHaveBeenCalledWith(
         'totp-base32-secret',
       );
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-2fa-legacy-user' },
+      // Only over the secret just read: one removed or replaced meanwhile
+      // stays so.
+      expect(mockPrismaService.signIn.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'sign-in-2fa-legacy-user',
+          twoFactorSecret: 'totp-base32-secret',
+        },
         data: { twoFactorSecret: 'enc:totp-base32-secret' },
       });
       expect(result).toHaveProperty('accessToken');
@@ -1261,9 +1282,10 @@ describe('AuthService', () => {
         isTwoFactorEnabled: true,
         twoFactorSecret: 'totp-base32-secret',
       });
-      mockPrismaService.signIn.update.mockRejectedValueOnce(
-        new Error('DB write collision'),
-      );
+      // The code is taken; the encrypted copy is not written.
+      mockPrismaService.signIn.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockRejectedValueOnce(new Error('DB write collision'));
 
       const result = await service.login({
         ...dto,

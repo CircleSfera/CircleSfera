@@ -5,7 +5,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
-import { apiErrorMessage } from '../utils/apiErrorMessage';
+import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
 import { Button } from './ui';
 
 export function TwoFactorSettings() {
@@ -22,14 +22,25 @@ export function TwoFactorSettings() {
   const [disableCode, setDisableCode] = useState('');
 
   const is2FAEnabled = profile?.user?.isTwoFactorEnabled || false;
+  const showAs = (isTwoFactorEnabled: boolean) => {
+    if (profile?.user) {
+      setProfile({ ...profile, user: { ...profile.user, isTwoFactorEnabled } });
+    }
+    queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+  };
 
   const generateMutation = useMutation({
     mutationFn: () => authApi.generate2fa(),
     onSuccess: (res) => {
       setQrCodeDataUrl(res.data.qrCodeDataUrl);
     },
-    onError: () => {
-      toast.error(t('settings.security.2fa.generate_error'));
+    onError: (error) => {
+      toast.error(
+        apiErrorMessage(error, t, 'settings.security.2fa.generate_error'),
+      );
+      // Turned on elsewhere since this screen was read: it offers to turn it
+      // off, not to set it up again.
+      if (apiErrorCode(error) === 'TWO_FACTOR_ALREADY_ON') showAs(true);
     },
   });
 
@@ -39,13 +50,7 @@ export function TwoFactorSettings() {
       toast.success(t('settings.security.2fa.enable_success'));
       setQrCodeDataUrl(null);
       setVerificationCode('');
-      if (profile?.user) {
-        setProfile({
-          ...profile,
-          user: { ...profile.user, isTwoFactorEnabled: true },
-        });
-      }
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      showAs(true);
     },
     onError: (error) => {
       toast.error(
@@ -60,13 +65,7 @@ export function TwoFactorSettings() {
       toast.success(t('settings.security.2fa.disable_success'));
       setIsDisabling(false);
       setDisableCode('');
-      if (profile?.user) {
-        setProfile({
-          ...profile,
-          user: { ...profile.user, isTwoFactorEnabled: false },
-        });
-      }
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      showAs(false);
     },
     onError: (error) => {
       toast.error(

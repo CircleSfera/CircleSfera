@@ -30,6 +30,9 @@ export class TwoFactorService {
     });
   }
 
+  // A new secret is made only while the second step is off: the write itself
+  // checks it, so a request that arrives while it is being turned on changes
+  // nothing either.
   public async generateTwoFactorAuthenticationSecret(user: {
     email: string;
     id: string;
@@ -47,14 +50,20 @@ export class TwoFactorService {
     if (!signIn) {
       throw new BadRequestException('Sign-in not found');
     }
-    await this.prisma.signIn.update({
-      where: { id: signIn.id },
+    const kept = await this.prisma.signIn.updateMany({
+      where: { id: signIn.id, isTwoFactorEnabled: false },
       // A step belongs to the secret it was taken with.
       data: {
         twoFactorSecret: this.cryptoService.encrypt(secret),
         twoFactorLastTimeStep: null,
       },
     });
+    if (kept.count === 0) {
+      throw AppException.Conflict(
+        ErrorCode.TWO_FACTOR_ALREADY_ON,
+        'Two-factor authentication is already on',
+      );
+    }
 
     return { secret, otpauthUrl };
   }
@@ -63,72 +72,12 @@ export class TwoFactorService {
     return qrcode.toDataURL(otpAuthUrl);
   }
 
-  public async isTwoFactorAuthenticationCodeValid(
-    twoFactorAuthenticationCode: string,
-    user: { id: string; signInId?: string },
-  ) {
-    const userData = await this.signInOf(user);
-
-    if (!userData?.twoFactorSecret) {
-      return false;
-    }
-
-    const rawSecret = userData.twoFactorSecret;
-    const decryptedSecret = this.cryptoService.decrypt(rawSecret);
-
-    // Each code is accepted once.
-    const valid = await takeTotpCodeOnce(
-      this.prisma,
-      userData.id,
-      twoFactorAuthenticationCode,
-      decryptedSecret,
-    );
-
-    // Opportunistic rolling migration for legacy plaintext secrets
-    if (valid && !rawSecret.includes(':')) {
-      void this.prisma.signIn
-        .update({
-          where: { id: userData.id },
-          data: {
-            twoFactorSecret: this.cryptoService.encrypt(decryptedSecret),
-          },
-        })
-        .catch(() => undefined);
-    }
-
-    return valid;
-  }
-
   public async turnOnTwoFactorAuthentication(
     userId: string,
     code: string,
     signInId?: string,
   ) {
-    await this.switchTwoFactor({ id: userId, signInId }, code, {
-      isTwoFactorEnabled: true,
-    });
-  }
-
-  // Checks the code against the sign-in and writes the change on that same
-  // sign-in. No sign-in, or a wrong code, changes nothing.
-  private async switchTwoFactor(
-    user: { id: string; signInId?: string },
-    code: string,
-    data: { isTwoFactorEnabled: boolean; twoFactorSecret?: null },
-  ) {
-    const isCodeValid = await this.isTwoFactorAuthenticationCodeValid(
-      code,
-      user,
-    );
-    const signIn = isCodeValid ? await this.signInOf(user) : null;
-    if (!signIn) {
-      throw AppException.BadRequest(
-        ErrorCode.TWO_FACTOR_CODE_INVALID,
-        'Invalid authentication code',
-      );
-    }
-
-    await this.prisma.signIn.update({ where: { id: signIn.id }, data });
+    await this.switchTwoFactor({ id: userId, signInId }, code, true);
   }
 
   public async turnOffTwoFactorAuthentication(
@@ -136,9 +85,45 @@ export class TwoFactorService {
     code: string,
     signInId?: string,
   ) {
-    await this.switchTwoFactor({ id: userId, signInId }, code, {
-      isTwoFactorEnabled: false,
-      twoFactorSecret: null,
-    });
+    await this.switchTwoFactor({ id: userId, signInId }, code, false);
+  }
+
+  // Checks the code against the secret of the sign-in and turns the second
+  // step on or off in the write that takes the code, once, and only while
+  // the sign-in still holds that secret. No sign-in, no secret or a code
+  // that is not taken changes nothing.
+  private async switchTwoFactor(
+    user: { id: string; signInId?: string },
+    code: string,
+    on: boolean,
+  ) {
+    const signIn = await this.signInOf(user);
+    const storedSecret = signIn?.twoFactorSecret;
+    if (signIn && storedSecret) {
+      const secret = this.cryptoService.decrypt(storedSecret);
+      const switched = await takeTotpCodeOnce(
+        this.prisma,
+        signIn.id,
+        code,
+        secret,
+        {
+          storedSecret,
+          data: {
+            isTwoFactorEnabled: on,
+            ...(!on && { twoFactorSecret: null }),
+            // A secret kept from before they were encrypted is encrypted now.
+            ...(on &&
+              !storedSecret.includes(':') && {
+                twoFactorSecret: this.cryptoService.encrypt(secret),
+              }),
+          },
+        },
+      );
+      if (switched) return;
+    }
+    throw AppException.BadRequest(
+      ErrorCode.TWO_FACTOR_CODE_INVALID,
+      'Invalid authentication code',
+    );
   }
 }

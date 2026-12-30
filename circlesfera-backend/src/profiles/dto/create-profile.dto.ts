@@ -15,10 +15,10 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
 
 export class CreateProfileDto {
-  // The same rule as signing up (usernames.ts, shared).
+  // The same rule as signing up (usernames.ts, shared). A reserved name is
+  // refused in ProfilesService, with its own code.
   @ApiProperty({
     required: true,
     type: () => String,
@@ -30,7 +30,6 @@ export class CreateProfileDto {
   @MinLength(USERNAME_MIN_LENGTH)
   @MaxLength(USERNAME_MAX_LENGTH)
   @Matches(NEW_USERNAME_PATTERN, { message: NEW_USERNAME_RULE_MESSAGE })
-  @NotReservedUsername()
   username!: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 50 })

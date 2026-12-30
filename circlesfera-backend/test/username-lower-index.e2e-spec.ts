@@ -258,7 +258,7 @@ describe('One username whatever its case, kept and served by an index on lower(u
           .send({ username: name }),
       );
       expect(res.status).toBe(400);
-      expect(res.body.errorCode).toBe('INVALID_INPUT');
+      expect(res.body.errorCode).toBe('USERNAME_TAKEN');
       expect(res.body.message).toBe('This username is already taken');
       expect(
         await prisma.profile.count({
@@ -278,7 +278,7 @@ describe('One username whatever its case, kept and served by an index on lower(u
           .send({ username: name }),
       );
       expect(res.status).toBe(400);
-      expect(res.body.errorCode).toBe('INVALID_INPUT');
+      expect(res.body.errorCode).toBe('USERNAME_TAKEN');
       expect(res.body.message).toBe('This username is already taken');
       const row = await prisma.profile.findFirstOrThrow({
         where: { userId: userIds[renamer.username] },

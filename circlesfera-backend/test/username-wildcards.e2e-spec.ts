@@ -187,7 +187,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
 
     it('refuses JD_ while jd_ is another Profile', async () => {
       const res = await rename(`JD_${id}`.toUpperCase()).expect(400);
-      expect(res.body.errorCode).toBe('INVALID_INPUT');
+      expect(res.body.errorCode).toBe('USERNAME_TAKEN');
       expect(res.body.message).toBe('This username is already taken');
       const row = await prisma.profile.findUniqueOrThrow({
         where: { id: profiles[renamer.username].id },

@@ -569,7 +569,11 @@ describe('ProfilesService', () => {
 
       await expect(
         service.updateProfile('p-1', { username: 'Explore' }),
-      ).rejects.toMatchObject({ message: 'This username is reserved' });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'USERNAME_RESERVED',
+        message: 'This username is reserved',
+      });
       expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
     });
 
@@ -623,7 +627,7 @@ describe('ProfilesService', () => {
         expect(refusal).toBeInstanceOf(AppException);
         expect((refusal as AppException).getStatus()).toBe(400);
         expect((refusal as AppException).getResponse()).toMatchObject({
-          errorCode: 'INVALID_INPUT',
+          errorCode: 'USERNAME_TAKEN',
           message: 'This username is already taken',
         });
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
@@ -771,7 +775,7 @@ describe('ProfilesService', () => {
           await expect(
             service.updateProfile('p-1', { username: 'Bea' }),
           ).rejects.toMatchObject({
-            errorCode: 'INVALID_INPUT',
+            errorCode: 'USERNAME_TAKEN',
             message: 'This username is already taken',
           });
           expect(mockCacheManager.del).not.toHaveBeenCalledWith('profile:bea');
@@ -2113,13 +2117,33 @@ describe('ProfilesService', () => {
 
         await expect(
           service.createProfile('u-1', { username: 'taken_user' }),
-        ).rejects.toThrow(
-          expect.objectContaining({
-            message: 'This username is already taken',
-          }),
-        );
+        ).rejects.toMatchObject({
+          status: 400,
+          errorCode: 'USERNAME_TAKEN',
+          message: 'This username is already taken',
+        });
         expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
       });
+
+      // A Profile's page is circlesfera.com/<username>: a new Profile may not
+      // take the name of an address of the site.
+      it.each([
+        ['explore', 'USERNAME_RESERVED', 'This username is reserved'],
+        ['Pricing', 'USERNAME_RESERVED', 'This username is reserved'],
+        ['robots.txt', 'USERNAME_RESERVED', 'This username is reserved'],
+        ['an..a', 'INVALID_INPUT', NEW_USERNAME_RULE_MESSAGE],
+      ])(
+        'creates no Profile named %s, which nobody may take',
+        async (username, errorCode, message) => {
+          mockPrismaService.profile.count.mockResolvedValue(2);
+          mockPrismaService.profile.create.mockClear();
+
+          await expect(
+            service.createProfile('u-1', { username }),
+          ).rejects.toMatchObject({ status: 400, errorCode, message });
+          expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+        },
+      );
 
       it('checks the name again under its lock and creates nothing when Ana was taken meanwhile', async () => {
         mockPrismaService.profile.count.mockResolvedValue(1);
@@ -2164,7 +2188,7 @@ describe('ProfilesService', () => {
           await expect(
             service.createProfile('u-1', { username: 'Ana' }),
           ).rejects.toMatchObject({
-            errorCode: 'INVALID_INPUT',
+            errorCode: 'USERNAME_TAKEN',
             message: 'This username is already taken',
           });
           expect(mockAiQueue.add).not.toHaveBeenCalled();

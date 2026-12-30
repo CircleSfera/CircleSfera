@@ -198,13 +198,17 @@ export enum ErrorCode {
   PASSKEY_NOT_FOUND = 'PASSKEY_NOT_FOUND',
   // The second step could not be checked: the code or its setup.
   TWO_FACTOR_NOT_CHECKED = 'TWO_FACTOR_NOT_CHECKED',
+  // Setting up the second step while it is on: it is turned off first.
+  TWO_FACTOR_ALREADY_ON = 'TWO_FACTOR_ALREADY_ON',
   // The account is suspended, deactivated or on its way to being deleted:
   // which of them is told when signing in.
   ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',
   // Signing up: an account or a sign-in already holds the email.
   EMAIL_ALREADY_REGISTERED = 'EMAIL_ALREADY_REGISTERED',
-  // Signing up: another Profile has the username, in any case.
+  // A new username, signing up or for a Profile: another Profile has it, in
+  // any case, or it is the name of an address of the site.
   USERNAME_TAKEN = 'USERNAME_TAKEN',
+  USERNAME_RESERVED = 'USERNAME_RESERVED',
   // Signing up: under the age to have an account; details carry it.
   SIGN_UP_UNDER_AGE = 'SIGN_UP_UNDER_AGE',
   // The link that confirms an email, or the one that sets a new password,

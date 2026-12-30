@@ -170,7 +170,8 @@ describe('AppealsSettings form and list', () => {
       tr,
       t: (key: string) => view.i18n!.t(key),
       type: () => screen.getByLabelText(tr('type')) as HTMLSelectElement,
-      target: () => screen.getByLabelText(tr('target_id')) as HTMLInputElement,
+      // "Content ID", or "Content ID (optional)" when it is not needed.
+      target: () => screen.getByLabelText(/^Content ID/) as HTMLInputElement,
       reason: () => screen.getByLabelText(tr('reason')) as HTMLTextAreaElement,
       submit: () => screen.getByRole('button', { name: tr('submit') }),
     };
@@ -243,23 +244,65 @@ describe('AppealsSettings form and list', () => {
     await waitFor(() => expect(getMyAppeals).toHaveBeenCalledTimes(2));
   });
 
-  it('sends no identifier when none is given', async () => {
-    const { reason, submit } = show();
+  it.each(['ACCOUNT_BAN', 'BOT_LABEL', 'AD_ACCESS'])(
+    'sends no identifier for a decision about the account when none is given: %s',
+    async (targetType) => {
+      const { tr, type, reason, submit } = show();
 
-    fireEvent.change(reason(), { target: { value: 'About my account' } });
+      fireEvent.change(type(), { target: { value: targetType } });
+      expect(screen.getByLabelText(tr('target_id'))).toBeInTheDocument();
+      fireEvent.change(reason(), { target: { value: 'About my account' } });
+      fireEvent.click(submit());
+
+      await waitFor(() => expect(createAppeal).toHaveBeenCalled());
+      expect(vi.mocked(createAppeal).mock.calls[0][0]).toEqual({
+        targetType,
+        targetId: undefined,
+        reason: 'About my account',
+      });
+    },
+  );
+
+  it.each([
+    'POST_REMOVAL',
+    'STRIKE',
+    'RESTRICTION',
+    'PROMOTION_REJECTION',
+    'AD_REJECTION',
+  ])(
+    'asks which decision it is about before sending one of several: %s',
+    (targetType) => {
+      const { tr, type, target, reason, submit } = show();
+
+      fireEvent.change(type(), { target: { value: targetType } });
+      expect(screen.getByLabelText(tr('target_id_needed'))).toBe(target());
+      fireEvent.change(reason(), { target: { value: 'Please look again' } });
+      fireEvent.change(target(), { target: { value: '  ' } });
+      fireEvent.click(submit());
+
+      expect(toast.error).toHaveBeenCalledWith(tr('target_id_missing'));
+      expect(createAppeal).not.toHaveBeenCalled();
+      expect(reason()).toHaveValue('Please look again');
+    },
+  );
+
+  it('asks for a longer reason when it is under the shortest accepted', () => {
+    const { target, reason, submit } = show();
+
+    fireEvent.change(target(), { target: { value: 'post-3' } });
+    fireEvent.change(reason(), { target: { value: '  too short  ' } });
     fireEvent.click(submit());
 
-    await waitFor(() => expect(createAppeal).toHaveBeenCalled());
-    expect(vi.mocked(createAppeal).mock.calls[0][0]).toEqual({
-      targetType: 'POST_REMOVAL',
-      targetId: undefined,
-      reason: 'About my account',
-    });
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('at least 10 characters'),
+    );
+    expect(createAppeal).not.toHaveBeenCalled();
   });
 
   it('does not send an appeal with no reason, also when the form is sent without its button', async () => {
-    const { tr, reason, submit } = show();
+    const { tr, target, reason, submit } = show();
 
+    fireEvent.change(target(), { target: { value: 'post-3' } });
     expect(submit()).toBeDisabled();
     fireEvent.change(reason(), { target: { value: '   ' } });
     expect(submit()).toBeDisabled();
@@ -271,8 +314,9 @@ describe('AppealsSettings form and list', () => {
 
   it('says so and keeps what was written when the appeal cannot be sent', async () => {
     vi.mocked(createAppeal).mockRejectedValue(new Error('no'));
-    const { tr, reason, submit } = show();
+    const { tr, target, reason, submit } = show();
 
+    fireEvent.change(target(), { target: { value: 'post-3' } });
     fireEvent.change(reason(), { target: { value: 'Please look again' } });
     fireEvent.click(submit());
 
@@ -283,6 +327,7 @@ describe('AppealsSettings form and list', () => {
 
   it('says why the server refused: past the six months, already appealed, or nothing to appeal', async () => {
     const view = show();
+    fireEvent.change(view.target(), { target: { value: 'post-3' } });
     for (const [status, code] of [
       [400, 'APPEAL_WINDOW_CLOSED'],
       [409, 'APPEAL_ALREADY_MADE'],

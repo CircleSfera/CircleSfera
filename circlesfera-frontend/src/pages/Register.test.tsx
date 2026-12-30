@@ -465,6 +465,7 @@ describe('Register', () => {
   it.each([
     ['EMAIL_ALREADY_REGISTERED', 409, undefined, /already has an account/],
     ['USERNAME_TAKEN', 409, undefined, /username is already taken/],
+    ['USERNAME_RESERVED', 400, undefined, /username is not available/],
     ['SIGN_UP_UNDER_AGE', 400, { minAge: 16 }, /from age 16/],
   ])(
     'says why the sign-up was refused: %s',

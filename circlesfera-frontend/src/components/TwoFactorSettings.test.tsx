@@ -55,6 +55,8 @@ const me: ProfileWithUser = {
   },
 };
 
+const setProfile = vi.fn();
+
 function mockAuth(profile: ProfileWithUser = me) {
   vi.mocked(useAuthStore).mockImplementation((selector) =>
     selector({
@@ -65,7 +67,7 @@ function mockAuth(profile: ProfileWithUser = me) {
       isCheckingSession: false,
       setCreatorMode: vi.fn(),
       setAuthenticated: vi.fn(),
-      setProfile: vi.fn(),
+      setProfile,
       logout: vi.fn().mockResolvedValue(undefined),
       checkSession: vi.fn().mockResolvedValue(undefined),
     }),
@@ -200,6 +202,28 @@ describe('TwoFactorSettings', () => {
       expect(screen.getByAltText('Authenticator QR code')).toBeInTheDocument();
     });
 
+    it('says it is on already when it was turned on elsewhere, and shows it as on', async () => {
+      vi.mocked(authApi.generate2fa).mockRejectedValue({
+        status: 409,
+        data: { errorCode: 'TWO_FACTOR_ALREADY_ON' },
+      });
+      renderWithProviders(<TwoFactorSettings />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
+      );
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          en.errors.codes.TWO_FACTOR_ALREADY_ON,
+        ),
+      );
+      expect(setProfile).toHaveBeenCalledWith({
+        ...me,
+        user: { ...me.user, isTwoFactorEnabled: true },
+      });
+    });
+
     it('says so when the QR cannot be made', async () => {
       vi.mocked(authApi.generate2fa).mockRejectedValue(new Error('down'));
       renderWithProviders(<TwoFactorSettings />);
@@ -239,6 +263,15 @@ describe('TwoFactorSettings', () => {
       ).toBeInTheDocument();
       expect(off()).toBeDisabled();
       expect(authApi.disable2fa).not.toHaveBeenCalled();
+    });
+
+    it('offers no new setup while it is on', () => {
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Set Up Authenticator App' }),
+      ).not.toBeInTheDocument();
+      expect(authApi.generate2fa).not.toHaveBeenCalled();
     });
 
     it('sends the code and says it is off', async () => {

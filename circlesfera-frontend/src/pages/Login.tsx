@@ -1,4 +1,4 @@
-import { ApiErrorCode } from '@circlesfera/shared';
+import { APPEAL_REASON_MIN_LENGTH, ApiErrorCode } from '@circlesfera/shared';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { useMutation } from '@tanstack/react-query';
 import { AlertOctagon, Fingerprint } from 'lucide-react';
@@ -440,7 +440,8 @@ export default function Login() {
                       onClick={() => appealMutation.mutate()}
                       isLoading={appealMutation.isPending}
                       disabled={
-                        appealMutation.isPending || appealReason.length < 10
+                        appealMutation.isPending ||
+                        appealReason.length < APPEAL_REASON_MIN_LENGTH
                       }
                       className={BUTTON_FIT}
                     >

@@ -1,5 +1,6 @@
 export * from './ads.js';
 export * from './ads-consent.js';
+export * from './appeals.js';
 export * from './business-profile.js';
 export * from './chat-pins.js';
 export * from './comments.js';

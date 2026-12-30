@@ -53,9 +53,28 @@ import { isUsernameTaken, lockUsername } from './username-lock.js';
 // in any case.
 function usernameTaken(): AppException {
   return AppException.BadRequest(
-    ErrorCode.INVALID_INPUT,
+    ErrorCode.USERNAME_TAKEN,
     'This username is already taken',
   );
+}
+
+// Why nobody may take this name, whoever has it: it breaks the rule of a new
+// one, or it is the name of an address of the site, which the Profile's page
+// (circlesfera.com/<username>) would hide or be hidden by.
+function refusalOfName(username: string): AppException | null {
+  if (!isValidNewUsername(username)) {
+    return AppException.BadRequest(
+      ErrorCode.INVALID_INPUT,
+      NEW_USERNAME_RULE_MESSAGE,
+    );
+  }
+  if (isReservedUsername(username)) {
+    return AppException.BadRequest(
+      ErrorCode.USERNAME_RESERVED,
+      'This username is reserved',
+    );
+  }
+  return null;
 }
 
 // The database refuses the name too, in any case: a writer that
@@ -407,31 +426,25 @@ export class ProfilesService {
   async checkUsernameAvailability(
     username: string,
   ): Promise<{ available: boolean; message: string }> {
-    if (!isValidNewUsername(username)) {
-      return { available: false, message: NEW_USERNAME_RULE_MESSAGE };
-    }
+    const refusal = await this.refusalOfNewUsername(username);
+    return refusal
+      ? { available: false, message: refusal.message }
+      : { available: true, message: 'Username is available' };
+  }
 
-    if (isReservedUsername(username)) {
-      return { available: false, message: 'This username is reserved' };
-    }
+  // Why a new Profile may not have this name, or null when it may.
+  private async refusalOfNewUsername(
+    username: string,
+  ): Promise<AppException | null> {
+    const refusal = refusalOfName(username);
+    if (refusal) return refusal;
 
     // Check if username exists, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
       where: usernameEquals(username),
       select: { id: true },
     });
-
-    if (existingProfile) {
-      return {
-        available: false,
-        message: 'This username is already taken',
-      };
-    }
-
-    return {
-      available: true,
-      message: 'Username is available',
-    };
+    return existingProfile ? usernameTaken() : null;
   }
 
   // Update the authenticated user's profile. Invalidates the profile cache.
@@ -667,18 +680,8 @@ export class ProfilesService {
   // either keeps it, and is refused only when it changes.
   private assertNameMayChange(current: string, wanted: string): void {
     if (wanted.toLowerCase() === current.toLowerCase()) return;
-    if (!isValidNewUsername(wanted)) {
-      throw AppException.BadRequest(
-        ErrorCode.INVALID_INPUT,
-        NEW_USERNAME_RULE_MESSAGE,
-      );
-    }
-    if (isReservedUsername(wanted)) {
-      throw AppException.BadRequest(
-        ErrorCode.INVALID_INPUT,
-        'This username is reserved',
-      );
-    }
+    const refusal = refusalOfName(wanted);
+    if (refusal) throw refusal;
   }
 
   // Refuses a name that another Profile has, whatever the case of either:
@@ -936,13 +939,8 @@ export class ProfilesService {
       );
     }
 
-    const availability = await this.checkUsernameAvailability(dto.username);
-    if (!availability.available) {
-      throw AppException.BadRequest(
-        ErrorCode.INVALID_INPUT,
-        availability.message,
-      );
-    }
+    const refusal = await this.refusalOfNewUsername(dto.username);
+    if (refusal) throw refusal;
 
     const profile = await this.prisma.$transaction(async (tx) => {
       // A sign-up or a rename to the same name at the same moment waits its

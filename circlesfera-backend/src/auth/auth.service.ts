@@ -1,6 +1,11 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { ApiErrorCode, ErrorCode, SIGN_UP_MIN_AGE } from '@circlesfera/shared';
+import {
+  ApiErrorCode,
+  ErrorCode,
+  isReservedUsername,
+  SIGN_UP_MIN_AGE,
+} from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -180,6 +185,15 @@ export class AuthService {
     dto: RegisterDto,
     meta: AbuseRequestMeta = {},
   ): Promise<{ accessToken: string; refreshToken: string }> {
+    // A Profile's page is circlesfera.com/<username>: nobody signs up with
+    // the name of an address of the site.
+    if (isReservedUsername(dto.username)) {
+      throw AppException.BadRequest(
+        ErrorCode.USERNAME_RESERVED,
+        'This username is reserved',
+      );
+    }
+
     await this.turnstile.assertValid(
       dto.captchaToken,
       meta.ip,
@@ -732,11 +746,12 @@ export class AuthService {
           );
         }
 
-        // Opportunistic rolling migration for legacy plaintext secrets
+        // Opportunistic rolling migration for legacy plaintext secrets, of
+        // the secret just read only: one removed or replaced since stays so.
         if (!rawSecret.includes(':')) {
           void this.prisma.signIn
-            .update({
-              where: { id: signIn.id },
+            .updateMany({
+              where: { id: signIn.id, twoFactorSecret: rawSecret },
               data: { twoFactorSecret: this.cryptoService.encrypt(secret) },
             })
             .catch(() => undefined);
