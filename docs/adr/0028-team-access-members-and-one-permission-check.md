@@ -102,6 +102,12 @@ The steps follow PD-014:
   succeeds: the Profile, the person, the action and the target. That covers the owner's own
   actions too. A failure to record never fails the action. The person's data export lists the
   activity, and the owner's activity log (step 6) reads it.
+- A stored file opens to a member by what it is of, never because it belongs to the Profile
+  (`MEMBER_FILE_ACCESS`, `team/member-files.ts`): what the Profile shows, to every role; what only
+  its author sees, and what the member uploaded and nothing uses yet, to roles with
+  `content.manage`; comments kept back, to roles with `comments.answer`; files of conversations,
+  collections, studio drafts and unshared recordings, to none. A member can make something only of
+  a file they may open, and the role is looked up at each use of a grant.
 
 ### Figures and the Profile by role (step 5)
 
