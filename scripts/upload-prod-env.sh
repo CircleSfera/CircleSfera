@@ -38,7 +38,7 @@ require_var REDIS_PASSWORD
 require_var JWT_SECRET
 require_var JWT_REFRESH_SECRET
 require_var CSRF_SECRET
-require_var ENCRYPTION_KEY "Min 32 chars. To change it, keep the one before in ENCRYPTION_KEY_LEGACY and run circlesfera-backend/src/scripts/reencrypt-stored-data.ts."
+require_var ENCRYPTION_KEY "Min 32 chars. To change it, follow the steps in circlesfera-backend/src/scripts/reencrypt-messages.ts: the one before is kept in ENCRYPTION_KEY_LEGACY until they end."
 require_var ABUSE_HASH_PEPPER "Min 32 chars. HMAC pepper for abuse/trust signals."
 require_var TURNSTILE_SECRET_KEY "Cloudflare Turnstile secret (required in production)."
 require_var OPENAI_API_KEY "Required in production"

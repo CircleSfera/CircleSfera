@@ -2,18 +2,23 @@
 // one before (stored-ciphertexts.ts): messages, the authenticator secrets of
 // people and of staff, and the numbers and documents of companies. The app
 // reads both while ENCRYPTION_KEY_LEGACY holds the key before, so it is run
-// with the app up. Safe to run again: run it until nothing is updated.
+// with the app up. Safe to run again. In this order:
+// 1. Deploy the app with the new key in ENCRYPTION_KEY and the one before in
+//    ENCRYPTION_KEY_LEGACY. Before that, the app could not read what this
+//    script writes.
+// 2. Take a backup of the database.
+// 3. Run this script until it says that nothing is left with the key before.
+// 4. Only then deploy without ENCRYPTION_KEY_LEGACY.
 // What is kept as a fingerprint cannot be encrypted again: recovery codes made
 // with the key before stop working when it is removed, and it still finds the
 // proofs of answers about ads, so keep it in a safe place (crypto.service.ts).
 // Usage (local, from circlesfera-backend/):
 // ENCRYPTION_KEY_LEGACY='the key before' ENCRYPTION_KEY='the new key' \
 // DATABASE_URL='postgresql://...' \
-// Npx tsx src/scripts/reencrypt-stored-data.ts [--dry-run]
+// Npx tsx src/scripts/reencrypt-messages.ts [--dry-run]
 // Usage (production container, after the build):
 // Docker compose -f docker-compose.prod.yml exec backend \
-// Node dist/scripts/reencrypt-stored-data.js [--dry-run]
-// ALWAYS take a DB backup before running without --dry-run.
+// Node dist/scripts/reencrypt-messages.js [--dry-run]
 // It prints counts and, on failure, only the kind of the error
 // (script-failure.ts), never an id or a value. It ends with code 2 when
 // something opens with neither key.
@@ -22,7 +27,12 @@ import { PrismaClient } from '@prisma/client';
 import pkg from 'pg';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { describeFailure, ScriptError } from './script-failure.js';
-import { reencryptColumn, STORED_CIPHERTEXTS } from './stored-ciphertexts.js';
+import {
+  type ReencryptCounts,
+  reencryptColumn,
+  STORED_CIPHERTEXTS,
+  whatIsLeft,
+} from './stored-ciphertexts.js';
 
 const { Pool } = pkg;
 
@@ -51,14 +61,12 @@ async function main() {
   const pool = new Pool({ connectionString: databaseUrl });
   const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
   try {
-    let failed = 0;
-    let updated = 0;
+    const all: ReencryptCounts[] = [];
     for (const stored of STORED_CIPHERTEXTS) {
       const counts = await reencryptColumn(prisma, stored, oldKey, newKey, {
         dryRun,
       });
-      failed += counts.failed;
-      updated += counts.updated;
+      all.push(counts);
       console.log(
         `${dryRun ? '[dry-run] ' : ''}${stored.name}: ${Object.entries(counts)
           .map(([what, count]) => `${what}=${count}`)
@@ -69,12 +77,9 @@ async function main() {
     console.log(
       `Recovery codes not used: ${codes}. Those made with the key before stop working when it is removed: their owners need new ones first.`,
     );
-    if (failed > 0) {
-      console.error(`WARNING: ${failed} value(s) open with neither key.`);
-      process.exitCode = 2;
-    } else if (!dryRun && updated > 0) {
-      console.log('Run it again until nothing is updated.');
-    }
+    const left = whatIsLeft(all);
+    console.log(left.says);
+    if (left.unreadable) process.exitCode = 2;
   } finally {
     await prisma.$disconnect();
     await pool.end();

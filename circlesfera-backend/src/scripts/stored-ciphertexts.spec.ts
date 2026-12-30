@@ -2,7 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { reencryptColumn, STORED_CIPHERTEXTS } from './stored-ciphertexts.js';
+import {
+  reencryptColumn,
+  STORED_CIPHERTEXTS,
+  whatIsLeft,
+} from './stored-ciphertexts.js';
 
 const oldKey = CryptoService.deriveKey('the-key-of-before-32-characters!!');
 const newKey = CryptoService.deriveKey('the-key-of-now-of-32-characters!!');
@@ -44,10 +48,18 @@ describe('what the database keeps encrypted', () => {
 describe('reencryptColumn', () => {
   const secrets = STORED_CIPHERTEXTS.find((s) => s.model === 'signIn');
   let held: Map<string, string | null>;
+  // When each row last changed.
+  let dates: Map<string, string>;
   const updateMany = vi.fn(
     async ({ where, data }: Record<string, Record<string, string>>) => {
-      if (held.get(where.id) !== where.twoFactorSecret) return { count: 0 };
+      if (
+        held.get(where.id) !== where.twoFactorSecret ||
+        dates.get(where.id) !== where.updatedAt
+      ) {
+        return { count: 0 };
+      }
       held.set(where.id, data.twoFactorSecret);
+      dates.set(where.id, data.updatedAt);
       return { count: 1 };
     },
   );
@@ -55,7 +67,11 @@ describe('reencryptColumn', () => {
     [...held]
       .filter(([id, secret]) => secret && id > (where.id?.gt ?? ''))
       .slice(0, take)
-      .map(([id, twoFactorSecret]) => ({ id, twoFactorSecret })),
+      .map(([id, twoFactorSecret]) => ({
+        id,
+        twoFactorSecret,
+        updatedAt: dates.get(id),
+      })),
   );
   const run = (options?: { dryRun?: boolean }) =>
     reencryptColumn(
@@ -76,10 +92,12 @@ describe('reencryptColumn', () => {
       ['e', CryptoService.encryptWithKey('SECRET-E', oldKey)],
       ['f', CryptoService.encryptWithKey('SECRET-F', otherKey)],
     ]);
+    dates = new Map([...held.keys()].map((id) => [id, `changed-${id}`]));
   });
 
   it('leaves everything of the key before readable with the new one, and touches nothing else', async () => {
     const before = new Map(held);
+    const datesBefore = new Map(dates);
 
     await expect(run()).resolves.toEqual({
       scanned: 5,
@@ -101,6 +119,8 @@ describe('reencryptColumn', () => {
     for (const id of ['b', 'c', 'd', 'f']) {
       expect(held.get(id)).toBe(before.get(id));
     }
+    // From the date of the last change some rows are deleted.
+    expect(dates).toEqual(datesBefore);
     // Again, there is nothing left to do.
     await expect(run()).resolves.toMatchObject({
       updated: 0,
@@ -115,7 +135,13 @@ describe('reencryptColumn', () => {
 
   it('does not write over what changed since it was read', async () => {
     findMany.mockImplementationOnce(async () => {
-      const read = [{ id: 'a', twoFactorSecret: held.get('a') ?? null }];
+      const read = [
+        {
+          id: 'a',
+          twoFactorSecret: held.get('a') ?? null,
+          updatedAt: dates.get('a'),
+        },
+      ];
       held = new Map([['a', 'set up again']]);
       return read;
     });
@@ -126,5 +152,54 @@ describe('reencryptColumn', () => {
       changedMeanwhile: 1,
     });
     expect(held.get('a')).toBe('set up again');
+  });
+
+  it('leaves for the next run a row that changed in anything else, with its new date', async () => {
+    held = new Map([['a', held.get('a') ?? null]]);
+    findMany.mockImplementationOnce(async () => {
+      const read = [
+        {
+          id: 'a',
+          twoFactorSecret: held.get('a') ?? null,
+          updatedAt: dates.get('a'),
+        },
+      ];
+      dates.set('a', 'a moment ago');
+      return read;
+    });
+
+    await expect(run()).resolves.toMatchObject({
+      updated: 0,
+      changedMeanwhile: 1,
+    });
+    expect(dates.get('a')).toBe('a moment ago');
+    await expect(run()).resolves.toMatchObject({ updated: 1 });
+  });
+});
+
+describe('whatIsLeft', () => {
+  const none = {
+    scanned: 4,
+    updated: 0,
+    alreadyCurrent: 3,
+    notCiphertext: 1,
+    changedMeanwhile: 0,
+    failed: 0,
+  };
+
+  it('says that nothing is left only after a run with nothing to write', () => {
+    expect(whatIsLeft([none, none]).says).toMatch(/^Nothing .* is left/);
+    for (const what of ['updated', 'changedMeanwhile'] as const) {
+      expect(whatIsLeft([none, { ...none, [what]: 1 }])).toEqual({
+        says: 'Not finished: run it again. Do not remove the key before.',
+        unreadable: false,
+      });
+    }
+  });
+
+  it('warns of what opens with neither key before anything else', () => {
+    const left = whatIsLeft([{ ...none, updated: 2, failed: 1 }, none]);
+    expect(left.unreadable).toBe(true);
+    expect(left.says).toMatch(/^WARNING: 1 value\(s\) open with neither key/);
   });
 });

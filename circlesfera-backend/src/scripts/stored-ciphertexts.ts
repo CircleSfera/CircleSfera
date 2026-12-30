@@ -86,6 +86,33 @@ export interface ReencryptCounts {
   failed: number;
 }
 
+/**
+ * What a run says of the key before. It may be removed only after a run that
+ * had nothing to write: one that wrote, or met a row that somebody was
+ * changing, does not know that nothing is left with it.
+ */
+export function whatIsLeft(all: readonly ReencryptCounts[]): {
+  says: string;
+  unreadable: boolean;
+} {
+  const sum = (what: keyof ReencryptCounts) =>
+    all.reduce((total, counts) => total + counts[what], 0);
+  const failed = sum('failed');
+  if (failed > 0) {
+    return {
+      says: `WARNING: ${failed} value(s) open with neither key. Do not remove the key before.`,
+      unreadable: true,
+    };
+  }
+  return {
+    says:
+      sum('updated') + sum('changedMeanwhile') > 0
+        ? 'Not finished: run it again. Do not remove the key before.'
+        : 'Nothing that can be encrypted again is left with the key before.',
+    unreadable: false,
+  };
+}
+
 type Row = { id: string; updatedAt?: Date } & Record<string, unknown>;
 // The two calls made of a model, whichever it is.
 interface Store {

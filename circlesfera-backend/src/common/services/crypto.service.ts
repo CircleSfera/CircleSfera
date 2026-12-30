@@ -37,7 +37,7 @@ export class CryptoService {
         32,
       );
       this.logger.warn(
-        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Do not remove it while anything is still kept with that key, which could no longer be read: run src/scripts/reencrypt-stored-data until it updates nothing. Recovery codes made before the change cannot be re-encrypted and stop working when it is removed: their owners need new ones first. Keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.',
+        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Do not remove it while anything is still kept with that key, which could no longer be read: run src/scripts/reencrypt-messages until it says that nothing is left with it. Recovery codes made before the change cannot be re-encrypted and stop working when it is removed: their owners need new ones first. Keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.',
       );
     } else {
       this.legacyKey = null;

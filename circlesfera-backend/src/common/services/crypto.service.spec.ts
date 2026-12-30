@@ -134,7 +134,7 @@ describe('CryptoService', () => {
 
       // What still depends on that key is said before anyone removes it.
       const said = warned.mock.calls.flat().join(' ');
-      expect(said).toContain('src/scripts/reencrypt-stored-data');
+      expect(said).toContain('src/scripts/reencrypt-messages');
       expect(said).toContain('Recovery codes made before the change');
       warned.mockRestore();
     });
