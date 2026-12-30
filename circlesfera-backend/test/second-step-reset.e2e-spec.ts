@@ -752,20 +752,27 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     });
   };
 
-  it('ends when the server went down after its email got to the queue, and says that it was not done', async () => {
-    await start();
-    const token = lastToken();
-    await prisma.secondStepReset.updateMany({
-      where: { signInId },
-      data: { state: 'WAITING', confirmedAt: new Date() },
-    });
-    await due.run(new Date(Date.now() + HOUR));
+  it.each([
+    ['after its email got to the queue', 'left', HOUR],
+    ['before, and it can no longer be confirmed again', 'unknown', 25 * HOUR],
+  ])(
+    'ends when the server went down %s, and says that it was not done',
+    async (_, state, after) => {
+      await start();
+      const token = lastToken();
+      await prisma.secondStepReset.updateMany({
+        where: { signInId },
+        data: { state: 'WAITING', confirmedAt: new Date() },
+      });
+      sent.queuedEmailState.mockResolvedValueOnce(state);
+      await due.run(new Date(Date.now() + after));
 
-    await notTold();
-    await expect(resets.confirm(token, PASSWORD)).rejects.toMatchObject({
-      errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
-    });
-  });
+      await notTold();
+      await expect(resets.confirm(token, PASSWORD)).rejects.toMatchObject({
+        errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
+      });
+    },
+  );
 
   it('ends when a day after the confirmation its email has not left, and the email leaves no more', async () => {
     const token = await confirmed();
