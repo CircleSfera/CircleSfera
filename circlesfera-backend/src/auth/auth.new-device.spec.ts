@@ -118,11 +118,13 @@ describe('AuthService: signing in from a new device', () => {
   );
 
   it('opens no session with a passkey when who to tell cannot be read', async () => {
-    // Down from the moment the device is known to be new.
-    deviceSignals.recordLogin.mockImplementation(async () => {
-      prisma.signIn.findFirst.mockRejectedValue(new Error('database down'));
-      return true;
-    });
+    // Only that read asks for the email: the one that opens the session goes on.
+    prisma.signIn.findFirst.mockImplementation(
+      async ({ select }: { select?: { email?: boolean } }) => {
+        if (select?.email) throw new Error('database down');
+        return { id: 'sign-in-1' };
+      },
+    );
 
     await expect(ways['a passkey']()).rejects.toThrow('database down');
 
