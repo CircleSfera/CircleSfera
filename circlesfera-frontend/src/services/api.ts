@@ -297,7 +297,7 @@ class ApiClient {
             originalRequest.url?.includes('/admin-auth/step-up') ||
             originalRequest.url?.includes('/admin-auth/refresh')
           : originalRequest.url?.includes('/auth/login') ||
-            originalRequest.url?.includes('/auth/passkey/login') ||
+            originalRequest.url?.includes('auth/passkey/login') ||
             originalRequest.url?.includes('/auth/register') ||
             originalRequest.url?.includes('/auth/refresh');
 

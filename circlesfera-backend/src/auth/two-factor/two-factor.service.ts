@@ -26,7 +26,7 @@ export class TwoFactorService {
     return this.prisma.signIn.findFirst({
       where: sessionSignInWhere({ userId: user.id, signInId: user.signInId }),
       orderBy: FIRST_SIGN_IN_ORDER,
-      select: { id: true, twoFactorSecret: true },
+      select: { id: true, isTwoFactorEnabled: true, twoFactorSecret: true },
     });
   }
 
@@ -91,13 +91,15 @@ export class TwoFactorService {
   // Checks the code against the secret of the sign-in and turns the second
   // step on or off in the write that takes the code, once, and only while
   // the sign-in still holds that secret. No sign-in, no secret or a code
-  // that is not taken changes nothing.
+  // that is not taken changes nothing. Turned off already, from another
+  // device, it is as the person asks.
   private async switchTwoFactor(
     user: { id: string; signInId?: string },
     code: string,
     on: boolean,
   ) {
     const signIn = await this.signInOf(user);
+    if (signIn && !on && !signIn.isTwoFactorEnabled) return;
     const storedSecret = signIn?.twoFactorSecret;
     if (signIn && storedSecret) {
       const secret = this.cryptoService.decrypt(storedSecret);
@@ -106,17 +108,15 @@ export class TwoFactorService {
         signIn.id,
         code,
         secret,
+        storedSecret,
         {
-          storedSecret,
-          data: {
-            isTwoFactorEnabled: on,
-            ...(!on && { twoFactorSecret: null }),
-            // A secret kept from before they were encrypted is encrypted now.
-            ...(on &&
-              !storedSecret.includes(':') && {
-                twoFactorSecret: this.cryptoService.encrypt(secret),
-              }),
-          },
+          isTwoFactorEnabled: on,
+          ...(!on && { twoFactorSecret: null }),
+          // A secret kept from before they were encrypted is encrypted now.
+          ...(on &&
+            !storedSecret.includes(':') && {
+              twoFactorSecret: this.cryptoService.encrypt(secret),
+            }),
         },
       );
       if (switched) return;

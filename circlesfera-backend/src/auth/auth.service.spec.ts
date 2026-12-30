@@ -1181,10 +1181,17 @@ describe('AuthService', () => {
       expect(mockCryptoService.decrypt).toHaveBeenCalledWith(
         'enc:totp-base32-secret',
       );
+      // A secret replaced since it was read is not the one of the code.
+      expect(mockPrismaService.signIn.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          twoFactorSecret: 'enc:totp-base32-secret',
+        }),
+        data: { twoFactorLastTimeStep: expect.any(Number) },
+      });
       expect(result).toHaveProperty('accessToken');
     });
 
-    it('should opportunistically migrate legacy plaintext 2FA secret on successful login', async () => {
+    it('encrypts a plaintext 2FA secret by the write that takes its code', async () => {
       const argonHash = await argon2.hash(dto.password);
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: '2fa-legacy-user',
@@ -1206,15 +1213,21 @@ describe('AuthService', () => {
       expect(mockCryptoService.encrypt).toHaveBeenCalledWith(
         'totp-base32-secret',
       );
-      // Only over the secret just read: one removed or replaced meanwhile
-      // stays so.
-      expect(mockPrismaService.signIn.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: 'sign-in-2fa-legacy-user',
-          twoFactorSecret: 'totp-base32-secret',
-        },
-        data: { twoFactorSecret: 'enc:totp-base32-secret' },
-      });
+      // Only over the secret the code was checked with.
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: expect.objectContaining({
+              id: 'sign-in-2fa-legacy-user',
+              twoFactorSecret: 'totp-base32-secret',
+            }),
+            data: {
+              twoFactorSecret: 'enc:totp-base32-secret',
+              twoFactorLastTimeStep: expect.any(Number),
+            },
+          },
+        ],
+      ]);
       expect(result).toHaveProperty('accessToken');
     });
 
@@ -1272,7 +1285,7 @@ describe('AuthService', () => {
       );
     });
 
-    it('should handle rolling migration update error gracefully when legacy 2FA update rejects', async () => {
+    it('signs nobody in when the code could not be taken', async () => {
       const argonHash = await argon2.hash(dto.password);
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: '2fa-legacy-user-catch',
@@ -1282,17 +1295,13 @@ describe('AuthService', () => {
         isTwoFactorEnabled: true,
         twoFactorSecret: 'totp-base32-secret',
       });
-      // The code is taken; the encrypted copy is not written.
-      mockPrismaService.signIn.updateMany
-        .mockResolvedValueOnce({ count: 1 })
-        .mockRejectedValueOnce(new Error('DB write collision'));
+      mockPrismaService.signIn.updateMany.mockRejectedValueOnce(
+        new Error('DB write collision'),
+      );
 
-      const result = await service.login({
-        ...dto,
-        twoFactorCode: '123456',
-      });
-
-      expect(result).toHaveProperty('accessToken');
+      await expect(
+        service.login({ ...dto, twoFactorCode: '123456' }),
+      ).rejects.toMatchObject({ errorCode: 'TWO_FACTOR_NOT_CHECKED' });
     });
 
     it('should throw ACCOUNT_BANNED when profile is account banned on login', async () => {

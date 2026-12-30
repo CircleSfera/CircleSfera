@@ -20,6 +20,7 @@ vi.mock('../utils/logger', () => ({
 }));
 
 import { apiClient, changeSession, isRenewing, renewSession } from './api';
+import { passkeyApi } from './passkey.service';
 import { forgetSessionRenewals, msUntilRenewalDue } from './sessionFreshness';
 
 type Reply = { status: number; data?: unknown } | 'network';
@@ -604,9 +605,7 @@ describe('apiClient', () => {
     const post = vi.spyOn(axios, 'post');
     serve([{ status: 401, data: { errorCode: 'ACCOUNT_BANNED' } }]);
 
-    await expect(
-      apiClient.post('/auth/passkey/login/verify', {}),
-    ).rejects.toMatchObject({
+    await expect(passkeyApi.verifyLogin({})).rejects.toMatchObject({
       status: 401,
       data: { errorCode: 'ACCOUNT_BANNED' },
     });

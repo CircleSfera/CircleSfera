@@ -731,12 +731,18 @@ export class AuthService {
       try {
         const rawSecret = user.twoFactorSecret;
         const secret = this.cryptoService.decrypt(rawSecret);
-        // Each code is accepted once.
+        // Each code is accepted once, and only while the sign-in holds the
+        // secret it was checked with. A secret kept from before they were
+        // encrypted is encrypted by that same write.
         const isTwoFactorCodeValid = await takeTotpCodeOnce(
           this.prisma,
           signIn.id,
           dto.twoFactorCode,
           secret,
+          rawSecret,
+          rawSecret.includes(':')
+            ? undefined
+            : { twoFactorSecret: this.cryptoService.encrypt(secret) },
         );
 
         if (!isTwoFactorCodeValid) {
@@ -744,17 +750,6 @@ export class AuthService {
             ErrorCode.TWO_FACTOR_CODE_INVALID,
             'Invalid 2FA code',
           );
-        }
-
-        // Opportunistic rolling migration for legacy plaintext secrets, of
-        // the secret just read only: one removed or replaced since stays so.
-        if (!rawSecret.includes(':')) {
-          void this.prisma.signIn
-            .updateMany({
-              where: { id: signIn.id, twoFactorSecret: rawSecret },
-              data: { twoFactorSecret: this.cryptoService.encrypt(secret) },
-            })
-            .catch(() => undefined);
         }
       } catch (err) {
         if (err instanceof AppException) throw err;

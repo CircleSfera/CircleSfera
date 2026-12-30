@@ -50,9 +50,14 @@ describe('TwoFactorService', () => {
   };
 
   // The sign-in of the session, with the secret the database holds.
-  const signInHolds = (twoFactorSecret: string | null, id = 'sign-in-1') =>
+  const signInHolds = (
+    twoFactorSecret: string | null,
+    id = 'sign-in-1',
+    isTwoFactorEnabled = true,
+  ) =>
     mockPrismaService.signIn.findFirst.mockResolvedValue({
       id,
+      isTwoFactorEnabled,
       twoFactorSecret,
     });
   const codeIs = (valid: boolean) =>
@@ -174,7 +179,11 @@ describe('TwoFactorService', () => {
           {
             where: { userId: 'user-1' },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, twoFactorSecret: true },
+            select: {
+              id: true,
+              isTwoFactorEnabled: true,
+              twoFactorSecret: true,
+            },
           },
         ],
       ]);
@@ -247,6 +256,17 @@ describe('TwoFactorService', () => {
       expect(verifySync).not.toHaveBeenCalled();
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
+  });
+
+  it('has nothing to turn off when another device did it already', async () => {
+    signInHolds(null, 'sign-in-1', false);
+
+    await expect(
+      service.turnOffTwoFactorAuthentication('user-1', '123456'),
+    ).resolves.toBeUndefined();
+
+    expect(verifySync).not.toHaveBeenCalled();
+    expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
   });
 
   describe('a secret kept from before they were encrypted', () => {

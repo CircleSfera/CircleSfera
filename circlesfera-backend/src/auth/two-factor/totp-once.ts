@@ -9,15 +9,17 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
  * code seen over a shoulder, or sent twice at once, works only once. A
  * malformed secret makes otplib throw: that is a wrong code.
  *
- * `change` is what the code confirms, written by that same write and only
- * while the sign-in still holds the secret the code was checked with.
+ * It is taken only while the sign-in still holds `storedSecret`, the one the
+ * code is checked with, as it is stored. `change` is what the code confirms,
+ * written by that same write.
  */
 export async function takeTotpCodeOnce(
   prisma: Pick<PrismaService, 'signIn'>,
   signInId: string,
   token: string,
   secret: string,
-  change?: { storedSecret: string; data: Prisma.SignInUpdateManyMutationInput },
+  storedSecret: string,
+  change?: Prisma.SignInUpdateManyMutationInput,
 ): Promise<boolean> {
   let timeStep: number;
   try {
@@ -37,13 +39,13 @@ export async function takeTotpCodeOnce(
   const taken = await prisma.signIn.updateMany({
     where: {
       id: signInId,
-      ...(change && { twoFactorSecret: change.storedSecret }),
+      twoFactorSecret: storedSecret,
       OR: [
         { twoFactorLastTimeStep: null },
         { twoFactorLastTimeStep: { lt: timeStep } },
       ],
     },
-    data: { ...change?.data, twoFactorLastTimeStep: timeStep },
+    data: { ...change, twoFactorLastTimeStep: timeStep },
   });
   return taken.count === 1;
 }
