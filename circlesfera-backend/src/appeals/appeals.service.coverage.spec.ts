@@ -726,6 +726,27 @@ describe('AppealsService.update — effects and notices', () => {
     }
   });
 
+  it('makes the rejection of a promotion count again when its won appeal is taken back', async () => {
+    t.prisma.appeal.findUnique.mockResolvedValue(
+      stored({
+        targetType: 'PROMOTION_REJECTION',
+        targetId: 'promo-1',
+        status: 'APPROVED',
+      }),
+    );
+
+    await t.service.update(
+      'appeal-1',
+      { status: 'REJECTED' } as never,
+      'admin-1',
+    );
+
+    expect(t.prisma.promotion.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'promo-1' },
+      data: { rejectionOverturnedAt: null },
+    });
+  });
+
   it('refuses a promotion appeal with no promotion named', async () => {
     await expect(
       t.service.create('user-1', {

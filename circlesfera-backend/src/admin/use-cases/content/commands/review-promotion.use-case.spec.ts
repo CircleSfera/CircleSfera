@@ -17,6 +17,7 @@ describe('ReviewPromotionUseCase', () => {
   };
   const prisma = {
     promotion: { findUnique: vi.fn(), findMany: vi.fn() },
+    adCampaignPayment: { findMany: vi.fn() },
     user: { findUnique: vi.fn() },
     $transaction: vi.fn(),
     post: { findFirst: vi.fn() },
@@ -141,6 +142,9 @@ describe('ReviewPromotionUseCase', () => {
       prisma.promotion.findMany.mockResolvedValue([
         { stripePaymentIntentId: 'cs_other' },
       ]);
+      prisma.adCampaignPayment.findMany.mockResolvedValue([
+        { checkoutSessionId: 'cs_campaign' },
+      ]);
       prisma.user.findUnique.mockResolvedValue({ stripeCustomerId: 'cus_1' });
       stripe.listOpenCheckoutSessions.mockResolvedValue([
         { id: 'cs_other' },
@@ -159,21 +163,29 @@ describe('ReviewPromotionUseCase', () => {
         },
         select: { stripePaymentIntentId: true },
       });
+      expect(prisma.adCampaignPayment.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'owner',
+          status: 'PENDING',
+          checkoutSessionId: { not: null },
+        },
+        select: { checkoutSessionId: true },
+      });
       expect(stripe.listOpenCheckoutSessions).toHaveBeenCalledWith('cus_1');
-      expect(closed()).toEqual(['cs_other', 'cs_plan']);
+      expect(closed()).toEqual(['cs_other', 'cs_campaign', 'cs_plan']);
     });
 
     it('closes those of promotions for someone the provider has no record of', async () => {
       prisma.user.findUnique.mockResolvedValue({ stripeCustomerId: null });
       await underAge();
       expect(stripe.listOpenCheckoutSessions).not.toHaveBeenCalled();
-      expect(closed()).toEqual(['cs_other']);
+      expect(closed()).toEqual(['cs_other', 'cs_campaign']);
     });
 
     it('stands, and is told, when a page cannot be closed or read', async () => {
       stripe.expireCheckoutSession.mockRejectedValueOnce(new Error('paid'));
       await expect(underAge()).resolves.toMatchObject({ status: 'REJECTED' });
-      expect(closed()).toEqual(['cs_other', 'cs_plan']);
+      expect(closed()).toEqual(['cs_other', 'cs_campaign', 'cs_plan']);
 
       row.status = 'ACTIVE';
       stripe.listOpenCheckoutSessions.mockRejectedValue(new Error('down'));

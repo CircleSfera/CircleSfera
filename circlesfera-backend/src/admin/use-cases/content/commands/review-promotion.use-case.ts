@@ -129,7 +129,7 @@ export class ReviewPromotionUseCase {
   // itself within a day, and holds neither the rejection nor the others back.
   private async closeOpenPayments(userId: string): Promise<void> {
     try {
-      const [unpaid, user] = await Promise.all([
+      const [unpaid, campaigns, user] = await Promise.all([
         this.prisma.promotion.findMany({
           where: {
             userId,
@@ -139,14 +139,24 @@ export class ReviewPromotionUseCase {
           },
           select: { stripePaymentIntentId: true },
         }),
+        // Paid under the company's own customer, not the person's.
+        this.prisma.adCampaignPayment.findMany({
+          where: {
+            userId,
+            status: 'PENDING',
+            checkoutSessionId: { not: null },
+          },
+          select: { checkoutSessionId: true },
+        }),
         this.prisma.user.findUnique({
           where: { id: userId },
           select: { stripeCustomerId: true },
         }),
       ]);
-      const pages = new Set(
-        unpaid.flatMap(({ stripePaymentIntentId: page }) => page ?? []),
-      );
+      const pages = new Set([
+        ...unpaid.flatMap(({ stripePaymentIntentId: page }) => page ?? []),
+        ...campaigns.flatMap(({ checkoutSessionId: page }) => page ?? []),
+      ]);
       if (user?.stripeCustomerId) {
         const open = await this.stripeService.listOpenCheckoutSessions(
           user.stripeCustomerId,
