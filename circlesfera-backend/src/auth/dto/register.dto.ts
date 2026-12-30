@@ -21,7 +21,6 @@ import {
   MinLength,
 } from 'class-validator';
 import { SUPPORTED_LOCALES } from '../../common/constants/locale.constants.js';
-import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
 import { normalizeEmail } from '../../common/utils/email.util.js';
 
 export class RegisterDto implements IRegisterDto {
@@ -39,6 +38,7 @@ export class RegisterDto implements IRegisterDto {
   password!: string;
 
   // The same rule as creating or renaming a Profile (usernames.ts, shared).
+  // A reserved name is refused in AuthService, with its own code.
   @ApiProperty({
     required: true,
     type: () => String,
@@ -50,7 +50,6 @@ export class RegisterDto implements IRegisterDto {
   @MinLength(USERNAME_MIN_LENGTH)
   @MaxLength(USERNAME_MAX_LENGTH)
   @Matches(NEW_USERNAME_PATTERN, { message: NEW_USERNAME_RULE_MESSAGE })
-  @NotReservedUsername()
   username!: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 50 })

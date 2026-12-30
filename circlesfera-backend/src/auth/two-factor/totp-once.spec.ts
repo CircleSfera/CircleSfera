@@ -13,7 +13,13 @@ describe('takeTotpCodeOnce', () => {
     const db = prisma(1);
 
     await expect(
-      takeTotpCodeOnce(db as never, 'si-1', generateSync({ secret }), secret),
+      takeTotpCodeOnce(
+        db as never,
+        'si-1',
+        generateSync({ secret }),
+        secret,
+        'as stored',
+      ),
     ).resolves.toBe(true);
 
     const step = Math.floor(Date.now() / 1000 / 30);
@@ -22,6 +28,7 @@ describe('takeTotpCodeOnce', () => {
     expect(data.twoFactorLastTimeStep).toBeLessThanOrEqual(step);
     expect(where).toEqual({
       id: 'si-1',
+      twoFactorSecret: 'as stored',
       OR: [
         { twoFactorLastTimeStep: null },
         { twoFactorLastTimeStep: { lt: data.twoFactorLastTimeStep } },
@@ -37,6 +44,7 @@ describe('takeTotpCodeOnce', () => {
         'si-1',
         generateSync({ secret }),
         secret,
+        'as stored',
       ),
     ).resolves.toBe(false);
   });
@@ -45,10 +53,16 @@ describe('takeTotpCodeOnce', () => {
     const secret = generateSecret();
     const db = prisma(1);
     await expect(
-      takeTotpCodeOnce(db as never, 'si-1', '000000', secret),
+      takeTotpCodeOnce(db as never, 'si-1', '000000', secret, 'as stored'),
     ).resolves.toBe(false);
     await expect(
-      takeTotpCodeOnce(db as never, 'si-1', '123456', '!!not base32!!'),
+      takeTotpCodeOnce(
+        db as never,
+        'si-1',
+        '123456',
+        '!!not base32!!',
+        'as stored',
+      ),
     ).resolves.toBe(false);
     expect(db.signIn.updateMany).not.toHaveBeenCalled();
   });

@@ -12,6 +12,7 @@ import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../../services/auth.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDate } from '../../utils/format';
 import { logger } from '../../utils/logger';
 import { Button } from '../ui';
@@ -82,7 +83,7 @@ export const ActiveSessionsSettings: React.FC = () => {
       await fetchSessions();
     } catch (err) {
       logger.error('Failed to revoke other sessions:', err);
-      setError(t('settings.security.revoke_error'));
+      setError(apiErrorMessage(err, t, 'settings.security.revoke_error'));
     } finally {
       setRevokingOthers(false);
     }

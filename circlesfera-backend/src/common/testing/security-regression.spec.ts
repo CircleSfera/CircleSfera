@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import {
   ForbiddenException,
   HttpException,
@@ -18,6 +19,7 @@ import { AccountStateService } from '../../auth/services/account-state.service.j
 import { MediaAuthService } from '../../media/media-auth.service.js';
 import { DataExportService } from '../../users/data-export.service.js';
 import { WebrtcSignalingService } from '../../webrtc/webrtc-signaling.service.js';
+import { AppException } from '../errors/app.exception.js';
 
 describe('Security Regression Suite: P0/P1 Findings', () => {
   // =========================================================================
@@ -167,7 +169,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
           identifier: 'plain@example.com',
           password: plainPassword,
         }),
-      ).rejects.toThrow(UnauthorizedException);
+      ).rejects.toMatchObject({ status: 401, errorCode: 'SIGN_IN_REFUSED' });
 
       // Verify no password update was triggered
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
@@ -186,7 +188,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
           identifier: 'malformed@example.com',
           password: 'Password123!',
         }),
-      ).rejects.toThrow(UnauthorizedException);
+      ).rejects.toMatchObject({ status: 401, errorCode: 'SIGN_IN_REFUSED' });
     });
 
     it('successfully verifies legitimate Argon2 password hash', async () => {
@@ -309,7 +311,12 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
           reason: 'Unfair ban',
           evidence: 'logs',
         } as any),
-      ).toThrow(UnauthorizedException);
+      ).toThrow(
+        AppException.Unauthorized(
+          ErrorCode.APPEAL_FORM_EXPIRED,
+          'Invalid or expired appeal token',
+        ),
+      );
 
       // Verify jwtService.verify was never called with any hardcoded default literal secret
       expect(mockJwtService.verify).not.toHaveBeenCalledWith(

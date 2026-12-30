@@ -1,5 +1,6 @@
 export * from './ads.js';
 export * from './ads-consent.js';
+export * from './appeals.js';
 export * from './business-profile.js';
 export * from './chat-pins.js';
 export * from './comments.js';
@@ -20,6 +21,7 @@ export * from './post-topics.js';
 export * from './profile-pins.js';
 export * from './reserved-usernames.js';
 export * from './review-access.js';
+export * from './sign-up-age.js';
 export * from './staff-access.js';
 export * from './stories.js';
 export * from './usernames.js';

@@ -463,38 +463,46 @@ describe('ProfilesSettings', () => {
       expect(assign).not.toHaveBeenCalled();
     });
 
-    it('a failed creation keeps the form and says so', async () => {
-      vi.mocked(profileApi.checkUsername).mockResolvedValue({
-        data: { available: true, message: '' },
-      } as never);
-      vi.mocked(profileApi.createProfile).mockRejectedValue(new Error('400'));
-      const { user, username, i18n } = await openForm();
+    it.each([
+      ['with no reason', new Error('400'), 'settings.profiles.form.failed'],
+      [
+        'because the name was taken meanwhile',
+        { status: 400, data: { errorCode: 'USERNAME_TAKEN' } },
+        'errors.codes.USERNAME_TAKEN',
+      ],
+    ])(
+      'a creation refused %s keeps the form and says so',
+      async (_, refusal, text) => {
+        vi.mocked(profileApi.checkUsername).mockResolvedValue({
+          data: { available: true, message: '' },
+        } as never);
+        vi.mocked(profileApi.createProfile).mockRejectedValue(refusal);
+        const { user, username, i18n } = await openForm();
 
-      await user.type(username, 'ana.new');
-      await screen.findByText(
-        i18n.t('settings.profiles.form.username_available', {
-          username: 'ana.new',
-        }),
-      );
-      await user.click(
-        screen.getByRole('radio', {
-          name: new RegExp(i18n.t('settings.signIns.create.share')),
-        }),
-      );
-      await user.click(
-        screen.getByRole('button', {
-          name: i18n.t('settings.profiles.form.submit'),
-        }),
-      );
+        await user.type(username, 'ana.new');
+        await screen.findByText(
+          i18n.t('settings.profiles.form.username_available', {
+            username: 'ana.new',
+          }),
+        );
+        await user.click(
+          screen.getByRole('radio', {
+            name: new RegExp(i18n.t('settings.signIns.create.share')),
+          }),
+        );
+        await user.click(
+          screen.getByRole('button', {
+            name: i18n.t('settings.profiles.form.submit'),
+          }),
+        );
 
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          i18n.t('settings.profiles.form.failed'),
-        ),
-      );
-      expect(switchProfile).not.toHaveBeenCalled();
-      expect(username).toHaveValue('ana.new');
-    });
+        await waitFor(() =>
+          expect(toast.error).toHaveBeenCalledWith(i18n.t(text)),
+        );
+        expect(switchProfile).not.toHaveBeenCalled();
+        expect(username).toHaveValue('ana.new');
+      },
+    );
 
     it('cancel closes the form', async () => {
       const { user, i18n } = await openForm();

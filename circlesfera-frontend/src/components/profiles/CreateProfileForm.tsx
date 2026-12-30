@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useProfileSwitch } from '../../hooks/useProfileSwitch';
 import { type ProfileAccountType, profileApi } from '../../services';
 import { SIGN_INS_QUERY_KEY, signInsApi } from '../../services/signIns.service';
-import { apiErrorCode } from '../../utils/apiErrorMessage';
+import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { Button, Input } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { MY_PROFILES_QUERY_KEY } from './OwnedProfileList';
@@ -114,8 +114,9 @@ export default function CreateProfileForm({
       onCancel();
       switchTo(profile.id);
     },
-    onError: () => {
-      toast.error(t('settings.profiles.form.failed'));
+    // A name taken since it was checked says so.
+    onError: (error) => {
+      toast.error(apiErrorMessage(error, t, 'settings.profiles.form.failed'));
     },
   });
 

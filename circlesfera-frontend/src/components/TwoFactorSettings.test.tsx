@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../locales/en.json';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
 import { renderWithProviders } from '../test/test-utils';
@@ -23,6 +24,17 @@ vi.mock('react-hot-toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+// How the API client gives the refusal of a code to the screen.
+const wrongCode = {
+  status: 400,
+  data: {
+    message: 'Invalid authentication code',
+    errorCode: 'TWO_FACTOR_CODE_INVALID',
+  },
+};
+const WRONG_CODE_TEXT = en.errors.codes.TWO_FACTOR_CODE_INVALID;
+const NO_CONNECTION_TEXT = en.errors.generic.network;
+
 const me: ProfileWithUser = {
   id: 'me-1',
   userId: 'user-me',
@@ -43,6 +55,8 @@ const me: ProfileWithUser = {
   },
 };
 
+const setProfile = vi.fn();
+
 function mockAuth(profile: ProfileWithUser = me) {
   vi.mocked(useAuthStore).mockImplementation((selector) =>
     selector({
@@ -53,7 +67,7 @@ function mockAuth(profile: ProfileWithUser = me) {
       isCheckingSession: false,
       setCreatorMode: vi.fn(),
       setAuthenticated: vi.fn(),
-      setProfile: vi.fn(),
+      setProfile,
       logout: vi.fn().mockResolvedValue(undefined),
       checkSession: vi.fn().mockResolvedValue(undefined),
     }),
@@ -174,19 +188,40 @@ describe('TwoFactorSettings', () => {
       expect(authApi.enable2fa).not.toHaveBeenCalled();
     });
 
-    it('says the code is wrong when the server refuses it', async () => {
-      vi.mocked(authApi.enable2fa).mockRejectedValue({
-        response: { status: 400 },
-      });
+    it.each([
+      ['the code is wrong', wrongCode, WRONG_CODE_TEXT],
+      ['there is no connection', { isNetworkError: true }, NO_CONNECTION_TEXT],
+    ])('says so when %s, and keeps the QR', async (_, refusal, text) => {
+      vi.mocked(authApi.enable2fa).mockRejectedValue(refusal);
       await showQr();
 
       fireEvent.change(code(), { target: { value: '000000' } });
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
 
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith('Invalid verification code'),
-      );
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(text));
       expect(screen.getByAltText('Authenticator QR code')).toBeInTheDocument();
+    });
+
+    it('says it is on already when it was turned on elsewhere, and shows it as on', async () => {
+      vi.mocked(authApi.generate2fa).mockRejectedValue({
+        status: 409,
+        data: { errorCode: 'TWO_FACTOR_ALREADY_ON' },
+      });
+      renderWithProviders(<TwoFactorSettings />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
+      );
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          en.errors.codes.TWO_FACTOR_ALREADY_ON,
+        ),
+      );
+      expect(setProfile).toHaveBeenCalledWith({
+        ...me,
+        user: { ...me.user, isTwoFactorEnabled: true },
+      });
     });
 
     it('says so when the QR cannot be made', async () => {
@@ -230,6 +265,15 @@ describe('TwoFactorSettings', () => {
       expect(authApi.disable2fa).not.toHaveBeenCalled();
     });
 
+    it('offers no new setup while it is on', () => {
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Set Up Authenticator App' }),
+      ).not.toBeInTheDocument();
+      expect(authApi.generate2fa).not.toHaveBeenCalled();
+    });
+
     it('sends the code and says it is off', async () => {
       vi.mocked(authApi.disable2fa).mockResolvedValue({ data: {} } as never);
       renderWithProviders(<TwoFactorSettings />);
@@ -250,14 +294,12 @@ describe('TwoFactorSettings', () => {
     });
 
     it.each([
-      [400, 'Invalid verification code'],
-      [500, 'Failed to disable 2FA'],
+      ['a wrong code', wrongCode, WRONG_CODE_TEXT],
+      ['no reason given', { status: 400, data: {} }, 'Failed to disable 2FA'],
     ])(
-      'keeps the form and explains a refusal with status %s',
-      async (status, message) => {
-        vi.mocked(authApi.disable2fa).mockRejectedValue({
-          response: { status },
-        });
+      'keeps the form and explains a refusal with %s',
+      async (_, refusal, message) => {
+        vi.mocked(authApi.disable2fa).mockRejectedValue(refusal);
         renderWithProviders(<TwoFactorSettings />);
 
         fireEvent.click(off());

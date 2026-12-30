@@ -23,7 +23,7 @@ import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
 import { waitlistApi } from '../services/waitlist.service';
 import { useAuthStore } from '../stores/authStore';
-import { apiErrorCode, apiErrorStatus } from '../utils/apiErrorMessage';
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiErrorMessage';
 import { toAppLocale } from '../utils/appLocale';
 import { logger } from '../utils/logger';
 import {
@@ -164,16 +164,12 @@ function RegisterForm({
         emailConfirmed === false ? safeReturnPath(returnTo) : '/onboarding',
       );
     },
-    // A refused sign-up (email or username taken, closed registration,
-    // failed security check) used to leave the form silent.
+    // A refused sign-up says why: email or username taken, a leaked password,
+    // closed registration, a failed security check.
     onError: (error) => {
       // The answer of the security check is spent: the next try needs another.
       securityCheck.renew();
-      toast.error(
-        apiErrorCode(error) === 'PASSWORD_LEAKED'
-          ? t('errors.codes.PASSWORD_LEAKED')
-          : t('auth.register.default_error'),
-      );
+      toast.error(apiErrorMessage(error, t, 'auth.register.default_error'));
     },
   });
 

@@ -97,16 +97,22 @@ describe('IdentityVerifiedGuard', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('refuses a request without a signed-in user', async () => {
-    await expect(guard.canActivate(contextFor({}))).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(guard.canActivate(contextFor({}))).rejects.toMatchObject({
+      status: 403,
+      errorCode: 'UNAUTHORIZED',
+      message: 'Debes iniciar sesión para realizar esta acción.',
+    });
   });
 
-  it('refuses an unknown or inactive account', async () => {
+  it('refuses an unknown or inactive account, each with a code the app says in the language of the person', async () => {
     prisma.user.findUnique.mockResolvedValueOnce(null);
     await expect(
       guard.canActivate(contextFor({ userId: 'u-1' })),
-    ).rejects.toThrow(ForbiddenException);
+    ).rejects.toMatchObject({
+      status: 403,
+      errorCode: 'USER_NOT_FOUND',
+      message: 'Usuario no encontrado.',
+    });
 
     prisma.user.findUnique.mockResolvedValueOnce({
       isActive: false,
@@ -114,7 +120,11 @@ describe('IdentityVerifiedGuard', () => {
     });
     await expect(
       guard.canActivate(contextFor({ userId: 'u-1' })),
-    ).rejects.toThrow(ForbiddenException);
+    ).rejects.toMatchObject({
+      status: 403,
+      errorCode: 'ACCOUNT_NOT_ACTIVE',
+      message: 'Tu cuenta está suspendida o inactiva.',
+    });
   });
 
   it('refuses an account without a verified identity with its own error code', async () => {

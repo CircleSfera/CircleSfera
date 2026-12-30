@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppealsService } from './appeals.service.js';
 
@@ -173,7 +173,11 @@ describe('AppealsService.create — every appeal type', () => {
         targetId: 'other-profile',
         reason,
       } as never),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toMatchObject({
+      status: 404,
+      errorCode: 'PROFILE_NOT_FOUND',
+      message: 'Profile not found',
+    });
   });
 
   it('accepts a ban appeal with no Profile and reports it without a target', async () => {

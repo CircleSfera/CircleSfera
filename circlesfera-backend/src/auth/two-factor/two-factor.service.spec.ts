@@ -21,25 +21,23 @@ vi.mock('qrcode', () => ({
 
 import { generateSecret, verifySync } from 'otplib';
 
+const wrongCode = {
+  status: 400,
+  errorCode: 'TWO_FACTOR_CODE_INVALID',
+  message: 'Invalid authentication code',
+};
+const ENCRYPTED = /^[0-9a-f]+:[0-9a-f]+:[0-9a-f]+$/;
+const TIME_STEP = 59_000_000;
+
 describe('TwoFactorService', () => {
   let service: TwoFactorService;
   let cryptoService: CryptoService;
 
-  // The sign-in holds a copy of the secret of the account each test
-  // describes; the database keeps it equal.
   const mockPrismaService = {
-    user: {
-      findUnique: vi.fn(),
-      update: vi.fn().mockResolvedValue({}),
-    },
     signIn: {
-      update: vi.fn().mockResolvedValue({}),
-      // A code is taken once: its step is later than the last.
-      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-      findFirst: vi.fn(async (args?: unknown) => {
-        const account = await mockPrismaService.user.findUnique(args);
-        return account ? { id: 'sign-in-1', ...account } : account;
-      }),
+      findFirst: vi.fn(),
+      // Every write of the second step names what must still be true.
+      updateMany: vi.fn(),
     },
   };
 
@@ -51,8 +49,28 @@ describe('TwoFactorService', () => {
     }),
   };
 
+  // The sign-in of the session, with the secret the database holds.
+  const signInHolds = (
+    twoFactorSecret: string | null,
+    id = 'sign-in-1',
+    isTwoFactorEnabled = true,
+  ) =>
+    mockPrismaService.signIn.findFirst.mockResolvedValue({
+      id,
+      isTwoFactorEnabled,
+      twoFactorSecret,
+    });
+  const codeIs = (valid: boolean) =>
+    vi
+      .mocked(verifySync)
+      .mockReturnValue(
+        (valid ? { valid, delta: 0, timeStep: TIME_STEP } : { valid }) as never,
+      );
+
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockPrismaService.signIn.findFirst.mockResolvedValue(null);
+    mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 1 });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -67,32 +85,69 @@ describe('TwoFactorService', () => {
     cryptoService = module.get<CryptoService>(CryptoService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
-
   describe('generateTwoFactorAuthenticationSecret', () => {
-    it('generates a secret, encrypts it before persistence, and returns the plaintext to user', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({});
-      const result = await service.generateTwoFactorAuthenticationSecret({
+    const generate = (signInId?: string) =>
+      service.generateTwoFactorAuthenticationSecret({
         id: 'user-1',
         email: 'user@example.com',
+        signInId,
       });
 
+    it('keeps a new secret, encrypted, on the sign-in only while its second step is off', async () => {
+      signInHolds(null);
+
+      const result = await generate();
+
       expect(generateSecret).toHaveBeenCalled();
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-1' },
-        data: {
-          twoFactorSecret: expect.stringMatching(
-            /^[0-9a-f]+:[0-9a-f]+:[0-9a-f]+$/,
-          ),
-          // The last code's step belonged to the old secret.
-          twoFactorLastTimeStep: null,
-        },
-      });
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'sign-in-1', isTwoFactorEnabled: false },
+            data: {
+              twoFactorSecret: expect.stringMatching(ENCRYPTED),
+              // The last code's step belonged to the old secret.
+              twoFactorLastTimeStep: null,
+            },
+          },
+        ],
+      ]);
       // The client receives plaintext for display in QR / authenticator setup
       expect(result.secret).toBe('GENERATED_SECRET');
       expect(result.otpauthUrl).toContain('user@example.com');
+    });
+
+    it('gives no secret while the second step is on: it is turned off first', async () => {
+      signInHolds(cryptoService.encrypt('SECRET_IN_USE'));
+      // The write found it on.
+      mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(generate()).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'TWO_FACTOR_ALREADY_ON',
+        message: 'Two-factor authentication is already on',
+      });
+    });
+
+    it('makes it for the sign-in of the session, and no other of the account', async () => {
+      signInHolds(null, 'sign-in-own');
+
+      await generate('sign-in-own');
+
+      expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-1', id: 'sign-in-own' },
+        }),
+      );
+      expect(mockPrismaService.signIn.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'sign-in-own', isTwoFactorEnabled: false },
+        }),
+      );
+    });
+
+    it('generates no secret for an account without a sign-in, and writes nothing', async () => {
+      await expect(generate()).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
 
     it('generates a QR code data URL from an OTP auth URI', async () => {
@@ -105,293 +160,158 @@ describe('TwoFactorService', () => {
     });
   });
 
-  describe('isTwoFactorAuthenticationCodeValid', () => {
-    it('returns false when the user has no stored secret', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: null,
-      });
+  // Turning it on and turning it off take a code alike.
+  describe.each([
+    ['on', 'turnOnTwoFactorAuthentication'],
+    ['off', 'turnOffTwoFactorAuthentication'],
+  ] as const)('turning it %s', (_, method) => {
+    const turn = (signInId?: string) =>
+      service[method]('user-1', '123456', signInId);
 
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        '123456',
-        { id: 'user-1' },
-      );
+    it('checks the code against the decrypted secret of the first sign-in of the account', async () => {
+      signInHolds(cryptoService.encrypt('SECRET_OF_THE_SIGN_IN'));
+      codeIs(true);
 
-      expect(isValid).toBe(false);
-      expect(verifySync).not.toHaveBeenCalled();
-    });
+      await turn();
 
-    it('returns false when the user does not exist', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue(null);
-
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        '123456',
-        { id: 'missing-user' },
-      );
-
-      expect(isValid).toBe(false);
-    });
-
-    it('decrypts stored ciphertext and delegates to otplib for validation', async () => {
-      const encryptedSecret = cryptoService.encrypt('MY_TEST_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
-
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        '123456',
-        { id: 'user-1' },
-      );
-
+      expect(mockPrismaService.signIn.findFirst.mock.calls).toEqual([
+        [
+          {
+            where: { userId: 'user-1' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              isTwoFactorEnabled: true,
+              twoFactorSecret: true,
+            },
+          },
+        ],
+      ]);
       expect(verifySync).toHaveBeenCalledWith(
         expect.objectContaining({
           token: '123456',
-          secret: 'MY_TEST_SECRET',
+          secret: 'SECRET_OF_THE_SIGN_IN',
         }),
       );
-      expect(isValid).toBe(true);
-      // Already encrypted, so no opportunistic migration needed
-      expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
     });
 
-    it('reads the secret of the first sign-in of the account, not the one of the account', async () => {
-      mockPrismaService.signIn.findFirst.mockResolvedValueOnce({
-        twoFactorSecret: cryptoService.encrypt('SECRET_OF_THE_SIGN_IN'),
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
+    it('takes the code and makes the change in one write, only while the secret is the one it was checked with', async () => {
+      const stored = cryptoService.encrypt('SECRET_OF_ITS_OWN');
+      signInHolds(stored, 'sign-in-own');
+      codeIs(true);
 
-      await service.isTwoFactorAuthenticationCodeValid('123456', {
-        id: 'user-1',
-      });
-
-      expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'user-1' },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, twoFactorSecret: true },
-      });
-      expect(mockPrismaService.user.findUnique).not.toHaveBeenCalled();
-      expect(verifySync).toHaveBeenCalledWith(
-        expect.objectContaining({ secret: 'SECRET_OF_THE_SIGN_IN' }),
-      );
-    });
-
-    it('writes on the sign-in of the session when the session names one, inside its account', async () => {
-      mockPrismaService.signIn.findFirst.mockResolvedValue({
-        id: 'sign-in-own',
-        twoFactorSecret: cryptoService.encrypt('SECRET_OF_ITS_OWN'),
-      } as never);
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
-
-      await service.turnOnTwoFactorAuthentication(
-        'user-1',
-        '123456',
-        'sign-in-own',
-      );
+      await turn('sign-in-own');
 
       expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { userId: 'user-1', id: 'sign-in-own' },
         }),
       );
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-own' },
-        data: { isTwoFactorEnabled: true },
-      });
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
-      mockPrismaService.signIn.findFirst.mockImplementation(
-        async (args?: unknown) => {
-          const account = await mockPrismaService.user.findUnique(args);
-          return account ? { id: 'sign-in-1', ...account } : account;
-        },
-      );
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: {
+              id: 'sign-in-own',
+              twoFactorSecret: stored,
+              OR: [
+                { twoFactorLastTimeStep: null },
+                { twoFactorLastTimeStep: { lt: TIME_STEP } },
+              ],
+            },
+            data: {
+              ...(method === 'turnOnTwoFactorAuthentication'
+                ? { isTwoFactorEnabled: true }
+                : { isTwoFactorEnabled: false, twoFactorSecret: null }),
+              twoFactorLastTimeStep: TIME_STEP,
+            },
+          },
+        ],
+      ]);
     });
 
-    it('generates no secret for an account without a sign-in, and writes nothing', async () => {
-      mockPrismaService.signIn.findFirst.mockResolvedValueOnce(null as never);
+    it('refuses a right code that was used already, or whose secret changed meanwhile', async () => {
+      signInHolds(cryptoService.encrypt('GENERATED_SECRET'));
+      codeIs(true);
+      // The write matched nothing.
+      mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 0 });
 
-      await expect(
-        service.generateTwoFactorAuthenticationSecret({
-          id: 'user-1',
-          email: 'user@example.com',
-        }),
-      ).rejects.toThrow(BadRequestException);
-      expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      await expect(turn()).rejects.toMatchObject(wrongCode);
     });
 
-    it('refuses any code for an account without a sign-in', async () => {
-      mockPrismaService.signIn.findFirst.mockResolvedValueOnce(null);
+    it('says a wrong code is not right, and writes nothing', async () => {
+      signInHolds(cryptoService.encrypt('GENERATED_SECRET'));
+      codeIs(false);
 
-      await expect(
-        service.isTwoFactorAuthenticationCodeValid('123456', { id: 'user-1' }),
-      ).resolves.toBe(false);
+      await expect(turn()).rejects.toMatchObject(wrongCode);
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
 
-    it('supports legacy unencrypted plaintext secrets and triggers opportunistic migration', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: 'LEGACY_PLAINTEXT_SECRET',
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
+    it.each([
+      ['no sign-in', () => undefined],
+      ['no secret', () => signInHolds(null)],
+    ])('takes no code with %s', async (_case, given) => {
+      given();
 
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        '123456',
-        { id: 'user-1' },
-      );
-
-      expect(verifySync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          token: '123456',
-          secret: 'LEGACY_PLAINTEXT_SECRET',
-        }),
-      );
-      expect(isValid).toBe(true);
-
-      // Verify opportunistic migration was triggered to encrypt the legacy secret
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-1' },
-        data: {
-          twoFactorSecret: expect.stringMatching(
-            /^[0-9a-f]+:[0-9a-f]+:[0-9a-f]+$/,
-          ),
-        },
-      });
-    });
-
-    it('handles opportunistic migration update errors gracefully without failing validation', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: 'LEGACY_PLAINTEXT_SECRET',
-      });
-      mockPrismaService.signIn.update.mockRejectedValueOnce(
-        new Error('DB failure'),
-      );
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
-
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        '123456',
-        { id: 'user-1' },
-      );
-
-      expect(isValid).toBe(true);
-    });
-
-    it('returns false for an invalid code', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({ valid: false });
-
-      const isValid = await service.isTwoFactorAuthenticationCodeValid(
-        'wrong-code',
-        { id: 'user-1' },
-      );
-
-      expect(isValid).toBe(false);
+      await expect(turn()).rejects.toMatchObject(wrongCode);
+      expect(verifySync).not.toHaveBeenCalled();
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
   });
 
-  describe('turnOnTwoFactorAuthentication', () => {
-    it('enables 2FA when the code is valid', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
+  it('has nothing to turn off when another device did it already', async () => {
+    signInHolds(null, 'sign-in-1', false);
 
+    await expect(
+      service.turnOffTwoFactorAuthentication('user-1', '123456'),
+    ).resolves.toBeUndefined();
+
+    expect(verifySync).not.toHaveBeenCalled();
+    expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('a secret kept from before they were encrypted', () => {
+    beforeEach(() => {
+      signInHolds('LEGACY_PLAINTEXT_SECRET');
+      codeIs(true);
+    });
+
+    it('is encrypted by the write that turns the second step on', async () => {
       await service.turnOnTwoFactorAuthentication('user-1', '123456');
 
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-1' },
-        data: { isTwoFactorEnabled: true },
-      });
+      expect(verifySync).toHaveBeenCalledWith(
+        expect.objectContaining({ secret: 'LEGACY_PLAINTEXT_SECRET' }),
+      );
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: expect.objectContaining({
+              id: 'sign-in-1',
+              twoFactorSecret: 'LEGACY_PLAINTEXT_SECRET',
+            }),
+            data: {
+              isTwoFactorEnabled: true,
+              twoFactorSecret: expect.stringMatching(ENCRYPTED),
+              twoFactorLastTimeStep: TIME_STEP,
+            },
+          },
+        ],
+      ]);
     });
 
-    it('refuses a right code already used, and changes nothing', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
-      // Its step was taken already: nothing matched.
-      mockPrismaService.signIn.updateMany.mockResolvedValueOnce({ count: 0 });
-
-      await expect(
-        service.turnOnTwoFactorAuthentication('user-1', '123456'),
-      ).rejects.toThrow();
-      expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
-    });
-
-    it('throws BadRequestException when the code is invalid', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({ valid: false });
-
-      await expect(
-        service.turnOnTwoFactorAuthentication('user-1', 'bad-code'),
-      ).rejects.toThrow(BadRequestException);
-    });
-  });
-
-  describe('turnOffTwoFactorAuthentication', () => {
-    it('disables 2FA and clears the stored secret when the code is valid', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({
-        valid: true,
-        delta: 0,
-        timeStep: 59_000_000,
-      } as never);
-
+    it('is removed, and not written again, when the second step is turned off', async () => {
       await service.turnOffTwoFactorAuthentication('user-1', '123456');
 
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-1' },
-        data: { isTwoFactorEnabled: false, twoFactorSecret: null },
-      });
-    });
-
-    it('throws BadRequestException when the code is invalid', async () => {
-      const encryptedSecret = cryptoService.encrypt('GENERATED_SECRET');
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: encryptedSecret,
-      });
-      vi.mocked(verifySync).mockReturnValue({ valid: false });
-
-      await expect(
-        service.turnOffTwoFactorAuthentication('user-1', 'bad-code'),
-      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            data: {
+              isTwoFactorEnabled: false,
+              twoFactorSecret: null,
+              twoFactorLastTimeStep: TIME_STEP,
+            },
+          }),
+        ],
+      ]);
     });
   });
 });

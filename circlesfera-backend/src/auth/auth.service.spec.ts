@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { ApiErrorCode, LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
+import {
+  ApiErrorCode,
+  ErrorCode,
+  LEGAL_NOTICE_SEEN,
+} from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -16,6 +20,7 @@ import * as bcrypt from 'bcrypt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceSignalService } from '../abuse/device-signal.service.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { EmailService } from '../email/email.service.js';
@@ -24,7 +29,6 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 import {
   AuthService,
-  EMAIL_ALREADY_REGISTERED,
   PASSWORD_RESET_REQUESTED,
   REFRESH_RETRY_GRACE_MS,
   SIGN_IN_REFUSED,
@@ -45,6 +49,29 @@ vi.mock('otplib', () => ({
     timeStep: 59_000_000,
   })),
 }));
+
+// What each refusal answers: the status and the sentence of always, and the
+// code the app chooses the text by.
+const signInRefused = AppException.Unauthorized(
+  ErrorCode.SIGN_IN_REFUSED,
+  SIGN_IN_REFUSED,
+);
+const emailTaken = AppException.Conflict(
+  ErrorCode.EMAIL_ALREADY_REGISTERED,
+  'Email already registered',
+);
+const usernameTaken = AppException.Conflict(
+  ErrorCode.USERNAME_TAKEN,
+  'Username already taken',
+);
+const resetLinkInvalid = AppException.BadRequest(
+  ErrorCode.RESET_LINK_INVALID,
+  'Invalid or expired reset token',
+);
+const sessionNotKnown = AppException.Conflict(
+  ErrorCode.SESSION_NOT_KNOWN,
+  'The current session is not known',
+);
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -308,7 +335,7 @@ describe('AuthService', () => {
       try {
         await expect(
           service.register({ ...dto, username: 'Ana' }),
-        ).rejects.toThrow(new ConflictException('Username already taken'));
+        ).rejects.toThrow(usernameTaken);
         expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
         expect(
           (
@@ -356,7 +383,7 @@ describe('AuthService', () => {
 
       await expect(
         service.register({ ...dto, username: 'ana' }),
-      ).rejects.toThrow(new ConflictException('Username already taken'));
+      ).rejects.toThrow(usernameTaken);
       expect(mockEmailService.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
@@ -371,9 +398,7 @@ describe('AuthService', () => {
         uniqueViolation('sign_ins_email_key'),
       );
 
-      await expect(service.register(dto)).rejects.toThrow(
-        new ConflictException(EMAIL_ALREADY_REGISTERED),
-      );
+      await expect(service.register(dto)).rejects.toThrow(emailTaken);
     });
 
     it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {
@@ -441,6 +466,22 @@ describe('AuthService', () => {
       expect(recorded).toEqual([LEGAL_NOTICE_SEEN, null]);
     });
 
+    // A Profile's page is circlesfera.com/<username>: no account signs up with
+    // the name of an address of the site.
+    it.each(['explore', 'Pricing', 'api', 'robots.txt'])(
+      'refuses the reserved username %s, and creates nothing',
+      async (username) => {
+        await expect(
+          service.register({ ...dto, username }),
+        ).rejects.toMatchObject({
+          status: 400,
+          errorCode: 'USERNAME_RESERVED',
+          message: 'This username is reserved',
+        });
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+      },
+    );
+
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
@@ -464,14 +505,17 @@ describe('AuthService', () => {
       ]);
     });
 
-    it('should throw BadRequestException if under 16', async () => {
+    it('refuses someone under the age to have an account, and says which it is', async () => {
       const underage = {
         ...dto,
         dateOfBirth: new Date().toISOString().slice(0, 10),
       };
-      await expect(service.register(underage)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.register(underage)).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'SIGN_UP_UNDER_AGE',
+        message: 'You must be at least 16 years old to register',
+        details: { minAge: 16 },
+      });
     });
 
     it('says whether an account can be created now', async () => {
@@ -551,9 +595,9 @@ describe('AuthService', () => {
       expect(data).not.toHaveProperty('referredById');
     });
 
-    it('should throw ConflictException if email exists', async () => {
+    it('refuses an email an account holds', async () => {
       mockPrismaService.user.findFirst.mockResolvedValueOnce({ id: '1' });
-      await expect(service.register(dto)).rejects.toThrow(ConflictException);
+      await expect(service.register(dto)).rejects.toThrow(emailTaken);
     });
 
     it('refuses an email that a sign-in of some Profile already holds', async () => {
@@ -562,9 +606,7 @@ describe('AuthService', () => {
         id: 'sign-in-of-a-profile',
       } as never);
 
-      await expect(service.register(dto)).rejects.toThrow(
-        new ConflictException('Email already registered'),
-      );
+      await expect(service.register(dto)).rejects.toThrow(emailTaken);
       expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
         where: { email: { in: [dto.email], mode: 'insensitive' } },
         select: { id: true },
@@ -592,9 +634,7 @@ describe('AuthService', () => {
         const otherCase = await refusal('ana@example.com');
 
         expect(otherCase).toEqual(exact);
-        expect(otherCase).toEqual(
-          new ConflictException(EMAIL_ALREADY_REGISTERED),
-        );
+        expect(otherCase).toEqual(emailTaken);
         // Both looked up by the one form, matched in any case.
         for (const [args] of mockPrismaService[holder].findFirst.mock.calls) {
           expect(args).toEqual({
@@ -642,9 +682,7 @@ describe('AuthService', () => {
           uniqueViolation(index),
         );
 
-        await expect(service.register(dto)).rejects.toThrow(
-          new ConflictException(EMAIL_ALREADY_REGISTERED),
-        );
+        await expect(service.register(dto)).rejects.toThrow(emailTaken);
         expect(mockEmailService.sendVerificationEmail).not.toHaveBeenCalled();
       },
     );
@@ -659,9 +697,7 @@ describe('AuthService', () => {
         uniqueViolation('profiles_username_key'),
       );
 
-      await expect(service.register(dto)).rejects.toThrow(
-        new ConflictException('Username already taken'),
-      );
+      await expect(service.register(dto)).rejects.toThrow(usernameTaken);
     });
 
     it('lets a unique violation on any other index through as it is', async () => {
@@ -721,9 +757,7 @@ describe('AuthService', () => {
         passwordResetRequiredAt: new Date(),
       });
 
-      await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException(SIGN_IN_REFUSED),
-      );
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
     });
 
     // What the person receives: the body the exception filter writes, but
@@ -765,8 +799,6 @@ describe('AuthService', () => {
         .login({ ...dto, identifier: 'nobody@example.com' })
         .catch((e: unknown) => e);
 
-      expect(wrongPassword).toBeInstanceOf(UnauthorizedException);
-      expect(unknown).toBeInstanceOf(UnauthorizedException);
       expect(answerTo(unknown)).toEqual(answerTo(wrongPassword));
       expect(answerTo(unknown)).toEqual({
         status: 401,
@@ -774,7 +806,7 @@ describe('AuthService', () => {
           statusCode: 401,
           path: '/api/v1/auth/login',
           message: SIGN_IN_REFUSED,
-          errorCode: 'HTTP_EXCEPTION',
+          errorCode: 'SIGN_IN_REFUSED',
           details: null,
         },
       });
@@ -847,7 +879,7 @@ describe('AuthService', () => {
           .login({ ...dto, identifier: 'nobody@example.com' })
           .catch((e: unknown) => e);
 
-        expect(twins).toEqual(new UnauthorizedException(SIGN_IN_REFUSED));
+        expect(twins).toEqual(signInRefused);
         expect(answerTo(twins)).toEqual(answerTo(nobody));
         // The same reads and one password check spent, as for nobody.
         expect(twinsReads).toEqual({
@@ -888,9 +920,7 @@ describe('AuthService', () => {
           });
         }
 
-        await expect(service.login(dto)).rejects.toThrow(
-          new UnauthorizedException(SIGN_IN_REFUSED),
-        );
+        await expect(service.login(dto)).rejects.toThrow(signInRefused);
         expect(vi.mocked(spendPasswordCheck).mock.calls).toEqual([
           [dto.password],
         ]);
@@ -905,9 +935,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException(SIGN_IN_REFUSED),
-      );
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
       expect(spendPasswordCheck).not.toHaveBeenCalled();
     });
 
@@ -978,9 +1006,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException(SIGN_IN_REFUSED),
-      );
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
       expect(spendPasswordCheck).not.toHaveBeenCalled();
       expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
     });
@@ -994,7 +1020,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
     });
 
     it('keeps rejecting accounts deactivated by moderation (no deactivatedAt)', async () => {
@@ -1055,7 +1081,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
       expect(mockPrismaService.user.update).not.toHaveBeenCalled();
     });
 
@@ -1067,7 +1093,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
       expect(mockPrismaService.user.update).not.toHaveBeenCalled();
     });
 
@@ -1155,10 +1181,17 @@ describe('AuthService', () => {
       expect(mockCryptoService.decrypt).toHaveBeenCalledWith(
         'enc:totp-base32-secret',
       );
+      // A secret replaced since it was read is not the one of the code.
+      expect(mockPrismaService.signIn.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          twoFactorSecret: 'enc:totp-base32-secret',
+        }),
+        data: { twoFactorLastTimeStep: expect.any(Number) },
+      });
       expect(result).toHaveProperty('accessToken');
     });
 
-    it('should opportunistically migrate legacy plaintext 2FA secret on successful login', async () => {
+    it('encrypts a plaintext 2FA secret by the write that takes its code', async () => {
       const argonHash = await argon2.hash(dto.password);
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: '2fa-legacy-user',
@@ -1180,10 +1213,21 @@ describe('AuthService', () => {
       expect(mockCryptoService.encrypt).toHaveBeenCalledWith(
         'totp-base32-secret',
       );
-      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
-        where: { id: 'sign-in-2fa-legacy-user' },
-        data: { twoFactorSecret: 'enc:totp-base32-secret' },
-      });
+      // Only over the secret the code was checked with.
+      expect(mockPrismaService.signIn.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: expect.objectContaining({
+              id: 'sign-in-2fa-legacy-user',
+              twoFactorSecret: 'totp-base32-secret',
+            }),
+            data: {
+              twoFactorSecret: 'enc:totp-base32-secret',
+              twoFactorLastTimeStep: expect.any(Number),
+            },
+          },
+        ],
+      ]);
       expect(result).toHaveProperty('accessToken');
     });
 
@@ -1217,9 +1261,7 @@ describe('AuthService', () => {
         isActive: true,
       });
 
-      await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException(SIGN_IN_REFUSED),
-      );
+      await expect(service.login(dto)).rejects.toThrow(signInRefused);
     });
 
     it('should throw ACCOUNT_BANNED when inactive user is root banned on login', async () => {
@@ -1243,7 +1285,7 @@ describe('AuthService', () => {
       );
     });
 
-    it('should handle rolling migration update error gracefully when legacy 2FA update rejects', async () => {
+    it('signs nobody in when the code could not be taken', async () => {
       const argonHash = await argon2.hash(dto.password);
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: '2fa-legacy-user-catch',
@@ -1253,16 +1295,13 @@ describe('AuthService', () => {
         isTwoFactorEnabled: true,
         twoFactorSecret: 'totp-base32-secret',
       });
-      mockPrismaService.signIn.update.mockRejectedValueOnce(
+      mockPrismaService.signIn.updateMany.mockRejectedValueOnce(
         new Error('DB write collision'),
       );
 
-      const result = await service.login({
-        ...dto,
-        twoFactorCode: '123456',
-      });
-
-      expect(result).toHaveProperty('accessToken');
+      await expect(
+        service.login({ ...dto, twoFactorCode: '123456' }),
+      ).rejects.toMatchObject({ errorCode: 'TWO_FACTOR_NOT_CHECKED' });
     });
 
     it('should throw ACCOUNT_BANNED when profile is account banned on login', async () => {
@@ -1410,11 +1449,15 @@ describe('AuthService', () => {
       });
     });
 
-    it('should throw BadRequestException for invalid token', async () => {
+    it('says the link no longer works for a token no sign-in holds', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
-      await expect(service.verifyEmail({ token: 'invalid' })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.verifyEmail({ token: 'invalid' }),
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'VERIFICATION_LINK_INVALID',
+        message: 'Invalid or expired verification token',
+      });
     });
   });
 
@@ -2045,7 +2088,7 @@ describe('AuthService', () => {
     it('closes nothing when the request does not say which session it is', async () => {
       mockPrismaService.refreshToken.deleteMany.mockClear();
       await expect(service.revokeOtherSessions('user-1')).rejects.toThrow(
-        ConflictException,
+        sessionNotKnown,
       );
       expect(mockPrismaService.refreshToken.deleteMany).not.toHaveBeenCalled();
     });
@@ -2056,7 +2099,7 @@ describe('AuthService', () => {
 
       await expect(
         service.revokeOtherSessions('user-1', 'family-closed'),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(sessionNotKnown);
       expect(mockPrismaService.refreshToken.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -2311,7 +2354,7 @@ describe('AuthService', () => {
   });
 
   describe('register edge cases', () => {
-    it('throws BadRequestException for invalid date of birth', async () => {
+    it('refuses a date of birth it cannot read', async () => {
       await expect(
         service.register({
           email: 'valid@example.com',
@@ -2319,7 +2362,11 @@ describe('AuthService', () => {
           password: 'Password123!',
           dateOfBirth: 'not-a-valid-date',
         }),
-      ).rejects.toThrow(new BadRequestException('Invalid date of birth'));
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'INVALID_INPUT',
+        message: 'Invalid date of birth',
+      });
     });
 
     it('throws ConflictException when username is already taken', async () => {
@@ -2338,7 +2385,7 @@ describe('AuthService', () => {
           password: 'Password123!',
           dateOfBirth: validDob.toISOString(),
         }),
-      ).rejects.toThrow(new ConflictException('Username already taken'));
+      ).rejects.toThrow(usernameTaken);
     });
   });
 
@@ -2429,7 +2476,7 @@ describe('AuthService', () => {
 
       await expect(
         service.login({ identifier: 'j_hn', password: 'MySecretPassword!' }),
-      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
+      ).rejects.toThrow(signInRefused);
     });
 
     it('opens the session on the Profile named, among those its sign-in serves', async () => {
@@ -2476,7 +2523,7 @@ describe('AuthService', () => {
 
       await expect(
         service.login({ identifier: 'orphan', password: 'Password123!' }),
-      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
+      ).rejects.toThrow(signInRefused);
     });
 
     it('answers a sign-in whose account is missing like an unknown identifier', async () => {
@@ -2495,7 +2542,7 @@ describe('AuthService', () => {
           identifier: 'gone@example.com',
           password: 'Password123!',
         }),
-      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
+      ).rejects.toThrow(signInRefused);
     });
 
     it('asks for the two-factor code when the sign-in has it on, whatever the account says', async () => {
@@ -2576,7 +2623,7 @@ describe('AuthService', () => {
           identifier: 'ghost_user',
           password: 'Password123!',
         }),
-      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
+      ).rejects.toThrow(signInRefused);
     });
 
     it('throws UnauthorizedException with ACCOUNT_SUSPENDED when profile is suspended', async () => {
@@ -2725,7 +2772,11 @@ describe('AuthService', () => {
           password: 'Password123!',
           twoFactorCode: '123456',
         }),
-      ).rejects.toThrow(new UnauthorizedException('2FA configuration error'));
+      ).rejects.toMatchObject({
+        status: 401,
+        errorCode: 'TWO_FACTOR_NOT_CHECKED',
+        message: '2FA configuration error',
+      });
     });
 
     it('throws UnauthorizedException when verifySync throws unexpected error during 2FA', async () => {
@@ -2781,9 +2832,11 @@ describe('AuthService', () => {
           password: 'Password123!',
           twoFactorCode: '123456',
         }),
-      ).rejects.toThrow(
-        new UnauthorizedException('Invalid 2FA code or configuration'),
-      );
+      ).rejects.toMatchObject({
+        status: 401,
+        errorCode: 'TWO_FACTOR_NOT_CHECKED',
+        message: 'Invalid 2FA code or configuration',
+      });
     });
 
     it('refuses a right 2FA code already used, at sign-in', async () => {
@@ -3352,6 +3405,24 @@ describe('AuthService', () => {
       expect(mockEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
     });
 
+    it('answers a reset link that ran out exactly as one that never existed', async () => {
+      const refusal = () =>
+        service
+          .resetPassword({ token: 'token', newPassword: 'NewPassword123!' })
+          .catch((error: unknown) => error);
+
+      mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+      const unknown = await refusal();
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: 'u-expired-token',
+        resetTokenExpires: new Date(Date.now() - 100000),
+      });
+      const ranOut = await refusal();
+
+      expect(unknown).toEqual(resetLinkInvalid);
+      expect(ranOut).toEqual(unknown);
+    });
+
     it('throws BadRequestException when resetting password with invalid token', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       await expect(
@@ -3359,9 +3430,7 @@ describe('AuthService', () => {
           token: 'invalid-token',
           newPassword: 'NewPassword123!',
         }),
-      ).rejects.toThrow(
-        new BadRequestException('Invalid or expired reset token'),
-      );
+      ).rejects.toThrow(resetLinkInvalid);
     });
 
     it('throws BadRequestException when resetting password with expired token', async () => {
@@ -3374,9 +3443,7 @@ describe('AuthService', () => {
           token: 'expired-token',
           newPassword: 'NewPassword123!',
         }),
-      ).rejects.toThrow(
-        new BadRequestException('Invalid or expired reset token'),
-      );
+      ).rejects.toThrow(resetLinkInvalid);
     });
   });
 

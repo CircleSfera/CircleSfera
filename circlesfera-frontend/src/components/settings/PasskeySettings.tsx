@@ -21,6 +21,7 @@ import {
   MAX_PASSKEYS_PER_ACCOUNT,
   type PasskeyInfo,
 } from '../../services/passkey.service';
+import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { forgetPasskey } from '../../utils/forgetPasskey';
 import { logger } from '../../utils/logger';
 import { Button } from '../ui';
@@ -101,15 +102,12 @@ export const PasskeySettings: React.FC = () => {
     } catch (err: unknown) {
       // The browser and server texts are technical and not translated.
       logger.error('Passkey registration error:', err);
-      const limitReached =
-        (err as { data?: { errorCode?: string } } | null)?.data?.errorCode ===
-        'PASSKEY_LIMIT_REACHED';
       setError(
-        limitReached
+        apiErrorCode(err) === 'PASSKEY_LIMIT_REACHED'
           ? t('settings.passkey_settings.limit_reached', {
               max: MAX_PASSKEYS_PER_ACCOUNT,
             })
-          : t('settings.passkey_settings.register_error'),
+          : apiErrorMessage(err, t, 'settings.passkey_settings.register_error'),
       );
     } finally {
       setLoading(false);
@@ -134,7 +132,16 @@ export const PasskeySettings: React.FC = () => {
       void forgetPasskey(optionsResponse.data?.rpId, credentialID);
     } catch (err) {
       logger.error('Failed to delete passkey:', err);
-      setError(t('settings.passkey_settings.remove_error'));
+      // Removed already, from another device: the list is read again.
+      const isGone = apiErrorCode(err) === 'PASSKEY_NOT_FOUND';
+      setError(
+        t(
+          isGone
+            ? 'errors.codes.PASSKEY_NOT_FOUND'
+            : 'settings.passkey_settings.remove_error',
+        ),
+      );
+      if (isGone) fetchPasskeys();
     } finally {
       setDeletingId(null);
     }

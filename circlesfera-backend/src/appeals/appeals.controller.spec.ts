@@ -206,21 +206,29 @@ describe('AppealsController', () => {
       throw new Error('expired');
     });
 
-    await request(app.getHttpServer())
+    const res = await request(app.getHttpServer())
       .post('/api/v1/appeals')
       .set('x-appeal-token', 'bad-token')
       .send(createDto)
       .expect(401);
 
+    expect(res.body).toMatchObject({
+      message: 'Invalid or expired appeal token',
+      errorCode: 'APPEAL_FORM_EXPIRED',
+    });
     expect(mockService.create).not.toHaveBeenCalled();
   });
 
-  it('rejects create without JWT user or appeal token', async () => {
-    await request(app.getHttpServer())
+  // The app renews a session that ran out and sends the appeal again: only
+  // the pass of the sign-in screen, which nothing renews, has its own code.
+  it('rejects create without JWT user or appeal token, as any session that ran out', async () => {
+    const res = await request(app.getHttpServer())
       .post('/api/v1/appeals')
       .send(createDto)
       .expect(401);
 
+    expect(res.body.message).toBe('Authentication required');
+    expect(res.body.errorCode).toBeUndefined();
     expect(mockService.create).not.toHaveBeenCalled();
   });
 

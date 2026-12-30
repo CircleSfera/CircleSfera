@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -109,7 +109,12 @@ describe('AppealsService', () => {
           targetId: 'profile-1',
           reason: 'Give me my profile back please',
         }),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'PROFILE_PAUSED_TO_PROTECT',
+        message:
+          'This profile is paused to protect it; contact support to get it back',
+      });
 
       expect(mockPrismaService.appeal.create).not.toHaveBeenCalled();
     });
@@ -177,7 +182,11 @@ describe('AppealsService', () => {
           targetId: 'promo-x',
           reason: 'The post follows every rule',
         }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'PROMOTION_NOT_FOUND',
+        message: 'Promotion not found',
+      });
       expect(mockPrismaService.appeal.create).not.toHaveBeenCalled();
     });
 
@@ -330,7 +339,11 @@ describe('AppealsService', () => {
           targetId: 'someone-elses-post',
           reason: 'Please restore this post now',
         }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'POST_NOT_FOUND',
+        message: 'Post not found',
+      });
       expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
         where: { id: 'someone-elses-post', profile: { userId: 'user-1' } },
         select: expect.objectContaining({ id: true }),
@@ -347,7 +360,11 @@ describe('AppealsService', () => {
           targetId: 'strike-of-someone-else',
           reason: 'This strike is not fair at all',
         }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'APPEAL_DECISION_NOT_FOUND',
+        message: 'Strike not found',
+      });
       expect(mockPrismaService.appeal.create).not.toHaveBeenCalled();
     });
 
@@ -364,7 +381,11 @@ describe('AppealsService', () => {
           },
           'profile-restricted',
         ),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'APPEAL_DECISION_NOT_FOUND',
+        message: 'Strike not found',
+      });
       expect(mockPrismaService.profileStrike.findFirst).toHaveBeenCalledWith({
         where: {
           id: 'strike-of-other-profile',
@@ -401,7 +422,11 @@ describe('AppealsService', () => {
           targetId: 'case-of-someone-else',
           reason: 'I am a real person, please review',
         }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'APPEAL_DECISION_NOT_FOUND',
+        message: 'Restriction not found',
+      });
       expect(mockPrismaService.riskCase.findFirst).toHaveBeenCalledWith({
         where: { id: 'case-of-someone-else', profile: { userId: 'user-1' } },
         select: expect.objectContaining({ id: true }),

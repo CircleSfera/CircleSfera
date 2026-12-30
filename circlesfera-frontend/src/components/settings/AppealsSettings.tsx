@@ -1,3 +1,4 @@
+import { APPEAL_REASON_MIN_LENGTH } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle, Clock, MinusCircle, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +31,14 @@ const APPEAL_TYPES: AppealTargetType[] = [
   'AD_ACCESS',
 ];
 
+// Decisions the server finds from the account alone; any other is one of
+// several, and the appeal must say which.
+const ABOUT_THE_ACCOUNT: ReadonlySet<AppealTargetType> = new Set([
+  'ACCOUNT_BAN',
+  'BOT_LABEL',
+  'AD_ACCESS',
+]);
+
 function parseAppealTargetType(value: string | null): AppealTargetType | null {
   if (!value) return null;
   return APPEAL_TYPES.includes(value as AppealTargetType)
@@ -48,6 +57,7 @@ export default function AppealsSettings() {
   const [reason, setReason] = useState('');
   const [targetIdLocked, setTargetIdLocked] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const needsTarget = !ABOUT_THE_ACCOUNT.has(targetType);
 
   // Opens the form for a warning or strike listed in the profile standing.
   const appealStrike = (strikeId: string) => {
@@ -106,8 +116,18 @@ export default function AppealsSettings() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (needsTarget && !targetId.trim()) {
+      toast.error(t('settings.appeals.target_id_missing'));
+      return;
+    }
     if (!reason.trim()) {
       toast.error(t('settings.appeals.reason_required'));
+      return;
+    }
+    if (reason.trim().length < APPEAL_REASON_MIN_LENGTH) {
+      toast.error(
+        t('settings.appeals.reason_short', { min: APPEAL_REASON_MIN_LENGTH }),
+      );
       return;
     }
     createMutation.mutate({
@@ -178,7 +198,11 @@ export default function AppealsSettings() {
 
           <div>
             <label htmlFor="appeal-target-id" className={FIELD_LABEL}>
-              {t('settings.appeals.target_id')}
+              {t(
+                needsTarget
+                  ? 'settings.appeals.target_id_needed'
+                  : 'settings.appeals.target_id',
+              )}
             </label>
             <input
               id="appeal-target-id"

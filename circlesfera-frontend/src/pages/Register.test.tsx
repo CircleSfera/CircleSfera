@@ -462,6 +462,31 @@ describe('Register', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['EMAIL_ALREADY_REGISTERED', 409, undefined, /already has an account/],
+    ['USERNAME_TAKEN', 409, undefined, /username is already taken/],
+    ['USERNAME_RESERVED', 400, undefined, /username is not available/],
+    ['SIGN_UP_UNDER_AGE', 400, { minAge: 16 }, /from age 16/],
+  ])(
+    'says why the sign-up was refused: %s',
+    async (errorCode, status, details, text) => {
+      vi.mocked(authApi.register).mockRejectedValue(
+        Object.assign(new Error('server text, never shown'), {
+          status,
+          data: { errorCode, details },
+        }),
+      );
+      const { i18n } = renderWithProviders(<Register />);
+
+      fillForm(i18n!, yearsAgo(25));
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(text)),
+      );
+      expect(navigate).not.toHaveBeenCalled();
+    },
+  );
+
   it('says so when the sign-up is refused instead of staying silent', async () => {
     vi.mocked(authApi.register).mockRejectedValue(
       Object.assign(new Error('Email already registered'), { status: 409 }),

@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import {
   Body,
   Controller,
@@ -29,6 +30,7 @@ import {
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { AppealsService } from './appeals.service.js';
 import { CreateAppealDto } from './dto/create-appeal.dto.js';
 import { UpdateAppealDto } from './dto/update-appeal.dto.js';
@@ -67,7 +69,10 @@ export class AppealsController {
                 : undefined;
           }
         } catch {
-          throw new UnauthorizedException('Invalid or expired appeal token');
+          throw AppException.Unauthorized(
+            ErrorCode.APPEAL_FORM_EXPIRED,
+            'Invalid or expired appeal token',
+          );
         }
       }
     }

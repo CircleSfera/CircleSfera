@@ -20,6 +20,7 @@ vi.mock('../utils/logger', () => ({
 }));
 
 import { apiClient, changeSession, isRenewing, renewSession } from './api';
+import { passkeyApi } from './passkey.service';
 import { forgetSessionRenewals, msUntilRenewalDue } from './sessionFreshness';
 
 type Reply = { status: number; data?: unknown } | 'network';
@@ -574,6 +575,41 @@ describe('apiClient', () => {
     expect(post).not.toHaveBeenCalled();
     expect(sent).toHaveLength(1);
     // The person stays on the page, signed in.
+    expect(location.href).toBe('/');
+  });
+
+  it.each([
+    ['a passkey does not confirm the person', 'PASSKEY_REFUSED'],
+    ['the appeal form of the sign-in page ran out', 'APPEAL_FORM_EXPIRED'],
+  ])(
+    'does not renew the session nor send it again when %s',
+    async (_, errorCode) => {
+      csrf('t-5d');
+      const post = vi.spyOn(axios, 'post');
+      const sent = serve([{ status: 401, data: { errorCode } }]);
+
+      await expect(apiClient.post('/refused', {})).rejects.toMatchObject({
+        status: 401,
+        data: { errorCode },
+      });
+      expect(post).not.toHaveBeenCalled();
+      expect(sent).toHaveLength(1);
+      expect(location.href).toBe('/');
+    },
+  );
+
+  // Without a session to renew, the refusal (a banned Profile, with the pass
+  // of its appeal) would be lost behind the one of the renewal.
+  it('says why a sign-in with a passkey is refused, without renewing a session', async () => {
+    csrf('t-5e');
+    const post = vi.spyOn(axios, 'post');
+    serve([{ status: 401, data: { errorCode: 'ACCOUNT_BANNED' } }]);
+
+    await expect(passkeyApi.verifyLogin({})).rejects.toMatchObject({
+      status: 401,
+      data: { errorCode: 'ACCOUNT_BANNED' },
+    });
+    expect(post).not.toHaveBeenCalled();
     expect(location.href).toBe('/');
   });
 

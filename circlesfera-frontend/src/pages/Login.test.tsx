@@ -301,6 +301,26 @@ describe('Login Page Integration', () => {
     });
   });
 
+  it.each(['SIGN_IN_REFUSED', 'TWO_FACTOR_NOT_CHECKED'])(
+    'says why the sign-in was refused: %s',
+    async (errorCode) => {
+      vi.mocked(authApi.login).mockRejectedValueOnce(
+        Object.assign(new Error('server text, never shown'), {
+          status: 401,
+          data: { errorCode },
+        }),
+      );
+      const { i18n } = renderWithProviders(<Login />);
+
+      fillAndSubmit(i18n!);
+
+      expect(
+        await screen.findByText(i18n!.t(`errors.codes.${errorCode}`)),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/server text/)).not.toBeInTheDocument();
+    },
+  );
+
   it('shows 2FA chrome from the catalog when required', async () => {
     vi.mocked(authApi.login).mockRejectedValueOnce({
       response: { data: { message: '2FA_REQUIRED' } },
@@ -899,6 +919,28 @@ describe('Login Page Integration', () => {
       expect(passkeyApi.verifyLogin).not.toHaveBeenCalled();
     });
 
+    it('says what to do when the server does not accept the passkey', async () => {
+      vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
+        data: { challenge: 'c' },
+      } as never);
+      vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+      vi.mocked(passkeyApi.verifyLogin).mockRejectedValue(
+        Object.assign(new Error('refused'), {
+          status: 400,
+          data: { errorCode: 'PASSKEY_REFUSED' },
+        }),
+      );
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      const { i18n } = renderWithProviders(<Login />);
+
+      clickPasskey(i18n!);
+
+      expect(
+        await screen.findByText(i18n!.t('errors.codes.PASSKEY_REFUSED')),
+      ).toBeInTheDocument();
+    });
+
     it('explains a failed passkey in the app language, not the browser text', async () => {
       vi.mocked(passkeyApi.getLoginOptions).mockResolvedValue({
         data: { challenge: 'c' },
@@ -969,29 +1011,38 @@ describe('Login Page Integration', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('keeps the appeal on screen and says so when it cannot be sent', async () => {
-      vi.mocked(apiClient.post).mockRejectedValue(
-        Object.assign(new Error('Internal server error'), { status: 400 }),
-      );
-      const { i18n } = renderWithProviders(<Login />);
-      const reason = await reachAppealForm(i18n!);
+    it.each([
+      ['with no reason given', 400, undefined, 'auth.login.appeal_error'],
+      [
+        'because its time passed',
+        401,
+        { errorCode: 'APPEAL_FORM_EXPIRED' },
+        'errors.codes.APPEAL_FORM_EXPIRED',
+      ],
+    ])(
+      'keeps the appeal on screen and says so when it is refused %s',
+      async (_, status, data, text) => {
+        vi.mocked(apiClient.post).mockRejectedValue(
+          Object.assign(new Error('Internal server error'), { status, data }),
+        );
+        const { i18n } = renderWithProviders(<Login />);
+        const reason = await reachAppealForm(i18n!);
 
-      fireEvent.change(reason, {
-        target: { value: 'This was a mistake, please review.' },
-      });
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: i18n!.t('auth.login.submit_appeal'),
-        }),
-      );
+        fireEvent.change(reason, {
+          target: { value: 'This was a mistake, please review.' },
+        });
+        fireEvent.click(
+          screen.getByRole('button', {
+            name: i18n!.t('auth.login.submit_appeal'),
+          }),
+        );
 
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          i18n!.t('auth.login.appeal_error'),
-        ),
-      );
-      expect(reason).toHaveValue('This was a mistake, please review.');
-    });
+        await waitFor(() =>
+          expect(toast.error).toHaveBeenCalledWith(i18n!.t(text)),
+        );
+        expect(reason).toHaveValue('This was a mistake, please review.');
+      },
+    );
 
     it('returns to the sign-in form without appealing', async () => {
       const { i18n } = renderWithProviders(<Login />);
