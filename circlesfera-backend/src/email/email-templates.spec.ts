@@ -64,6 +64,7 @@ describe('EmailTemplates', () => {
       asked: EmailTemplates.secondStepReset(ctx, 'asked', url),
       waiting: EmailTemplates.secondStepReset(ctx, 'waiting', url, winter),
       done: EmailTemplates.secondStepReset(ctx, 'done', url),
+      notDone: EmailTemplates.secondStepReset(ctx, 'notDone', url),
     }));
     for (const mail of [enMails, esMails].flatMap((of) => Object.values(of))) {
       expect(mail.html).toContain(`href="${url}"`);
@@ -84,6 +85,8 @@ describe('EmailTemplates', () => {
     expect(esMails.waiting.subject).toContain('5 de enero');
     expect(esMails.waiting.html).toContain('(hora de Madrid)');
     expect(esMails.done.html).toContain('vuelve a activarla');
+    expect(enMails.notDone.html).toContain('write to support');
+    expect(esMails.notDone.html).toContain('escribe a soporte');
     expect(
       EmailTemplates.secondStepReset(es, 'waiting', url, summer).html,
     ).toContain('12:30');

@@ -101,6 +101,21 @@ describe('TwoStepResets', () => {
     expect(api.getUserSignIns).toHaveBeenCalledTimes(2);
   });
 
+  it('does not send it with only what anybody reads on the Profile, and says what else', async () => {
+    open();
+    const { dialog, send } = await filled();
+    fireEvent.click(dialog.getByLabelText(TEXT.check.ACCOUNT_CREATED));
+    fireEvent.click(dialog.getByLabelText(TEXT.check.RECENT_ACTIVITY));
+    expect(send).toBeEnabled();
+    // Without the date of birth.
+    fireEvent.click(dialog.getByLabelText(TEXT.check.DATE_OF_BIRTH));
+
+    expect(send).toBeDisabled();
+    expect(
+      dialog.getByText(/one has to be the date of birth or the last payment/),
+    ).toBeInTheDocument();
+  });
+
   it('asks for the code of the staff member when the server does, and goes on by itself', async () => {
     api.startTwoStepReset.mockRejectedValueOnce({
       status: 401,
@@ -168,8 +183,15 @@ describe('TwoStepResets', () => {
         isTwoFactorEnabled: false,
         reset: reset({ state: 'DONE', endedAt, startedBy: null }),
       },
+      {
+        isTwoFactorEnabled: false,
+        reset: reset({ state: 'STOPPED', endedAt, endedBy: 'NOT_TOLD' }),
+      },
     );
     open();
+    expect(
+      await screen.findByText(/The email that told them could not be deliver/),
+    ).toBeInTheDocument();
 
     expect(
       await screen.findByText(/They used their app, a code or a passkey/),

@@ -159,6 +159,9 @@ model SignIn {
   resetToken              String?   @unique
   resetTokenExpires       DateTime?
   passwordResetRequiredAt DateTime?
+  /// When the password was last reset with the link of an email. For some days
+  /// after it, the second step cannot be taken off for a person who lost it.
+  passwordResetByEmailAt  DateTime?
   isTwoFactorEnabled      Boolean   @default(false)
   twoFactorSecret         String?
   /// The time step of the last two-step code accepted: a code is accepted
@@ -227,9 +230,11 @@ enum SecondStepResetEnd {
   PASSWORD
   // Somebody gave the second step right, or came in with a passkey.
   SECOND_STEP
-  // When its time came it could no longer be done: the account was not in
-  // use, had staff access, or its second step was off already.
+  // It could no longer be done: the account was not in use, had staff access,
+  // had to change its password, or its second step was off already.
   NOT_ALLOWED
+  // One of its emails could not be delivered, so its person may not know.
+  NOT_TOLD
 }
 
 // The way back for whoever lost both the authenticator app and the recovery
@@ -251,6 +256,9 @@ model SecondStepReset {
   // Until when the person may confirm it.
   confirmBy   DateTime
   confirmedAt DateTime?
+  /// When the email that says it is going to be done was handed to the queue.
+  /// The wait is counted from then: without it nothing is carried out.
+  toldAt      DateTime?
   endsAt      DateTime?
   endedAt     DateTime?
   endedBy     SecondStepResetEnd?

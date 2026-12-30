@@ -1,4 +1,5 @@
 import {
+  isEnoughForSecondStepReset,
   SECOND_STEP_RESET_CHECKS,
   SECOND_STEP_RESET_MIN_CHECKS,
   type SecondStepResetCheck,
@@ -98,7 +99,7 @@ export function StartTwoStepResetDialog({
             isLoading={saving}
             disabled={
               saving ||
-              checks.length < SECOND_STEP_RESET_MIN_CHECKS ||
+              !isEnoughForSecondStepReset(checks) ||
               written.length < STAFF_NOTE_MIN_LENGTH
             }
           >

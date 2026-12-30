@@ -1,13 +1,16 @@
 -- Staff may take off the second step of a sign-in whose person lost both the
 -- app and the recovery codes, once the person confirms it and after a wait. A
--- new table and new values only: additive, and the image before this one works
--- with them. Once a row with a new value is written, that image cannot list
+-- new table, a new column that may be empty and new values only: additive, and
+-- the image before this one works with them. Once a row with a new value is written, that image cannot list
 -- the audit log it is in.
 
 -- AlterEnum
 ALTER TYPE "AdminAction" ADD VALUE 'SECOND_STEP_RESET_STARTED';
 ALTER TYPE "AdminAction" ADD VALUE 'SECOND_STEP_RESET_STOPPED';
 ALTER TYPE "AdminAction" ADD VALUE 'SECOND_STEP_RESET_DONE';
+
+-- AlterTable
+ALTER TABLE "sign_ins" ADD COLUMN "passwordResetByEmailAt" TIMESTAMP(3);
 
 -- CreateEnum
 CREATE TYPE "SecondStepResetCheck" AS ENUM ('DATE_OF_BIRTH', 'ACCOUNT_CREATED', 'RECENT_ACTIVITY', 'LAST_PAYMENT');
@@ -16,7 +19,7 @@ CREATE TYPE "SecondStepResetCheck" AS ENUM ('DATE_OF_BIRTH', 'ACCOUNT_CREATED', 
 CREATE TYPE "SecondStepResetState" AS ENUM ('UNCONFIRMED', 'WAITING', 'DONE', 'STOPPED', 'EXPIRED');
 
 -- CreateEnum
-CREATE TYPE "SecondStepResetEnd" AS ENUM ('LINK', 'SETTINGS', 'STAFF', 'PASSWORD', 'SECOND_STEP', 'NOT_ALLOWED');
+CREATE TYPE "SecondStepResetEnd" AS ENUM ('LINK', 'SETTINGS', 'STAFF', 'PASSWORD', 'SECOND_STEP', 'NOT_ALLOWED', 'NOT_TOLD');
 
 -- CreateTable
 CREATE TABLE "second_step_resets" (
@@ -29,6 +32,7 @@ CREATE TABLE "second_step_resets" (
     "tokenHash" TEXT,
     "confirmBy" TIMESTAMP(3) NOT NULL,
     "confirmedAt" TIMESTAMP(3),
+    "toldAt" TIMESTAMP(3),
     "endsAt" TIMESTAMP(3),
     "endedAt" TIMESTAMP(3),
     "endedBy" "SecondStepResetEnd",

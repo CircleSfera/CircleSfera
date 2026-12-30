@@ -1272,14 +1272,24 @@ describe('MaintenanceService', () => {
       expect(mockPrismaService.secondStepReset.deleteMany).toHaveBeenCalledWith(
         { where: { endedAt: { lt: twoYears } } },
       );
-      // An email the queue has already: its row holds the address.
-      expect(mockPrismaService.outboxEvent.deleteMany).toHaveBeenCalledWith({
-        where: {
-          status: 'PUBLISHED',
-          eventName: 'send-transactional-email',
-          publishedAt: { lt: new Date(now.getTime() - 7 * DAY) },
+      // Of the emails kept in the outbox, only those of a second step reset,
+      // sent or given up: no other is anybody's to delete here.
+      const emails = mockPrismaService.outboxEvent.deleteMany.mock.calls
+        .map(([args]) => args)
+        .filter((args) => /email/i.test(JSON.stringify(args)));
+      expect(emails).toEqual([
+        {
+          where: {
+            status: { in: ['PUBLISHED', 'FAILED'] },
+            queueName: 'email-processing',
+            options: {
+              path: ['jobId'],
+              string_starts_with: 'second-step-reset-',
+            },
+            updatedAt: { lt: new Date(now.getTime() - 7 * DAY) },
+          },
         },
-      });
+      ]);
       expect(
         mockPrismaService.dataExportRequest.deleteMany,
       ).toHaveBeenCalledWith({

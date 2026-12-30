@@ -80,11 +80,12 @@ export interface EmailCopy {
   };
   // Staff started to take two-step verification off for whoever lost the app
   // and the codes: to be confirmed from here; confirmed, and when it will be;
-  // and done.
+  // done; and one that could not be done.
   secondStepReset: {
     asked: SecondStepResetText;
     waiting: SecondStepResetText;
     done: SecondStepResetText;
+    notDone: SecondStepResetText;
   };
   // A link that lets a member of staff enrol the authenticator of their
   // staff access.
@@ -325,6 +326,14 @@ const en: EmailCopy = {
       button: 'Sign in',
       footer:
         'If it was not you, reset your password now from the sign-in page: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+    },
+    notDone: {
+      subject: 'We did not turn off two-step verification',
+      title: 'Two-step verification stays on',
+      body: 'You asked us to turn off two-step verification for this email, and we could not do it. It stays on, and nothing else has changed.<br><br>If you still cannot sign in, write to support and we will help you.',
+      button: 'Write to support',
+      footer:
+        'If you did not ask for this, reset your password: someone may know it.',
     },
   },
   noticeReceived: {
@@ -576,6 +585,14 @@ const es: EmailCopy = {
       button: 'Entrar',
       footer:
         'Si no has sido tú, restablece tu contraseña ahora desde la página para entrar: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
+    notDone: {
+      subject: 'No hemos desactivado la verificación en dos pasos',
+      title: 'La verificación en dos pasos sigue activada',
+      body: 'Nos pediste desactivar la verificación en dos pasos de este correo y no hemos podido hacerlo. Sigue activada y no ha cambiado nada más.<br><br>Si no puedes entrar, escribe a soporte y te ayudaremos.',
+      button: 'Escribir a soporte',
+      footer:
+        'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',
     },
   },
   noticeReceived: {

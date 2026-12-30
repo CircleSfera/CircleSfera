@@ -3,7 +3,11 @@ import {
   SECOND_STEP_RESET_WAIT_HOURS,
 } from '@circlesfera/shared';
 import type { Locale } from '@prisma/client';
-import { AD_NEXT, type AdAfterAppeal } from '../notifications/notice-copy.js';
+import {
+  AD_NEXT,
+  type AdAfterAppeal,
+  inMadrid,
+} from '../notifications/notice-copy.js';
 import { EMAIL_COPY, type EmailCopy, escapeHtml, fill } from './email-copy.js';
 
 // Transactional emails in the CircleSfera identity: dark surfaces, the coral
@@ -34,18 +38,6 @@ export interface EmailContext {
 export interface RenderedEmail {
   subject: string;
   html: string;
-}
-
-// A day and an hour in the zone the email names: whoever reads it may be
-// anywhere, and an hour with no zone would be read as theirs.
-function inMadrid(locale: Locale, date: Date): string {
-  return date.toLocaleString(locale === 'es' ? 'es-ES' : 'en-GB', {
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Madrid',
-  });
 }
 
 interface LayoutOptions {
@@ -360,10 +352,11 @@ export const EmailTemplates = {
 
   // Taking two-step verification off for whoever lost it: `asked`, with the
   // link that confirms or stops it; `waiting`, with when it will be and the
-  // link that stops it; `done`, with a link to sign in.
+  // link that stops it; `done`, with a link to sign in; `notDone`, when it
+  // could not be, with the way to support.
   secondStepReset: (
     ctx: EmailContext,
-    step: 'asked' | 'waiting' | 'done',
+    step: keyof EmailCopy['secondStepReset'],
     url: string,
     endsAt?: Date,
   ): RenderedEmail => {

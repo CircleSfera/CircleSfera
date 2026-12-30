@@ -25,16 +25,23 @@ import { toSupportedLocale } from '../../common/constants/locale.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { EmailService } from '../../email/email.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
+import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
 import {
+  resetEmailJob,
+  writeOutcomeEmail,
+} from './second-step-reset-emails.js';
+import {
   endedReset,
   hashResetToken,
   holdSignIn,
+  type NoReset,
   openResetWhere,
   RESET_SIGN_IN_SELECT,
   stopReset,
+  whyNoPassword,
   whyNoReset,
 } from './second-step-reset-rules.js';
 
@@ -47,16 +54,38 @@ export interface OpenReset {
   until: Date;
 }
 
-const OPEN_SELECT = { state: true, confirmBy: true, endsAt: true } as const;
+const OPEN_SELECT = { confirmBy: true, endsAt: true } as const;
 
+// It waits once it has an end: one just confirmed, whose email is not on its
+// way yet, is still to be confirmed.
 function toOpenReset(reset: {
-  state: SecondStepResetState;
   confirmBy: Date;
   endsAt: Date | null;
 }): OpenReset {
-  return reset.state === 'WAITING'
-    ? { state: 'WAITING', until: reset.endsAt ?? reset.confirmBy }
+  return reset.endsAt
+    ? { state: 'WAITING', until: reset.endsAt }
     : { state: 'UNCONFIRMED', until: reset.confirmBy };
+}
+
+// The state staff read: as its person is told of it, and out of time whether
+// or not that was written down yet.
+function shownState(
+  reset: {
+    state: SecondStepResetState;
+    confirmBy: Date;
+    endsAt: Date | null;
+  },
+  now: Date,
+): SecondStepResetState {
+  if (reset.state === 'WAITING') return toOpenReset(reset).state;
+  return reset.state === 'UNCONFIRMED' && reset.confirmBy <= now
+    ? 'EXPIRED'
+    : reset.state;
+}
+
+// When a wait that starts now is over.
+function waitFrom(start: Date): Date {
+  return new Date(start.getTime() + SECOND_STEP_RESET_WAIT_HOURS * HOUR_MS);
 }
 
 /**
@@ -78,6 +107,7 @@ export class SecondStepResetService {
     private readonly notifications: NotificationsService,
     @Inject(PasswordChangeLimit)
     private readonly passwordTries: PasswordChangeLimit,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
   /** The sign-ins of an account, each with the last reset it had, for staff. */
@@ -115,11 +145,7 @@ export class SecondStepResetService {
       reset: last
         ? {
             ...last,
-            // Out of time, whether or not it was written down yet.
-            state:
-              last.state === 'UNCONFIRMED' && last.confirmBy <= now
-                ? ('EXPIRED' as const)
-                : last.state,
+            state: shownState(last, now),
             startedBy: last.startedBy?.displayName ?? null,
           }
         : null,
@@ -143,11 +169,7 @@ export class SecondStepResetService {
       });
       if (!signIn) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
       const refused = await whyNoReset(tx, signIn, now);
-      if (refused) throw AppException.Conflict(refused);
-      // Its password proves nothing until it is reset, which would stop this.
-      if (signIn.passwordResetRequiredAt) {
-        throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_PASSWORD_FIRST);
-      }
+      if (refused) throw this.refusal(refused);
 
       // One nobody confirmed in time gives its place to the new one.
       await tx.secondStepReset.updateMany({
@@ -192,7 +214,7 @@ export class SecondStepResetService {
           email,
           toSupportedLocale(locale),
           'asked',
-          token,
+          { token, jobId: resetEmailJob({ id, confirmedAt: null }) },
         ),
       // Nobody can confirm it: it ends here, and staff start another.
       () =>
@@ -232,6 +254,7 @@ export class SecondStepResetService {
             email: true,
             password: true,
             passwordResetRequiredAt: true,
+            passwordResetByEmailAt: true,
             user: { select: { locale: true } },
             profiles: { select: { id: true } },
           },
@@ -240,9 +263,9 @@ export class SecondStepResetService {
     });
     if (!reset) throw this.linkInvalid();
     const { signIn } = reset;
-    if (signIn.passwordResetRequiredAt) {
-      throw AppException.Conflict(ErrorCode.PASSWORD_RESET_REQUIRED);
-    }
+    // Said before the password is looked at: it would prove nothing.
+    const noPassword = whyNoPassword(signIn, new Date());
+    if (noPassword) throw this.refusalToPerson(noPassword);
 
     // Counted with the tries at changing it: both guess the same password.
     await this.passwordTries.take(signIn.id, ErrorCode.PASSWORD_TRIES_SPENT);
@@ -251,34 +274,43 @@ export class SecondStepResetService {
       throw AppException.BadRequest(ErrorCode.CURRENT_PASSWORD_INCORRECT);
     }
 
-    const now = new Date();
-    const endsAt = new Date(
-      now.getTime() + SECOND_STEP_RESET_WAIT_HOURS * HOUR_MS,
-    );
-    // Only while it still goes on: a password changed meanwhile stopped it.
-    const { count } = await this.prisma.secondStepReset.updateMany({
-      where: { id: reset.id, state: 'UNCONFIRMED', confirmBy: { gt: now } },
-      data: { state: 'WAITING', confirmedAt: now, endsAt },
-    });
-    if (count === 0) throw this.linkInvalid();
+    const confirmedAt = await this.takeConfirmation(reset.id, signIn.id);
+    if (!confirmedAt) throw this.linkInvalid();
 
-    // Whoever did not ask for it hears of it from here: without this email
-    // the wait does not start.
+    // Whoever did not ask for it hears of it from here: the wait starts once
+    // this email is on its way, and never without it.
+    const ofThis = {
+      id: reset.id,
+      state: 'WAITING',
+      toldAt: null,
+      confirmedAt,
+    } as const;
     await this.emailOrUndo(
       () =>
         this.emailService.sendSecondStepResetEmail(
           signIn.email,
           toSupportedLocale(signIn.user.locale),
           'waiting',
-          token,
-          endsAt,
+          {
+            token,
+            jobId: resetEmailJob({ id: reset.id, confirmedAt }),
+            endsAt: waitFrom(new Date()),
+          },
         ),
       () =>
         this.prisma.secondStepReset.updateMany({
-          where: { id: reset.id, state: 'WAITING' },
-          data: { state: 'UNCONFIRMED', confirmedAt: null, endsAt: null },
+          where: ofThis,
+          data: { state: 'UNCONFIRMED', confirmedAt: null },
         }),
     );
+    const toldAt = new Date();
+    const endsAt = waitFrom(toldAt);
+    const { count } = await this.prisma.secondStepReset.updateMany({
+      where: ofThis,
+      data: { toldAt, endsAt },
+    });
+    // Stopped while the email was being sent.
+    if (count === 0) throw this.linkInvalid();
     await this.passwordTries.clear(signIn.id);
     await this.tellProfiles(
       signIn.profiles.map((profile) => profile.id),
@@ -286,6 +318,45 @@ export class SecondStepResetService {
       endsAt,
     );
     return { state: 'WAITING', until: endsAt };
+  }
+
+  /**
+   * Writes that it was confirmed, and answers when, if it still goes on: a
+   * password changed meanwhile stopped it. One that can no longer be done,
+   * for the same reasons it is not started, ends here and its person is told.
+   */
+  private async takeConfirmation(
+    id: string,
+    signInId: string,
+  ): Promise<Date | null> {
+    const taken = await this.prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, signInId);
+      const now = new Date();
+      const signIn = await tx.signIn.findUnique({
+        where: { id: signInId },
+        select: RESET_SIGN_IN_SELECT,
+      });
+      if (!signIn) return null;
+      const refused = await whyNoReset(tx, signIn, now);
+      const { count } = await tx.secondStepReset.updateMany({
+        where: { id, state: 'UNCONFIRMED', confirmBy: { gt: now } },
+        data: refused
+          ? endedReset('STOPPED', now, 'NOT_ALLOWED')
+          : { state: 'WAITING', confirmedAt: now },
+      });
+      if (count === 0) return null;
+      if (!refused) return now;
+      await writeOutcomeEmail(
+        tx,
+        { outbox: this.outbox, emailService: this.emailService },
+        'notDone',
+        id,
+        signIn,
+      );
+      return null;
+    });
+    if (!taken) this.outbox.triggerImmediatePublish();
+    return taken;
   }
 
   /** The person stops it from an email: the link is enough. */
@@ -352,6 +423,7 @@ export class SecondStepResetService {
     undo: () => Promise<unknown>,
   ): Promise<void> {
     try {
+      if (!this.emailService.sends) throw new Error('No emails are sent');
       await this.emailService.failingWhenUnqueued(send);
     } catch (error: unknown) {
       // Named, never its message: it may hold the address.
@@ -385,6 +457,17 @@ export class SecondStepResetService {
           ),
         );
     }
+  }
+
+  private refusal({ code, until }: NoReset) {
+    return AppException.Conflict(code, undefined, until && { until });
+  }
+
+  // To the person, what is said of a password to be reset everywhere else.
+  private refusalToPerson(why: NoReset) {
+    return why.until
+      ? this.refusal(why)
+      : AppException.Conflict(ErrorCode.PASSWORD_RESET_REQUIRED);
   }
 
   // The same for a link that never existed, was stopped, was carried out or

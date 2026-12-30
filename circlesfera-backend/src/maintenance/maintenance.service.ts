@@ -20,6 +20,10 @@ import {
   WAITLIST_RETENTION_MONTHS,
 } from '../common/constants/data-retention.constants.js';
 import {
+  QUEUE_NAMES,
+  SECOND_STEP_RESET_JOB_PREFIX,
+} from '../common/constants/queue-policy.constants.js';
+import {
   errorCode,
   refusedForGood,
   staffTask,
@@ -806,15 +810,19 @@ export class MaintenanceService {
           }),
       ],
       [
-        // An email kept with what it tells until it is on its way: its row
-        // holds the address, and is of no more use.
-        'emails already handed over',
+        // How a second step reset ended, by email, on its way or given up:
+        // its row holds the address, and is of no more use.
+        'emails of ended second step resets',
         () =>
           this.prisma.outboxEvent.deleteMany({
             where: {
-              status: 'PUBLISHED',
-              eventName: 'send-transactional-email',
-              publishedAt: { lt: daysAgo(SENT_EMAIL_TASK_RETENTION_DAYS) },
+              status: { in: ['PUBLISHED', 'FAILED'] },
+              queueName: QUEUE_NAMES.EMAIL_PROCESSING,
+              options: {
+                path: ['jobId'],
+                string_starts_with: SECOND_STEP_RESET_JOB_PREFIX,
+              },
+              updatedAt: { lt: daysAgo(SENT_EMAIL_TASK_RETENTION_DAYS) },
             },
           }),
       ],

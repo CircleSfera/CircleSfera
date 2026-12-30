@@ -36,7 +36,7 @@ describe('SecondStepResetService', () => {
   // Writes of a transaction are only taken through its own client.
   const tx = {
     $queryRaw: vi.fn(),
-    signIn: { findFirst: vi.fn() },
+    signIn: { findFirst: vi.fn(), findUnique: vi.fn() },
     adminIdentity: { count: vi.fn() },
     adminAuditLog: { create: vi.fn() },
     secondStepReset: { count: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
@@ -46,10 +46,14 @@ describe('SecondStepResetService', () => {
     signIn: { findMany: vi.fn(), findFirst: vi.fn() },
     secondStepReset: { findFirst: vi.fn(), updateMany: vi.fn() },
   };
+  const mail = { to: 'own@example.com', subject: 's', html: 'h' };
   const email = {
+    sends: true,
     failingWhenUnqueued: vi.fn((act: () => Promise<unknown>) => act()),
     sendSecondStepResetEmail: vi.fn(),
+    secondStepResetOutcomeMail: vi.fn(() => mail),
   };
+  const outbox = { enqueue: vi.fn(), triggerImmediatePublish: vi.fn() };
   const notifications = { create: vi.fn() };
   let logged: ReturnType<typeof vi.spyOn>;
 
@@ -60,9 +64,12 @@ describe('SecondStepResetService', () => {
     email: 'own@example.com',
     isTwoFactorEnabled: true,
     passwordResetRequiredAt: null,
+    passwordResetByEmailAt: null,
     profiles: [usable],
     ...over,
     user: {
+      email: 'Account@example.com',
+      signIns: [{ email: 'own@example.com' }, { email: 'shop@example.com' }],
       locale: 'en',
       isActive: true,
       isRootBanned: false,
@@ -79,7 +86,9 @@ describe('SecondStepResetService', () => {
     logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     password ??= await hashPassword(PASSWORD);
     redis = new FakeRedis();
+    email.sends = true;
     tx.signIn.findFirst.mockResolvedValue(signIn());
+    tx.signIn.findUnique.mockResolvedValue(signIn());
     tx.adminIdentity.count.mockResolvedValue(0);
     tx.secondStepReset.count.mockResolvedValue(0);
     tx.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
@@ -92,6 +101,7 @@ describe('SecondStepResetService', () => {
       email as never,
       notifications as never,
       new PasswordChangeLimit(redis as never),
+      outbox as never,
     );
     return () => {
       vi.useRealTimers();
@@ -105,9 +115,10 @@ describe('SecondStepResetService', () => {
     it('is kept with what was checked, for a day, and the link is found by its hash only', async () => {
       await expect(start()).resolves.toBeUndefined();
 
-      const [to, locale, step, token] =
+      const [to, locale, step, { token, jobId }] =
         email.sendSecondStepResetEmail.mock.calls[0];
       expect([to, locale, step]).toEqual(['own@example.com', 'en', 'asked']);
+      expect(jobId).toBe('second-step-reset-reset-1-asked');
       expect(token).toMatch(/^[0-9a-f]{64}$/);
       expect(tx.secondStepReset.create.mock.calls).toEqual([
         [
@@ -173,6 +184,29 @@ describe('SecondStepResetService', () => {
       });
     });
 
+    it('is refused for a week after the password was reset by email, and says until when', async () => {
+      // Nine tenths of a second short of the week.
+      const until = new Date(NOW.getTime() + 900);
+      await refused(
+        signIn({
+          passwordResetByEmailAt: new Date('2027-02-22T10:00:00.900Z'),
+        }),
+        {
+          status: 409,
+          errorCode: 'SECOND_STEP_RESET_PASSWORD_RECENT',
+          details: { until },
+        },
+      );
+
+      tx.signIn.findFirst.mockResolvedValue(
+        signIn({
+          passwordResetByEmailAt: new Date('2027-02-22T10:00:00.000Z'),
+        }),
+      );
+      await start();
+      expect(tx.secondStepReset.create).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       { user: { isRootBanned: true } },
       { user: { deletedAt: NOW } },
@@ -197,7 +231,7 @@ describe('SecondStepResetService', () => {
       expect(tx.secondStepReset.create).toHaveBeenCalledTimes(1);
     });
 
-    it('is refused for whoever has staff access, by the account or by the email', async () => {
+    it('is refused for whoever has staff access, by the account or by any email they sign in with', async () => {
       tx.adminIdentity.count.mockResolvedValue(1);
 
       await expect(start()).rejects.toMatchObject({
@@ -209,7 +243,16 @@ describe('SecondStepResetService', () => {
           status: 'ACTIVE',
           OR: [
             { linkedUserId: 'u-1' },
-            { email: { in: ['own@example.com'], mode: 'insensitive' } },
+            {
+              email: {
+                in: [
+                  'account@example.com',
+                  'own@example.com',
+                  'shop@example.com',
+                ],
+                mode: 'insensitive',
+              },
+            },
           ],
         },
       });
@@ -273,16 +316,28 @@ describe('SecondStepResetService', () => {
         ]);
       },
     );
+
+    it('is not started by a server that sends no emails', async () => {
+      email.sends = false;
+
+      await expect(start()).rejects.toMatchObject({ status: 503 });
+      expect(prisma.secondStepReset.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ state: 'EXPIRED' }),
+        }),
+      );
+    });
   });
 
   describe('its link', () => {
     it.each([
+      // To be confirmed, or just confirmed and its person not told yet.
       [
-        { state: 'UNCONFIRMED', confirmBy: DAY_LATER, endsAt: null },
+        { confirmBy: DAY_LATER, endsAt: null },
         { state: 'UNCONFIRMED', until: DAY_LATER },
       ],
       [
-        { state: 'WAITING', confirmBy: DAY_LATER, endsAt: THREE_DAYS_LATER },
+        { confirmBy: DAY_LATER, endsAt: THREE_DAYS_LATER },
         { state: 'WAITING', until: THREE_DAYS_LATER },
       ],
     ])('says what it is for and until when, never whose', async (row, said) => {
@@ -291,7 +346,7 @@ describe('SecondStepResetService', () => {
       await expect(service.ofLink('the-token')).resolves.toEqual(said);
       expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith({
         where: { tokenHash: hashResetToken('the-token'), ...OPEN },
-        select: { state: true, confirmBy: true, endsAt: true },
+        select: { confirmBy: true, endsAt: true },
       });
     });
 
@@ -343,19 +398,32 @@ describe('SecondStepResetService', () => {
           email: 'own@example.com',
           password,
           passwordResetRequiredAt: null,
+          passwordResetByEmailAt: null,
           user: { locale: 'es' },
           profiles: [{ id: 'p-1' }, { id: 'p-2' }],
           ...over,
         },
       });
+    // Just confirmed, by this one, and its person not told yet.
+    const justConfirmed = {
+      id: 'reset-1',
+      state: 'WAITING',
+      toldAt: null,
+      confirmedAt: NOW,
+    };
     beforeEach(() => {
       found();
     });
 
-    it('waits three days, only if it was still to be confirmed', async () => {
+    it('waits three days from when its email is on its way, only if it was still to be confirmed', async () => {
+      const told = new Date(NOW.getTime() + 90_000);
+      const over = new Date(THREE_DAYS_LATER.getTime() + 90_000);
+      email.sendSecondStepResetEmail.mockImplementation(async () => {
+        vi.setSystemTime(told);
+      });
       await expect(confirm()).resolves.toEqual({
         state: 'WAITING',
-        until: THREE_DAYS_LATER,
+        until: over,
       });
 
       expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith(
@@ -367,7 +435,8 @@ describe('SecondStepResetService', () => {
           },
         }),
       );
-      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+      // Confirmed first, with no end yet, holding its sign-in.
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
         [
           {
             where: {
@@ -375,13 +444,15 @@ describe('SecondStepResetService', () => {
               state: 'UNCONFIRMED',
               confirmBy: { gt: NOW },
             },
-            data: {
-              state: 'WAITING',
-              confirmedAt: NOW,
-              endsAt: THREE_DAYS_LATER,
-            },
+            data: { state: 'WAITING', confirmedAt: NOW },
           },
         ],
+      ]);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.signIn.findUnique.mock.invocationCallOrder[0],
+      );
+      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+        [{ where: justConfirmed, data: { toldAt: told, endsAt: over } }],
       ]);
       // Its tries are given back.
       expect(redis.keys()).toEqual([]);
@@ -391,7 +462,17 @@ describe('SecondStepResetService', () => {
       await confirm();
 
       expect(email.sendSecondStepResetEmail.mock.calls).toEqual([
-        ['own@example.com', 'es', 'waiting', 'the-token', THREE_DAYS_LATER],
+        [
+          'own@example.com',
+          'es',
+          'waiting',
+          {
+            token: 'the-token',
+            // Of this confirmation: the queue takes a name once.
+            jobId: `second-step-reset-reset-1-${NOW.getTime()}`,
+            endsAt: THREE_DAYS_LATER,
+          },
+        ],
       ]);
       expect(notifications.create.mock.calls).toEqual(
         ['p-1', 'p-2'].map((recipientId) => [
@@ -422,12 +503,21 @@ describe('SecondStepResetService', () => {
       email.sendSecondStepResetEmail.mockRejectedValue(new Error('down'));
 
       await expect(confirm()).rejects.toMatchObject({ status: 503 });
-      expect(prisma.secondStepReset.updateMany.mock.lastCall).toEqual([
-        {
-          where: { id: 'reset-1', state: 'WAITING' },
-          data: { state: 'UNCONFIRMED', confirmedAt: null, endsAt: null },
-        },
+      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: justConfirmed,
+            data: { state: 'UNCONFIRMED', confirmedAt: null },
+          },
+        ],
       ]);
+      expect(notifications.create).not.toHaveBeenCalled();
+    });
+
+    it('does not wait when it was stopped while its email was being sent', async () => {
+      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(confirm()).rejects.toMatchObject(linkInvalid);
       expect(notifications.create).not.toHaveBeenCalled();
     });
 
@@ -443,24 +533,82 @@ describe('SecondStepResetService', () => {
         status: 429,
         errorCode: 'PASSWORD_TRIES_SPENT',
       });
-      expect(prisma.secondStepReset.updateMany).not.toHaveBeenCalled();
+      expect(tx.secondStepReset.updateMany).not.toHaveBeenCalled();
       expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
     });
 
-    it('is not taken while the password has to be reset', async () => {
-      found({ passwordResetRequiredAt: NOW });
+    it.each([
+      [
+        'has to be reset',
+        { passwordResetRequiredAt: NOW },
+        { errorCode: 'PASSWORD_RESET_REQUIRED' },
+      ],
+      [
+        'was reset by email a short time ago',
+        { passwordResetByEmailAt: NOW },
+        {
+          errorCode: 'SECOND_STEP_RESET_PASSWORD_RECENT',
+          details: { until: new Date('2027-03-08T10:00:00.000Z') },
+        },
+      ],
+    ])(
+      'is not taken while the password %s, which is said without trying it',
+      async (_, over, refusal) => {
+        found(over);
 
-      await expect(confirm()).rejects.toMatchObject({
-        status: 409,
-        errorCode: 'PASSWORD_RESET_REQUIRED',
-      });
-      expect(prisma.secondStepReset.updateMany).not.toHaveBeenCalled();
+        await expect(confirm()).rejects.toMatchObject({
+          status: 409,
+          ...refusal,
+        });
+        expect(redis.keys()).toEqual([]);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is not taken when something stopped it meanwhile, or its sign-in is gone', async () => {
+      tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+      await expect(confirm()).rejects.toMatchObject(linkInvalid);
+      tx.signIn.findUnique.mockResolvedValue(null);
+      await expect(confirm()).rejects.toMatchObject(linkInvalid);
+
+      expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
-    it('is not taken when something stopped it meanwhile', async () => {
-      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+    it('ends, and its person is told by email, when it can no longer be done', async () => {
+      tx.adminIdentity.count.mockResolvedValue(1);
 
       await expect(confirm()).rejects.toMatchObject(linkInvalid);
+
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            data: {
+              state: 'STOPPED',
+              endedAt: NOW,
+              endedBy: 'NOT_ALLOWED',
+              tokenHash: null,
+            },
+          }),
+        ],
+      ]);
+      expect(email.secondStepResetOutcomeMail).toHaveBeenCalledWith(
+        'own@example.com',
+        'en',
+        'notDone',
+      );
+      expect(outbox.enqueue.mock.calls).toEqual([
+        [
+          tx,
+          {
+            queueName: 'email-processing',
+            eventName: 'send-transactional-email',
+            payload: mail,
+            options: { jobId: 'second-step-reset-reset-1-notDone', lifo: true },
+          },
+        ],
+      ]);
+      expect(outbox.triggerImmediatePublish).toHaveBeenCalledTimes(1);
       expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
     });
   });
@@ -595,6 +743,9 @@ describe('SecondStepResetService', () => {
         // Out of time, though nothing wrote it down yet.
         of('two', [{ ...row, confirmBy: NOW, startedBy: null }]),
         of('three', []),
+        // Confirmed: told already when it will be, and not told yet.
+        of('four', [{ ...row, state: 'WAITING', endsAt: THREE_DAYS_LATER }]),
+        of('five', [{ ...row, state: 'WAITING' }]),
       ]);
 
       const listed = await service.ofAccount('u-1');
@@ -603,6 +754,13 @@ describe('SecondStepResetService', () => {
         { ...row, startedBy: 'Ana' },
         { ...row, confirmBy: NOW, state: 'EXPIRED', startedBy: null },
         null,
+        {
+          ...row,
+          state: 'WAITING',
+          endsAt: THREE_DAYS_LATER,
+          startedBy: 'Ana',
+        },
+        { ...row, startedBy: 'Ana' },
       ]);
       expect(listed[0]).toMatchObject({
         id: 'one',

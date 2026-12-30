@@ -85,6 +85,72 @@ describe('TwoStepReset', () => {
     expect(password()).toHaveValue('');
   });
 
+  const confirmFailing = async (error: unknown) => {
+    vi.mocked(authApi.confirmTwoStepReset).mockRejectedValue(error);
+    open();
+    await title(TEXT.confirm_title);
+    fireEvent.change(password(), { target: { value: 'MyPassword1!' } });
+  };
+
+  it.each([
+    ['the answer does not come', new Error('Network Error')],
+    ['the server fails', { status: 503 }],
+    ['the link was used, by the same confirmation', INVALID],
+  ])('asks the link again when %s', async (_, error) => {
+    await confirmFailing(error);
+    linkIs('WAITING');
+    press(TEXT.confirm);
+
+    await title(TEXT.waiting_title);
+    expect(authApi.confirmTwoStepReset).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['still works', () => linkIs('UNCONFIRMED')],
+    [
+      'cannot be read',
+      () =>
+        vi
+          .mocked(authApi.openTwoStepResetLink)
+          .mockRejectedValue(new Error('Network Error')),
+    ],
+  ])(
+    'does not say the link no longer works when it %s',
+    async (_, linkSays) => {
+      await confirmFailing(INVALID);
+      linkSays();
+      press(TEXT.confirm);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.failed);
+      expect(password()).toBeInTheDocument();
+      expect(screen.queryByText(TEXT.invalid_title)).not.toBeInTheDocument();
+    },
+  );
+
+  it('says the link no longer works once the link itself says so', async () => {
+    await confirmFailing(new Error('Network Error'));
+    vi.mocked(authApi.openTwoStepResetLink).mockRejectedValue(INVALID);
+    press(TEXT.confirm);
+    await title(TEXT.invalid_title);
+  });
+
+  it('says how long it waits for after a password reset by email, before and when refused', async () => {
+    await confirmFailing({
+      status: 409,
+      data: {
+        errorCode: 'SECOND_STEP_RESET_PASSWORD_RECENT',
+        details: { until: '2027-03-08T10:00:00.000Z' },
+      },
+    });
+    expect(screen.getByText(/wait 7 days to ask again/)).toBeInTheDocument();
+    press(TEXT.confirm);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /can't be done until March 8, 2027/,
+    );
+    expect(authApi.openTwoStepResetLink).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['UNCONFIRMED', 'WAITING'] as const)(
     'is stopped without a password while it is %s',
     async (state) => {

@@ -539,6 +539,18 @@ describe('company verification notices', () => {
     expect(renderNotice('en', notice)).toContain('took back');
   });
 
+  it('says when a second step is taken off by the clock its email uses', () => {
+    // The next day there already, when it is still this one in UTC.
+    const notice: Notice = {
+      key: 'second_step_reset',
+      endsAt: new Date('2027-07-05T22:30:00Z'),
+    };
+    expect(renderNotice('en', notice)).toMatch(/6 July.*00:30 \(Madrid time\)/);
+    expect(renderNotice('es', notice)).toMatch(
+      /6 de julio.*0:30 \(hora de Madrid\)/,
+    );
+  });
+
   it('says which rule a rejected ad breaks, why, and how to appeal', () => {
     const rejected = {
       key: 'ad_rejected' as const,

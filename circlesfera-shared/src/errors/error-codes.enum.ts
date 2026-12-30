@@ -216,6 +216,9 @@ export enum ErrorCode {
   SECOND_STEP_RESET_STAFF = 'SECOND_STEP_RESET_STAFF',
   SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
   SECOND_STEP_RESET_PASSWORD_FIRST = 'SECOND_STEP_RESET_PASSWORD_FIRST',
+  // To both: its password was reset by email a short time ago. The details
+  // say until when it has to wait (`until`).
+  SECOND_STEP_RESET_PASSWORD_RECENT = 'SECOND_STEP_RESET_PASSWORD_RECENT',
   // The account is suspended, deactivated or on its way to being deleted:
   // which of them is told when signing in.
   ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE',

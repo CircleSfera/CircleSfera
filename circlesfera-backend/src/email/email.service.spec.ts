@@ -55,7 +55,7 @@ vi.mock('@getbrevo/brevo', () => {
 describe('EmailService', () => {
   let service: EmailService;
   let mockConfigService: { get: Mock };
-  let mockEmailQueue: { add: Mock };
+  let mockEmailQueue: { add: Mock; getJob: Mock };
   let mBrevoInstance: {
     transactionalEmails: { sendTransacEmail: Mock };
   };
@@ -74,7 +74,7 @@ describe('EmailService', () => {
       return null;
     });
 
-    mockEmailQueue = { add: vi.fn().mockResolvedValue({}) };
+    mockEmailQueue = { add: vi.fn().mockResolvedValue({}), getJob: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -365,39 +365,71 @@ describe('EmailService', () => {
           'own-sign-in@example.com',
           'en',
           step,
-          'the-token',
-          endsAt,
+          { token: 'the-token', jobId: 'the-job', endsAt },
         );
 
-        const queued = mockEmailQueue.add.mock.calls.at(-1)?.[1] as {
-          html: string;
-        };
+        const [, queued, job] = mockEmailQueue.add.mock.lastCall as [
+          string,
+          { html: string },
+          object,
+        ];
         expect(queued).toMatchObject({
           to: 'own-sign-in@example.com',
           subject: expect.stringContaining(subject),
           outsideRecipientQuota: true,
+          goesFirst: true,
         });
+        // Before those that wait already, and found again by its name.
+        expect(job).toEqual({ jobId: 'the-job', lifo: true });
         expect(queued.html).toContain(
           '/accounts/two-step-reset?token=the-token"',
         );
       },
     );
 
-    it('answers the email of a second step taken off, without a token, for the caller to keep', () => {
-      mockEmailQueue.add.mockClear();
-      const mail = service.secondStepResetDoneMail(
-        'own-sign-in@example.com',
-        'en',
-      );
+    it.each([
+      ['done', 'Two-step verification is off on CircleSfera', 'accounts/login'],
+      ['notDone', 'We did not turn off two-step verification', 'support'],
+    ] as const)(
+      'answers the email of a second step reset %s, without a token, for the caller to keep',
+      (step, subject, page) => {
+        mockEmailQueue.add.mockClear();
+        const mail = service.secondStepResetOutcomeMail(
+          'own-sign-in@example.com',
+          'en',
+          step,
+        );
 
-      expect(mail).toMatchObject({
-        to: 'own-sign-in@example.com',
-        subject: 'Two-step verification is off on CircleSfera',
-        outsideRecipientQuota: true,
+        expect(mail).toMatchObject({
+          to: 'own-sign-in@example.com',
+          subject,
+          outsideRecipientQuota: true,
+          goesFirst: true,
+        });
+        expect(mail.html).toContain(`/${page}"`);
+        expect(mail.html).not.toContain('token=');
+        expect(mockEmailQueue.add).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['failed', 'givenUp'],
+      ['completed', 'left'],
+      ['unknown', 'left'],
+      ['waiting', 'waiting'],
+      ['active', 'waiting'],
+      ['delayed', 'waiting'],
+    ])('says where a queued email is: %s, so %s', async (state, said) => {
+      mockEmailQueue.getJob.mockResolvedValueOnce({
+        getState: async () => state,
       });
-      expect(mail.html).toContain('/accounts/login"');
-      expect(mail.html).not.toContain('token=');
-      expect(mockEmailQueue.add).not.toHaveBeenCalled();
+      await expect(service.queuedEmailState('the-job')).resolves.toBe(said);
+      expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
+    });
+
+    it('takes an email the queue forgot as gone', async () => {
+      mockEmailQueue.getJob.mockResolvedValueOnce(undefined);
+      await expect(service.queuedEmailState('the-job')).resolves.toBe('left');
     });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {

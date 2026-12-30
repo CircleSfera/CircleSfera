@@ -1,15 +1,20 @@
 import { createHash } from 'node:crypto';
-import { ErrorCode } from '@circlesfera/shared';
+import {
+  ErrorCode,
+  SECOND_STEP_RESET_AFTER_PASSWORD_DAYS,
+} from '@circlesfera/shared';
 import type {
   Prisma,
   SecondStepResetEnd,
   SecondStepResetState,
 } from '@prisma/client';
-import { emailEquals } from '../../common/utils/like-filter.util.js';
+import { emailIn } from '../../common/utils/like-filter.util.js';
 import {
   isProfileUsable,
   SESSION_PROFILE_SELECT,
 } from '../services/session-profile.util.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What a sign-in without its second step holds. */
 export const SWITCHED_OFF = {
@@ -69,9 +74,12 @@ export const RESET_SIGN_IN_SELECT = {
   email: true,
   isTwoFactorEnabled: true,
   passwordResetRequiredAt: true,
+  passwordResetByEmailAt: true,
   profiles: { select: SESSION_PROFILE_SELECT },
   user: {
     select: {
+      email: true,
+      signIns: { select: { email: true } },
       locale: true,
       isActive: true,
       isRootBanned: true,
@@ -86,18 +94,52 @@ export type ResetSignIn = Prisma.SignInGetPayload<{
   select: typeof RESET_SIGN_IN_SELECT;
 }>;
 
+/** Why a reset is refused and, when a wait solves it, until when. */
+export interface NoReset {
+  code: ErrorCode;
+  until?: Date;
+}
+
+/**
+ * Why the password of a sign-in says nothing of who its person is, or null:
+ * it has to be reset, or whoever reads its email set it a short time ago.
+ */
+export function whyNoPassword(
+  signIn: Pick<
+    ResetSignIn,
+    'passwordResetRequiredAt' | 'passwordResetByEmailAt'
+  >,
+  now: Date,
+): NoReset | null {
+  if (signIn.passwordResetRequiredAt) {
+    return { code: ErrorCode.SECOND_STEP_RESET_PASSWORD_FIRST };
+  }
+  const { passwordResetByEmailAt } = signIn;
+  if (!passwordResetByEmailAt) return null;
+  const until = new Date(
+    passwordResetByEmailAt.getTime() +
+      SECOND_STEP_RESET_AFTER_PASSWORD_DAYS * DAY_MS,
+  );
+  return until > now
+    ? { code: ErrorCode.SECOND_STEP_RESET_PASSWORD_RECENT, until }
+    : null;
+}
+
 /**
  * Why the second step of a sign-in cannot be taken off for its person, or
- * null. Looked at when it is started and again when its time comes. An
- * account its own person put aside comes back when they sign in, so it may.
+ * null. Looked at when it is started, when it is confirmed and when its time
+ * comes. An account its own person put aside comes back when they sign in, so
+ * it may.
  */
 export async function whyNoReset(
   db: Pick<Prisma.TransactionClient, 'adminIdentity'>,
   signIn: ResetSignIn,
   now: Date,
-): Promise<ErrorCode | null> {
+): Promise<NoReset | null> {
   const { user, profiles } = signIn;
-  if (!signIn.isTwoFactorEnabled) return ErrorCode.SECOND_STEP_RESET_NOT_ON;
+  if (!signIn.isTwoFactorEnabled) {
+    return { code: ErrorCode.SECOND_STEP_RESET_NOT_ON };
+  }
   if (
     user.isRootBanned ||
     user.deletedAt ||
@@ -105,15 +147,18 @@ export async function whyNoReset(
     (!user.isActive && !user.deactivatedAt) ||
     !profiles.some((profile) => isProfileUsable(profile, now))
   ) {
-    return ErrorCode.SECOND_STEP_RESET_ACCOUNT;
+    return { code: ErrorCode.SECOND_STEP_RESET_ACCOUNT };
   }
+  // The same person, whichever of their emails the staff access is under.
+  const emails = [user.email, ...user.signIns.map((of) => of.email)];
   const staff = await db.adminIdentity.count({
     where: {
       status: 'ACTIVE',
-      OR: [{ linkedUserId: signIn.userId }, emailEquals(signIn.email)],
+      OR: [{ linkedUserId: signIn.userId }, emailIn(emails)],
     },
   });
-  return staff > 0 ? ErrorCode.SECOND_STEP_RESET_STAFF : null;
+  if (staff > 0) return { code: ErrorCode.SECOND_STEP_RESET_STAFF };
+  return whyNoPassword(signIn, now);
 }
 
 /**

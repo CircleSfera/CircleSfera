@@ -2042,7 +2042,7 @@
       "stop": "Stop it",
       "start_title": "Turn off two-step verification",
       "start_text": "For someone who lost the app and the recovery codes. We will send a link to {{email}}: the person has 24 hours to confirm it with their password, and it is turned off 72 hours later.",
-      "checks": "What you checked (at least {{min}})",
+      "checks": "What you checked: at least {{min}}, and one has to be the date of birth or the last payment",
       "check": {
         "DATE_OF_BIRTH": "Date of birth",
         "ACCOUNT_CREATED": "When they made the account",
@@ -2050,7 +2050,7 @@
         "LAST_PAYMENT": "Last payment"
       },
       "note": "How you checked it",
-      "note_placeholder": "For example: said the month the account was made and two people they follow",
+      "note_placeholder": "For example: the date of birth they gave matches the one in the account",
       "no_documents": "Do not ask for identity documents, or copy them here.",
       "start_confirm": "Send",
       "started_toast": "Link sent",
@@ -2071,7 +2071,8 @@
         "STAFF": "Staff stopped it.",
         "PASSWORD": "They changed the password.",
         "SECOND_STEP": "They used their app, a code or a passkey.",
-        "NOT_ALLOWED": "The account could no longer do it."
+        "NOT_ALLOWED": "It could no longer be done for this account.",
+        "NOT_TOLD": "The email that told them could not be delivered."
       }
     },
     "profile_suspension": {

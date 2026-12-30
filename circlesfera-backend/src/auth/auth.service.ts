@@ -510,6 +510,7 @@ export class AuthService {
           resetToken: null,
           resetTokenExpires: null,
           passwordResetRequiredAt: null,
+          passwordResetByEmailAt: new Date(),
         },
       });
       // The second step is not taken off by whoever knew the old password.

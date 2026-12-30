@@ -14,7 +14,7 @@ export const FAILED_EXPORT_RETENTION_DAYS = 7;
 export const UNPAID_AD_PAYMENT_RETENTION_DAYS = 30;
 // What a post left to do, once it is done.
 export const SENT_POST_TASK_RETENTION_DAYS = 7;
-// An email written down with what it tells, once handed to the queue.
+// The email that says how a second step reset ended, once it left the outbox.
 export const SENT_EMAIL_TASK_RETENTION_DAYS = 7;
 // Paid promotions whose owner erased the account, once settled: a refund can
 // still fail during this time, and then it is owed again.

@@ -217,6 +217,7 @@ export class UsersService {
               email: true,
               emailVerified: true,
               isTwoFactorEnabled: true,
+              passwordResetByEmailAt: true,
               createdAt: true,
               profiles: { select: { username: true } },
               // Only how many recovery codes are left.
@@ -466,6 +467,7 @@ export class UsersService {
         twoFactorEnabled: signIn.isTwoFactorEnabled,
         recoveryCodesLeft: signIn._count.recoveryCodes,
         twoFactorResets: signIn.secondStepResets,
+        lastResetByEmailAt: signIn.passwordResetByEmailAt,
         createdAt: signIn.createdAt,
         profiles: signIn.profiles.map((profile) => profile.username),
       })),

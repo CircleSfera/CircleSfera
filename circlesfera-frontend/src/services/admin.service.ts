@@ -47,6 +47,7 @@ export interface AdminTwoStepReset extends StartTwoStepReset {
     | 'PASSWORD'
     | 'SECOND_STEP'
     | 'NOT_ALLOWED'
+    | 'NOT_TOLD'
     | null;
   startedBy: string | null;
 }

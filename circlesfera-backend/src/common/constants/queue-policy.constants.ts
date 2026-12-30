@@ -26,6 +26,10 @@ export const QUEUE_NAMES = {
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
+// How the jobs of the emails about taking a second step off are named: what
+// they are looked for by, in the queue and among what waits to reach it.
+export const SECOND_STEP_RESET_JOB_PREFIX = 'second-step-reset-';
+
 /**
  * CircleSfera Queue Workload Classes
  */

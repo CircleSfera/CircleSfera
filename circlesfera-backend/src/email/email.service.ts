@@ -47,7 +47,15 @@ export interface SendMailOptions {
   // per-recipient ceiling, which receipts, reminders and reset requests
   // anyone can trigger may have filled. Not sent on to the provider.
   outsideRecipientQuota?: boolean;
+  // Something waits until this one leaves: with no sends left it is tried
+  // again sooner than the others, to be of the first when there are some. Not
+  // sent on to the provider.
+  goesFirst?: boolean;
 }
+
+// Where an email handed to the queue is: still to leave, given up for good, or
+// gone (or no longer kept by the queue, which forgets those that left).
+export type QueuedEmailState = 'waiting' | 'givenUp' | 'left';
 
 // Service for sending transactional emails (verification, password reset, welcome).
 // Uses Brevo (formerly Sendinblue) API v3 via the official Node.js SDK (v5+).
@@ -307,38 +315,55 @@ export class EmailService {
   // Two-step verification is to be taken off a sign-in whose person lost it:
   // to be confirmed or, once confirmed, when it will be. The link carries the
   // token that confirms or stops it. Never held back, as the notice of a
-  // changed password.
+  // changed password, and put before the emails that wait. The job is named by
+  // the caller, who looks at it later: nothing is done to whoever was not told.
   async sendSecondStepResetEmail(
     email: string,
     locale: EmailContext['locale'],
     step: 'asked' | 'waiting',
-    token: string,
-    endsAt?: Date,
+    { token, jobId, endsAt }: { token: string; jobId: string; endsAt?: Date },
   ) {
     const ctx = { locale, frontendUrl: this.frontendUrl() };
     const url = `${ctx.frontendUrl}/accounts/two-step-reset?token=${token}`;
-    await this.send(
-      email,
-      EmailTemplates.secondStepReset(ctx, step, url, endsAt),
-      undefined,
-      undefined,
-      true,
+    const mail = EmailTemplates.secondStepReset(ctx, step, url, endsAt);
+    await this.queueMail(
+      { to: email, ...mail, outsideRecipientQuota: true, goesFirst: true },
+      { jobId, lifo: true },
     );
   }
 
-  // It was done. Answered, not sent: the caller keeps it with what it did, so
-  // that it is not lost.
-  secondStepResetDoneMail(
+  // How it ended: it was done, or it could not be. Answered, not sent: the
+  // caller keeps it with what it did, so that it is not lost.
+  secondStepResetOutcomeMail(
     email: string,
     locale: EmailContext['locale'],
+    step: 'done' | 'notDone',
   ): SendMailOptions {
     const ctx = { locale, frontendUrl: this.frontendUrl() };
     const { subject, html } = EmailTemplates.secondStepReset(
       ctx,
-      'done',
-      `${ctx.frontendUrl}/accounts/login`,
+      step,
+      step === 'done'
+        ? `${ctx.frontendUrl}/accounts/login`
+        : `${ctx.frontendUrl}/support`,
     );
-    return { to: email, subject, html, outsideRecipientQuota: true };
+    return {
+      to: email,
+      subject,
+      html,
+      outsideRecipientQuota: true,
+      goesFirst: true,
+    };
+  }
+
+  /** Where the email of a job is, by the name its caller gave it. */
+  async queuedEmailState(jobId: string): Promise<QueuedEmailState> {
+    const job = await this.emailQueue.getJob(jobId);
+    const state = await job?.getState();
+    if (state === 'failed') return 'givenUp';
+    return !state || state === 'completed' || state === 'unknown'
+      ? 'left'
+      : 'waiting';
   }
 
   private async sendSecurityNotice(
@@ -763,7 +788,10 @@ export class EmailService {
   // queued -- callers never block on Brevo's actual response time, and a
   // transient Brevo failure gets BullMQ's retry/backoff instead of being
   // silently dropped. See deliverMail for the actual send.
-  private async queueMail(options: SendMailOptions): Promise<void> {
+  private async queueMail(
+    options: SendMailOptions,
+    job?: { jobId: string; lifo: boolean },
+  ): Promise<void> {
     if (!this.brevo) {
       this.logger.warn(
         `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
@@ -771,7 +799,11 @@ export class EmailService {
       return;
     }
     try {
-      await this.emailQueue.add('send-transactional-email', options);
+      await this.emailQueue.add(
+        'send-transactional-email',
+        options,
+        ...(job ? [job] : []),
+      );
     } catch (error) {
       // Callers (e.g. AuthService) call this after their own DB mutation
       // (user created, reset token stored) -- a Redis/BullMQ enqueue failure

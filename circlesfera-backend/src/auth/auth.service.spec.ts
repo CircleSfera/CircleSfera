@@ -1706,10 +1706,18 @@ describe('AuthService', () => {
       const updateArgs = mockPrismaService.signIn.update.mock.calls[
         mockPrismaService.signIn.update.mock.calls.length - 1
       ][0] as {
-        data: { password: string; passwordResetRequiredAt: null };
+        data: {
+          password: string;
+          passwordResetRequiredAt: null;
+          passwordResetByEmailAt: Date;
+        };
       };
       expect(updateArgs.data.password).toContain('$argon2');
       expect(updateArgs.data.passwordResetRequiredAt).toBeNull();
+      // That it was by email is kept: for some days it proves only that.
+      expect(
+        Date.now() - updateArgs.data.passwordResetByEmailAt.getTime(),
+      ).toBeLessThan(60_000);
       expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual(
         stopped('sign-in-1', 'PASSWORD'),
       );

@@ -1,3 +1,4 @@
+import { SECOND_STEP_RESET_AFTER_PASSWORD_DAYS } from '@circlesfera/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle, Clock, Loader2, ShieldOff, XCircle } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -12,10 +13,36 @@ import {
 import { Input } from '../components/ui/Input';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, type OpenTwoStepReset } from '../services/auth.service';
-import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
+import {
+  apiErrorCode,
+  apiErrorMessage,
+  apiErrorStatus,
+} from '../utils/apiErrorMessage';
 import { formatMoment } from '../utils/format';
 
 const LINK_INVALID = 'SECOND_STEP_RESET_LINK_INVALID';
+
+/**
+ * Confirms it. When the answer does not come, or says that the link no longer
+ * works, it may be that this same confirmation was taken before: what holds
+ * is what the link says now.
+ */
+async function confirmReset(
+  token: string,
+  password: string,
+): Promise<OpenTwoStepReset> {
+  try {
+    return (await authApi.confirmTwoStepReset(token, password)).data;
+  } catch (error) {
+    const status = apiErrorStatus(error);
+    const isInvalid = apiErrorCode(error) === LINK_INVALID;
+    if (!isInvalid && status !== undefined && status < 500) throw error;
+    const now = (await authApi.openTwoStepResetLink(token)).data;
+    if (now.state === 'WAITING') return now;
+    // The link still works, so it is not said that it does not.
+    throw isInvalid ? new Error('Not confirmed') : error;
+  }
+}
 
 /** What the page says at each moment: a mark, a title and a line. */
 function Said({
@@ -73,8 +100,7 @@ export default function TwoStepReset() {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const confirm = useMutation({
-    mutationFn: async () =>
-      (await authApi.confirmTwoStepReset(token, password)).data,
+    mutationFn: () => confirmReset(token, password),
     onSettled: () => setPassword(''),
   });
   const stop = useMutation({
@@ -213,7 +239,16 @@ export default function TwoStepReset() {
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              aria-describedby="two-step-reset-password-hint"
             />
+            <p
+              id="two-step-reset-password-hint"
+              className="mt-2 px-0.5 text-xs text-white/60"
+            >
+              {t('auth.two_step_reset.password_hint', {
+                days: SECOND_STEP_RESET_AFTER_PASSWORD_DAYS,
+              })}
+            </p>
           </div>
           {failure}
           <div className={BUTTON_ROW}>

@@ -105,6 +105,10 @@ describe('AdminSecondStepResetController', () => {
     ['one thing checked', { checks: ['DATE_OF_BIRTH'] }],
     ['the same twice', { checks: ['DATE_OF_BIRTH', 'DATE_OF_BIRTH'] }],
     ['one not in the list', { checks: ['DATE_OF_BIRTH', 'ID_CARD'] }],
+    [
+      'only what anybody reads on the Profile',
+      { checks: ['ACCOUNT_CREATED', 'RECENT_ACTIVITY'] },
+    ],
     ['nothing checked', { checks: undefined }],
     ['no note', { note: '            ' }],
     ['a note too long', { note: 'x'.repeat(501) }],

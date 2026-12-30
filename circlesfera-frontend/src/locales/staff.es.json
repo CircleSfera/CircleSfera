@@ -2042,7 +2042,7 @@
       "stop": "Detener",
       "start_title": "Desactivar la verificación en dos pasos",
       "start_text": "Para quien ha perdido la app y los códigos de recuperación. Enviaremos un enlace a {{email}}: la persona tiene 24 horas para confirmarlo con su contraseña y se desactivará 72 horas después.",
-      "checks": "Qué has comprobado (al menos {{min}})",
+      "checks": "Qué has comprobado: al menos {{min}}, y una tiene que ser la fecha de nacimiento o el último pago",
       "check": {
         "DATE_OF_BIRTH": "Fecha de nacimiento",
         "ACCOUNT_CREATED": "Cuándo creó la cuenta",
@@ -2050,7 +2050,7 @@
         "LAST_PAYMENT": "Último pago"
       },
       "note": "Cómo lo has comprobado",
-      "note_placeholder": "Por ejemplo: dijo el mes en que creó la cuenta y dos personas a las que sigue",
+      "note_placeholder": "Por ejemplo: la fecha de nacimiento que dio coincide con la de la cuenta",
       "no_documents": "No pidas documentos de identidad ni los copies aquí.",
       "start_confirm": "Enviar",
       "started_toast": "Enlace enviado",
@@ -2071,7 +2071,8 @@
         "STAFF": "Lo detuvo el equipo.",
         "PASSWORD": "Cambió la contraseña.",
         "SECOND_STEP": "Usó su app, un código o una passkey.",
-        "NOT_ALLOWED": "La cuenta ya no podía hacerlo."
+        "NOT_ALLOWED": "Ya no se podía hacer en esta cuenta.",
+        "NOT_TOLD": "No se pudo entregar el correo que se lo decía."
       }
     },
     "profile_suspension": {

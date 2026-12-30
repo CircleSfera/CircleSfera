@@ -16,6 +16,8 @@ import {
 // An email refused because no sends are left is tried again every hour, for two
 // days: the allowance of a day comes back within one.
 const CREDITS_WAIT_MS = 60 * 60 * 1000;
+// One that goes first asks more often, to be there before the rest.
+const CREDITS_SHORT_WAIT_MS = 5 * 60 * 1000;
 const CREDITS_PATIENCE_MS = 48 * 60 * 60 * 1000;
 
 @Processor(
@@ -52,7 +54,10 @@ export class EmailProcessor extends WorkerHost {
           `No sends left at Brevo: the email to ${maskEmail(job.data.to)} waits`,
         );
         // Waiting is no failure: it takes none of the email's tries.
-        await job.moveToDelayed(Date.now() + CREDITS_WAIT_MS, token);
+        const wait = job.data.goesFirst
+          ? CREDITS_SHORT_WAIT_MS
+          : CREDITS_WAIT_MS;
+        await job.moveToDelayed(Date.now() + wait, token);
         throw new DelayedError();
       }
       // A permanent Brevo failure (4xx other than 429) will never succeed

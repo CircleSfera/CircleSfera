@@ -475,6 +475,7 @@ describe('UsersService', () => {
             secondStepResets: [
               { state: 'STOPPED', createdAt: new Date('2026-05-01') },
             ],
+            passwordResetByEmailAt: new Date('2026-04-01'),
             // Never part of the export, whatever the row carries.
             password: 'hash',
             twoFactorSecret: 'secret',
@@ -489,6 +490,7 @@ describe('UsersService', () => {
             profiles: [{ username: 'exporter.shop' }],
             _count: { recoveryCodes: 0 },
             secondStepResets: [],
+            passwordResetByEmailAt: null,
           },
         ],
       };
@@ -648,6 +650,7 @@ describe('UsersService', () => {
           twoFactorResets: [
             { state: 'STOPPED', createdAt: new Date('2026-05-01') },
           ],
+          lastResetByEmailAt: new Date('2026-04-01'),
           createdAt: new Date('2026-01-01'),
           profiles: ['exporter'],
         },
@@ -657,6 +660,7 @@ describe('UsersService', () => {
           twoFactorEnabled: false,
           recoveryCodesLeft: 0,
           twoFactorResets: [],
+          lastResetByEmailAt: null,
           createdAt: new Date('2026-02-01'),
           profiles: ['exporter.shop'],
         },

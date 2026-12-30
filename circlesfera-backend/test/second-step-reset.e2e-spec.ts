@@ -11,6 +11,7 @@ import {
   vi,
 } from 'vitest';
 import { AuthService } from '../src/auth/auth.service.js';
+import { PasskeyService } from '../src/auth/passkey/passkey.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
 import { PasswordChangeLimit } from '../src/auth/password-change-limit.js';
 import { SecondStepResetService } from '../src/auth/two-factor/second-step-reset.service.js';
@@ -20,6 +21,7 @@ import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
 import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { FakeRedis } from '../src/common/testing/fake-redis.js';
+import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
 import { OutboxService } from '../src/outbox/outbox.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -59,8 +61,14 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   const crypto = new CryptoService(config);
   const sent = {
     failingWhenUnqueued: (act: () => Promise<unknown>) => act(),
+    sends: true,
     sendSecondStepResetEmail: vi.fn().mockResolvedValue(undefined),
-    secondStepResetDoneMail: (to: string) => ({ to, subject: 's', html: 'h' }),
+    secondStepResetOutcomeMail: (to: string, _: string, step: string) => ({
+      to,
+      subject: step,
+      html: 'h',
+    }),
+    queuedEmailState: vi.fn().mockResolvedValue('left'),
     sendRecoveryCodeUsedEmail: vi.fn().mockResolvedValue(undefined),
     sendRecoveryCodesMadeEmail: vi.fn().mockResolvedValue(undefined),
     sendPasswordChangedEmail: vi.fn().mockResolvedValue(undefined),
@@ -69,18 +77,21 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   const redis = new FakeRedis();
   const tries = new TwoFactorTries(redis as never);
   const passwordTries = new PasswordChangeLimit(redis as never);
+  const outboxOf = (db: PrismaService) => {
+    const outbox = new OutboxService(db, {} as never);
+    // Only written: nothing here hands it to a queue.
+    vi.spyOn(outbox, 'triggerImmediatePublish').mockReturnValue(undefined);
+    return outbox;
+  };
   const resets = new SecondStepResetService(
     prisma,
     sent as never,
     notifications as never,
     passwordTries,
+    outboxOf(prisma),
   );
-  const serverOf = (db: PrismaService) => {
-    const outbox = new OutboxService(db, {} as never);
-    // Only written: nothing here hands it to a queue.
-    vi.spyOn(outbox, 'triggerImmediatePublish').mockReturnValue(undefined);
-    return new SecondStepResetDueService(db, sent as never, outbox);
-  };
+  const serverOf = (db: PrismaService) =>
+    new SecondStepResetDueService(db, sent as never, outboxOf(db));
   const due = serverOf(prisma);
   const otherDue = serverOf(otherPrisma);
   const twoFactor = new TwoFactorService(
@@ -119,7 +130,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   const appCode = () => generateSync({ secret });
   const start = (of = signInId) => resets.start(staffId, userId, of, CHECKED);
   const lastToken = () =>
-    sent.sendSecondStepResetEmail.mock.lastCall?.[3] as string;
+    sent.sendSecondStepResetEmail.mock.lastCall?.[3].token as string;
   const waiting = async () => {
     await start();
     await resets.confirm(lastToken(), PASSWORD);
@@ -224,6 +235,8 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
           isTwoFactorEnabled: false,
           twoFactorSecret: crypto.encrypt(secret),
           twoFactorLastTimeStep: null,
+          passwordResetRequiredAt: null,
+          passwordResetByEmailAt: null,
         },
       });
       codes = await twoFactor.turnOnTwoFactorAuthentication(
@@ -331,7 +344,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     // Another sign-in of the same person has its own.
     await start(otherSignInId);
     await resets.stopByLink(
-      sent.sendSecondStepResetEmail.mock.calls[0][3] as string,
+      sent.sendSecondStepResetEmail.mock.calls[0][3].token as string,
     );
     await start();
     expect(
@@ -590,5 +603,203 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       endedBy: 'NOT_ALLOWED',
     });
     expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
+    // And its person is told that it was not done.
+    expect(await outcomes()).toEqual(['notDone']);
+  });
+
+  const outcomes = async () =>
+    (
+      await prisma.outboxEvent.findMany({
+        where: { payload: { path: ['to'], equals: email } },
+        select: { payload: true },
+      })
+    ).map(({ payload }) => (payload as { subject: string }).subject);
+
+  it('ends without taking anything off when the password has to be reset meanwhile', async () => {
+    await waiting();
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: { passwordResetRequiredAt: new Date() },
+    });
+    await due.run(over());
+
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'NOT_ALLOWED',
+    });
+    expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
+  });
+
+  it('is not for whoever only reads the mailbox: neither started nor confirmed after a reset by email', async () => {
+    await start();
+    const token = lastToken();
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: {
+        resetToken: `mailbox-${id}`,
+        resetTokenExpires: new Date(Date.now() + HOUR),
+      },
+    });
+    await auth.resetPassword({
+      token: `mailbox-${id}`,
+      newPassword: NEW_PASSWORD,
+    });
+
+    await expect(resets.confirm(token, NEW_PASSWORD)).rejects.toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
+    });
+    const refusal = await start().catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_PASSWORD_RECENT',
+    });
+    const { until } = (refusal as { details: { until: Date } }).details;
+    const days = (until.getTime() - Date.now()) / (24 * HOUR);
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThanOrEqual(7);
+    // The other sign-in of the person is not held by it.
+    await start(otherSignInId);
+  });
+
+  it('is refused when the staff access is under another email of the person', async () => {
+    await prisma.adminIdentity.update({
+      where: { id: staffId },
+      data: { email: otherEmail.toUpperCase() },
+    });
+    const refusal = await start().catch((error: unknown) => error);
+    await prisma.adminIdentity.update({
+      where: { id: staffId },
+      data: { email: `staff_${id}@example.com` },
+    });
+
+    expect(refusal).toMatchObject({ errorCode: 'SECOND_STEP_RESET_STAFF' });
+  });
+
+  it('is never done to somebody who was not told: it is to be confirmed again', async () => {
+    await start();
+    // The server goes down between the confirmation and the email.
+    const token = lastToken();
+    await prisma.secondStepReset.updateMany({
+      where: { signInId },
+      data: { state: 'WAITING', confirmedAt: new Date() },
+    });
+    await expect(resets.ofLink(token)).resolves.toMatchObject({
+      state: 'UNCONFIRMED',
+    });
+    // Still time to tell them: it is left alone.
+    await due.run(new Date(Date.now() + HOUR / 12));
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+
+    await due.run(new Date(Date.now() + HOUR));
+    expect(await last()).toMatchObject({
+      state: 'UNCONFIRMED',
+      confirmedAt: null,
+    });
+    await expect(resets.confirm(token, PASSWORD)).resolves.toMatchObject({
+      state: 'WAITING',
+    });
+    const { toldAt, endsAt } = await last();
+    expect((endsAt?.getTime() ?? 0) - (toldAt?.getTime() ?? 0)).toBe(72 * HOUR);
+  });
+
+  it('is not done, whatever its dates say, while it is not written that its person was told', async () => {
+    await start();
+    await prisma.secondStepReset.updateMany({
+      where: { signInId },
+      data: { state: 'WAITING', confirmedAt: over(), endsAt: new Date(0) },
+    });
+    await due.run(over());
+
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+    expect(await stateOf()).toMatchObject({ on: true });
+  });
+
+  it('waits while its email has not left, and ends when it could not be delivered', async () => {
+    await waiting();
+    sent.queuedEmailState.mockResolvedValueOnce('waiting');
+    await due.run(over());
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+
+    sent.queuedEmailState.mockResolvedValueOnce('givenUp');
+    await due.run(over());
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'NOT_TOLD',
+    });
+    expect(await stateOf()).toMatchObject({ on: true, codes: 10 });
+  });
+
+  it('is stopped by a passkey of that sign-in given in the settings, and not by that of another', async () => {
+    const passkeys = new PasskeyService(prisma, config, {} as never);
+    const proof = vi.spyOn(passkeys, 'verifyAuthentication');
+    const proves = (of: string) => {
+      proof.mockResolvedValue({
+        verified: true,
+        userId,
+        signInId: of,
+        userVerified: true,
+      });
+      return passkeys.provesSignIn({ userId, signInId: of, email }, {});
+    };
+    await waiting();
+    await expect(proves(otherSignInId)).resolves.toBe(true);
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+
+    await expect(proves(signInId)).resolves.toBe(true);
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'SECOND_STEP',
+    });
+  });
+
+  it('leaves in the outbox every email but the old ones of these resets', async () => {
+    const old = new Date(Date.now() - 8 * 24 * HOUR);
+    const row = (jobId: string | null, status: string, updatedAt = old) => ({
+      queueName: 'email-processing',
+      eventName: 'send-transactional-email',
+      payload: { to: email },
+      ...(jobId && { options: { jobId } }),
+      status,
+      updatedAt,
+    });
+    await prisma.outboxEvent.createMany({
+      data: [
+        row('second-step-reset-1-done', 'PUBLISHED'),
+        row('second-step-reset-2-notDone', 'FAILED'),
+        row('second-step-reset-3-done', 'PENDING'),
+        row('second-step-reset-4-done', 'PUBLISHED', new Date()),
+        row('password-changed-5', 'PUBLISHED'),
+        row(null, 'PUBLISHED'),
+      ],
+    });
+    // Only the outbox is cleaned here: the rest of the database is not its.
+    const only = new Proxy({} as Record<string, unknown>, {
+      get: (_, model) =>
+        model === 'outboxEvent'
+          ? prisma.outboxEvent
+          : new Proxy({}, { get: () => async () => ({ count: 0 }) }),
+    });
+    const maintenance = Object.create(
+      MaintenanceService.prototype,
+    ) as MaintenanceService;
+    Object.assign(maintenance, {
+      prisma: only,
+      logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() },
+    });
+    await maintenance.purgeExpiredRecords();
+
+    const left = await prisma.outboxEvent.findMany({
+      where: { payload: { path: ['to'], equals: email } },
+      select: { options: true },
+    });
+    expect(
+      left
+        .map(({ options }) => (options as { jobId?: string } | null)?.jobId)
+        .sort(),
+    ).toEqual([
+      'password-changed-5',
+      'second-step-reset-3-done',
+      'second-step-reset-4-done',
+      undefined,
+    ]);
   });
 });
