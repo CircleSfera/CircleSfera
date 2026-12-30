@@ -33,8 +33,8 @@ export function profileColor(key: string | null | undefined) {
 }
 
 /**
- * The brand colours of the app, replaced by the chosen one for everything
- * inside the element that gets this style. Undefined for no choice, so the
+ * The brand colours of the app and its main button, replaced by the chosen one
+ * for everything inside the element that gets this style. Undefined for no choice, so the
  * page keeps the colours of the app.
  */
 export function profileColorStyle(
@@ -54,5 +54,8 @@ export function profileColorStyle(
     '--color-brand-secondary': colour.hex,
     '--brand-blue': colour.hex,
     '--color-brand-blue': colour.hex,
+    // The main button, whose dark text reads over every colour of the list.
+    '--action-fill-from': `color-mix(in srgb, ${colour.hex} 85%, white)`,
+    '--action-fill-to': colour.hex,
   } as CSSProperties;
 }

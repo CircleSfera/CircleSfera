@@ -1,5 +1,5 @@
-// The white text of the main button is read all along its gradient: 4.5 to 1
-// at least, worked out from the colours in index.css. Runs with
+// The dark text of the main button is read all over its silver: 7 to 1 at
+// least, worked out from the colours in index.css. Runs with
 // `npm run lint`: the test suite does not read the style sheet.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,18 +19,19 @@ const luminance = (colour) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-test('white text is read all along the fill of the main button', () => {
-  const kept = css.match(
-    /var\(--brand-secondary-fill\) 0%,\s*color-mix\(in srgb, var\(--brand-primary\) (\d+)%, black\) 100%/,
-  )?.[1];
-  assert.ok(kept, 'index.css has no .brand-fill gradient');
-  const from = token('brand-secondary-fill');
-  const to = token('brand-primary').map((value) => (value * kept) / 100);
+test('the text is read all over the fill of the main button', () => {
+  assert.match(
+    css,
+    /\.action-fill \{\s*background: linear-gradient\(\s*180deg,\s*var\(--action-fill-from\) 0%,\s*var\(--action-fill-to\) 100%\s*\);\s*color: var\(--on-action\);/,
+  );
+  const from = token('action-fill-from');
+  const to = token('action-fill-to');
+  const text = luminance(token('on-action'));
   for (let step = 0; step <= 10; step++) {
     const colour = from.map(
       (value, i) => value + ((to[i] - value) * step) / 10,
     );
-    const contrast = 1.05 / (luminance(colour) + 0.05);
-    assert.ok(contrast >= 4.5, `${contrast.toFixed(2)} to 1 at ${step * 10}%`);
+    const contrast = (luminance(colour) + 0.05) / (text + 0.05);
+    assert.ok(contrast >= 7, `${contrast.toFixed(2)} to 1 at ${step * 10}%`);
   }
 });

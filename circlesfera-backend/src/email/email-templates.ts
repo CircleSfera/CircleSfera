@@ -18,6 +18,10 @@ import { EMAIL_COPY, type EmailCopy, escapeHtml, fill } from './email-copy.js';
 const BRAND = {
   primary: '#884cff',
   gradient: 'linear-gradient(90deg, #ff5757 0%, #884cff 100%)',
+  // The main button of the app: silver under dark text.
+  action: '#dedee4',
+  actionGradient: 'linear-gradient(180deg, #f4f4f6 0%, #cdcdd4 100%)',
+  onAction: '#0a0a0a',
   surfaceBase: '#030303',
   surfaceElevated: '#0a0a0a',
   surfaceRaised: '#1c1c1c',
@@ -68,8 +72,8 @@ function layout(
             <td style="padding: 8px 0 0 0;">
               <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td align="center" bgcolor="${BRAND.primary}" style="border-radius: 12px; background-color: ${BRAND.primary}; background-image: ${BRAND.gradient};">
-                    <a href="${safeButtonUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-family: ${BRAND.font}; font-size: 16px; line-height: 20px; font-weight: 600; color: ${BRAND.text}; text-decoration: none; border-radius: 12px;">${button.text}</a>
+                  <td align="center" bgcolor="${BRAND.action}" style="border-radius: 12px; background-color: ${BRAND.action}; background-image: ${BRAND.actionGradient};">
+                    <a href="${safeButtonUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-family: ${BRAND.font}; font-size: 16px; line-height: 20px; font-weight: 600; color: ${BRAND.onAction}; text-decoration: none; border-radius: 12px;">${button.text}</a>
                   </td>
                 </tr>
               </table>

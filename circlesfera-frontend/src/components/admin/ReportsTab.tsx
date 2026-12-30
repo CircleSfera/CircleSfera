@@ -591,7 +591,6 @@ export default function ReportsTab({ onToast }: Props) {
                       <Button
                         onClick={() => claimMutation.mutate(selectedReport.id)}
                         isLoading={claimMutation.isPending}
-                        className="bg-brand-primary/20 text-brand-primary-text hover:bg-brand-primary/30 border border-brand-primary/40"
                       >
                         <Hand size={16} className="mr-1 sm:mr-2 shrink-0" />
                         <span className="truncate">
@@ -674,7 +673,7 @@ export default function ReportsTab({ onToast }: Props) {
                               })
                             }
                             isLoading={penaltyMutation.isPending}
-                            className="bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500/30 border border-yellow-500/50"
+                            variant="warning"
                           >
                             <Gavel
                               size={16}

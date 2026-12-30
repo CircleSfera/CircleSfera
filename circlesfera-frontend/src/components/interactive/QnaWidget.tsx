@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
+import { buttonLook } from '../ui/buttonLook';
 import {
   STICKER_BADGE,
   STICKER_CARD,
@@ -211,7 +212,7 @@ export const QnaWidget: React.FC<{
               type="submit"
               disabled={submitting || !answerText.trim()}
               aria-label={t('interactive.qna.send')}
-              className="min-h-11 min-w-11 px-3 bg-brand-primary hover:opacity-90 text-white rounded-xl text-xs font-bold transition-opacity disabled:opacity-50 flex items-center justify-center"
+              className={buttonLook('primary', 'icon')}
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden />

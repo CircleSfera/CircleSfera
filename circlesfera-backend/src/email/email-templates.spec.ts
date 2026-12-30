@@ -179,6 +179,9 @@ describe('EmailTemplates', () => {
     expect(html).toContain('>CircleSfera</td>');
     expect(html).toContain('linear-gradient(90deg, #ff5757 0%, #884cff 100%)');
     expect(html).toContain('bgcolor="#884cff"');
+    // Its button is that of the app, with a solid colour under the gradient.
+    expect(html).toContain('bgcolor="#dedee4"');
+    expect(html).toContain('linear-gradient(180deg, #f4f4f6 0%, #cdcdd4 100%)');
     expect(html).toContain('href="https://circlesfera.com/privacy"');
   });
 

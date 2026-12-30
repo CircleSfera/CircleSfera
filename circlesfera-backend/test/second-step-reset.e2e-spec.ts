@@ -328,11 +328,11 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     >`SELECT "tokenHash" FROM second_step_resets WHERE "signInId" = ${signInId}`;
     expect(tokenHash).toBeNull();
     for (const again of [
-      resets.ofLink(token),
-      resets.confirm(token, PASSWORD),
-      resets.stopByLink(token),
+      () => resets.ofLink(token),
+      () => resets.confirm(token, PASSWORD),
+      () => resets.stopByLink(token),
     ]) {
-      await expect(again).rejects.toMatchObject({
+      await expect(again()).rejects.toMatchObject({
         errorCode: 'SECOND_STEP_RESET_LINK_INVALID',
       });
     }
