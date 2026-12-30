@@ -44,12 +44,22 @@ export function TwoFactorSettings() {
     queryClient.invalidateQueries({ queryKey: ['myProfile'] });
     queryClient.removeQueries({ queryKey: STATUS_KEY });
   };
-  const showCodes = (codes: string[]) => {
-    setNewCodes(codes);
+  // A server from before the recovery codes answers none: the person is then
+  // told to make theirs.
+  const showCodes = (codes: string[] = []) => {
+    if (codes.length > 0) setNewCodes(codes);
     queryClient.setQueryData(STATUS_KEY, {
       isTwoFactorEnabled: true,
       recoveryCodesLeft: codes.length,
     });
+  };
+
+  // Turned on elsewhere since this screen was read, or by a try whose answer
+  // was lost: it offers to turn it off or to make codes, not to set it up.
+  const showIfAlreadyOn = (error: unknown) => {
+    if (apiErrorCode(error) !== 'TWO_FACTOR_ALREADY_ON') return;
+    setQrCodeDataUrl(null);
+    showAs(true);
   };
 
   const generateMutation = useMutation({
@@ -61,9 +71,7 @@ export function TwoFactorSettings() {
       toast.error(
         apiErrorMessage(error, t, 'settings.security.2fa.generate_error'),
       );
-      // Turned on elsewhere since this screen was read: it offers to turn it
-      // off, not to set it up again.
-      if (apiErrorCode(error) === 'TWO_FACTOR_ALREADY_ON') showAs(true);
+      showIfAlreadyOn(error);
     },
   });
 
@@ -79,6 +87,7 @@ export function TwoFactorSettings() {
       toast.error(
         apiErrorMessage(error, t, 'settings.security.2fa.invalid_code'),
       );
+      showIfAlreadyOn(error);
     },
   });
 
@@ -153,11 +162,7 @@ export function TwoFactorSettings() {
                 >
                   {t('settings.security.2fa.recovery.title')}
                 </h4>
-                {status.isError ? (
-                  <p className="text-sm text-white/80">
-                    {t('settings.security.2fa.recovery.load_error')}
-                  </p>
-                ) : status.data ? (
+                {status.data ? (
                   <p
                     className={`text-sm ${status.data.recoveryCodesLeft > 0 ? 'text-white/80' : 'text-amber-400'}`}
                   >
@@ -166,6 +171,10 @@ export function TwoFactorSettings() {
                           count: status.data.recoveryCodesLeft,
                         })
                       : t('settings.security.2fa.recovery.none_left')}
+                  </p>
+                ) : status.isError ? (
+                  <p className="text-sm text-white/80">
+                    {t('settings.security.2fa.recovery.load_error')}
                   </p>
                 ) : null}
               </div>

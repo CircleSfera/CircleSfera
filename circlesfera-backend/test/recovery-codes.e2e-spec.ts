@@ -14,7 +14,9 @@ import { AuthService } from '../src/auth/auth.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
 import { takeRecoveryCodeOnce } from '../src/auth/two-factor/recovery-codes.js';
 import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
+import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
+import { FakeRedis } from '../src/common/testing/fake-redis.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -44,11 +46,13 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     sendRecoveryCodeUsedEmail: vi.fn().mockResolvedValue(undefined),
     sendRecoveryCodesMadeEmail: vi.fn().mockResolvedValue(undefined),
   };
+  const tries = new TwoFactorTries(new FakeRedis() as never);
   const twoFactor = new TwoFactorService(
     prisma,
     config,
     crypto,
     notices as never,
+    tries,
   );
   const auth = new AuthService(
     prisma,
@@ -64,6 +68,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     {} as never,
     {} as never,
     {} as never,
+    tries,
   );
 
   let userId: string;
@@ -212,6 +217,51 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     await expect(twoFactor.status(userId, signInId)).resolves.toMatchObject({
       recoveryCodesLeft: 9,
     });
+  });
+
+  it('stop working when the second step is turned on, even if they were still there', async () => {
+    const [before] = await turnOn();
+
+    // It is off with its codes left behind, and turned on again.
+    const now = await turnOn();
+
+    await expect(signIn(before)).rejects.toMatchObject(NOT_TAKEN);
+    await expect(signIn(now[0])).resolves.toHaveProperty('accessToken');
+    await expect(
+      prisma.recoveryCode.count({ where: { signInId } }),
+    ).resolves.toBe(10);
+  });
+
+  it('are handed out once when it is turned on twice at once, and stay as handed out', async () => {
+    for (let round = 0; round < 10; round++) {
+      await prisma.signIn.update({
+        where: { id: signInId },
+        data: {
+          isTwoFactorEnabled: false,
+          twoFactorSecret: crypto.encrypt(secret),
+        },
+      });
+      // Two codes, both right: the first one taken does not refuse the other.
+      const codes = [
+        await appCode(),
+        generateSync({ secret, epoch: Date.now() / 1000 + 30 }),
+      ];
+
+      const answers = await Promise.allSettled(
+        codes.map((code) =>
+          twoFactor.turnOnTwoFactorAuthentication(userId, code, signInId),
+        ),
+      );
+
+      const handed = answers.flatMap((answer) =>
+        answer.status === 'fulfilled' ? [answer.value] : [],
+      );
+      expect(handed).toHaveLength(1);
+      expect(
+        answers.find((answer) => answer.status === 'rejected')?.reason,
+      ).toMatchObject({ status: 409, errorCode: 'TWO_FACTOR_ALREADY_ON' });
+      await expect(signIn(handed[0][0])).resolves.toHaveProperty('accessToken');
+    }
   });
 
   it('stay as they were when the code of the app is not taken', async () => {

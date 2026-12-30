@@ -99,7 +99,7 @@ describe('TwoFactorSettings', () => {
     const { i18n } = renderWithProviders(<TwoFactorSettings />);
 
     expect(i18n!.t('settings.security.2fa.title')).toBe(
-      'Two-Factor Authentication (TOTP)',
+      'Two-step verification',
     );
     expect(
       screen.getByRole('heading', {
@@ -115,7 +115,7 @@ describe('TwoFactorSettings', () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText('Autenticación en dos factores (TOTP)'),
+      screen.queryByText('Verificación en dos pasos'),
     ).not.toBeInTheDocument();
   });
 
@@ -143,7 +143,7 @@ describe('TwoFactorSettings', () => {
     const { i18n } = renderWithProviders(<TwoFactorSettings />, { lng: 'es' });
 
     expect(i18n!.t('settings.security.2fa.title')).toBe(
-      'Autenticación en dos factores (TOTP)',
+      'Verificación en dos pasos',
     );
     expect(
       screen.getByRole('heading', {
@@ -182,14 +182,14 @@ describe('TwoFactorSettings', () => {
       expect(screen.getByText('fghij-23456')).toBeInTheDocument();
       // Nothing else to press meanwhile.
       expect(
-        screen.queryByRole('button', { name: 'Disable 2FA' }),
+        screen.queryByRole('button', { name: 'Turn off verification' }),
       ).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: "I've saved them" }));
 
       expect(screen.queryByText('abcde-23456')).not.toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: 'Disable 2FA' }),
+        screen.getByRole('button', { name: 'Turn off verification' }),
       ).toBeInTheDocument();
     });
 
@@ -205,7 +205,7 @@ describe('TwoFactorSettings', () => {
 
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledWith(
-          'Two-Factor Authentication enabled!',
+          'Two-step verification is on',
         ),
       );
       expect(authApi.enable2fa).toHaveBeenCalledWith({ code: '123456' });
@@ -260,6 +260,44 @@ describe('TwoFactorSettings', () => {
       });
     });
 
+    it('tells to make the codes when the server gives none, as one from before them', async () => {
+      vi.mocked(authApi.enable2fa).mockResolvedValue({
+        data: { message: 'on' },
+      } as never);
+      vi.mocked(authApi.get2faStatus).mockRejectedValue({ status: 404 });
+      setProfile.mockImplementationOnce((profile) => mockAuth(profile));
+      await showQr();
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      await waitFor(() => expect(authApi.get2faStatus).toHaveBeenCalled());
+      expect(
+        await screen.findByText(/You have no recovery codes. Make yours/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Make my codes' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: "I've saved them" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows how many codes are left when it was on already, and not the QR', async () => {
+      vi.mocked(authApi.enable2fa).mockRejectedValue({
+        status: 409,
+        data: { errorCode: 'TWO_FACTOR_ALREADY_ON' },
+      });
+      setProfile.mockImplementationOnce((profile) => mockAuth(profile));
+      await showQr();
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      expect(await screen.findByText(/You have 10 unused/)).toBeInTheDocument();
+      expect(
+        screen.queryByAltText('Authenticator QR code'),
+      ).not.toBeInTheDocument();
+    });
+
     it('says so when the QR cannot be made', async () => {
       vi.mocked(authApi.generate2fa).mockRejectedValue(new Error('down'));
       renderWithProviders(<TwoFactorSettings />);
@@ -270,7 +308,7 @@ describe('TwoFactorSettings', () => {
 
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          'Failed to generate 2FA secret',
+          "We couldn't create the QR code. Try again.",
         ),
       );
     });
@@ -295,8 +333,8 @@ describe('TwoFactorSettings', () => {
     });
 
     it.each([
-      [7, /You have 7 unused codes left/],
-      [1, /You have 1 unused code left/],
+      [7, /You have 7 unused codes left.*didn't save them, make new ones/],
+      [1, /You have 1 unused code left.*didn't save it, make new ones/],
     ])('says how many are left: %i', async (count, text) => {
       left(count);
       renderWithProviders(<TwoFactorSettings />);
@@ -372,14 +410,15 @@ describe('TwoFactorSettings', () => {
 
   describe('turning it off', () => {
     // The button that opens the form, or the one that sends it: never both.
-    const off = () => screen.getByRole('button', { name: /^Disable( 2FA)?$/ });
+    const off = () =>
+      screen.getByRole('button', { name: /^Turn off( verification)?$/ });
 
     beforeEach(() => mockAuth(on));
 
     it('asks for a current code before anything is sent', () => {
       renderWithProviders(<TwoFactorSettings />);
       expect(
-        screen.getByText('Your account is secured with 2FA.'),
+        screen.getByText('On. We also ask for a code when you sign in.'),
       ).toBeInTheDocument();
 
       fireEvent.click(off());
@@ -411,7 +450,7 @@ describe('TwoFactorSettings', () => {
 
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledWith(
-          'Two-Factor Authentication disabled',
+          'Two-step verification is off',
         ),
       );
       expect(authApi.disable2fa).toHaveBeenCalledWith({ code: '654321' });
@@ -422,7 +461,11 @@ describe('TwoFactorSettings', () => {
 
     it.each([
       ['a wrong code', wrongCode, WRONG_CODE_TEXT],
-      ['no reason given', { status: 400, data: {} }, 'Failed to disable 2FA'],
+      [
+        'no reason given',
+        { status: 400, data: {} },
+        "We couldn't turn off two-step verification. Try again.",
+      ],
     ])(
       'keeps the form and explains a refusal with %s',
       async (_, refusal, message) => {
@@ -455,7 +498,7 @@ describe('TwoFactorSettings', () => {
 
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledWith(
-          'Two-Factor Authentication disabled',
+          'Two-step verification is off',
         ),
       );
       expect(authApi.disable2fa).toHaveBeenCalledWith({

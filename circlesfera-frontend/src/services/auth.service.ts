@@ -52,9 +52,9 @@ export const authApi = {
 
   // Turning two-factor on takes a current code of the authenticator app,
   // under the name the server reads it by, and gives the recovery codes: the
-  // only time they can be read.
+  // only time they can be read. A server from before them gives none.
   enable2fa: (data: { code: string }) =>
-    apiClient.post<{ message: string; recoveryCodes: string[] }>(
+    apiClient.post<{ message: string; recoveryCodes?: string[] }>(
       '/2fa/turn-on',
       { twoFactorAuthenticationCode: data.code },
     ),

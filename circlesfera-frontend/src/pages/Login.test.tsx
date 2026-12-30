@@ -343,12 +343,12 @@ describe('Login Page Integration', () => {
         screen.getByLabelText(i18n!.t('auth.login.2fa_code')),
       ).toBeInTheDocument();
     });
-    expect(i18n!.t('auth.login.2fa_code')).toBe('Authentication Code');
+    expect(i18n!.t('auth.login.2fa_code')).toBe('Two-step verification code');
     expect(
       screen.getByText(i18n!.t('auth.login.2fa_hint')),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText('Código de autenticación'),
+      screen.queryByText('Código de la verificación en dos pasos'),
     ).not.toBeInTheDocument();
   });
 

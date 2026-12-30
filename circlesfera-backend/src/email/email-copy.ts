@@ -59,6 +59,8 @@ export interface EmailCopy {
     turnedOff: string;
     button: string;
     footer: string;
+    // Its footer when it was turned off: a new password is not enough.
+    turnedOffFooter: string;
   };
   // New recovery codes took the place of those a sign-in had.
   recoveryCodesMade: {
@@ -272,6 +274,8 @@ const en: EmailCopy = {
     button: 'Reset my password',
     footer:
       'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+    turnedOffFooter:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. With the new password, sign in and turn two-step verification on again in Settings → Security. Then write to support@circlesfera.com so we can help you secure your account.',
   },
   recoveryCodesMade: {
     subject: 'You have new CircleSfera recovery codes',
@@ -495,6 +499,8 @@ const es: EmailCopy = {
     button: 'Restablecer mi contraseña',
     footer:
       'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    turnedOffFooter:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Con la contraseña nueva, entra y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
   },
   recoveryCodesMade: {
     subject: 'Tienes códigos de recuperación nuevos en CircleSfera',

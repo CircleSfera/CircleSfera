@@ -198,6 +198,32 @@ describe('Billing benefits', () => {
   });
 });
 
+describe('the second step of a sign-in', () => {
+  const OTHER_NAMES =
+    /\b2FA\b|\bTOTP\b|two[- ]factor|dos factores|doble factor|authentication code|código de autenticación/i;
+
+  it('has one name: two-step verification', () => {
+    for (const old of [
+      'Disable 2FA',
+      'Two-Factor Authentication (TOTP)',
+      'Autenticación en dos factores',
+      'Código de autenticación',
+    ]) {
+      expect(old).toMatch(OTHER_NAMES);
+    }
+    expect(es.settings.security['2fa'].title).toBe('Verificación en dos pasos');
+    expect(en.settings.security['2fa'].title).toBe('Two-step verification');
+    // The legal texts are what people accepted: they change with a version
+    // of their own.
+    const outsideLegalTexts = (path: string) => !path.startsWith('legal.');
+    for (const texts of [es, en]) {
+      expect(matching(texts, OTHER_NAMES).filter(outsideLegalTexts)).toEqual(
+        [],
+      );
+    }
+  });
+});
+
 describe('a request sent without an account', () => {
   // A request from the support form without a session has no account
   // (helpdesk openGuestTicket): it never shows in an account's requests, so

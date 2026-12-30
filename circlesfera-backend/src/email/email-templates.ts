@@ -320,7 +320,10 @@ export const EmailTemplates = {
             ? copy.recoveryCodeUsed.turnedOff
             : fill(copy.recoveryCodeUsed.signedIn, { left: String(left) }),
         button: { text: copy.recoveryCodeUsed.button, url: resetUrl },
-        note: copy.recoveryCodeUsed.footer,
+        note:
+          left === null
+            ? copy.recoveryCodeUsed.turnedOffFooter
+            : copy.recoveryCodeUsed.footer,
       }),
     };
   },

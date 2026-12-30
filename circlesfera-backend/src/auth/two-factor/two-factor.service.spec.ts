@@ -2,11 +2,14 @@ import { BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
+import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { normalizeRecoveryCode } from './recovery-codes.js';
 import { TwoFactorService } from './two-factor.service.js';
+import { TwoFactorTries, WRONG_CODES_PER_WINDOW } from './two-factor-tries.js';
 
 vi.mock('otplib', () => ({
   generateSecret: vi.fn(() => 'GENERATED_SECRET'),
@@ -34,12 +37,14 @@ const TIME_STEP = 59_000_000;
 describe('TwoFactorService', () => {
   let service: TwoFactorService;
   let cryptoService: CryptoService;
+  let redis: FakeRedis;
 
   const mockPrismaService = {
     signIn: {
       findFirst: vi.fn(),
       // Every write of the second step names what must still be true.
       updateMany: vi.fn(),
+      count: vi.fn(),
     },
     recoveryCode: {
       count: vi.fn(),
@@ -97,7 +102,9 @@ describe('TwoFactorService', () => {
     vi.clearAllMocks();
     mockPrismaService.signIn.findFirst.mockResolvedValue(null);
     mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 1 });
+    mockPrismaService.signIn.count.mockResolvedValue(0);
     mockPrismaService.recoveryCode.updateMany.mockResolvedValue({ count: 1 });
+    redis = new FakeRedis();
     for (const write of [
       mockPrismaService.recoveryCode.deleteMany,
       mockPrismaService.recoveryCode.createMany,
@@ -113,6 +120,8 @@ describe('TwoFactorService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TwoFactorService,
+        TwoFactorTries,
+        { provide: REDIS_CLIENT, useValue: redis },
         CryptoService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: ConfigService, useValue: mockConfigService },
@@ -207,6 +216,8 @@ describe('TwoFactorService', () => {
       (signInId?: string) =>
         service.turnOnTwoFactorAuthentication('user-1', '123456', signInId),
       { isTwoFactorEnabled: true },
+      false,
+      { isTwoFactorEnabled: false },
     ],
     [
       'turning it off',
@@ -217,16 +228,24 @@ describe('TwoFactorService', () => {
           signInId,
         ),
       { isTwoFactorEnabled: false, twoFactorSecret: null },
+      true,
+      {},
     ],
     [
       'making new recovery codes',
       (signInId?: string) =>
         service.makeRecoveryCodes('user-1', '123456', signInId),
       {},
+      true,
+      {},
     ],
-  ])('%s', (_, turn, change) => {
+  ])('%s', (_, turn, change, isOn, onlyWhile) => {
     it('checks the code against the decrypted secret of the first sign-in of the account', async () => {
-      signInHolds(cryptoService.encrypt('SECRET_OF_THE_SIGN_IN'));
+      signInHolds(
+        cryptoService.encrypt('SECRET_OF_THE_SIGN_IN'),
+        'sign-in-1',
+        isOn,
+      );
       codeIs(true);
 
       await turn();
@@ -256,7 +275,7 @@ describe('TwoFactorService', () => {
 
     it('takes the code and makes the change in one write, only while the secret is the one it was checked with', async () => {
       const stored = cryptoService.encrypt('SECRET_OF_ITS_OWN');
-      signInHolds(stored, 'sign-in-own');
+      signInHolds(stored, 'sign-in-own', isOn);
       codeIs(true);
 
       await turn('sign-in-own');
@@ -270,6 +289,7 @@ describe('TwoFactorService', () => {
         [
           {
             where: {
+              ...onlyWhile,
               id: 'sign-in-own',
               twoFactorSecret: stored,
               OR: [
@@ -289,7 +309,7 @@ describe('TwoFactorService', () => {
     });
 
     it('refuses a right code that was used already, or whose secret changed meanwhile', async () => {
-      signInHolds(cryptoService.encrypt('GENERATED_SECRET'));
+      signInHolds(cryptoService.encrypt('GENERATED_SECRET'), 'sign-in-1', isOn);
       codeIs(true);
       // The write matched nothing.
       mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 0 });
@@ -303,7 +323,7 @@ describe('TwoFactorService', () => {
     });
 
     it('says a wrong code is not right, and writes nothing', async () => {
-      signInHolds(cryptoService.encrypt('GENERATED_SECRET'));
+      signInHolds(cryptoService.encrypt('GENERATED_SECRET'), 'sign-in-1', isOn);
       codeIs(false);
 
       await expect(turn()).rejects.toMatchObject(wrongCode);
@@ -311,15 +331,59 @@ describe('TwoFactorService', () => {
       expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
     });
 
+    it('checks no code, right or not, once too many were wrong', async () => {
+      signInHolds(cryptoService.encrypt('GENERATED_SECRET'), 'sign-in-1', isOn);
+      codeIs(false);
+      for (let i = 0; i < WRONG_CODES_PER_WINDOW; i++) {
+        await expect(turn()).rejects.toMatchObject(wrongCode);
+      }
+      codeIs(true);
+      vi.mocked(verifySync).mockClear();
+
+      await expect(turn()).rejects.toMatchObject({ status: 429 });
+      expect(verifySync).not.toHaveBeenCalled();
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['no sign-in', () => undefined],
-      ['no secret', () => signInHolds(null)],
+      ['no secret', () => signInHolds(null, 'sign-in-1', isOn)],
     ])('takes no code with %s', async (_case, given) => {
       given();
 
       await expect(turn()).rejects.toMatchObject(wrongCode);
       expect(verifySync).not.toHaveBeenCalled();
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('turning it on while it is on', () => {
+    const alreadyOn = { status: 409, errorCode: 'TWO_FACTOR_ALREADY_ON' };
+    const turnOn = () =>
+      service.turnOnTwoFactorAuthentication('user-1', '123456');
+
+    it('hands out no codes and checks none', async () => {
+      signInHolds(cryptoService.encrypt('SECRET'));
+      codeIs(true);
+
+      await expect(turnOn()).rejects.toMatchObject(alreadyOn);
+      expect(verifySync).not.toHaveBeenCalled();
+      expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('says the same when another request turned it on meanwhile', async () => {
+      signInHolds(cryptoService.encrypt('SECRET'), 'sign-in-1', false);
+      codeIs(true);
+      // The write found it on.
+      mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.signIn.count.mockResolvedValue(1);
+
+      await expect(turnOn()).rejects.toMatchObject(alreadyOn);
+      expect(mockPrismaService.signIn.count).toHaveBeenCalledWith({
+        where: { id: 'sign-in-1', isTwoFactorEnabled: true },
+      });
+      expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.recoveryCode.createMany).not.toHaveBeenCalled();
     });
   });
 
@@ -394,10 +458,8 @@ describe('TwoFactorService', () => {
       ).not.toHaveBeenCalled();
 
       signInHolds(cryptoService.encrypt('SECRET'));
-      await service.turnOnTwoFactorAuthentication('user-1', '123456');
       await service.makeRecoveryCodes('user-1', '123456');
       expect(mockEmailService.sendRecoveryCodesMadeEmail.mock.calls).toEqual([
-        ['own@example.com', 'en'],
         ['own@example.com', 'en'],
       ]);
     });
@@ -492,6 +554,23 @@ describe('TwoFactorService', () => {
       expect(mockEmailService.sendRecoveryCodeUsedEmail).not.toHaveBeenCalled();
     });
 
+    it('checks none once too many codes were wrong, of either kind', async () => {
+      signInHolds(cryptoService.encrypt('SECRET'));
+      codeIs(false);
+      mockPrismaService.recoveryCode.updateMany.mockResolvedValue({ count: 0 });
+      for (let i = 0; i < WRONG_CODES_PER_WINDOW; i++) {
+        await expect(
+          i % 2
+            ? off('abcde-fghij')
+            : service.makeRecoveryCodes('user-1', '123456'),
+        ).rejects.toMatchObject(wrongCode);
+      }
+      mockPrismaService.recoveryCode.updateMany.mockClear();
+
+      await expect(off('abcde-fghij')).rejects.toMatchObject({ status: 429 });
+      expect(mockPrismaService.recoveryCode.updateMany).not.toHaveBeenCalled();
+    });
+
     it('needs one code or the other, and a sign-in', async () => {
       await expect(off('abcde-fghij')).rejects.toMatchObject(wrongCode);
       signInHolds(cryptoService.encrypt('SECRET'));
@@ -543,6 +622,7 @@ describe('TwoFactorService', () => {
     });
 
     it('is encrypted by the write that turns the second step on', async () => {
+      signInHolds('LEGACY_PLAINTEXT_SECRET', 'sign-in-1', false);
       await service.turnOnTwoFactorAuthentication('user-1', '123456');
 
       expect(verifySync).toHaveBeenCalledWith(

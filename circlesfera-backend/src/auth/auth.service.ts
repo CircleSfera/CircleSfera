@@ -81,6 +81,7 @@ import {
   takeRecoveryCodeOnce,
 } from './two-factor/recovery-codes.js';
 import { takeTotpCodeOnce } from './two-factor/totp-once.js';
+import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
 // Service responsible for authentication, registration, and session management.
 // Handles password hashing (Argon2), JWT token generation/rotation, email verification,
@@ -163,6 +164,7 @@ export class AuthService {
     @Inject(PasswordChangeLimit)
     private readonly passwordChangeLimit: PasswordChangeLimit,
     @Inject(WaitlistService) private readonly waitlist: WaitlistService,
+    @Inject(TwoFactorTries) private readonly twoFactorTries: TwoFactorTries,
   ) {}
 
   // Whether an account can be created now. While it cannot, the app offers
@@ -722,20 +724,25 @@ export class AuthService {
     );
 
     if (user.isTwoFactorEnabled) {
-      if (dto.twoFactorCode) {
-        await this.takeTwoFactorCode(
-          signIn.id,
-          user.twoFactorSecret,
-          dto.twoFactorCode,
+      const { twoFactorCode, recoveryCode } = dto;
+      if (twoFactorCode) {
+        await this.twoFactorTries.run(signIn.id, () =>
+          this.takeTwoFactorCode(
+            signIn.id,
+            user.twoFactorSecret,
+            twoFactorCode,
+          ),
         );
-      } else if (dto.recoveryCode) {
-        await this.takeRecoveryCode(
-          {
-            id: signIn.id,
-            email: signIn.email,
-            locale: toSupportedLocale(user.locale),
-          },
-          dto.recoveryCode,
+      } else if (recoveryCode) {
+        await this.twoFactorTries.run(signIn.id, () =>
+          this.takeRecoveryCode(
+            {
+              id: signIn.id,
+              email: signIn.email,
+              locale: toSupportedLocale(user.locale),
+            },
+            recoveryCode,
+          ),
         );
       } else {
         throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows

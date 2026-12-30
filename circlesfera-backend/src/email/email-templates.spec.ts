@@ -76,6 +76,11 @@ describe('EmailTemplates', () => {
     expect(enMails.turnedOff.html).toContain(
       'Two-step verification was just turned off',
     );
+    // A new password alone would leave the account without it.
+    expect(enMails.turnedOff.html).toContain(
+      'With the new password, sign in and turn two-step verification on again',
+    );
+    expect(enMails.signedIn.html).not.toContain('With the new password');
     expect(enMails.made.subject).toBe(
       'You have new CircleSfera recovery codes',
     );
@@ -85,6 +90,9 @@ describe('EmailTemplates', () => {
     expect(esMails.signedIn.html).toContain('Códigos que te quedan: 0.');
     expect(esMails.turnedOff.html).toContain(
       'Se acaba de desactivar la verificación en dos pasos',
+    );
+    expect(esMails.turnedOff.html).toContain(
+      'Con la contraseña nueva, entra y vuelve a activar la verificación en dos pasos',
     );
     expect(esMails.made.subject).toBe(
       'Tienes códigos de recuperación nuevos en CircleSfera',

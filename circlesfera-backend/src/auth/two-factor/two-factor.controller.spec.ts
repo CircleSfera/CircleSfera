@@ -233,8 +233,8 @@ describe('TwoFactorController', () => {
     }
   });
 
-  it('allows as many codes a minute as signing in, to turn it off or to make new ones', () => {
-    for (const route of ['turnOff', 'makeRecoveryCodes'] as const) {
+  it('allows as many codes a minute as signing in, to turn it on or off or to make new ones', () => {
+    for (const route of ['turnOn', 'turnOff', 'makeRecoveryCodes'] as const) {
       const method = TwoFactorController.prototype[route];
       expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(
         codeTriesPerMinute(),

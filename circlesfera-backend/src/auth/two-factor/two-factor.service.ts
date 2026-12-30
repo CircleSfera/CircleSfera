@@ -24,6 +24,7 @@ import {
   takeRecoveryCodeOnce,
 } from './recovery-codes.js';
 import { takeTotpCodeOnce } from './totp-once.js';
+import { TwoFactorTries } from './two-factor-tries.js';
 
 // What a sign-in without its second step holds.
 const SWITCHED_OFF = { isTwoFactorEnabled: false, twoFactorSecret: null };
@@ -45,6 +46,7 @@ export class TwoFactorService {
     @Inject(ConfigService) private readonly configService: ConfigService,
     @Inject(CryptoService) private readonly cryptoService: CryptoService,
     @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(TwoFactorTries) private readonly tries: TwoFactorTries,
   ) {}
 
   // The sign-in of the session: the one it names, or the first of the
@@ -106,12 +108,7 @@ export class TwoFactorService {
         twoFactorLastTimeStep: null,
       },
     });
-    if (kept.count === 0) {
-      throw AppException.Conflict(
-        ErrorCode.TWO_FACTOR_ALREADY_ON,
-        'Two-factor authentication is already on',
-      );
-    }
+    if (kept.count === 0) throw this.alreadyOn();
 
     return { secret, otpauthUrl };
   }
@@ -122,15 +119,16 @@ export class TwoFactorService {
 
   // Turns the second step on with a code of the app, and returns the recovery
   // codes made with it: on without them, a lost phone would close the account.
-  // Turned on already, a new code of the app gives a new set, for whoever did
-  // not get the answer the first time.
+  // Any left from another time go with it. Only while it is off, which the
+  // write itself checks too: codes are replaced in one place only, below.
   public async turnOnTwoFactorAuthentication(
     userId: string,
     code: string,
     signInId?: string,
   ): Promise<string[]> {
     const signIn = await this.signInOf({ id: userId, signInId });
-    const codes = await this.withAppCode(
+    if (signIn?.isTwoFactorEnabled) throw this.alreadyOn();
+    return this.withAppCode(
       signIn,
       code,
       (secret, storedSecret) => ({
@@ -141,9 +139,8 @@ export class TwoFactorService {
         }),
       }),
       (tx, id) => replaceRecoveryCodes(tx, this.cryptoService, id),
+      { onlyWhileOff: true },
     );
-    if (signIn?.isTwoFactorEnabled) await this.tellCodesWereMade(signIn);
-    return codes;
   }
 
   // Makes new recovery codes, given a code of the app: those the sign-in had,
@@ -188,27 +185,29 @@ export class TwoFactorService {
 
     const { recoveryCode } = given;
     if (!signIn || !recoveryCode) throw this.codeInvalid();
-    await this.prisma.$transaction(async (tx) => {
-      // The sign-in is written before its codes, as everywhere else both
-      // are: two of these at once wait for each other, and never cross. A
-      // code that is not taken undoes it.
-      const { count } = await tx.signIn.updateMany({
-        where: { id: signIn.id, isTwoFactorEnabled: true },
-        data: SWITCHED_OFF,
-      });
-      if (
-        count === 0 ||
-        !(await takeRecoveryCodeOnce(
-          tx,
-          this.cryptoService,
-          signIn.id,
-          recoveryCode,
-        ))
-      ) {
-        throw this.codeInvalid();
-      }
-      await tx.recoveryCode.deleteMany({ where: { signInId: signIn.id } });
-    });
+    await this.tries.run(signIn.id, () =>
+      this.prisma.$transaction(async (tx) => {
+        // The sign-in is written before its codes, as everywhere else both
+        // are: two of these at once wait for each other, and never cross. A
+        // code that is not taken undoes it.
+        const { count } = await tx.signIn.updateMany({
+          where: { id: signIn.id, isTwoFactorEnabled: true },
+          data: SWITCHED_OFF,
+        });
+        if (
+          count === 0 ||
+          !(await takeRecoveryCodeOnce(
+            tx,
+            this.cryptoService,
+            signIn.id,
+            recoveryCode,
+          ))
+        ) {
+          throw this.codeInvalid();
+        }
+        await tx.recoveryCode.deleteMany({ where: { signInId: signIn.id } });
+      }),
+    );
     await this.tell(signIn, (email, locale) =>
       this.emailService.sendRecoveryCodeUsedEmail(email, locale, null),
     );
@@ -217,7 +216,8 @@ export class TwoFactorService {
   // Takes a code of the app against the secret of the sign-in, once, and does
   // what it confirms in the same transaction: `change`, in the write that
   // takes it, only while the sign-in still holds that secret; then `after`.
-  // No sign-in, no secret or a code that is not taken changes nothing.
+  // No sign-in, no secret or a code that is not taken changes nothing, nor,
+  // with `onlyWhileOff`, a second step another request turned on meanwhile.
   private async withAppCode<T>(
     signIn: SignInOfSession | null,
     code: string,
@@ -226,22 +226,38 @@ export class TwoFactorService {
       storedSecret: string,
     ) => Prisma.SignInUpdateManyMutationInput,
     after: (tx: Prisma.TransactionClient, signInId: string) => Promise<T>,
+    { onlyWhileOff = false } = {},
   ): Promise<T> {
     const storedSecret = signIn?.twoFactorSecret;
     if (!signIn || !storedSecret) throw this.codeInvalid();
     const secret = this.cryptoService.decrypt(storedSecret);
-    return this.prisma.$transaction(async (tx) => {
-      const taken = await takeTotpCodeOnce(
-        tx,
-        signIn.id,
-        code,
-        secret,
-        storedSecret,
-        change(secret, storedSecret),
-      );
-      if (!taken) throw this.codeInvalid();
-      return after(tx, signIn.id);
-    });
+    return this.tries.run(signIn.id, () =>
+      this.prisma.$transaction(async (tx) => {
+        const taken = await takeTotpCodeOnce(
+          tx,
+          signIn.id,
+          code,
+          secret,
+          storedSecret,
+          change(secret, storedSecret),
+          onlyWhileOff ? { isTwoFactorEnabled: false } : undefined,
+        );
+        if (taken) return after(tx, signIn.id);
+        const isOnNow =
+          onlyWhileOff &&
+          (await tx.signIn.count({
+            where: { id: signIn.id, isTwoFactorEnabled: true },
+          })) > 0;
+        throw isOnNow ? this.alreadyOn() : this.codeInvalid();
+      }),
+    );
+  }
+
+  private alreadyOn() {
+    return AppException.Conflict(
+      ErrorCode.TWO_FACTOR_ALREADY_ON,
+      'Two-factor authentication is already on',
+    );
   }
 
   private codeInvalid() {

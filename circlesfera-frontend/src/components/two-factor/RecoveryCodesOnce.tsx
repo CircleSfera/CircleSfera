@@ -1,12 +1,18 @@
+import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
+import { stepOffBackGuard, useBackGuard } from '../../hooks/useBackGuard';
+import { useLeaveGuard, useUnloadGuard } from '../../hooks/useLeaveGuard';
 import { isNativeApp } from '../../services/mediaGrants';
+import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 
 /**
  * The recovery codes just made, the only time they can be read: the person
  * copies them or, on the web, keeps them in a file, and says so to go on.
+ * Leaving in any other way, by a link, back or closing the page, asks first.
  */
 export function RecoveryCodesOnce({
   codes,
@@ -16,6 +22,14 @@ export function RecoveryCodesOnce({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  // The way out the person took, while the question about it is open.
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+
+  useLeaveGuard(true, (go) => setLeave(() => go));
+  useUnloadGuard(true);
+  // Back again while the question is open closes the question.
+  useBackGuard(() => setLeave(leave ? null : () => () => navigate(-1)));
 
   const copy = async () => {
     try {
@@ -87,6 +101,18 @@ export function RecoveryCodesOnce({
       >
         {t('settings.security.2fa.recovery.saved')}
       </Button>
+      <ConfirmModal
+        isOpen={leave !== null}
+        onClose={() => setLeave(null)}
+        onConfirm={() => {
+          setLeave(null);
+          if (leave) void stepOffBackGuard().then(leave);
+        }}
+        title={t('settings.security.2fa.recovery.leave_title')}
+        message={t('settings.security.2fa.recovery.leave_text')}
+        confirmText={t('settings.security.2fa.recovery.leave')}
+        cancelText={t('settings.security.2fa.recovery.stay')}
+      />
     </section>
   );
 }

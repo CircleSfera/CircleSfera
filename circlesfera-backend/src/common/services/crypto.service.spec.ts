@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -104,6 +105,9 @@ describe('CryptoService', () => {
       const legacySecret = 'legacy-secret-key-32-chars-long!!';
       const currentSecret = 'test-32-character-secret-key!!!!';
       const legacyKey = CryptoService.deriveKey(legacySecret);
+      const warned = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       const ciphertext = CryptoService.encryptWithKey(
         'legacy message',
         legacyKey,
@@ -127,6 +131,12 @@ describe('CryptoService', () => {
 
       const withLegacy = module.get<CryptoService>(CryptoService);
       expect(withLegacy.decrypt(ciphertext)).toBe('legacy message');
+
+      // What still depends on that key is said before anyone removes it.
+      const said = warned.mock.calls.flat().join(' ');
+      expect(said).toContain('the secrets of authenticator apps');
+      expect(said).toContain('Recovery codes made before the change');
+      warned.mockRestore();
     });
   });
 });

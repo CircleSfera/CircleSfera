@@ -27,7 +27,8 @@ interface AuthRequest {
 }
 
 // How many codes one address may try a minute, with an open session, to turn
-// the second step off or to make new recovery codes: as many as signing in.
+// the second step on or off or to make new recovery codes: as many as signing
+// in.
 export function codeTriesPerMinute(
   env: NodeJS.ProcessEnv = process.env,
 ): number {
@@ -66,6 +67,7 @@ export class TwoFactorController {
   @Post('turn-on')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
+  @Throttle({ short: { limit: codeTriesPerMinute(), ttl: 60_000 } })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Turn on 2FA' })
   @ApiResponse({ status: HttpStatus.OK })

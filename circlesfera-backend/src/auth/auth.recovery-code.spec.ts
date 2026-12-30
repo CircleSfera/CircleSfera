@@ -1,8 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
+import { FakeRedis } from '../common/testing/fake-redis.js';
 import { AuthService } from './auth.service.js';
 import { hashPassword } from './password.util.js';
+import {
+  TwoFactorTries,
+  WRONG_CODES_PER_WINDOW,
+} from './two-factor/two-factor-tries.js';
 
 vi.mock('otplib', () => ({ verifySync: vi.fn(() => ({ valid: false })) }));
 
@@ -80,6 +85,37 @@ describe('AuthService.login with a recovery code', () => {
       {} as never,
       {} as never,
       {} as never,
+      new TwoFactorTries(new FakeRedis() as never),
+    );
+  });
+
+  it('checks no more codes after ten wrong ones, of either kind, right or not', async () => {
+    prisma.recoveryCode.updateMany.mockResolvedValue({ count: 0 });
+    for (let i = 0; i < WRONG_CODES_PER_WINDOW; i++) {
+      await expect(
+        login(
+          i % 2 ? { recoveryCode: 'abcde-23456' } : { twoFactorCode: '123456' },
+        ),
+      ).rejects.toMatchObject(wrongCode);
+    }
+    prisma.recoveryCode.updateMany.mockClear().mockResolvedValue({ count: 1 });
+
+    await expect(login({ recoveryCode: 'abcde-23456' })).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(prisma.recoveryCode.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('counts none for whoever does not have the password, nor for asking for the code', async () => {
+    for (let i = 0; i <= WRONG_CODES_PER_WINDOW; i++) {
+      await expect(
+        login({ password: 'AnotherPassword1!', recoveryCode: 'abcde-23456' }),
+      ).rejects.toMatchObject({ errorCode: 'SIGN_IN_REFUSED' });
+      await expect(login()).rejects.toThrow('2FA_REQUIRED');
+    }
+
+    await expect(login({ recoveryCode: 'abcde-23456' })).resolves.toMatchObject(
+      { accessToken: 'a-token' },
     );
   });
 
