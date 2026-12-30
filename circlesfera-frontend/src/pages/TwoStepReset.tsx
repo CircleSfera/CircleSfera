@@ -1,7 +1,7 @@
 import { SECOND_STEP_RESET_AFTER_PASSWORD_DAYS } from '@circlesfera/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle, Clock, Loader2, ShieldOff, XCircle } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui';
@@ -85,14 +85,21 @@ function Said({
  * Opening it does neither: mail readers open links on their own.
  */
 export default function TwoStepReset() {
-  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
+  // Another link opened on this same page starts from nothing: what was typed,
+  // confirmed or stopped was of the one before.
+  return <ResetOfLink key={token} token={token} />;
+}
+
+function ResetOfLink({ token }: { token: string }) {
+  const { t, i18n } = useTranslation();
+  const own = useId();
   const [password, setPassword] = useState('');
 
   const link = useQuery({
-    // Without the token: a key may be read or kept by others.
-    queryKey: ['twoStepResetLink'],
+    // Its own, without the token: a key may be read or kept by others.
+    queryKey: ['twoStepResetLink', own],
     queryFn: async () => (await authApi.openTwoStepResetLink(token)).data,
     enabled: token !== '',
     retry: false,

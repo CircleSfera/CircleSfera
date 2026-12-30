@@ -23,8 +23,8 @@ import {
   whyNoReset,
 } from './second-step-reset-rules.js';
 
-// How many open ones a run looks at. Staff start each by hand and it lasts a
-// few days, so they are never near as many.
+// How many a run looks at. Those with nothing to do yet are not read, so they
+// never keep the others from being looked at.
 export const OPEN_RESETS_PER_RUN = 1000;
 
 // How long a confirmation may take to have its email on its way. After that,
@@ -96,10 +96,18 @@ export class SecondStepResetDueService {
         where: {
           OR: [
             { state: 'UNCONFIRMED' },
-            { state: 'WAITING', toldAt: { not: null } },
+            {
+              state: 'WAITING',
+              toldAt: { not: null },
+              OR: [{ emailLeftAt: null }, { endsAt: { lte: now } }],
+            },
           ],
         },
-        orderBy: { createdAt: 'asc' },
+        // Those nobody has confirmed go last: nothing of theirs is urgent.
+        orderBy: [
+          { confirmedAt: { sort: 'asc', nulls: 'last' } },
+          { createdAt: 'asc' },
+        ],
         take: OPEN_RESETS_PER_RUN,
         select: OPEN_SELECT,
       });
