@@ -907,6 +907,35 @@ describe('Login Page Integration', () => {
           i18n!.t('settings.security.2fa.recovery.invalid'),
         );
         expect(box).toHaveValue('abcde-23456');
+        expect(box).toBeInvalid();
+        expect(box).toHaveAccessibleDescription(
+          `${i18n!.t('settings.security.2fa.recovery.invalid')} ${i18n!.t('auth.login.recovery_hint')}`,
+        );
+
+        fireEvent.change(box, { target: { value: 'abcde-23457' } });
+
+        expect(box).toHaveValue('abcde-23457');
+        expect(box).toBeValid();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+
+      it('goes on saying there were too many while another is written', async () => {
+        const { i18n } = renderWithProviders(<Login />);
+        const box = await reachRecovery(i18n!);
+        vi.mocked(authApi.login).mockRejectedValueOnce({
+          response: {
+            status: 429,
+            data: { errorCode: 'TWO_FACTOR_TRIES_SPENT' },
+          },
+        });
+        fireEvent.change(box, { target: { value: 'abcde-23456' } });
+        press(i18n!, 'auth.login.sign_in');
+        const text = i18n!.t('errors.codes.TWO_FACTOR_TRIES_SPENT');
+        expect(await screen.findByRole('alert')).toHaveTextContent(text);
+
+        fireEvent.change(box, { target: { value: 'abcde-23457' } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent(text);
       });
 
       it('goes back to the code of the app, with nothing left of the other', async () => {
@@ -1066,6 +1095,7 @@ describe('Login Page Integration', () => {
       for (const value of ['a mistake', `  a mistake${' '.repeat(10)}`]) {
         fireEvent.change(reason, { target: { value } });
         expect(reason).toHaveAccessibleDescription(why);
+        expect(reason).toBeInvalid();
         expect(submit).toBeDisabled();
       }
 

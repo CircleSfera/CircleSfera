@@ -2,6 +2,7 @@ import { ErrorCode } from '@circlesfera/shared';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
+import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { countTry } from '../count-try.js';
 
@@ -9,6 +10,8 @@ import { countTry } from '../count-try.js';
 export const WRONG_CODES_PER_WINDOW = 10;
 /** How long the window lasts, from the first of them. */
 export const WRONG_CODES_WINDOW_SECONDS = 15 * 60;
+/** How long Redis is waited for: one that does not answer is as one down. */
+export const TRIES_ANSWER_LIMIT_MS = 1000;
 
 /**
  * The codes one sign-in gives for its second step, of the app or of recovery,
@@ -37,7 +40,9 @@ export class TwoFactorTries {
     const key = `two-factor:tries:${signInId}`;
     let tries = 0;
     try {
-      tries = await countTry(this.redis, key, WRONG_CODES_WINDOW_SECONDS);
+      tries = await withTimeout(TRIES_ANSWER_LIMIT_MS, 'no answer', () =>
+        countTry(this.redis, key, WRONG_CODES_WINDOW_SECONDS),
+      );
     } catch (error: unknown) {
       this.warn('not counted', signInId, error);
     }
@@ -51,9 +56,9 @@ export class TwoFactorTries {
     const taken = await check();
 
     // Left there, they only wait for their window to end.
-    await this.redis
-      .del(key)
-      .catch((error: unknown) => this.warn('not cleared', signInId, error));
+    await withTimeout(TRIES_ANSWER_LIMIT_MS, 'no answer', () =>
+      this.redis.del(key),
+    ).catch((error: unknown) => this.warn('not cleared', signInId, error));
     return taken;
   }
 

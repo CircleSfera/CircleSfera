@@ -531,6 +531,7 @@
           "make_instructions": "Enter a code from your authenticator app. Any recovery codes you have will stop working.",
           "make_submit": "Make codes",
           "make_error": "We couldn't make the codes. Try again.",
+          "wait": "Wait a moment: we're making your codes.",
           "save_title": "Save your recovery codes",
           "save_text": "If you lose your phone, you can sign in with one of these codes. Each one works once. Keep them somewhere other than your phone: we won't show them again.",
           "copy": "Copy",

@@ -531,6 +531,7 @@
           "make_instructions": "Escribe un código de tu app autenticadora. Los códigos de recuperación que tengas dejarán de servir.",
           "make_submit": "Crear códigos",
           "make_error": "No hemos podido crear los códigos. Inténtalo de nuevo.",
+          "wait": "Espera un momento: estamos creando tus códigos.",
           "save_title": "Guarda tus códigos de recuperación",
           "save_text": "Si pierdes el teléfono, podrás entrar con uno de estos códigos. Cada uno sirve una vez. Guárdalos fuera del teléfono: no volveremos a mostrarlos.",
           "copy": "Copiar",
