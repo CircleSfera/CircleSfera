@@ -180,25 +180,26 @@ export const PasskeySettings: React.FC = () => {
   };
 
   const onPasskey = () => {
-    if (!change || change === 'add') return;
-    void remove(
-      change,
-      async () => {
-        const options = await passkeyApi.getStepUpOptions();
-        const assertion = await startAuthentication({
-          optionsJSON: options.data,
-        });
-        return {
-          passkeyAssertion: assertion as unknown as Record<string, unknown>,
-        };
-      },
-      (err) =>
-        t(
-          apiErrorCode(err) === 'SESSION_NOT_KNOWN'
-            ? 'errors.codes.SESSION_NOT_KNOWN'
-            : 'settings.passkey_settings.remove_error',
-        ),
-    );
+    // Only a removal is confirmed so: adding one takes the password.
+    if (change && change !== 'add')
+      void remove(
+        change,
+        async () => {
+          const options = await passkeyApi.getStepUpOptions();
+          const assertion = await startAuthentication({
+            optionsJSON: options.data,
+          });
+          return {
+            passkeyAssertion: assertion as unknown as Record<string, unknown>,
+          };
+        },
+        (err) =>
+          t(
+            apiErrorCode(err) === 'SESSION_NOT_KNOWN'
+              ? 'errors.codes.SESSION_NOT_KNOWN'
+              : 'settings.passkey_settings.remove_error',
+          ),
+      );
   };
 
   return (

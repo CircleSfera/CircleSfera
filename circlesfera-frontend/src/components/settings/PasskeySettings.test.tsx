@@ -339,6 +339,24 @@ describe('PasskeySettings', () => {
     },
   );
 
+  it('says to sign in again when the session was closed, also with a passkey', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      Object.assign(new Error('refused'), {
+        status: 409,
+        data: { errorCode: 'SESSION_NOT_KNOWN' },
+      }),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t('errors.codes.SESSION_NOT_KNOWN'),
+    );
+  });
+
   it('stays open while the answer is on its way, so a refusal is seen', async () => {
     vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
     let refuse: (error: Error) => void = () => undefined;
