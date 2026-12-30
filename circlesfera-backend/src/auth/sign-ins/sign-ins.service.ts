@@ -10,7 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
-import type { SignInSession } from '../open-session.js';
+import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { hashPassword } from '../password.util.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { type SignInProof, SignInProofs } from './sign-in-proofs.js';
@@ -111,6 +111,7 @@ export class SignInsService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        await lockOpenSession(tx, session);
         const created = await tx.signIn.create({
           data: {
             userId: session.userId,
@@ -188,6 +189,7 @@ export class SignInsService {
 
     const left = profile.signInId;
     await this.prisma.$transaction(async (tx) => {
+      await lockOpenSession(tx, session);
       await tx.profile.update({
         where: { id: profile.id },
         data: { signInId: target.id },

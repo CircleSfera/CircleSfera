@@ -12,6 +12,9 @@ describe('SignInsService', () => {
   const tx = {
     signIn: { create: vi.fn(), deleteMany: vi.fn() },
     profile: { update: vi.fn() },
+    // The sign-in of the session is locked, and its live tokens counted.
+    $queryRaw: vi.fn(),
+    refreshToken: { count: vi.fn() },
   };
   // Who holds an email, asked in any case (emailEquals): a sign-in, an
   // account, or nobody.
@@ -45,7 +48,7 @@ describe('SignInsService', () => {
   );
   const formerSignIn = { id: 's-shared', email: 'main@example.com' };
 
-  const session = { userId: 'u-1', signInId: 's-shared' };
+  const session = { userId: 'u-1', signInId: 's-shared', sessionId: 'open' };
   const PASSWORD = 'Current-Password-1';
   let sessionSignIn: { id: string; email: string; password: string };
   const proof = { currentPassword: PASSWORD };
@@ -63,6 +66,7 @@ describe('SignInsService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    tx.refreshToken.count.mockResolvedValue(1);
     counters.clear();
     sessionSignIn = {
       id: 's-shared',
@@ -180,7 +184,21 @@ describe('SignInsService', () => {
     );
   });
 
+  // What a change is refused with when a new password closed the session
+  // after the proof was taken; nothing is written.
+  const refusedOnceClosed = async (change: () => Promise<unknown>) => {
+    tx.refreshToken.count.mockResolvedValue(0);
+
+    expect(await codeOf(change())).toBe(`409 ${ErrorCode.SESSION_NOT_KNOWN}`);
+    expect(tx.$queryRaw.mock.calls[0][1]).toBe('s-shared');
+    expect(tx.signIn.create).not.toHaveBeenCalled();
+    expect(tx.profile.update).not.toHaveBeenCalled();
+  };
+
   describe('giving a Profile its own sign-in', () => {
+    it('changes nothing when the session was closed meanwhile', () =>
+      refusedOnceClosed(() => service.giveOwn(session, own, proof)));
+
     it('creates the sign-in in the account, points the Profile to it and sends the verification to the new address', async () => {
       await service.giveOwn(session, own, proof);
 
@@ -371,6 +389,9 @@ describe('SignInsService', () => {
         signIn: { id: 's-own', email: 'shop@example.com' },
       });
     });
+
+    it('changes nothing when the session was closed meanwhile', () =>
+      refusedOnceClosed(() => service.share(session, back, proof)));
 
     it('tells the address the Profile signed in with, once it is done', async () => {
       await service.share(session, back, proof);

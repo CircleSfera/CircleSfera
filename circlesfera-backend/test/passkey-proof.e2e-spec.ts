@@ -217,8 +217,8 @@ describe('Proof to change passkeys (e2e)', () => {
 
     await reset('Second-Password-7');
     await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
-    // The session closed goes on for a few minutes with the access it had:
-    // the passkey it had begun to add is not stored, nor a proof taken.
+    // The passkey it had begun to add is not stored, and the session closed,
+    // which goes on for a few minutes with the access it had, proves nothing.
     await send('post', 'passkey/register-verify')
       .send({
         registrationResponse: softwarePasskey().register(
@@ -226,14 +226,24 @@ describe('Proof to change passkeys (e2e)', () => {
           rp,
         ),
       })
-      .expect(409);
+      .expect(400);
     const late = await send('post', 'passkey/register-options')
       .send({ currentPassword: 'Second-Password-7' })
       .expect(409);
     expect(late.body.errorCode).toBe('SESSION_NOT_KNOWN');
     await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
 
-    // With a second step, the link alone does not remove what counts as one.
+    // With a second step, the link alone does not remove what counts as one
+    // but for what was added lately.
+    const old = await prisma.passkey.findFirstOrThrow({
+      where: { signInId: owner.signInId },
+      select: { id: true },
+    });
+    await prisma.passkey.update({
+      where: { id: old.id },
+      data: { createdAt: new Date(Date.now() - 31 * 24 * 3600 * 1000) },
+    });
+    await keep(owner.signInId);
     const secondStep = (isTwoFactorEnabled: boolean) =>
       prisma.signIn.update({
         where: { id: owner.signInId },
@@ -243,7 +253,12 @@ describe('Proof to change passkeys (e2e)', () => {
     await expect(reset('Other-Password-9', true)).resolves.toMatchObject({
       passkeysKept: true,
     });
-    await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
+    await expect(
+      prisma.passkey.findMany({
+        where: { signInId: owner.signInId },
+        select: { id: true },
+      }),
+    ).resolves.toEqual([old]);
     await secondStep(false);
 
     await expect(reset('Third-Password-8', true)).resolves.toMatchObject({

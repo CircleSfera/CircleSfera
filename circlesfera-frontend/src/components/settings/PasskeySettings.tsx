@@ -192,7 +192,12 @@ export const PasskeySettings: React.FC = () => {
           passkeyAssertion: assertion as unknown as Record<string, unknown>,
         };
       },
-      () => t('settings.passkey_settings.remove_error'),
+      (err) =>
+        t(
+          apiErrorCode(err) === 'SESSION_NOT_KNOWN'
+            ? 'errors.codes.SESSION_NOT_KNOWN'
+            : 'settings.passkey_settings.remove_error',
+        ),
     );
   };
 

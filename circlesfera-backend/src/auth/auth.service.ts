@@ -151,6 +151,10 @@ export const RENEWAL_ID_HEADER = 'x-renewal-id';
 const RENEWAL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// How long a passkey is a recent one (30 days), which a password reset may
+// remove although two-step verification is on. The page of the reset says it.
+const RECENT_PASSKEY_MS = 30 * 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -543,6 +547,11 @@ export class AuthService {
         });
         // The second step is not taken off by whoever knew the old password.
         await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+        // Nor is a passkey they had begun to add stored after this, whatever
+        // session it is answered from.
+        await tx.passkeyChallenge.deleteMany({
+          where: { signInId: signIn.id },
+        });
         // Revoke the sessions of this sign-in to prevent hijack persistence.
         // A stored token that names no sign-in is revoked too, never spared.
         await deleteRefreshTokens(
@@ -555,10 +564,21 @@ export class AuthService {
         );
         if (!dto.removePasskeys) return false;
         // A passkey counts as a second step, and the link only proves the
-        // email: with two-step verification on, they are removed once inside.
-        if (isTwoFactorEnabled) return true;
-        await tx.passkey.deleteMany({ where: { signInId: signIn.id } });
-        return false;
+        // email: with two-step verification on, those the person has had for
+        // long stay. The recent ones go: whoever came in may have added one
+        // and turned the second step on after it.
+        await tx.passkey.deleteMany({
+          where: {
+            signInId: signIn.id,
+            ...(isTwoFactorEnabled && {
+              createdAt: { gt: new Date(Date.now() - RECENT_PASSKEY_MS) },
+            }),
+          },
+        });
+        const kept = await tx.passkey.count({
+          where: { signInId: signIn.id },
+        });
+        return kept > 0;
       }),
     );
 
@@ -1040,6 +1060,11 @@ export class AuthService {
         if (count === 0) return false;
         // The second step is not taken off by whoever knew the old password.
         await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+        // Nor is a passkey they had begun to add stored after this, whatever
+        // session it is answered from.
+        await tx.passkeyChallenge.deleteMany({
+          where: { signInId: signIn.id },
+        });
         // The sessions of this sign-in but the one that asks. A stored token
         // that names no sign-in is closed too, never spared.
         await deleteRefreshTokens(

@@ -84,6 +84,7 @@ describe('AuthService.changePassword', () => {
   const tx = {
     signIn: { updateMany: vi.fn() },
     secondStepReset: { updateMany: vi.fn() },
+    passkeyChallenge: { deleteMany: vi.fn() },
     refreshToken: tokenStore(),
     $queryRaw: vi.fn().mockResolvedValue([]),
   };
@@ -188,6 +189,9 @@ describe('AuthService.changePassword', () => {
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
     // Nor does whoever knew the old one take the second step off.
+    expect(tx.passkeyChallenge.deleteMany.mock.calls).toEqual([
+      [{ where: { signInId: SIGN_IN } }],
+    ]);
     expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
       [
         {

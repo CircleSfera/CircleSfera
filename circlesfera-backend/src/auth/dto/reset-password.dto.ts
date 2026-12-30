@@ -21,8 +21,8 @@ export class ResetPasswordDto {
   newPassword!: string;
 
   // For whoever thinks someone else came in: a new password alone leaves the
-  // passkeys of the sign-in as they were. Those of one with two-step
-  // verification on stay, and the answer says so (`passkeysKept`).
+  // passkeys of the sign-in as they were. With two-step verification on only
+  // the recent ones go, and the answer says if any stay (`passkeysKept`).
   @ApiProperty({ required: false, type: () => Boolean })
   @IsOptional()
   @IsBoolean()

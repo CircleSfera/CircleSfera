@@ -30,6 +30,21 @@ export async function assertSessionOpen(
   if (live === 0) throw sessionNotKnown();
 }
 
+/**
+ * The same check, inside the transaction that adds or moves a way to sign in.
+ * The sign-in is locked first: a new password writes it and closes the
+ * sessions together, so it comes either before, and this finds the session
+ * closed, or after what is being written.
+ */
+export async function lockOpenSession(
+  tx: Prisma.TransactionClient,
+  session: SignInSession,
+  signInId = session.signInId ?? '',
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR UPDATE`;
+  await assertSessionOpen(tx, session);
+}
+
 export function sessionNotKnown(): AppException {
   return AppException.Conflict(
     ErrorCode.SESSION_NOT_KNOWN,

@@ -21,7 +21,7 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { assertSessionOpen, type SignInSession } from '../open-session.js';
+import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { stopReset } from '../two-factor/second-step-reset-rules.js';
@@ -448,9 +448,7 @@ export class PasskeyService {
   // Stores a verified passkey unless the account is already at the limit or
   // the session that adds it was closed. The account row is locked first,
   // until the transaction ends, so simultaneous registrations for one account
-  // are counted in turn. That of the sign-in is locked too: a new password
-  // writes it and closes the sessions together, so it comes either before,
-  // and this finds the session closed, or after the passkey is stored.
+  // are counted in turn.
   private async storePasskeyWithinLimit(
     session: SignInSession,
     data: {
@@ -464,8 +462,7 @@ export class PasskeyService {
   ): Promise<void> {
     const store = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${session.userId} FOR UPDATE`;
-      await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${data.signInId} FOR UPDATE`;
-      await assertSessionOpen(tx, session);
+      await lockOpenSession(tx, session, data.signInId);
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });

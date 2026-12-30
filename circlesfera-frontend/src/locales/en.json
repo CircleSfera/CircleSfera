@@ -1291,7 +1291,7 @@
       "subtitle": "Create a new password for your CircleSfera account.",
       "new_password": "New Password",
       "confirm_password": "Confirm Password",
-      "passkeys_kept": "We have not removed the passkeys, because you have two-step verification. Sign in and remove the ones that are not yours in Settings → Security.",
+      "passkeys_kept": "Because you have two-step verification, we have only removed the passkeys of the last 30 days. Sign in and remove the ones that are not yours in Settings → Security. If you cannot sign in, write to support@circlesfera.com.",
       "go_to_login": "Sign in",
       "remove_passkeys": "Also remove the passkeys of this email",
       "remove_passkeys_hint": "Tick it if you think someone else came into your account. You can add yours again.",

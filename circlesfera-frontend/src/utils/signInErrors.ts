@@ -21,10 +21,11 @@ const KNOWN = new Set([
   'SIGN_IN_LIMIT_REACHED',
   'PASSWORD_LEAKED',
 ]);
-// Said the same wherever a password is asked for.
+// Said the same wherever they are asked who they are.
 const SAID_EVERYWHERE = new Set([
   'PASSWORD_TRIES_SPENT',
   'PASSWORD_RESET_REQUIRED',
+  'SESSION_NOT_KNOWN',
 ]);
 
 /**
@@ -43,7 +44,10 @@ export function signInError(
     };
   }
   if (code && SAID_EVERYWHERE.has(code)) {
-    return { field: FIELD_OF[code], message: t(`errors.codes.${code}`) };
+    return {
+      field: FIELD_OF[code] ?? 'form',
+      message: t(`errors.codes.${code}`),
+    };
   }
   return { field: 'form', message: t('settings.signIns.errors.generic') };
 }

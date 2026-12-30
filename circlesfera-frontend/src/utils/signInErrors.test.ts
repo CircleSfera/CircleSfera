@@ -30,6 +30,13 @@ describe('signInError', () => {
     },
   );
 
+  it('says to sign in again when the session was closed', () => {
+    expect(signInError(refused('SESSION_NOT_KNOWN'), t)).toEqual({
+      field: 'form',
+      message: 'errors.codes.SESSION_NOT_KNOWN',
+    });
+  });
+
   it.each([
     ['a code it does not know', refused('SOMETHING_ELSE')],
     ['no code', refused()],
