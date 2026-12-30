@@ -473,7 +473,12 @@ describe('UsersService', () => {
             profiles: [{ username: 'exporter' }],
             _count: { recoveryCodes: 9 },
             secondStepResets: [
-              { state: 'STOPPED', createdAt: new Date('2026-05-01') },
+              {
+                state: 'STOPPED',
+                checks: ['DATE_OF_BIRTH'],
+                note: 'Wrote from the address of the account',
+                createdAt: new Date('2026-05-01'),
+              },
             ],
             passwordResetByEmailAt: new Date('2026-04-01'),
             // Never part of the export, whatever the row carries.
@@ -648,7 +653,12 @@ describe('UsersService', () => {
           twoFactorEnabled: true,
           recoveryCodesLeft: 9,
           twoFactorResets: [
-            { state: 'STOPPED', createdAt: new Date('2026-05-01') },
+            {
+              state: 'STOPPED',
+              checks: ['DATE_OF_BIRTH'],
+              note: 'Wrote from the address of the account',
+              createdAt: new Date('2026-05-01'),
+            },
           ],
           lastResetByEmailAt: new Date('2026-04-01'),
           createdAt: new Date('2026-01-01'),
@@ -668,13 +678,15 @@ describe('UsersService', () => {
       expect(JSON.stringify(res.signIns)).not.toMatch(
         /password|twoFactorSecret|resetToken|hash/,
       );
-      // Of a second step that staff started to take off, when and how it
-      // ended: what staff checked and wrote is not asked for.
+      // Of a second step that staff started to take off, what they checked
+      // and wrote and how it ended. Not the link, nor who of the staff it was.
       const asked = mockPrismaService.user.findUnique.mock.calls
         .map(([args]) => args.select?.signIns?.select.secondStepResets?.select)
         .find(Boolean);
       expect(Object.keys(asked)).toEqual([
         'state',
+        'checks',
+        'note',
         'createdAt',
         'confirmedAt',
         'endsAt',

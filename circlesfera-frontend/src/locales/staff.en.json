@@ -2053,7 +2053,7 @@
       },
       "note": "How you checked it",
       "note_placeholder": "For example: they said who they follow, and it matches",
-      "note_hint": "Do not write the date of birth here. Do not ask for identity documents, or copy them.",
+      "note_hint": "It is part of the person's data export. Do not write the date of birth here. Do not ask for identity documents, or copy them.",
       "start_confirm": "Send",
       "started_toast": "Link sent",
       "start_error": "The link could not be sent",

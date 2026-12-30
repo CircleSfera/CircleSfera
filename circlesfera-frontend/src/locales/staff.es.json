@@ -2053,7 +2053,7 @@
       },
       "note": "Cómo lo has comprobado",
       "note_placeholder": "Por ejemplo: dijo a quién sigue y coincide",
-      "note_hint": "No escribas aquí la fecha de nacimiento. No pidas documentos de identidad ni los copies.",
+      "note_hint": "Forma parte de la exportación de los datos de la persona. No escribas aquí la fecha de nacimiento. No pidas documentos de identidad ni los copies.",
       "start_confirm": "Enviar",
       "started_toast": "Enlace enviado",
       "start_error": "No se pudo enviar el enlace",
