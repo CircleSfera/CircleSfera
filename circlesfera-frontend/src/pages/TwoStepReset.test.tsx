@@ -197,6 +197,18 @@ describe('TwoStepReset', () => {
     },
   );
 
+  it('says that nothing changed once one that removes the passkeys is stopped', async () => {
+    vi.mocked(authApi.openTwoStepResetLink).mockResolvedValue({
+      data: { state: 'WAITING', until, removesPasskeys: true },
+    } as never);
+    open();
+    await screen.findByRole('button', { name: TEXT.stop });
+    press(TEXT.stop);
+
+    await title(TEXT.stopped_title);
+    expect(screen.getByText(TEXT.stopped_text_passkeys)).toBeVisible();
+  });
+
   it('says the link no longer works when it does not, or ended while the page was open', async () => {
     vi.mocked(authApi.openTwoStepResetLink).mockRejectedValue(INVALID);
     const { unmount } = open();
@@ -236,6 +248,26 @@ describe('TwoStepReset', () => {
     press(TEXT.stop);
     await title(TEXT.stopped_title);
     expect(authApi.stopTwoStepResetByLink).toHaveBeenLastCalledWith('another');
+  });
+
+  it('says that the passkeys go too, before and after it is confirmed', async () => {
+    const answers = (state: string) =>
+      ({ data: { state, until, removesPasskeys: true } }) as never;
+    vi.mocked(authApi.openTwoStepResetLink).mockResolvedValue(
+      answers('UNCONFIRMED'),
+    );
+    vi.mocked(authApi.confirmTwoStepReset).mockResolvedValue(
+      answers('WAITING'),
+    );
+    open();
+    await title(TEXT.confirm_title_passkeys);
+    expect(screen.getByText(TEXT.confirm_text_passkeys)).toBeInTheDocument();
+    fireEvent.change(password(), { target: { value: 'MyPassword1!' } });
+    press(TEXT.confirm);
+
+    await title(TEXT.waiting_title);
+    expect(screen.getByText(/all passkeys removed on/)).toBeInTheDocument();
+    expect(screen.getByText(TEXT.waiting_stop_passkeys)).toBeInTheDocument();
   });
 
   it('says the same without a token, and asks the server nothing', async () => {

@@ -67,6 +67,7 @@ describe('PasskeyController', () => {
   };
   const mockProofs = {
     assert: vi.fn(),
+    assertStill: vi.fn(),
     whileProven: vi.fn(
       async (_session: unknown, _proof: unknown, begin: () => unknown) =>
         begin(),
@@ -182,6 +183,7 @@ describe('PasskeyController', () => {
       verified: true,
       userId: 'user-1',
       signInId: 'sign-in-1',
+      passkeyId: 'passkey-1',
     });
     mockAuth.loginById.mockResolvedValue({
       accessToken: 'access-test',
@@ -205,6 +207,7 @@ describe('PasskeyController', () => {
       'user-1',
       { ...expectedAbuseMeta, visitorId: 'v-1' },
       'sign-in-1',
+      'passkey-1',
     );
   });
 
@@ -260,6 +263,7 @@ describe('PasskeyController', () => {
 
   it('deletes a passkey as the caller userId', async () => {
     mockPasskey.deletePasskey.mockResolvedValue({ ok: true });
+    mockProofs.assert.mockResolvedValueOnce('proven');
 
     await request(app.getHttpServer())
       .delete('/api/v1/auth/passkey/pk-1')
@@ -271,7 +275,12 @@ describe('PasskeyController', () => {
       TEST_USER.userId,
       'pk-1',
       TEST_USER.signInId,
+      expect.any(Function),
     );
+    // What proved it is asked about again as it is removed.
+    const tx = {};
+    await mockPasskey.deletePasskey.mock.lastCall?.[3](tx);
+    expect(mockProofs.assertStill).toHaveBeenCalledWith(tx, 'proven');
   });
 
   it.each([

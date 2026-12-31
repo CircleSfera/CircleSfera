@@ -29,7 +29,10 @@ import {
 } from '../open-session.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
-import { stopReset } from '../two-factor/second-step-reset-rules.js';
+import {
+  assertPasskeysNotInQuestion,
+  stopResetInSession,
+} from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
 import {
   getAssurancePolicy,
@@ -314,6 +317,7 @@ export class PasskeyService {
     if (!user || !signIn) {
       throw new NotFoundException('User not found');
     }
+    await assertPasskeysNotInQuestion(this.prisma, signIn.id);
     if (user.passkeys.length >= MAX_PASSKEYS_PER_SIGN_IN) {
       throw passkeyLimitReached();
     }
@@ -474,6 +478,9 @@ export class PasskeyService {
       if (!(await hasSamePassword(tx, signIn))) {
         throw passkeyNotAdded('The password was changed meanwhile');
       }
+      // Asked with the sign-in held: a request to remove them comes either
+      // before this, and is seen, or after, and removes this one too.
+      await assertPasskeysNotInQuestion(tx, signIn.id);
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });
@@ -544,6 +551,7 @@ export class PasskeyService {
         ? await this.prisma.passkey.findUnique({
             where: { credentialID: answeredWith },
             select: {
+              id: true,
               userId: true,
               signInId: true,
               credentialID: true,
@@ -648,6 +656,7 @@ export class PasskeyService {
       verified: true,
       userId: checkedWith.userId,
       signInId: checkedWith.signInId,
+      passkeyId: checkedWith.id,
       userVerified,
     };
   }
@@ -669,7 +678,9 @@ export class PasskeyService {
         stepUp.userId === session.userId &&
         stepUp.signInId === session.signInId &&
         stepUp.userVerified === true;
-      if (isProven) await this.keepSecondStep(session.signInId);
+      // Whoever has a passkey of the sign-in can come in with it: its second
+      // step is not taken off as for somebody who lost everything.
+      if (isProven) await stopResetInSession(this.prisma, session.signInId);
       return isProven;
     } catch {
       return false;
@@ -721,7 +732,14 @@ export class PasskeyService {
 
   // Delete a passkey by its ID, only one of the sign-in of the session. Who
   // is at that session was proven before, with its password or a passkey.
-  async deletePasskey(userId: string, passkeyId: string, signInId?: string) {
+  // `assertProven` asks again, as it is removed, whether what proved who the
+  // person is still does.
+  async deletePasskey(
+    userId: string,
+    passkeyId: string,
+    signInId: string | undefined,
+    assertProven: (tx: Prisma.TransactionClient) => Promise<void>,
+  ) {
     const owned = await this.prisma.passkey.findUnique({
       where: { id: passkeyId },
     });
@@ -736,20 +754,11 @@ export class PasskeyService {
       throw passkeyNotFound();
     }
 
-    return this.removePasskey(userId, passkeyId);
-  }
-
-  // Whoever has a passkey of the sign-in can come in with it: its second step
-  // is not taken off as for somebody who lost everything.
-  private async keepSecondStep(signInId: string): Promise<void> {
-    await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
-  }
-
-  private async removePasskey(userId: string, passkeyId: string) {
     // deleteMany scoped to the owner: a concurrent change cannot make this
     // remove someone else's credential.
-    const { count } = await this.prisma.passkey.deleteMany({
-      where: { id: passkeyId, userId },
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      await assertProven(tx);
+      return tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
     });
     if (count === 0) {
       throw passkeyNotFound();

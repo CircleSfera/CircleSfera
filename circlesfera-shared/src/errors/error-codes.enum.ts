@@ -210,11 +210,23 @@ export enum ErrorCode {
   SECOND_STEP_RESET_LINK_INVALID = 'SECOND_STEP_RESET_LINK_INVALID',
   PASSWORD_TRIES_SPENT = 'PASSWORD_TRIES_SPENT',
   SECOND_STEP_RESET_ENDED = 'SECOND_STEP_RESET_ENDED',
+  // To whoever is in a session: they objected already, and support went on
+  // after looking at it. The settings do not stop it.
+  SECOND_STEP_RESET_DECIDED = 'SECOND_STEP_RESET_DECIDED',
+  // Support has a request open to remove the passkeys of the sign-in: until it
+  // ends none is added, and no Profile leaves that sign-in.
+  PASSKEYS_IN_QUESTION = 'PASSKEYS_IN_QUESTION',
+  // Nor do they prove who somebody is, and not for a time after an objection
+  // to removing them: the password does.
+  PASSKEYS_PROVE_NOTHING = 'PASSKEYS_PROVE_NOTHING',
   // To staff, why it cannot be started: the second step is off, one is open
   // already, the person has staff access, the account is not in use, it has no
   // date of birth to compare, or its password has to be reset first.
   SECOND_STEP_RESET_NOT_ON = 'SECOND_STEP_RESET_NOT_ON',
   SECOND_STEP_RESET_OPEN = 'SECOND_STEP_RESET_OPEN',
+  // Someone in the account objected to removing its passkeys: only a member of
+  // staff other than the one who asked then may ask again.
+  SECOND_STEP_RESET_OTHER_STAFF = 'SECOND_STEP_RESET_OTHER_STAFF',
   SECOND_STEP_RESET_STAFF = 'SECOND_STEP_RESET_STAFF',
   SECOND_STEP_RESET_ACCOUNT = 'SECOND_STEP_RESET_ACCOUNT',
   SECOND_STEP_RESET_NO_BIRTH_DATE = 'SECOND_STEP_RESET_NO_BIRTH_DATE',

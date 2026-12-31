@@ -8,6 +8,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 import { AdminUsersService } from '../src/admin/admin-users.service.js';
@@ -15,9 +16,15 @@ import { AuthService } from '../src/auth/auth.service.js';
 import { PasskeyService } from '../src/auth/passkey/passkey.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
 import { PasswordChangeLimit } from '../src/auth/password-change-limit.js';
+import { SignInProofs } from '../src/auth/sign-ins/sign-in-proofs.js';
+import { SignInsService } from '../src/auth/sign-ins/sign-ins.service.js';
 import { SecondStepResetService } from '../src/auth/two-factor/second-step-reset.service.js';
 import { SecondStepResetDueService } from '../src/auth/two-factor/second-step-reset-due.service.js';
-import { stopReset } from '../src/auth/two-factor/second-step-reset-rules.js';
+import {
+  holdSignIn,
+  stopReset,
+  stopResetsAsLeaving,
+} from '../src/auth/two-factor/second-step-reset-rules.js';
 import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
 import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
@@ -26,6 +33,7 @@ import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
 import { OutboxService } from '../src/outbox/outbox.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { untilBlockedBy } from './utils/until-blocked-by.js';
 
 const PASSWORD = 'Password123!';
 const NEW_PASSWORD = 'AnotherLongPassword456!';
@@ -74,6 +82,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     sendPasswordChangedEmail: vi.fn().mockResolvedValue(undefined),
   };
   const notifications = { create: vi.fn().mockResolvedValue(undefined) };
+  const cache = { get: vi.fn(), set: vi.fn(), del: vi.fn() };
   const redis = new FakeRedis();
   const tries = new TwoFactorTries(redis as never);
   const passwordTries = new PasswordChangeLimit(redis as never);
@@ -89,6 +98,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     notifications as never,
     passwordTries,
     outboxOf(prisma),
+    cache as never,
   );
   const serverOf = (db: PrismaService) =>
     new SecondStepResetDueService(db, sent as never, outboxOf(db));
@@ -119,6 +129,19 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     {} as never,
     tries,
     { tellNewDevice: vi.fn() } as never,
+  );
+
+  const proofs = new SignInProofs(
+    prisma,
+    { provesSignIn: vi.fn().mockResolvedValue(true) } as never,
+    passwordTries,
+  );
+  const signIns = new SignInsService(
+    prisma,
+    sent as never,
+    proofs,
+    cache as never,
+    { tellChanged: vi.fn() } as never,
   );
 
   let userId = '';
@@ -916,6 +939,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       notifications as never,
       passwordTries,
       outboxOf(otherPrisma),
+      cache as never,
     );
     for (let round = 0; round < ROUNDS; round += 1) {
       await prisma.adminAuditLog.deleteMany({ where: { targetId: userId } });
@@ -970,6 +994,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
         verified: true,
         userId,
         signInId: of,
+        passkeyId: 'passkey',
         userVerified: true,
       });
       return passkeys.provesSignIn({ userId, signInId: of, email }, {});
@@ -983,6 +1008,454 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       state: 'STOPPED',
       endedBy: 'SECOND_STEP',
     });
+  });
+
+  // Two passkeys of the sign-in, and one of the other.
+  const givePasskeys = async () => {
+    await prisma.passkey.deleteMany({ where: { userId } });
+    const made: string[] = [];
+    for (const each of [signInId, signInId, otherSignInId]) {
+      const { id: passkeyId } = await prisma.passkey.create({
+        data: {
+          userId,
+          signInId: each,
+          credentialID: `credential-${uniqueSuffix()}`,
+          publicKey: Buffer.from('key'),
+          counter: 0,
+        },
+        select: { id: true },
+      });
+      made.push(passkeyId);
+    }
+    return made;
+  };
+  const passkeysOf = (of: string) =>
+    prisma.passkey.count({ where: { signInId: of } });
+  const startRemoving = (by = staffId) =>
+    resets.start(by, userId, signInId, { ...CHECKED, removesPasskeys: true });
+  const removing = async (by = staffId) => {
+    await startRemoving(by);
+    await resets.confirm(lastToken(), PASSWORD);
+    await due.run();
+  };
+  const otherStaff = async () => {
+    const { id: other } = await prisma.adminIdentity.create({
+      data: {
+        email: `staff_${uniqueSuffix()}@example.com`,
+        passwordHash: 'none',
+        displayName: 'Other staff',
+      },
+      select: { id: true },
+    });
+    onTestFinished(async () => {
+      await prisma.adminIdentity.deleteMany({ where: { id: other } });
+    });
+    return other;
+  };
+
+  it('removes the passkeys of its sign-in only, and what a passkey session does meanwhile does not stop it', async () => {
+    const [passkeyId] = await givePasskeys();
+    await removing();
+    await auth.loginById(userId, {}, signInId, passkeyId);
+    await twoFactor.makeRecoveryCodes(userId, appCode(), signInId);
+    // Not even with the second step off.
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: { twoFactorLastTimeStep: null },
+    });
+    await twoFactor.turnOffTwoFactorAuthentication(
+      userId,
+      { code: appCode() },
+      signInId,
+    );
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+
+    await due.run(over());
+
+    expect(await last()).toMatchObject({ state: 'DONE' });
+    expect(await stateOf()).toEqual(OFF);
+    expect([
+      await passkeysOf(signInId),
+      await passkeysOf(otherSignInId),
+    ]).toEqual([0, 1]);
+    expect(await stateOf(otherSignInId)).toMatchObject({ on: true });
+  });
+
+  it('comes back from a deletion only when both steps of the sign-in are right', async () => {
+    const isActive = async () =>
+      (
+        await prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { isActive: true },
+        })
+      ).isActive;
+    onTestFinished(async () => {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+      });
+    });
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        isActive: false,
+        deletedAt: new Date(),
+        scheduledDeletionAt: new Date(Date.now() + 24 * HOUR),
+      },
+    });
+    const given = { identifier: email, password: PASSWORD };
+
+    await expect(auth.login(given)).rejects.toMatchObject({ status: 401 });
+    expect(await isActive()).toBe(false);
+    await auth.login({ ...given, twoFactorCode: appCode() });
+    expect(await isActive()).toBe(true);
+  });
+
+  it.each(['the password and the second step', 'a passkey'])(
+    'calls off a deletion with %s even while its only Profile is paused, and opens no session',
+    async (way) => {
+      const [passkeyId] = await givePasskeys();
+      const paused = (until: Date | null) =>
+        prisma.profile.updateMany({
+          where: { signInId },
+          data: {
+            suspendedUntil: until,
+            suspensionCause: until ? 'COMPROMISED' : null,
+          },
+        });
+      const read = () =>
+        prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { isActive: true, scheduledDeletionAt: true },
+        });
+      onTestFinished(async () => {
+        await paused(null);
+        await prisma.user.update({
+          where: { id: userId },
+          data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+        });
+      });
+      await paused(new Date(Date.now() + 30 * 24 * HOUR));
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          deletedAt: new Date(),
+          scheduledDeletionAt: new Date(Date.now() + 24 * HOUR),
+        },
+      });
+      const sessions = await prisma.refreshToken.count({ where: { userId } });
+      const given = { identifier: email, password: PASSWORD };
+      const withPasskey = way === 'a passkey';
+
+      // Nothing comes back for whoever proves only half of it.
+      await expect(
+        withPasskey
+          ? auth.loginById(userId, {}, signInId, 'gone')
+          : auth.login(given),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(await read()).toMatchObject({ isActive: false });
+      await expect(
+        withPasskey
+          ? auth.loginById(userId, {}, signInId, passkeyId)
+          : auth.login({ ...given, twoFactorCode: appCode() }),
+      ).rejects.toMatchObject({ response: { message: 'ACCOUNT_SUSPENDED' } });
+
+      expect(await read()).toEqual({
+        isActive: true,
+        scheduledDeletionAt: null,
+      });
+      expect(await prisma.refreshToken.count({ where: { userId } })).toBe(
+        sessions,
+      );
+    },
+  );
+
+  it('goes on when a session asks to delete the account, which comes back without them', async () => {
+    await givePasskeys();
+    const leaves = (days: number) =>
+      prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          deletedAt: new Date(),
+          scheduledDeletionAt: new Date(Date.now() + days * 24 * HOUR),
+        },
+      });
+    onTestFinished(async () => {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+      });
+    });
+    // It would be gone before the wait is over: confirmed, it comes back.
+    await leaves(1);
+    await removing();
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { isActive: true, deletedAt: true, scheduledDeletionAt: true },
+      }),
+    ).toEqual({ isActive: true, deletedAt: null, scheduledDeletionAt: null });
+    // Asked for again while it waits.
+    await leaves(30);
+
+    await due.run(over());
+
+    expect(await last()).toMatchObject({ state: 'DONE' });
+    expect(await passkeysOf(signInId)).toBe(0);
+  });
+
+  it('keeps the sign-in with its Profile, whatever proves the session, while it is open', async () => {
+    await givePasskeys();
+    await removing();
+    const { id: profileId } = await prisma.profile.findFirstOrThrow({
+      where: { signInId },
+      select: { id: true },
+    });
+    const { familyId } = await prisma.refreshToken.findFirstOrThrow({
+      where: { signInId },
+      select: { familyId: true },
+    });
+    const session = { userId, signInId, sessionId: familyId ?? undefined };
+    const share = () =>
+      signIns.share(
+        session,
+        { profileId, signInId: otherSignInId },
+        { currentPassword: PASSWORD },
+      );
+
+    await expect(
+      proofs.assert(session, { passkeyAssertion: { id: 'any' } }),
+    ).rejects.toMatchObject({ errorCode: 'PASSKEYS_PROVE_NOTHING' });
+    await expect(share()).rejects.toMatchObject({
+      errorCode: 'PASSKEYS_IN_QUESTION',
+    });
+    expect(
+      await prisma.profile.count({ where: { id: profileId, signInId } }),
+    ).toBe(1);
+    expect(await last()).toMatchObject({ state: 'WAITING' });
+  });
+
+  it('moves a Profile only from the sign-in that was asked about', async () => {
+    const { id: profileId } = await prisma.profile.findFirstOrThrow({
+      where: { signInId },
+      select: { id: true },
+    });
+    const { familyId } = await prisma.refreshToken.findFirstOrThrow({
+      where: { signInId },
+      select: { familyId: true },
+    });
+    const { id: third } = await prisma.signIn.create({
+      data: { userId, email: `third_${uniqueSuffix()}@example.com`, password },
+      select: { id: true },
+    });
+    onTestFinished(async () => {
+      await prisma.profile.update({
+        where: { id: profileId },
+        data: { signInId },
+      });
+      await prisma.signIn.deleteMany({ where: { id: third } });
+    });
+    let moved: Promise<unknown> | undefined;
+    // Another request moves it once this one has read where it is.
+    await otherPrisma.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid() AS pid`;
+      await holdSignIn(tx, signInId);
+      moved = signIns
+        .share(
+          { userId, signInId, sessionId: familyId ?? undefined },
+          { profileId, signInId: otherSignInId },
+          { currentPassword: PASSWORD },
+        )
+        .catch((error) => error);
+      expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
+      await tx.profile.update({
+        where: { id: profileId },
+        data: { signInId: third },
+      });
+    });
+
+    expect(await moved).toMatchObject({ errorCode: 'SIGN_IN_NOT_FOUND' });
+    expect(
+      await prisma.profile.count({ where: { id: profileId, signInId: third } }),
+    ).toBe(1);
+  });
+
+  it('ends when its person, back in, turns the second step on again, and what they set up stays', async () => {
+    await givePasskeys();
+    await removing();
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: { isTwoFactorEnabled: false, twoFactorLastTimeStep: null },
+    });
+    const { familyId } = await prisma.refreshToken.findFirstOrThrow({
+      where: { signInId },
+      select: { familyId: true },
+    });
+    await twoFactor.turnOnTwoFactorAuthentication(
+      { userId, signInId, sessionId: familyId ?? undefined },
+      appCode(),
+    );
+    await due.run(over());
+
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'SECOND_STEP',
+    });
+    expect(await stateOf()).toMatchObject({ on: true });
+    expect(
+      await prisma.outboxEvent.count({
+        where: { payload: { path: ['subject'], equals: 'notDonePasskeys' } },
+      }),
+    ).toBe(1);
+    // It was no objection.
+    expect((await resets.ofAccount(userId))[0]).toMatchObject({
+      isObjected: false,
+    });
+  });
+
+  it('leaves the passkeys when it was not asked to remove them', async () => {
+    await givePasskeys();
+    await waiting();
+    await due.run(over());
+    expect(await last()).toMatchObject({ state: 'DONE' });
+    expect(await passkeysOf(signInId)).toBe(2);
+  });
+
+  it('is stopped by whoever signs in with the password and a code', async () => {
+    await givePasskeys();
+    await removing();
+    await auth.login({
+      identifier: email,
+      password: PASSWORD,
+      twoFactorCode: appCode(),
+    });
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'SECOND_STEP',
+    });
+  });
+
+  it.each([
+    [false, 'STOPPED'],
+    [true, 'WAITING'],
+  ])(
+    'stops when its person asks to delete the account, unless it removes the passkeys (%s)',
+    async (removesPasskeys, state) => {
+      await givePasskeys();
+      await (removesPasskeys ? removing() : waiting());
+
+      await stopResetsAsLeaving(prisma, userId);
+
+      expect(await last()).toMatchObject({ state });
+    },
+  );
+
+  it('stops with an objection, and only another member of staff goes on, whom the settings do not stop', async () => {
+    await givePasskeys();
+    await removing();
+    await resets.stopFromSettings({ userId, signInId });
+    await due.run(over());
+    expect(await passkeysOf(signInId)).toBe(2);
+    // Its person is told that somebody in the account objected.
+    expect(
+      await prisma.outboxEvent.count({
+        where: { payload: { path: ['subject'], equals: 'objected' } },
+      }),
+    ).toBe(1);
+    expect(
+      (await resets.ofAccount(userId)).map(({ passkeys, isObjected }) => ({
+        passkeys,
+        isObjected,
+      })),
+    ).toEqual([
+      { passkeys: 2, isObjected: true },
+      { passkeys: 1, isObjected: false },
+    ]);
+
+    await expect(startRemoving()).rejects.toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_OTHER_STAFF',
+    });
+    // One that nobody confirms does not make the objection go away.
+    const other = await otherStaff();
+    await startRemoving(other);
+    await due.run(new Date(Date.now() + 25 * HOUR));
+    expect(await last()).toMatchObject({ state: 'EXPIRED' });
+    await expect(startRemoving(other)).rejects.toMatchObject({
+      errorCode: 'SECOND_STEP_RESET_OTHER_STAFF',
+    });
+
+    await removing();
+    await expect(
+      resets.stopFromSettings({ userId, signInId }),
+    ).rejects.toMatchObject({ errorCode: 'SECOND_STEP_RESET_DECIDED' });
+    await due.run(over());
+    expect(await last()).toMatchObject({ state: 'DONE' });
+    expect(await passkeysOf(signInId)).toBe(0);
+    expect((await resets.ofAccount(userId))[0]).toMatchObject({
+      isObjected: false,
+    });
+  });
+
+  it('is stopped after an objection by the link of its email and by a new password', async () => {
+    await givePasskeys();
+    await removing();
+    await resets.stopFromSettings({ userId, signInId });
+    await removing(await otherStaff());
+    await resets.stopByLink(lastToken());
+    expect(await last()).toMatchObject({ state: 'STOPPED', endedBy: 'LINK' });
+
+    await removing();
+    const { familyId } = await prisma.refreshToken.findFirstOrThrow({
+      where: { signInId },
+      select: { familyId: true },
+    });
+    await auth.changePassword(
+      { userId, signInId, sessionId: familyId ?? undefined },
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+    );
+    expect(await last()).toMatchObject({
+      state: 'STOPPED',
+      endedBy: 'PASSWORD',
+    });
+  });
+
+  it('leaves no session open with a passkey it removes, when both come at once', async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      await turnedOn();
+      const [passkeyId] = await givePasskeys();
+      await removing();
+      const [opened] = await Promise.allSettled([
+        auth.loginById(userId, {}, signInId, passkeyId),
+        otherDue.run(over()),
+      ]);
+      expect(await last()).toMatchObject({ state: 'DONE' });
+      expect(await stateOf()).toEqual(OFF);
+      if (opened.status === 'rejected') {
+        expect(opened.reason).toMatchObject({ status: 401 });
+      }
+    }
+  });
+
+  it('waits for a removal that is being written before it opens a session with a passkey', async () => {
+    const [passkeyId] = await givePasskeys();
+    let opened: Promise<unknown> | undefined;
+    await otherPrisma.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid() AS pid`;
+      await holdSignIn(tx, signInId);
+      await tx.passkey.deleteMany({ where: { signInId } });
+      opened = auth.loginById(userId, {}, signInId, passkeyId).then(
+        () => 'opened',
+        (error) => error,
+      );
+      expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
+    });
+    expect(await opened).toMatchObject({ status: 401 });
   });
 
   it('leaves in the outbox every email but the old ones of these resets', async () => {

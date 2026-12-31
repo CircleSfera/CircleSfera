@@ -57,6 +57,10 @@ export interface SendMailOptions {
   mustLeave?: boolean;
 }
 
+// How a reset of the second step ended, as its person is told.
+export type SecondStepResetOutcome =
+  'done' | 'notDone' | 'donePasskeys' | 'notDonePasskeys' | 'objected';
+
 // Where an email handed to the queue is: still to leave, given up for good, or
 // gone. The queue forgets the ended ones in time, and then knows of none.
 export type QueuedEmailState = 'waiting' | 'givenUp' | 'left' | 'unknown';
@@ -350,7 +354,7 @@ export class EmailService {
   async sendSecondStepResetEmail(
     email: string,
     locale: EmailContext['locale'],
-    step: 'asked' | 'waiting',
+    step: 'asked' | 'waiting' | 'askedPasskeys' | 'waitingPasskeys',
     { token, jobId, endsAt }: { token: string; jobId: string; endsAt?: Date },
   ) {
     const ctx = { locale, frontendUrl: this.frontendUrl() };
@@ -368,18 +372,18 @@ export class EmailService {
     );
   }
 
-  // How it ended: it was done, or it could not be. Answered, not sent: the
+  // How it ended: it was done, or it was not. Answered, not sent: the
   // caller keeps it with what it did, so that it is not lost.
   secondStepResetOutcomeMail(
     email: string,
     locale: EmailContext['locale'],
-    step: 'done' | 'notDone',
+    step: SecondStepResetOutcome,
   ): SendMailOptions {
     const ctx = { locale, frontendUrl: this.frontendUrl() };
     const { subject, html } = EmailTemplates.secondStepReset(
       ctx,
       step,
-      step === 'done'
+      step === 'done' || step === 'donePasskeys'
         ? `${ctx.frontendUrl}/accounts/login`
         : `${ctx.frontendUrl}/support`,
     );

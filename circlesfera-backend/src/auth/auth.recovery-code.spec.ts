@@ -158,7 +158,8 @@ describe('AuthService.login with a recovery code', () => {
   it('stops taking the second step off, with the write that takes the code', async () => {
     await login({ recoveryCode: 'abcde-23456' });
 
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    // One takes the code and stops the request, the other opens the session.
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
       [
         {

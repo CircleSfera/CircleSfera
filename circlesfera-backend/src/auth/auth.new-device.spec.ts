@@ -17,6 +17,7 @@ describe('AuthService: signing in from a new device', () => {
     locale: 'es',
   };
   const prisma = {
+    $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
     signIn: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     user: { findUnique: vi.fn() },
     profile: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },

@@ -566,6 +566,25 @@ describe('company verification notices', () => {
     );
   });
 
+  it('says that the passkeys go too, and who stops it once support went on', () => {
+    const notice = {
+      key: 'second_step_reset' as const,
+      endsAt: new Date('2027-07-05T10:00:00Z'),
+      removesPasskeys: true,
+    };
+    expect(renderNotice('es', notice)).toMatch(
+      /quitarán las passkeys.*detenlo ahora en Ajustes/,
+    );
+    expect(renderNotice('en', notice)).toMatch(
+      /passkeys of this sign-in removed.*stop it now in Settings/,
+    );
+    const decided = { ...notice, afterObjection: true };
+    expect(renderNotice('es', decided)).toMatch(/cambia tu contraseña/);
+    expect(renderNotice('es', decided)).not.toMatch(/Ajustes/);
+    expect(renderNotice('en', decided)).toMatch(/change your password/);
+    expect(renderNotice('en', decided)).not.toMatch(/Settings/);
+  });
+
   it('says which rule a rejected ad breaks, why, and how to appeal', () => {
     const rejected = {
       key: 'ad_rejected' as const,

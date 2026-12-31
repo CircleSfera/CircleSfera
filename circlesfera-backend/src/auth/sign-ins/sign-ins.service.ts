@@ -1,6 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { AppException } from '../../common/errors/app.exception.js';
 import { isEmailTaken, normalizeEmail } from '../../common/utils/email.util.js';
@@ -14,6 +15,10 @@ import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { hashPassword } from '../password.util.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
+import {
+  assertPasskeysNotInQuestion,
+  holdSignIn,
+} from '../two-factor/second-step-reset-rules.js';
 import { type SignInProof, SignInProofs } from './sign-in-proofs.js';
 
 // How many new sign-ins one person may create.
@@ -102,6 +107,7 @@ export class SignInsService {
       throw AppException.Conflict(ErrorCode.SIGN_IN_ALREADY_OWN);
     }
 
+    const left = profile.signIn.id;
     const email = normalizeEmail(input.email);
     await this.assertEmailFree(email);
     await this.assertWithinLimit(session.userId);
@@ -117,6 +123,7 @@ export class SignInsService {
         this.prisma.$transaction(async (tx) => {
           await lockOpenSession(tx, session);
           await this.proofs.assertStill(tx, proven);
+          await this.assertMayLeave(tx, left);
           const created = await tx.signIn.create({
             data: {
               userId: session.userId,
@@ -126,10 +133,7 @@ export class SignInsService {
             },
             select: { id: true },
           });
-          await tx.profile.update({
-            where: { id: profile.id },
-            data: { signInId: created.id },
-          });
+          await this.move(tx, profile.id, { from: left, to: created.id });
         }),
       );
     } catch (error) {
@@ -198,10 +202,8 @@ export class SignInsService {
       this.prisma.$transaction(async (tx) => {
         await lockOpenSession(tx, session);
         await this.proofs.assertStill(tx, proven);
-        await tx.profile.update({
-          where: { id: profile.id },
-          data: { signInId: target.id },
-        });
+        if (left) await this.assertMayLeave(tx, left);
+        await this.move(tx, profile.id, { from: left, to: target.id });
         // A sign-in left with no Profile goes, with its sessions, its passkeys
         // and its second step. The one just chosen always stays.
         if (left) {
@@ -230,6 +232,30 @@ export class SignInsService {
     });
 
     return this.list(session);
+  }
+
+  // Held first, so that a request to remove its passkeys comes either before
+  // this, and is seen, or after the Profile has moved.
+  private async assertMayLeave(
+    tx: Prisma.TransactionClient,
+    signInId: string,
+  ): Promise<void> {
+    await holdSignIn(tx, signInId);
+    await assertPasskeysNotInQuestion(tx, signInId);
+  }
+
+  // Only from the sign-in that was asked about: another request may have moved
+  // the Profile since it was read, to one it may not leave.
+  private async move(
+    tx: Prisma.TransactionClient,
+    profileId: string,
+    { from, to }: { from: string | null; to: string },
+  ): Promise<void> {
+    const { count } = await tx.profile.updateMany({
+      where: { id: profileId, signInId: from },
+      data: { signInId: to },
+    });
+    if (count === 0) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
   }
 
   // The answer never says whose the address is. Held in any case is held:

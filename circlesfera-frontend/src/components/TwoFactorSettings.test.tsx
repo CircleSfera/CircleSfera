@@ -173,6 +173,49 @@ describe('TwoFactorSettings', () => {
       );
     });
 
+    const until = '2027-03-04T10:00:00.000Z';
+    it.each([
+      ['WAITING', TEXT.title_passkeys, /all passkeys removed on .*March/],
+      [
+        'UNCONFIRMED',
+        TEXT.asked_title_passkeys,
+        /remove all passkeys\. If nobody confirms it before/,
+      ],
+    ])(
+      'says that the passkeys go too while it is %s, and with the second step off as well',
+      async (state, title, says) => {
+        mockAuth();
+        resetIs({ state, until, removesPasskeys: true, canStop: true });
+        renderWithProviders(<TwoFactorSettings />);
+
+        expect(await screen.findByText(says)).toHaveTextContent(
+          TEXT.if_not_you,
+        );
+        expect(screen.getByRole('heading', { name: title })).toBeVisible();
+        vi.mocked(authApi.stopTwoStepReset).mockResolvedValue({} as never);
+        fireEvent.click(stop() as HTMLElement);
+        await waitFor(() =>
+          expect(toast.success).toHaveBeenCalledWith(TEXT.stopped_passkeys),
+        );
+      },
+    );
+
+    it('says what is left to do, with no button, once support went on after an objection', async () => {
+      on();
+      resetIs({
+        state: 'WAITING',
+        until,
+        removesPasskeys: true,
+        canStop: false,
+      });
+      renderWithProviders(<TwoFactorSettings />);
+
+      expect(
+        await screen.findByText(/change your password to stop it/),
+      ).toBeInTheDocument();
+      expect(stop()).not.toBeInTheDocument();
+    });
+
     it('says nothing while there is none', async () => {
       on();
       resetIs(null);
@@ -540,11 +583,12 @@ describe('TwoFactorSettings', () => {
 
     beforeEach(() => mockAuth(on));
 
-    it('are not asked about while it is off', () => {
+    it('are not spoken of while it is off', async () => {
       mockAuth();
+      left(0);
       renderWithProviders(<TwoFactorSettings />);
 
-      expect(authApi.get2faStatus).not.toHaveBeenCalled();
+      await waitFor(() => expect(authApi.get2faStatus).toHaveBeenCalled());
       expect(screen.queryByText('Recovery codes')).not.toBeInTheDocument();
     });
 
@@ -613,9 +657,36 @@ describe('TwoFactorSettings', () => {
       fireEvent.click(button('Make codes'));
     };
 
+    it('do not hide a request that goes on to remove the passkeys', async () => {
+      vi.mocked(authApi.get2faStatus).mockResolvedValue({
+        data: {
+          isTwoFactorEnabled: true,
+          recoveryCodesLeft: 2,
+          reset: {
+            state: 'WAITING',
+            until: '2027-03-04T10:00:00.000Z',
+            removesPasskeys: true,
+            canStop: true,
+          },
+        },
+      } as never);
+      vi.mocked(authApi.makeRecoveryCodes).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
+      renderWithProviders(<TwoFactorSettings />);
+      const title = en.settings.security['2fa'].reset.title_passkeys;
+      await screen.findByText(title);
+      makeThem();
+      await screen.findByText('abcde-23456');
+      fireEvent.click(button("I've saved them"));
+
+      expect(await screen.findByText(title)).toBeInTheDocument();
+    });
+
     it('keep their count when one asked for before arrives late', async () => {
       let answer: (value: unknown) => void = () => {};
-      vi.mocked(authApi.get2faStatus).mockReturnValue(
+      left(2);
+      vi.mocked(authApi.get2faStatus).mockReturnValueOnce(
         new Promise((resolve) => {
           answer = resolve;
         }) as never,

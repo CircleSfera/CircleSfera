@@ -149,6 +149,7 @@ export class PasskeyController {
         result.userId,
         { ...this.abuseMeta(req), visitorId: body.visitorId },
         result.signInId,
+        result.passkeyId,
       );
       res.cookie(
         ACCESS_TOKEN_COOKIE,
@@ -190,11 +191,12 @@ export class PasskeyController {
     @Param('id') passkeyId: string,
     @Body() proof: SignInProofDto,
   ) {
-    await this.proofs.assert(user, proof);
+    const proven = await this.proofs.assert(user, proof);
     return this.passkeyService.deletePasskey(
       user.userId,
       passkeyId,
       user.signInId,
+      (tx) => this.proofs.assertStill(tx, proven),
     );
   }
 

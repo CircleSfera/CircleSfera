@@ -122,6 +122,51 @@ describe('TwoStepResets', () => {
     expect(born).toBeRequired();
   });
 
+  it('asks for the passkeys to go too only where there are, and only if it is ticked', async () => {
+    signIns({ passkeys: 2 });
+    open();
+    const { dialog, send } = await filled();
+    fireEvent.click(dialog.getByLabelText(TEXT.check.LAST_PAYMENT));
+    const box = dialog.getByLabelText(/do not recognise the 2 passkeys/);
+    expect(box).toHaveAccessibleDescription(TEXT.remove_passkeys_hint);
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(send);
+
+    await waitFor(() =>
+      expect(api.startTwoStepReset).toHaveBeenCalledWith(
+        'user-1',
+        'sign-in-1',
+        expect.objectContaining({ removesPasskeys: true }),
+      ),
+    );
+  });
+
+  it('does not say that they can object once they did', async () => {
+    signIns({ passkeys: 1, isObjected: true });
+    open();
+    const { dialog } = await filled();
+    expect(dialog.getByLabelText(TEXT.remove_passkeys_one)).toBeVisible();
+    expect(
+      dialog.queryByText(TEXT.remove_passkeys_hint),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says that somebody in the account objected, until another one goes on', async () => {
+    const stopped = { state: 'STOPPED', endedBy: 'SETTINGS' };
+    signIns(
+      {
+        isObjected: true,
+        reset: reset({ ...stopped, removesPasskeys: true }),
+      },
+      { isObjected: true, reset: reset({ removesPasskeys: true }) },
+    );
+    open();
+
+    expect(await screen.findAllByText(TEXT.objected)).toHaveLength(1);
+    expect(screen.getAllByText(TEXT.removes_passkeys)).toHaveLength(2);
+  });
+
   it('says that the date is not the one of the account without saying either, and keeps the dialog to correct it', async () => {
     api.startTwoStepReset.mockRejectedValue({
       status: 409,

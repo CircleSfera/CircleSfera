@@ -110,6 +110,13 @@ export interface EmailCopy {
     waiting: SecondStepResetText;
     done: SecondStepResetText;
     notDone: SecondStepResetText;
+    // The same for one that removes the passkeys too, and that somebody in a
+    // session stopped it.
+    askedPasskeys: SecondStepResetText;
+    waitingPasskeys: SecondStepResetText;
+    donePasskeys: SecondStepResetText;
+    notDonePasskeys: SecondStepResetText;
+    objected: SecondStepResetText;
   };
   // A link that lets a member of staff enrol the authenticator of their
   // staff access.
@@ -376,7 +383,7 @@ const en: EmailCopy = {
     asked: {
       subject: 'Confirm that you want to turn off two-step verification',
       title: 'Turn off two-step verification?',
-      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email.<br><br>If it was you, open the link and confirm with your password. We will turn off two-step verification {wait} hours later.',
+      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email.<br><br>If it was you, open the link and confirm with your password. We will turn off two-step verification {wait} hours later. If you had asked us to delete your account, confirming this cancels it.',
       button: 'Confirm or stop it',
       footer:
         'If it was not you, open the link and choose to stop it: no password is needed. If you do nothing, nothing changes: the link expires in {confirm} hours.',
@@ -384,7 +391,7 @@ const en: EmailCopy = {
     waiting: {
       subject: 'Two-step verification will be turned off on {when}',
       title: 'We will turn off two-step verification',
-      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes. We will turn off two-step verification for this email on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only.',
+      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes. We will turn off two-step verification for this email on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only. If you had asked us to delete your account, it will no longer be deleted: you can ask again in Settings.',
       button: 'Stop it',
       footer:
         'If it was not you, stop it now with the button above. Then reset your password, because someone knows it, and write to support@circlesfera.com. It also stops if you sign in with your app, a recovery code or a passkey.',
@@ -401,6 +408,46 @@ const en: EmailCopy = {
       subject: 'We did not turn off two-step verification',
       title: 'Two-step verification stays on',
       body: 'You asked us to turn off two-step verification for this email, and we could not do it. It stays on, and nothing else has changed.<br><br>If you still cannot sign in, write to support and we will help you.',
+      button: 'Write to support',
+      footer:
+        'If you did not ask for this, reset your password: someone may know it.',
+    },
+    askedPasskeys: {
+      subject: 'Confirm that you want to secure your account',
+      title: 'Turn off two-step verification and remove the passkeys?',
+      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email, and that you do not recognise its passkeys.<br><br>If it was you, open the link and confirm with your password. {wait} hours later we will turn off two-step verification and remove every passkey of this email. If you had asked us to delete your account, confirming this cancels it.',
+      button: 'Confirm or stop it',
+      footer:
+        'If it was not you, open the link and choose to stop it: no password is needed. If you do nothing, nothing changes: the link expires in {confirm} hours.',
+    },
+    waitingPasskeys: {
+      subject: 'Your passkeys will be removed on {when}',
+      title: 'We will turn off two-step verification and remove the passkeys',
+      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes, and that you do not recognise the passkeys of this email. We will turn off two-step verification and remove them all on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only. If you had asked us to delete your account, it will no longer be deleted: you can ask again in Settings.',
+      button: 'Stop it',
+      footer:
+        'If it was not you, stop it now with the button above. Then reset your password, because someone knows it, and write to support@circlesfera.com. Signing in with a passkey does not stop it.',
+    },
+    donePasskeys: {
+      subject: 'We removed the passkeys of your CircleSfera account',
+      title: 'We turned off two-step verification and removed the passkeys',
+      body: 'We turned off two-step verification and removed every passkey of this email, as you confirmed. Your old recovery codes no longer work, and we signed out every device that was using this email.<br><br>Sign in with your password and turn two-step verification on again in Settings → Security: you will get new codes. You can also add a new passkey there.',
+      button: 'Sign in',
+      footer:
+        'If it was not you, reset your password now from the sign-in page: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
+    },
+    notDonePasskeys: {
+      subject: 'We did not remove your passkeys',
+      title: 'We have not made the change you asked for',
+      body: 'You asked us to turn off two-step verification and remove the passkeys of this email, and it was not done. We have not removed or turned off anything.<br><br>If you can sign in, remove the passkeys you do not recognise in Settings → Security. If you cannot, write to support and we will help you.',
+      button: 'Write to support',
+      footer:
+        'If you did not ask for this, reset your password: someone may know it.',
+    },
+    objected: {
+      subject: 'We have not removed your passkeys',
+      title: 'Someone in your account stopped it',
+      body: 'You asked us to turn off two-step verification and remove the passkeys of this email. Someone who is signed in to the account stopped it, so we have not removed or turned off anything.<br><br>If it was not you, write to support: another member of the team will look at your case.',
       button: 'Write to support',
       footer:
         'If you did not ask for this, reset your password: someone may know it.',
@@ -681,7 +728,7 @@ const es: EmailCopy = {
     asked: {
       subject: 'Confirma que quieres desactivar la verificación en dos pasos',
       title: '¿Desactivar la verificación en dos pasos?',
-      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. Desactivaremos la verificación en dos pasos {wait} horas después.',
+      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. Desactivaremos la verificación en dos pasos {wait} horas después. Si habías pedido borrar tu cuenta, al confirmarlo ya no se borrará.',
       button: 'Confirmar o detenerlo',
       footer:
         'Si no has sido tú, abre el enlace y elige detenerlo: no hace falta la contraseña. Si no haces nada, no cambia nada: el enlace caduca en {confirm} horas.',
@@ -689,7 +736,7 @@ const es: EmailCopy = {
     waiting: {
       subject: 'La verificación en dos pasos se desactivará el {when}',
       title: 'Vamos a desactivar la verificación en dos pasos',
-      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación. Desactivaremos la verificación en dos pasos de este correo el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña.',
+      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación. Desactivaremos la verificación en dos pasos de este correo el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña. Si habías pedido borrar tu cuenta, ya no se borrará: puedes volver a pedirlo en Ajustes.',
       button: 'Detenerlo',
       footer:
         'Si no has sido tú, detenlo ahora con el botón de arriba. Después restablece tu contraseña, porque alguien la sabe, y escribe a support@circlesfera.com. También se detiene si entras con tu app, un código de recuperación o una passkey.',
@@ -706,6 +753,48 @@ const es: EmailCopy = {
       subject: 'No hemos desactivado la verificación en dos pasos',
       title: 'La verificación en dos pasos sigue activada',
       body: 'Nos pediste desactivar la verificación en dos pasos de este correo y no hemos podido hacerlo. Sigue activada y no ha cambiado nada más.<br><br>Si no puedes entrar, escribe a soporte y te ayudaremos.',
+      button: 'Escribir a soporte',
+      footer:
+        'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',
+    },
+    askedPasskeys: {
+      subject: 'Confirma que quieres proteger tu cuenta',
+      title: '¿Desactivar la verificación en dos pasos y quitar las passkeys?',
+      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo, y que no reconoces sus passkeys.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. {wait} horas después desactivaremos la verificación en dos pasos y quitaremos todas las passkeys de este correo. Si habías pedido borrar tu cuenta, al confirmarlo ya no se borrará.',
+      button: 'Confirmar o detenerlo',
+      footer:
+        'Si no has sido tú, abre el enlace y elige detenerlo: no hace falta la contraseña. Si no haces nada, no cambia nada: el enlace caduca en {confirm} horas.',
+    },
+    waitingPasskeys: {
+      subject: 'Quitaremos tus passkeys el {when}',
+      title:
+        'Vamos a desactivar la verificación en dos pasos y a quitar las passkeys',
+      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación, y que no reconoces las passkeys de este correo. Desactivaremos la verificación en dos pasos y las quitaremos todas el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña. Si habías pedido borrar tu cuenta, ya no se borrará: puedes volver a pedirlo en Ajustes.',
+      button: 'Detenerlo',
+      footer:
+        'Si no has sido tú, detenlo ahora con el botón de arriba. Después restablece tu contraseña, porque alguien la sabe, y escribe a support@circlesfera.com. Entrar con una passkey no lo detiene.',
+    },
+    donePasskeys: {
+      subject: 'Hemos quitado las passkeys de tu cuenta de CircleSfera',
+      title:
+        'Hemos desactivado la verificación en dos pasos y quitado las passkeys',
+      body: 'Hemos desactivado la verificación en dos pasos y quitado todas las passkeys de este correo, como confirmaste. Tus códigos de recuperación ya no sirven y hemos cerrado la sesión en todos los dispositivos que usaban este correo.<br><br>Entra con tu contraseña y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad: recibirás códigos nuevos. Ahí también puedes añadir una passkey nueva.',
+      button: 'Entrar',
+      footer:
+        'Si no has sido tú, restablece tu contraseña ahora desde la página para entrar: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
+    },
+    notDonePasskeys: {
+      subject: 'No se han quitado tus passkeys',
+      title: 'No hemos hecho el cambio que pediste',
+      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo, y no se ha hecho. No hemos quitado ni desactivado nada.<br><br>Si puedes entrar, quita en Ajustes → Seguridad las passkeys que no reconozcas. Si no puedes, escribe a soporte y te ayudaremos.',
+      button: 'Escribir a soporte',
+      footer:
+        'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',
+    },
+    objected: {
+      subject: 'No hemos quitado tus passkeys',
+      title: 'Alguien que está en tu cuenta lo ha detenido',
+      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo. Alguien con la sesión abierta en la cuenta lo ha detenido, así que no hemos quitado ni desactivado nada.<br><br>Si no has sido tú, escribe a soporte: otra persona del equipo revisará tu caso.',
       button: 'Escribir a soporte',
       footer:
         'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',

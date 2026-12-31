@@ -30,10 +30,12 @@ function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
   const queryClient = useQueryClient();
   // Until the person confirms it, nothing is going to change.
   const isWaiting = reset.state === 'WAITING';
+  const canStop = reset.canStop !== false;
+  const how = reset.removesPasskeys ? '_passkeys' : '';
   const stop = useMutation({
     mutationFn: () => authApi.stopTwoStepReset(),
     onSuccess: () => {
-      toast.success(t('settings.security.2fa.reset.stopped'));
+      toast.success(t(`settings.security.2fa.reset.stopped${how}`));
     },
     onError: (error) => {
       toast.error(
@@ -56,29 +58,36 @@ function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
         >
           {t(
             isWaiting
-              ? 'settings.security.2fa.reset.title'
-              : 'settings.security.2fa.reset.asked_title',
+              ? `settings.security.2fa.reset.title${how}`
+              : `settings.security.2fa.reset.asked_title${how}`,
           )}
         </h4>
         <p className="text-sm text-white/80">
           {t(
             isWaiting
-              ? 'settings.security.2fa.reset.waiting'
-              : 'settings.security.2fa.reset.unconfirmed',
+              ? `settings.security.2fa.reset.waiting${how}`
+              : `settings.security.2fa.reset.unconfirmed${how}`,
             { when: formatMoment(reset.until, i18n.language) },
+          )}{' '}
+          {t(
+            canStop
+              ? 'settings.security.2fa.reset.if_not_you'
+              : 'settings.security.2fa.reset.decided',
           )}
         </p>
       </div>
-      <Button
-        variant="primary"
-        type="button"
-        onClick={() => stop.mutate()}
-        isLoading={stop.isPending}
-        disabled={stop.isPending}
-        className="button-alone button-alone-wide"
-      >
-        {t('settings.security.2fa.reset.stop')}
-      </Button>
+      {canStop && (
+        <Button
+          variant="primary"
+          type="button"
+          onClick={() => stop.mutate()}
+          isLoading={stop.isPending}
+          disabled={stop.isPending}
+          className="button-alone button-alone-wide"
+        >
+          {t('settings.security.2fa.reset.stop')}
+        </Button>
+      )}
     </section>
   );
 }
@@ -116,7 +125,6 @@ export function TwoFactorSettings({
   const status = useQuery({
     queryKey: STATUS_KEY,
     queryFn: async () => (await authApi.get2faStatus()).data,
-    enabled: is2FAEnabled,
     // A code used to sign in from another device is told the next time.
     staleTime: 0,
   });
@@ -207,9 +215,11 @@ export function TwoFactorSettings({
 
   const makeCodesMutation = useMutation({
     mutationFn: (code: string) => authApi.makeRecoveryCodes({ code }),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setOpen(null);
-      return showCodes(res.data.recoveryCodes);
+      await showCodes(res.data.recoveryCodes);
+      // A request to take it off goes on: it is shown again with the codes.
+      void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     },
     onError: (error) => {
       toast.error(
@@ -270,11 +280,14 @@ export function TwoFactorSettings({
         </div>
       </div>
 
+      {/* One that removes the passkeys goes on with the second step off. */}
+      {!newCodes && status.data?.reset && (
+        <OpenReset reset={status.data.reset} />
+      )}
       {newCodes ? (
         <RecoveryCodesOnce codes={newCodes} onSaved={() => setNewCodes(null)} />
       ) : is2FAEnabled ? (
         <>
-          {status.data?.reset && <OpenReset reset={status.data.reset} />}
           {open !== 'disable' && (
             <section
               aria-labelledby="recovery-codes"

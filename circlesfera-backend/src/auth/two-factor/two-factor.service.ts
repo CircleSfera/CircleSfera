@@ -26,7 +26,7 @@ import {
   takeRecoveryCodeOnce,
 } from './recovery-codes.js';
 import { SecondStepResetService } from './second-step-reset.service.js';
-import { SWITCHED_OFF, stopReset } from './second-step-reset-rules.js';
+import { SWITCHED_OFF, stopResetInSession } from './second-step-reset-rules.js';
 import { takeTotpCodeOnce } from './totp-once.js';
 import { TwoFactorTries } from './two-factor-tries.js';
 
@@ -157,7 +157,10 @@ export class TwoFactorService {
           twoFactorSecret: this.cryptoService.encrypt(secret),
         }),
       }),
-      (tx, id) => replaceRecoveryCodes(tx, this.cryptoService, id),
+      async (tx, id) => {
+        await this.resets.stopAsTurnedOn(tx, id);
+        return replaceRecoveryCodes(tx, this.cryptoService, id);
+      },
       { onlyWhileOff: true, session },
     );
     if (signIn) {
@@ -233,7 +236,7 @@ export class TwoFactorService {
         ) {
           throw this.codeInvalid();
         }
-        await stopReset(tx, { signInId: signIn.id }, 'SECOND_STEP');
+        await stopResetInSession(tx, signIn.id);
         await tx.recoveryCode.deleteMany({ where: { signInId: signIn.id } });
       }),
     );
@@ -278,7 +281,7 @@ export class TwoFactorService {
         );
         if (taken) {
           // Whoever has the app did not lose it.
-          await stopReset(tx, { signInId: signIn.id }, 'SECOND_STEP');
+          await stopResetInSession(tx, signIn.id);
           return after(tx, signIn.id);
         }
         const isOnNow =

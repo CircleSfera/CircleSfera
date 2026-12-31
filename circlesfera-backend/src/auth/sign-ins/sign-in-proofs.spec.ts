@@ -14,6 +14,7 @@ describe('SignInProofs', () => {
     signIn: { findFirst: vi.fn() },
     $queryRaw: vi.fn(),
     refreshToken: { count: vi.fn() },
+    secondStepReset: { count: vi.fn(), findFirst: vi.fn() },
   };
   const passkeys = { provesSignIn: vi.fn() };
   const session = { userId: 'u-1', signInId: 's-1', sessionId: 'open' };
@@ -31,6 +32,8 @@ describe('SignInProofs', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     prisma.refreshToken.count.mockResolvedValue(1);
+    prisma.secondStepReset.count.mockResolvedValue(0);
+    prisma.secondStepReset.findFirst.mockResolvedValue(null);
     // A light hash: what one check costs is not what these tests are about.
     password ??= await argon2.hash(PASSWORD, {
       memoryCost: 1024,
@@ -123,6 +126,61 @@ describe('SignInProofs', () => {
     expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
       'proven',
     );
+  });
+
+  const ended = (endedBy: string) => ({
+    state: 'STOPPED',
+    endedBy,
+    afterObjection: false,
+    createdAt: new Date(),
+  });
+
+  it('takes a passkey again once its person stopped the request to remove them', async () => {
+    prisma.secondStepReset.findFirst.mockResolvedValue(ended('LINK'));
+    passkeys.provesSignIn.mockResolvedValue(true);
+    expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
+      'proven',
+    );
+  });
+
+  it.each([
+    ['support has a request open to remove them', 1, null],
+    ['that was objected to', 0, ended('SETTINGS')],
+  ])(
+    'takes no passkey while %s, and still takes the password',
+    async (_, open, last) => {
+      prisma.secondStepReset.count.mockResolvedValue(open);
+      prisma.secondStepReset.findFirst.mockResolvedValue(last);
+      passkeys.provesSignIn.mockResolvedValue(true);
+
+      expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
+        '409 PASSKEYS_PROVE_NOTHING',
+      );
+      expect(passkeys.provesSignIn).not.toHaveBeenCalled();
+      expect(prisma.secondStepReset.count.mock.calls[0][0].where).toMatchObject(
+        {
+          signInId: 's-1',
+          removesPasskeys: true,
+        },
+      );
+      expect(await outcome({ currentPassword: PASSWORD })).toBe('proven');
+    },
+  );
+
+  it('no longer takes a passkey for proven once support has a request to remove them, and still the password', async () => {
+    passkeys.provesSignIn.mockResolvedValue(true);
+    prisma.$queryRaw.mockResolvedValue([{ id: 's-1' }]);
+    const still = async (proof: object) => {
+      prisma.secondStepReset.count.mockResolvedValue(0);
+      const proven = await proofs.assert(session, proof);
+      prisma.secondStepReset.count.mockResolvedValue(1);
+      return proofs.assertStill(prisma as never, proven);
+    };
+
+    await expect(
+      still({ passkeyAssertion: { id: 'cred-1' } }),
+    ).rejects.toMatchObject({ errorCode: 'PASSKEYS_PROVE_NOTHING' });
+    await expect(still({ currentPassword: PASSWORD })).resolves.toBeUndefined();
   });
 
   it('gives the tries back with the right password', async () => {

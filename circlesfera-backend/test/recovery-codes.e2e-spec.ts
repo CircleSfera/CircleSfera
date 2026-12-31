@@ -53,7 +53,10 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     crypto,
     notices as never,
     tries,
-    { ofSignIn: vi.fn().mockResolvedValue(null) } as never,
+    {
+      ofSignIn: vi.fn().mockResolvedValue(null),
+      stopAsTurnedOn: vi.fn(),
+    } as never,
     { tellChanged: vi.fn() } as never,
   );
   const auth = new AuthService(

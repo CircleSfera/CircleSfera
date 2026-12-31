@@ -4,7 +4,10 @@ import {
   QUEUE_NAMES,
   SECOND_STEP_RESET_JOB_PREFIX,
 } from '../../common/constants/queue-policy.constants.js';
-import type { EmailService } from '../../email/email.service.js';
+import type {
+  EmailService,
+  SecondStepResetOutcome,
+} from '../../email/email.service.js';
 import type { OutboxService } from '../../outbox/outbox.service.js';
 import type { ResetSignIn } from './second-step-reset-rules.js';
 
@@ -19,19 +22,24 @@ export function resetEmailJob(
   return `${SECOND_STEP_RESET_JOB_PREFIX}${reset.id}-${reset.confirmedAt?.getTime() ?? 'asked'}`;
 }
 
+/** How its person is told that a reset was not done. */
+export function notDone(removesPasskeys: boolean): SecondStepResetOutcome {
+  return removesPasskeys ? 'notDonePasskeys' : 'notDone';
+}
+
 /**
  * Tells the person how a reset ended, that it was done or that it could not
  * be: written in the transaction that ends it, so that it is never lost.
- * Nothing is said of a second step that was off already.
+ * That it stays on is not said of a second step that was off already.
  */
 export async function writeOutcomeEmail(
   tx: Prisma.TransactionClient,
   by: { outbox: OutboxService; emailService: EmailService },
-  step: 'done' | 'notDone',
+  step: SecondStepResetOutcome,
   resetId: string,
   signIn: ResetSignIn,
 ): Promise<void> {
-  if (!signIn.isTwoFactorEnabled) return;
+  if (step === 'notDone' && !signIn.isTwoFactorEnabled) return;
   await by.outbox.enqueue(tx, {
     queueName: QUEUE_NAMES.EMAIL_PROCESSING,
     eventName: 'send-transactional-email',

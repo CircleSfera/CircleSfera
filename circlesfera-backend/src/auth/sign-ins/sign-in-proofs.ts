@@ -13,11 +13,17 @@ import {
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
+import { assertPasskeysProve } from '../two-factor/second-step-reset-rules.js';
 
 /** The proof that goes with creating or removing a way to sign in. */
 export interface SignInProof {
   currentPassword?: string;
   passkeyAssertion?: Record<string, unknown>;
+}
+
+/** The sign-in a proof was good for, and what proved it. */
+export interface ProvenSignIn extends SignInThen {
+  byPasskey: boolean;
 }
 
 /**
@@ -41,7 +47,7 @@ export class SignInProofs {
   async assert(
     session: SignInSession,
     proof: SignInProof,
-  ): Promise<SignInThen> {
+  ): Promise<ProvenSignIn> {
     if (!proof.currentPassword && !proof.passkeyAssertion) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
     }
@@ -63,6 +69,9 @@ export class SignInProofs {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
 
+    if (!proof.currentPassword) {
+      await assertPasskeysProve(this.prisma, signIn.id);
+    }
     const proven = proof.currentPassword
       ? await this.isPassword(signIn, proof.currentPassword)
       : await this.passkeys.provesSignIn(
@@ -75,21 +84,28 @@ export class SignInProofs {
       // sending the request again, which would try the wrong proof twice.
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
-    return { id: signIn.id, password: signIn.password };
+    return {
+      id: signIn.id,
+      password: signIn.password,
+      byPasskey: !proof.currentPassword,
+    };
   }
 
   /**
    * Refuses once the password is another than when the person was proven. The
    * session that changes a password stays open, so its being open does not
-   * say that a proof given before still counts.
+   * say that a proof given before still counts. Nor does a passkey once
+   * support has a request to remove those of the sign-in: the sign-in is held
+   * here, so one being started is waited for.
    */
   async assertStill(
-    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
-    proven: SignInThen,
+    db: Pick<Prisma.TransactionClient, '$queryRaw' | 'secondStepReset'>,
+    proven: ProvenSignIn,
   ): Promise<void> {
     if (!(await hasSamePassword(db, proven))) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
+    if (proven.byPasskey) await assertPasskeysProve(db, proven.id);
   }
 
   /**

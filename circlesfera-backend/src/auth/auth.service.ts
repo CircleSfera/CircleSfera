@@ -19,7 +19,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { Locale } from '@prisma/client';
+import type { Locale, Prisma, User } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import type { Queue } from 'bullmq';
@@ -89,7 +89,11 @@ import {
   recoveryCodesLeft,
   takeRecoveryCodeOnce,
 } from './two-factor/recovery-codes.js';
-import { holdSignIn, stopReset } from './two-factor/second-step-reset-rules.js';
+import {
+  holdSignIn,
+  stopReset,
+  stopResetInSession,
+} from './two-factor/second-step-reset-rules.js';
 import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
@@ -693,91 +697,13 @@ export class AuthService {
       throw new UnauthorizedException(ApiErrorCode.PASSWORD_RESET_REQUIRED);
     }
 
-    if (!user.isActive) {
-      if (user.scheduledDeletionAt && user.scheduledDeletionAt > new Date()) {
-        // Auto-restore account if logged in during GDPR grace period
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            isActive: true,
-            deletedAt: null,
-            scheduledDeletionAt: null,
-          },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
-
-        // Cancel the scheduled hard delete job safely
-        try {
-          if (this.usersQueue) {
-            const job = await this.usersQueue.getJob(`delete-${user.id}`);
-            if (job) {
-              await job.remove();
-            }
-          }
-        } catch (_err) {
-          // Ignore queue connection issues during login restore
-        }
-      } else if (user.isRootBanned) {
-        throw new UnauthorizedException({
-          message: ApiErrorCode.ACCOUNT_BANNED,
-          // Extra fields go under details: the global exception filter only
-          // forwards message, errorCode and details to the client.
-          details: {
-            reason: user.rootBanReason,
-          },
-        });
-      } else if (user.deactivatedAt) {
-        // Self-deactivated accounts come back on login. Moderation never
-        // sets deactivatedAt, so staff deactivations still fall through to
-        // the banned response below.
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { isActive: true, deactivatedAt: null },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
-      } else {
-        const secret = this.configService.getOrThrow<string>('JWT_SECRET');
-        const appealToken = this.jwtService.sign(
-          { sub: user.id, isAppealToken: true },
-          { expiresIn: '15m', secret },
-        );
-        throw new UnauthorizedException({
-          message: ApiErrorCode.ACCOUNT_BANNED,
-          // Extra fields go under details: the global exception filter only
-          // forwards message, errorCode and details to the client.
-          details: {
-            appealToken,
-            reason: user.rootBanReason || undefined,
-          },
-        });
-      }
-    } else if (user.isRootBanned) {
-      const secret = this.configService.getOrThrow<string>('JWT_SECRET');
-      const appealToken = this.jwtService.sign(
-        { sub: user.id, isAppealToken: true },
-        { expiresIn: '15m', secret },
-      );
-      throw new UnauthorizedException({
-        message: ApiErrorCode.ACCOUNT_BANNED,
-        // Extra fields go under details: the global exception filter only
-        // forwards message, errorCode and details to the client.
-        details: {
-          reason: user.rootBanReason,
-          appealToken,
-        },
-      });
-    }
+    const comesBack = this.whatBringsBack(user);
 
     // Profile-level bans and suspensions: sign in with a usable Profile,
     // among those this sign-in serves.
-    const loginProfile = await this.resolveLoginProfileOrThrow(
+    const { loginProfile, refusal } = await this.profileToEnter(
       user.id,
+      comesBack,
       signIn.id,
       namedProfileId,
     );
@@ -811,19 +737,27 @@ export class AuthService {
       }
     }
 
+    if (refusal) {
+      await this.openSession(user.id, comesBack, async () => null);
+      throw refusal;
+    }
+
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, {
       ...meta,
       visitorId: dto.visitorId,
     });
 
-    const tokens = await this.generateTokens(
-      user.id,
-      user.email,
-      meta.userAgent || undefined,
-      meta.ip || undefined,
-      undefined,
-      loginProfile?.id,
-      signIn.id,
+    const tokens = await this.openSession(user.id, comesBack, (db) =>
+      this.generateTokens(
+        user.id,
+        user.email,
+        meta.userAgent || undefined,
+        meta.ip || undefined,
+        undefined,
+        loginProfile?.id,
+        signIn.id,
+        db,
+      ),
     );
     if (isNewDevice && !isTold) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
@@ -1103,10 +1037,13 @@ export class AuthService {
   // Returns Access and refresh token pair
   // Throws UnauthorizedException if user not found or inactive
   // Param signInId: the sign-in the passkey belongs to
+  // Param passkeyId: the passkey, which must still be there when the session
+  // is opened
   async loginById(
     userId: string,
     meta: AbuseRequestMeta = {},
     signInId?: string,
+    passkeyId?: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -1116,89 +1053,32 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    if (!user.isActive) {
-      if (user.scheduledDeletionAt && user.scheduledDeletionAt > new Date()) {
-        // Auto-restore account if logged in during GDPR grace period
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            isActive: true,
-            deletedAt: null,
-            scheduledDeletionAt: null,
-          },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
+    const comesBack = this.whatBringsBack(user);
 
-        // Cancel the scheduled hard delete job
-        const job = await this.usersQueue.getJob(`delete-${user.id}`);
-        if (job) {
-          await job.remove();
-        }
-      } else if (user.isRootBanned) {
-        throw new UnauthorizedException({
-          message: ApiErrorCode.ACCOUNT_BANNED,
-          // Extra fields go under details: the global exception filter only
-          // forwards message, errorCode and details to the client.
-          details: {
-            reason: user.rootBanReason,
-          },
-        });
-      } else if (user.deactivatedAt) {
-        // Self-deactivated accounts come back on login. Moderation never
-        // sets deactivatedAt, so staff deactivations still fall through to
-        // the banned response below.
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { isActive: true, deactivatedAt: null },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
-      } else {
-        const secret = this.configService.getOrThrow<string>('JWT_SECRET');
-        const appealToken = this.jwtService.sign(
-          { sub: user.id, isAppealToken: true },
-          { expiresIn: '15m', secret },
-        );
-        throw new UnauthorizedException({
-          message: ApiErrorCode.ACCOUNT_BANNED,
-          // Extra fields go under details: the global exception filter only
-          // forwards message, errorCode and details to the client.
-          details: {
-            appealToken,
-            reason: user.rootBanReason || undefined,
-          },
-        });
-      }
-    } else if (user.isRootBanned) {
-      const secret = this.configService.getOrThrow<string>('JWT_SECRET');
-      const appealToken = this.jwtService.sign(
-        { sub: user.id, isAppealToken: true },
-        { expiresIn: '15m', secret },
-      );
-      throw new UnauthorizedException({
-        message: ApiErrorCode.ACCOUNT_BANNED,
-        // Extra fields go under details: the global exception filter only
-        // forwards message, errorCode and details to the client.
-        details: {
-          reason: user.rootBanReason,
-          appealToken,
-        },
-      });
-    }
-
-    const loginProfile = await this.resolveLoginProfileOrThrow(
+    const { loginProfile, refusal } = await this.profileToEnter(
       user.id,
+      comesBack,
       signInId,
     );
+    // Whatever removes every passkey of a sign-in holds it and closes its
+    // sessions: this one is opened wholly before that, and closed by it, or
+    // finds that its passkey is gone.
+    const assertPasskeyKept = async (db: Prisma.TransactionClient) => {
+      if (!signInId || !passkeyId) return;
+      await db.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
+      if (!(await db.passkey.count({ where: { id: passkeyId, signInId } }))) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
+    };
+    if (refusal) {
+      await this.openSession(user.id, comesBack, assertPasskeyKept);
+      if (signInId) await stopResetInSession(this.prisma, signInId);
+      throw refusal;
+    }
 
     // Whoever comes in with a passkey does not need the second step off. A
     // stored passkey always names its sign-in.
-    if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
+    if (signInId) await stopResetInSession(this.prisma, signInId);
 
     // Who to tell is read before the device is remembered: if it cannot be,
     // the next try still finds the device new, and is told.
@@ -1208,19 +1088,132 @@ export class AuthService {
       select: { id: true, email: true },
     });
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
-    const tokens = await this.generateTokens(
-      user.id,
-      user.email,
-      meta.userAgent || undefined,
-      meta.ip || undefined,
-      undefined,
-      loginProfile?.id,
-      signInId,
-    );
+    const tokens = await this.openSession(user.id, comesBack, async (db) => {
+      await assertPasskeyKept(db);
+      return this.generateTokens(
+        user.id,
+        user.email,
+        meta.userAgent || undefined,
+        meta.ip || undefined,
+        undefined,
+        loginProfile?.id,
+        signInId,
+        db,
+      );
+    });
     if (isNewDevice && signIn) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }
     return tokens;
+  }
+
+  // What signing in changes of an account that is not active, or a refusal when
+  // staff closed it. An account waiting to be deleted, or that its person
+  // deactivated, comes back; moderation never sets deactivatedAt.
+  private whatBringsBack(user: User): Prisma.UserUpdateManyArgs | null {
+    const now = new Date();
+    if (!user.isActive) {
+      if (user.scheduledDeletionAt && user.scheduledDeletionAt > now) {
+        return {
+          where: { id: user.id, scheduledDeletionAt: { gt: now } },
+          data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+        };
+      }
+      if (user.isRootBanned) {
+        throw new UnauthorizedException({
+          message: ApiErrorCode.ACCOUNT_BANNED,
+          // Extra fields go under details: the global exception filter only
+          // forwards message, errorCode and details to the client.
+          details: { reason: user.rootBanReason },
+        });
+      }
+      if (user.deactivatedAt) {
+        return {
+          where: {
+            id: user.id,
+            deactivatedAt: { not: null },
+            scheduledDeletionAt: null,
+          },
+          data: { isActive: true, deactivatedAt: null },
+        };
+      }
+    } else if (!user.isRootBanned) {
+      return null;
+    }
+    const appealToken = this.jwtService.sign(
+      { sub: user.id, isAppealToken: true },
+      {
+        expiresIn: '15m',
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
+      },
+    );
+    throw new UnauthorizedException({
+      message: ApiErrorCode.ACCOUNT_BANNED,
+      details: { appealToken, reason: user.rootBanReason || undefined },
+    });
+  }
+
+  // The Profile a sign-in enters with, or why there is none. Somebody whose
+  // Profiles are all suspended can still call off the deletion of the account:
+  // they are refused only once they have proved who they are and it is back.
+  private async profileToEnter(
+    userId: string,
+    comesBack: Prisma.UserUpdateManyArgs | null,
+    signInId?: string,
+    namedProfileId?: string,
+  ) {
+    try {
+      const loginProfile = await this.resolveLoginProfileOrThrow(
+        userId,
+        signInId,
+        namedProfileId,
+      );
+      return { loginProfile, refusal: null };
+    } catch (refusal) {
+      if (!comesBack || !(refusal instanceof UnauthorizedException)) {
+        throw refusal;
+      }
+      return { loginProfile: null, refusal };
+    }
+  }
+
+  // Opens the session and, with it, brings the account back: whoever does not
+  // prove who they are leaves the account as it was. Run again if PostgreSQL ends it to
+  // break a deadlock with another change of the account.
+  private async openSession<T>(
+    userId: string,
+    comesBack: Prisma.UserUpdateManyArgs | null,
+    open: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const opened = await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        const session = await open(tx);
+        if (comesBack && !(await tx.user.updateMany(comesBack)).count) {
+          // Another sign-in may have brought it back; otherwise it was closed
+          // or is being erased since it was read.
+          const isBack = await tx.user.count({
+            where: { id: userId, isActive: true },
+          });
+          if (!isBack) throw new UnauthorizedException('Invalid credentials');
+        }
+        return session;
+      }),
+    );
+    if (comesBack) await this.afterComingBack(userId);
+    return opened;
+  }
+
+  // Its Profiles show the account active again, and the job that was to erase
+  // it goes. Left in the queue it would erase nothing: it looks at the account.
+  private async afterComingBack(userId: string): Promise<void> {
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
+    try {
+      await (await this.usersQueue.getJob(`delete-${userId}`))?.remove();
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Deletion job of a returned account not removed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   // Rotate a refresh token: validates the old one, deletes it, and issues a new pair.

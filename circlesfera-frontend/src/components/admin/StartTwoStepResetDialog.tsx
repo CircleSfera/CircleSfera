@@ -15,6 +15,10 @@ import { Textarea } from '../ui/Textarea';
 
 interface Props {
   email: string;
+  /** How many the sign-in has: with none, nothing is said of them. */
+  passkeys: number;
+  /** Somebody objected before: this one is not stopped from the settings. */
+  isObjected: boolean;
   saving: boolean;
   onClose: () => void;
   onStart: (checked: StartTwoStepReset) => void;
@@ -26,6 +30,8 @@ interface Props {
 // confirm it from their email.
 export function StartTwoStepResetDialog({
   email,
+  passkeys,
+  isObjected,
   saving,
   onClose,
   onStart,
@@ -34,6 +40,7 @@ export function StartTwoStepResetDialog({
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [checks, setChecks] = useState<SecondStepResetStaffCheck[]>([]);
   const [note, setNote] = useState('');
+  const [removesPasskeys, setRemovesPasskeys] = useState(false);
   const written = note.trim();
 
   return (
@@ -46,7 +53,12 @@ export function StartTwoStepResetDialog({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          onStart({ dateOfBirth, checks, note: written });
+          onStart({
+            dateOfBirth,
+            checks,
+            note: written,
+            ...(removesPasskeys && { removesPasskeys }),
+          });
         }}
       >
         <p className="mx-auto max-w-80 text-pretty text-center text-sm text-white/80">
@@ -86,6 +98,30 @@ export function StartTwoStepResetDialog({
               </label>
             ))}
           </fieldset>
+          {passkeys > 0 && (
+            <div>
+              <label className="flex min-h-11 items-center gap-3 text-sm text-white">
+                <input
+                  type="checkbox"
+                  checked={removesPasskeys}
+                  onChange={(event) => setRemovesPasskeys(event.target.checked)}
+                  aria-describedby={
+                    isObjected ? undefined : 'remove-passkeys-hint'
+                  }
+                  className="h-5 w-5 shrink-0 accent-brand-primary"
+                />
+                {t('admin.two_step_reset.remove_passkeys', { count: passkeys })}
+              </label>
+              {!isObjected && (
+                <p
+                  id="remove-passkeys-hint"
+                  className="mt-1 pl-8 text-xs text-white/60"
+                >
+                  {t('admin.two_step_reset.remove_passkeys_hint')}
+                </p>
+              )}
+            </div>
+          )}
           <Textarea
             label={t('admin.two_step_reset.note')}
             value={note}

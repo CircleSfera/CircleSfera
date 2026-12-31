@@ -4,6 +4,7 @@ import {
   getQueuePolicy,
   QUEUE_NAMES,
 } from '../../common/constants/queue-policy.constants.js';
+import type { SecondStepResetOutcome } from '../../email/email.service.js';
 import {
   OPEN_RESETS_PER_RUN,
   SecondStepResetDueService,
@@ -37,6 +38,7 @@ describe('SecondStepResetDueService', () => {
     adminIdentity: { count: vi.fn() },
     secondStepReset: { updateMany: vi.fn() },
     recoveryCode: { deleteMany: vi.fn() },
+    passkey: { deleteMany: vi.fn() },
     refreshToken: { findMany: vi.fn(), deleteMany: vi.fn() },
     adminAuditLog: { create: vi.fn() },
   };
@@ -76,6 +78,7 @@ describe('SecondStepResetDueService', () => {
   const nothingTakenOff = () => {
     expect(tx.signIn.update).not.toHaveBeenCalled();
     expect(tx.recoveryCode.deleteMany).not.toHaveBeenCalled();
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
     expect(tx.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
   };
@@ -84,7 +87,7 @@ describe('SecondStepResetDueService', () => {
     prisma.secondStepReset.findMany.mockImplementation(async ({ where }) =>
       where.toldAt === null ? unfinished : open,
     );
-  const outcomeWritten = (step: 'done' | 'notDone') => {
+  const outcomeWritten = (step: SecondStepResetOutcome) => {
     expect(email.secondStepResetOutcomeMail.mock.calls).toEqual([
       ['own@example.com', 'es', step],
     ]);
@@ -296,7 +299,73 @@ describe('SecondStepResetDueService', () => {
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.signIn.findUnique.mock.invocationCallOrder[0],
     );
+    // Its passkeys stay: nobody asked for them to go.
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
   });
+
+  const ASKED = new Date('2027-02-01T10:00:00.000Z');
+  const LATER = new Date('2027-12-01T10:00:00.000Z');
+  const leaving = (scheduledDeletionAt: Date) =>
+    signIn({
+      isTwoFactorEnabled: false,
+      user: {
+        ...signIn().user,
+        isActive: false,
+        deletedAt: ASKED,
+        scheduledDeletionAt,
+      },
+    });
+
+  it('is done for an account that is to be deleted and can still come back', async () => {
+    tx.signIn.findUnique.mockResolvedValue(leaving(LATER));
+    reads([{ ...DUE, removesPasskeys: true }]);
+    await service.run(NOW);
+    expect(tx.passkey.deleteMany).toHaveBeenCalledTimes(1);
+    outcomeWritten('donePasskeys');
+
+    vi.clearAllMocks();
+    tx.signIn.findUnique.mockResolvedValue({
+      ...leaving(LATER),
+      isTwoFactorEnabled: true,
+    });
+    reads([DUE]);
+    await service.run(NOW);
+    outcomeWritten('done');
+  });
+
+  it('tells its person that the passkeys are still there when it is not done, with the second step off as well', async () => {
+    // Its time to come back is over.
+    tx.signIn.findUnique.mockResolvedValue(leaving(NOW));
+    reads([{ ...DUE, removesPasskeys: true }]);
+
+    await service.run(NOW);
+
+    endedNotAllowed();
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
+    outcomeWritten('notDonePasskeys');
+  });
+
+  it.each([true, false])(
+    'removes the passkeys when it was asked for, with the second step on (%s) or not',
+    async (isTwoFactorEnabled) => {
+      reads([{ ...DUE, removesPasskeys: true }]);
+      tx.signIn.findUnique.mockResolvedValue(signIn({ isTwoFactorEnabled }));
+
+      await service.run(NOW);
+
+      expect(tx.passkey.deleteMany.mock.calls).toEqual([
+        [{ where: { signInId: 'sign-in-1' } }],
+      ]);
+      // Before the sessions are closed: none is opened with one after that.
+      expect(tx.passkey.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.refreshToken.deleteMany.mock.invocationCallOrder[0],
+      );
+      outcomeWritten('donePasskeys');
+      expect(tx.adminAuditLog.create.mock.calls[0][0].data.details).toBe(
+        '{"signInId":"sign-in-1","removesPasskeys":true}',
+      );
+    },
+  );
 
   it('writes it in the audit log, by nobody of the staff, and keeps the email with it', async () => {
     await service.run(NOW);
@@ -315,6 +384,30 @@ describe('SecondStepResetDueService', () => {
     ]);
     outcomeWritten('done');
     expect(outbox.triggerImmediatePublish).toHaveBeenCalledTimes(1);
+  });
+
+  it('is done for a Profile that staff paused because somebody else got into it, and not for a sanctioned one', async () => {
+    const paused = (suspensionCause: string) =>
+      tx.signIn.findUnique.mockResolvedValue(
+        signIn({
+          profiles: [
+            {
+              id: 'p-1',
+              isAccountBanned: false,
+              suspendedUntil: LATER,
+              suspensionCause,
+            },
+          ],
+        }),
+      );
+    paused('COMPROMISED');
+    await service.run(NOW);
+    outcomeWritten('done');
+
+    vi.clearAllMocks();
+    paused('SPAM');
+    await service.run(NOW);
+    endedNotAllowed();
   });
 
   it('does nothing to one whose time has not come', async () => {

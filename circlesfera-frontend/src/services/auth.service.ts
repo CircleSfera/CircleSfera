@@ -8,6 +8,10 @@ import type { SignInProof } from './passkey.service';
 export interface OpenTwoStepReset {
   state: 'UNCONFIRMED' | 'WAITING';
   until: string;
+  /** Whether the passkeys go too; a server from before says nothing. */
+  removesPasskeys?: boolean;
+  /** In the settings: not after support went on in spite of an objection. */
+  canStop?: boolean;
 }
 
 export const authApi = {

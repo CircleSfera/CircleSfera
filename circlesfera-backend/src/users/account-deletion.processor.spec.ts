@@ -80,6 +80,23 @@ describe('AccountDeletionProcessor', () => {
       expect(mockUsersService.deleteUser).not.toHaveBeenCalled();
     });
 
+    it('leaves an account whose date is still to come: it came back, and was to be deleted again', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-later',
+        isActive: false,
+        deletedAt: new Date(),
+        scheduledDeletionAt: new Date(Date.now() + 60_000),
+        stripeCustomerId: 'cus_123',
+      });
+
+      await processor.hardDeleteUser('user-later');
+
+      expect(
+        mockStripeService.listSubscriptionsForCustomer,
+      ).not.toHaveBeenCalled();
+      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
+    });
+
     it('executes hard delete when account is legitimately scheduled for deletion', async () => {
       const scheduledDate = new Date(Date.now() - 1000);
       mockPrisma.user.findUnique.mockResolvedValue({
