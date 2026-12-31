@@ -1,6 +1,10 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import {
+  loadViewerContent,
+  shouldBlur,
+} from '../common/content/viewer-content.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { accessiblePostsWhere } from '../common/policies/post-access.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
@@ -44,7 +48,9 @@ export class CollectionsService {
   // Param profileId: The owner's profile ID
   async findAll(profileId: string) {
     const shown = await this.shownBookmarks(profileId);
-    // The cover is the latest saved post; with none there is no cover.
+    const content = await loadViewerContent(this.prisma, profileId);
+    // The cover is the latest saved post; with none there is no cover, nor
+    // with one the viewer sees blurred.
     const collections = await this.prisma.collection.findMany({
       where: { profileId },
       include: {
@@ -57,7 +63,9 @@ export class CollectionsService {
           include: {
             post: {
               select: {
-                media: true,
+                profileId: true,
+                contentRating: true,
+                media: { orderBy: { order: 'asc' }, take: 1 },
               },
             },
           },
@@ -69,21 +77,19 @@ export class CollectionsService {
     });
 
     return collections.map((c) => {
-      let coverUrl = c.coverUrl;
-      const bookmarks = c.bookmarks as unknown as Array<{
-        post: { media: Array<{ url: string }> };
-      }>;
-      if (!coverUrl && bookmarks && bookmarks.length > 0) {
-        const firstPost = bookmarks[0].post;
-        if (firstPost.media && firstPost.media.length > 0) {
-          coverUrl = firstPost.media[0].url;
-        }
-      }
+      const { bookmarks, ...collection } = c;
+      const latest = bookmarks[0]?.post;
+      const first =
+        latest && !shouldBlur(latest, content, profileId)
+          ? latest.media[0]
+          : undefined;
+      // A video's own file is not a picture: its cover is.
+      const picture =
+        first?.type === 'video'
+          ? first.thumbnailUrl
+          : (first?.standardUrl ?? first?.url);
 
-      return {
-        ...c,
-        coverUrl,
-      };
+      return { ...collection, coverUrl: c.coverUrl ?? picture ?? null };
     });
   }
 

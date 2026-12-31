@@ -1,6 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  loadViewerContent,
+  shouldBlur,
+  withBlur,
+} from '../common/content/viewer-content.js';
+import {
   createPaginatedResult,
   type PaginationDto,
 } from '../common/dto/pagination.dto.js';
@@ -55,7 +60,12 @@ export class PlacesService {
     const limit = Math.min(bbox.limit ?? MAP_LIMIT_DEFAULT, MAP_LIMIT_DEFAULT);
 
     // The map suggests posts: what the viewer set aside is not on it.
-    const listed = await publicPostListWhere(this.prisma, currentProfileId);
+    const content = await loadViewerContent(this.prisma, currentProfileId);
+    const listed = await publicPostListWhere(
+      this.prisma,
+      currentProfileId,
+      content,
+    );
     const postFilter: Prisma.PostWhereInput = currentProfileId
       ? {
           AND: [listed, await notSetAsideWhere(this.prisma, currentProfileId)],
@@ -133,9 +143,15 @@ export class PlacesService {
       const previewMedia: string[] = [];
       const creators: PlaceMapCreator[] = [];
       const seenCreators = new Set<string>();
+      // A picture on the map cannot be blurred and lifted by pressing it, so
+      // the posts the viewer blurs count, without theirs.
+      const pictured = posts.filter(
+        (post) => !shouldBlur(post, content, currentProfileId),
+      );
+      const pictures = new Set(pictured);
 
       for (const post of posts) {
-        if (previewMedia.length < PREVIEW_MEDIA) {
+        if (previewMedia.length < PREVIEW_MEDIA && pictures.has(post)) {
           const m = post.media[0];
           const url = m?.thumbnailUrl || m?.standardUrl || m?.url;
           if (url && !previewMedia.includes(url)) {
@@ -162,7 +178,7 @@ export class PlacesService {
       }
 
       const latest = posts[0];
-      const markerMedia = latest?.media[0];
+      const markerMedia = pictured[0]?.media[0];
       const markerImageUrl =
         markerMedia?.thumbnailUrl ||
         markerMedia?.standardUrl ||
@@ -196,7 +212,11 @@ export class PlacesService {
       throw new NotFoundException('Place not found');
     }
 
-    const postFilter = await publicPostListWhere(this.prisma, currentProfileId);
+    const postFilter = await publicPostListWhere(
+      this.prisma,
+      currentProfileId,
+      await loadViewerContent(this.prisma, currentProfileId),
+    );
     const postCount = await this.prisma.post.count({
       where: { placeId: id, ...postFilter },
     });
@@ -222,7 +242,12 @@ export class PlacesService {
 
     const { page = 1, limit = 20, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
-    const postFilter = await publicPostListWhere(this.prisma, currentProfileId);
+    const content = await loadViewerContent(this.prisma, currentProfileId);
+    const postFilter = await publicPostListWhere(
+      this.prisma,
+      currentProfileId,
+      content,
+    );
 
     const where: Prisma.PostWhereInput = {
       placeId,
@@ -267,7 +292,11 @@ export class PlacesService {
     const data = posts.map((post) => {
       const { likes, ...rest } = post;
       return {
-        ...withLikeCountAsSeenBy(rest, currentProfileId),
+        ...withBlur(
+          withLikeCountAsSeenBy(rest, currentProfileId),
+          content,
+          currentProfileId,
+        ),
         isLiked:
           currentProfileId && Array.isArray(likes) ? likes.length > 0 : false,
       };

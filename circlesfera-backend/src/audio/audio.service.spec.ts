@@ -20,6 +20,9 @@ describe('AudioService', () => {
       delete: vi.fn(),
     },
     block: { findMany: vi.fn().mockResolvedValue([]) },
+    // Who prefers general content, blurred, unless a test says otherwise.
+    profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'u-1' }) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     post: {
       findMany: vi.fn(),
       count: vi.fn().mockResolvedValue(0),
