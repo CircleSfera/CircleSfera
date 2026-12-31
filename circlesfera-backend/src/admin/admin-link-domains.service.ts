@@ -1,12 +1,8 @@
 import * as net from 'node:net';
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { escapeLike } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -22,11 +18,11 @@ export function normaliseDomain(raw: string): string {
   try {
     host = new URL(text.includes('://') ? text : `https://${text}`).hostname;
   } catch {
-    throw new BadRequestException('DOMAIN_INVALID');
+    throw AppException.BadRequest(ErrorCode.DOMAIN_INVALID);
   }
   host = host.replace(/\.$/, '');
   if (!host.includes('.') || net.isIP(host.replace(/^\[|\]$/g, ''))) {
-    throw new BadRequestException('DOMAIN_INVALID');
+    throw AppException.BadRequest(ErrorCode.DOMAIN_INVALID);
   }
   return host;
 }
@@ -108,7 +104,7 @@ export class AdminLinkDomainsService {
       where: { domain },
       select: { id: true },
     });
-    if (exists) throw new ConflictException('DOMAIN_ALREADY_BLOCKED');
+    if (exists) throw AppException.Conflict(ErrorCode.DOMAIN_ALREADY_BLOCKED);
     try {
       // The block and its audit entry are saved together or not at all.
       return await this.prisma.$transaction(async (tx) => {
@@ -133,7 +129,7 @@ export class AdminLinkDomainsService {
     } catch (err) {
       // Another staff member blocked it a moment before.
       if ((err as { code?: string }).code === 'P2002') {
-        throw new ConflictException('DOMAIN_ALREADY_BLOCKED');
+        throw AppException.Conflict(ErrorCode.DOMAIN_ALREADY_BLOCKED);
       }
       throw err;
     }
@@ -144,7 +140,12 @@ export class AdminLinkDomainsService {
       where: { id },
       select: { id: true, domain: true },
     });
-    if (!row) throw new NotFoundException('Blocked domain not found');
+    if (!row) {
+      throw AppException.NotFound(
+        ErrorCode.BLOCKED_DOMAIN_NOT_FOUND,
+        'Blocked domain not found',
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.blockedLinkDomain.delete({ where: { id } });
       await this.logAdminAction.execute(

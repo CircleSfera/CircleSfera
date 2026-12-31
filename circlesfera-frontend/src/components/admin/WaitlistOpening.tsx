@@ -3,6 +3,7 @@ import { RefreshCw, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../../services/admin.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_FIT } from '../ui/buttonWidth';
@@ -48,7 +49,11 @@ export default function WaitlistOpening() {
         );
       }
     },
-    onError: () => adminToast(t('admin.waitlist.opening.error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.waitlist.opening.error'),
+        'error',
+      ),
     onSettled: () => {
       setIsConfirming(false);
       queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });

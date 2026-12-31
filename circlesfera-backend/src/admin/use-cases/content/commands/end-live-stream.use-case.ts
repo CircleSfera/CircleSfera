@@ -1,5 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { GUEST_PLACE_STATUSES } from '../../../../live/live-guest.policy.js';
 import { LiveRecordingService } from '../../../../live/recording/live-recording.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -24,7 +26,12 @@ export class EndLiveStreamUseCase {
       where: { id: streamId },
       select: ANSWERED,
     });
-    if (!stream) throw new NotFoundException('Live stream not found');
+    if (!stream) {
+      throw AppException.NotFound(
+        ErrorCode.STREAM_NOT_FOUND,
+        'Live stream not found',
+      );
+    }
     if (stream.status === 'ENDED') {
       return stream;
     }

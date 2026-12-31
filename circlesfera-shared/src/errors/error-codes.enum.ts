@@ -519,4 +519,63 @@ export enum ErrorCode {
   // chosen.
   PROMOTION_STORY_ENDING_SOON = 'PROMOTION_STORY_ENDING_SOON',
   PROMOTION_LONGER_THAN_STORY = 'PROMOTION_LONGER_THAN_STORY',
+
+  // Staff panel. The domains no link may point to: what was typed is not the
+  // name of a domain, it is blocked already, or it is no longer on the list.
+  DOMAIN_INVALID = 'DOMAIN_INVALID',
+  DOMAIN_ALREADY_BLOCKED = 'DOMAIN_ALREADY_BLOCKED',
+  BLOCKED_DOMAIN_NOT_FOUND = 'BLOCKED_DOMAIN_NOT_FOUND',
+  // A member of staff: there is none with this id, or there is one already
+  // with the email.
+  OPERATOR_NOT_FOUND = 'OPERATOR_NOT_FOUND',
+  OPERATOR_ALREADY_EXISTS = 'OPERATOR_ALREADY_EXISTS',
+  // Nobody disables their own access nor changes when it ends.
+  OPERATOR_IS_YOURSELF = 'OPERATOR_IS_YOURSELF',
+  // Why no link or code to set up the access is given: there is an
+  // authenticator already, the access is disabled, or whoever had access
+  // before is only given a code in person.
+  OPERATOR_HAS_AUTHENTICATOR = 'OPERATOR_HAS_AUTHENTICATOR',
+  OPERATOR_NOT_ACTIVE = 'OPERATOR_NOT_ACTIVE',
+  OPERATOR_HAD_ACCESS = 'OPERATOR_HAD_ACCESS',
+  // Everybody has a role, and an external reviewer that one alone.
+  OPERATOR_ROLE_REQUIRED = 'OPERATOR_ROLE_REQUIRED',
+  REVIEWER_ROLE_ALONE = 'REVIEWER_ROLE_ALONE',
+  // The end of an access has passed already; that of an external reviewer is
+  // too far, and details carry the most days, or was left out.
+  OPERATOR_ACCESS_END_PAST = 'OPERATOR_ACCESS_END_PAST',
+  REVIEWER_ACCESS_TOO_LONG = 'REVIEWER_ACCESS_TOO_LONG',
+  REVIEWER_NEEDS_ACCESS_END = 'REVIEWER_NEEDS_ACCESS_END',
+  // The role of an account opens no staff site.
+  STAFF_ACCESS_FROM_OPERATORS = 'STAFF_ACCESS_FROM_OPERATORS',
+  // A feature that is turned on for some: its key cannot be written like
+  // that, or there is none with it.
+  FEATURE_FLAG_KEY_INVALID = 'FEATURE_FLAG_KEY_INVALID',
+  FEATURE_FLAG_NOT_FOUND = 'FEATURE_FLAG_NOT_FOUND',
+  // The people of this test are taken by chance, never put in by hand.
+  EXPERIMENT_PEOPLE_BY_CHANCE = 'EXPERIMENT_PEOPLE_BY_CHANCE',
+  // An event of the payment provider that is not processed again: it is not
+  // kept, it was processed, or nothing here processes it.
+  WEBHOOK_EVENT_NOT_FOUND = 'WEBHOOK_EVENT_NOT_FOUND',
+  WEBHOOK_EVENT_ALREADY_PROCESSED = 'WEBHOOK_EVENT_ALREADY_PROCESSED',
+  WEBHOOK_REPLAY_NOT_SUPPORTED = 'WEBHOOK_REPLAY_NOT_SUPPORTED',
+  // Suspending a Profile that is banned, or ending a suspension that is over.
+  PROFILE_ALREADY_BANNED = 'PROFILE_ALREADY_BANNED',
+  PROFILE_NOT_SUSPENDED = 'PROFILE_NOT_SUSPENDED',
+  // A case of the spam detector: there is none with this id, or somebody
+  // decided it already.
+  RISK_CASE_NOT_FOUND = 'RISK_CASE_NOT_FOUND',
+  RISK_CASE_ALREADY_RESOLVED = 'RISK_CASE_ALREADY_RESOLVED',
+  // A rule of the moderation firewall: it was deleted, or its phrase has one.
+  FIREWALL_RULE_NOT_FOUND = 'FIREWALL_RULE_NOT_FOUND',
+  FIREWALL_RULE_EXISTS = 'FIREWALL_RULE_EXISTS',
+  HASHTAG_NOT_FOUND = 'HASHTAG_NOT_FOUND',
+  // Only whoever claimed a report lets it go; details carry who.
+  REPORT_CLAIMED_BY_OTHER = 'REPORT_CLAIMED_BY_OTHER',
+  // The member of staff a report is given to has no access now.
+  REPORT_ASSIGNEE_NOT_ACTIVE = 'REPORT_ASSIGNEE_NOT_ACTIVE',
+  // The reported message is gone, so its sender is not penalised from here.
+  REPORTED_MESSAGE_GONE = 'REPORTED_MESSAGE_GONE',
+  EMAIL_ALREADY_ON_WAITLIST = 'EMAIL_ALREADY_ON_WAITLIST',
+  // The server sends no emails, so nobody can be told by one.
+  EMAIL_SENDING_OFF = 'EMAIL_SENDING_OFF',
 }

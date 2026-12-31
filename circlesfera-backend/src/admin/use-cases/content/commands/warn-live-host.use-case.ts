@@ -1,10 +1,7 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, NotificationType } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
@@ -26,9 +23,17 @@ export class WarnLiveHostUseCase {
       where: { id: streamId },
       select: { id: true, hostId: true, status: true },
     });
-    if (!stream) throw new NotFoundException('Live stream not found');
+    if (!stream) {
+      throw AppException.NotFound(
+        ErrorCode.STREAM_NOT_FOUND,
+        'Live stream not found',
+      );
+    }
     if (stream.status !== 'LIVE') {
-      throw new BadRequestException('The broadcast is not on air');
+      throw AppException.BadRequest(
+        ErrorCode.STREAM_NOT_ACTIVE,
+        'The broadcast is not on air',
+      );
     }
 
     await this.logAdminAction.execute(

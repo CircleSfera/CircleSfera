@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AdminModerationItem } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime } from '../../utils/format';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -112,7 +113,8 @@ export default function ModerationTab({ onToast }: Props) {
             : 'admin.moderation.toast_removed';
       onToast(t(toastKey), 'success');
     },
-    onError: () => onToast(t('admin.moderation.toast_error'), 'error'),
+    onError: (err) =>
+      onToast(apiErrorMessage(err, t, 'admin.moderation.toast_error'), 'error'),
   });
 
   const batchModerationMutation = useMutation({
@@ -145,7 +147,11 @@ export default function ModerationTab({ onToast }: Props) {
           : 'admin.moderation.toast_batch_hidden';
       onToast(t(toastKey, { count }), 'success');
     },
-    onError: () => onToast(t('admin.moderation.toast_batch_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.moderation.toast_batch_error'),
+        'error',
+      ),
   });
 
   const toggleSelect = (key: string, e: React.SyntheticEvent) => {

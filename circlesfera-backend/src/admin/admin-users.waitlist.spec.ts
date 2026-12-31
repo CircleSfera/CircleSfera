@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -54,7 +53,10 @@ describe('AdminUsersService: the Waitlist', () => {
     prisma.waitlist.findFirst.mockResolvedValue({ id: 'w-0' });
     await expect(
       service.createWaitlist('admin-1', { email: 'Ana@Example.com' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({
+      errorCode: 'EMAIL_ALREADY_ON_WAITLIST',
+      status: 400,
+    });
     expect(prisma.waitlist.create).not.toHaveBeenCalled();
   });
 
@@ -62,7 +64,10 @@ describe('AdminUsersService: the Waitlist', () => {
     prisma.waitlist.findFirst.mockResolvedValue({ id: 'w-0' });
     await expect(
       service.updateWaitlist('admin-1', 'w-1', { email: 'Ana@Example.com' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({
+      errorCode: 'EMAIL_ALREADY_ON_WAITLIST',
+      status: 400,
+    });
     expect(prisma.waitlist.findFirst).toHaveBeenCalledWith({
       where: {
         email: { in: ['ana@example.com'], mode: 'insensitive' },

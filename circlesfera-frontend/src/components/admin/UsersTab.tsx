@@ -20,6 +20,7 @@ import { adminApi, type EnhancedStats } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -246,7 +247,7 @@ export default function Dashboard({ onToast }: Props) {
         suspend: 'admin.users.toast_suspend_error',
         restore: 'admin.users.toast_restore_error',
       }[variables.type];
-      onToast(t(toastKey), 'error');
+      onToast(apiErrorMessage(err, t, toastKey), 'error');
     },
   });
 
@@ -271,8 +272,8 @@ export default function Dashboard({ onToast }: Props) {
       a.click();
       URL.revokeObjectURL(url);
       onToast(t('admin.users.toast_csv_exported'), 'success');
-    } catch {
-      onToast(t('admin.users.toast_csv_error'), 'error');
+    } catch (err) {
+      onToast(apiErrorMessage(err, t, 'admin.users.toast_csv_error'), 'error');
     }
   };
 

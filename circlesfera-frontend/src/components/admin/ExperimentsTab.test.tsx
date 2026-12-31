@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../../services/admin.service';
+import { adminAuthApi } from '../../services/admin-auth.service';
 import { renderWithProviders } from '../../test/test-utils';
 import ExperimentsTab from './ExperimentsTab';
 
@@ -16,6 +17,9 @@ vi.mock('../../services/admin.service', () => ({
     removeUserExperiment: vi.fn(),
     getUsers: vi.fn(),
   },
+}));
+vi.mock('../../services/admin-auth.service', () => ({
+  adminAuthApi: { stepUp: vi.fn() },
 }));
 vi.mock('../../hooks/useDebouncedValue', () => ({
   useDebouncedValue: <T,>(value: T) => value,
@@ -449,6 +453,53 @@ describe('ExperimentsTab', () => {
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledWith('Feature deleted'),
       );
+    });
+
+    it('asks for the authenticator code when the server wants it, then goes on', async () => {
+      const needed = {
+        status: 401,
+        data: { errorCode: 'ADMIN_STEP_UP_REQUIRED' },
+      };
+      api.getFeatureFlags.mockResolvedValue({ data: [flag('a')] } as never);
+      api.upsertFeatureFlag.mockRejectedValueOnce(needed);
+      api.deleteFeatureFlag.mockRejectedValueOnce(needed);
+      vi.mocked(adminAuthApi.stepUp).mockResolvedValue({} as never);
+      show();
+
+      const card = await waitFor(() => cardOf('Flag a'));
+      fireEvent.change(within(card).getByRole('slider'), {
+        target: { value: '5' },
+      });
+      fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+      const prompt = await screen.findByRole('dialog');
+      fireEvent.change(within(prompt).getByRole('textbox'), {
+        target: { value: '123456' },
+      });
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Confirm' }));
+      await waitFor(() =>
+        expect(api.upsertFeatureFlag).toHaveBeenCalledTimes(2),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+
+      // Closed without the code, nothing is reported as failed.
+      fireEvent.click(
+        within(cardOf('Flag a')).getByRole('button', { name: 'Delete' }),
+      );
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+      const again = await screen.findByRole('textbox');
+      fireEvent.click(
+        within(again.closest('[role=dialog]') as HTMLElement).getByRole(
+          'button',
+          { name: 'Cancel' },
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      expect(api.deleteFeatureFlag).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('says so when a flag could not be saved or deleted', async () => {

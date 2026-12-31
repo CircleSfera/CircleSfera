@@ -17,6 +17,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
@@ -141,7 +142,8 @@ export default function PromotionsTab({ onToast }: Props) {
 
       onToast(t('admin.promotions.toast_rejected'), 'success');
     },
-    onError: () => onToast(t('admin.promotions.toast_error'), 'error'),
+    onError: (err) =>
+      onToast(apiErrorMessage(err, t, 'admin.promotions.toast_error'), 'error'),
   });
 
   return (

@@ -1,12 +1,7 @@
-import type { PromotionRejectionRule } from '@circlesfera/shared';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode, type PromotionRejectionRule } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AdminAction, NotificationType, PromotionStatus } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { promotionBuyerProfile } from '../../../../common/promotions/promotion-buyer.js';
 import { RefundPromotionUseCase } from '../../../../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
@@ -22,7 +17,10 @@ const OPEN: PromotionStatus[] = [
 ];
 
 const over = () =>
-  new BadRequestException('This promotion is over: there is nothing to reject');
+  AppException.BadRequest(
+    ErrorCode.PROMOTION_CLOSED,
+    'This promotion is over: there is nothing to reject',
+  );
 
 // Staff reject a promotion, paid or not. They never approve one: it is shown
 // as soon as it is paid, and never before.
@@ -50,7 +48,12 @@ export class ReviewPromotionUseCase {
       where: { id: promotionId },
       select: { status: true },
     });
-    if (!promo) throw new NotFoundException('Promotion not found');
+    if (!promo) {
+      throw AppException.NotFound(
+        ErrorCode.PROMOTION_NOT_FOUND,
+        'Promotion not found',
+      );
+    }
     if (!OPEN.includes(promo.status)) throw over();
 
     // Before its refund, whose notice ends a promotion that is running: the

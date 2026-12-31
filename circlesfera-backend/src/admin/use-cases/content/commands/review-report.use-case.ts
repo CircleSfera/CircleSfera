@@ -1,13 +1,5 @@
 import { ErrorCode } from '@circlesfera/shared';
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   AdminAction,
   NotificationType,
@@ -15,12 +7,16 @@ import {
   ReportStatus,
 } from '@prisma/client';
 import { accessHasExpired } from '../../../../admin-auth/external-reviewer.js';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { primaryProfileIdForUser } from '../../../../common/utils/user-profile-shape.util.js';
 import type { Notice } from '../../../../notifications/notice-copy.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../../../../strikes/profile-strikes.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
+
+const reportNotFound = () =>
+  AppException.NotFound(ErrorCode.REPORT_NOT_FOUND, 'Report not found');
 
 @Injectable()
 export class ReviewReportUseCase {
@@ -112,19 +108,18 @@ export class ReviewReportUseCase {
     const report = await this.prisma.report.findUnique({
       where: { id: reportId },
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw reportNotFound();
 
     if (
       report.status === ReportStatus.REVIEWING &&
       report.assignedAdminId &&
       report.assignedAdminId !== adminId
     ) {
-      // errorCode and details are the fields the global filter passes on.
-      throw new ConflictException({
-        errorCode: ErrorCode.REPORT_ALREADY_CLAIMED,
-        message: 'Report is already claimed by another admin',
-        details: { assignedAdminId: report.assignedAdminId },
-      });
+      throw AppException.Conflict(
+        ErrorCode.REPORT_ALREADY_CLAIMED,
+        'Report is already claimed by another admin',
+        { assignedAdminId: report.assignedAdminId },
+      );
     }
 
     const result = await this.prisma.report.update({
@@ -149,14 +144,14 @@ export class ReviewReportUseCase {
     const report = await this.prisma.report.findUnique({
       where: { id: reportId },
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw reportNotFound();
 
     if (report.assignedAdminId && report.assignedAdminId !== adminId) {
-      throw new ForbiddenException({
-        code: 'REPORT_CLAIMED_BY_OTHER',
-        message: 'Only the assignee can unclaim this report',
-        assignedAdminId: report.assignedAdminId,
-      });
+      throw AppException.Forbidden(
+        ErrorCode.REPORT_CLAIMED_BY_OTHER,
+        'Only the assignee can unclaim this report',
+        { assignedAdminId: report.assignedAdminId },
+      );
     }
 
     const result = await this.prisma.report.update({
@@ -181,7 +176,7 @@ export class ReviewReportUseCase {
     const report = await this.prisma.report.findUnique({
       where: { id: reportId },
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw reportNotFound();
 
     const target = await this.prisma.adminIdentity.findUnique({
       where: { id: toAdminId },
@@ -191,7 +186,10 @@ export class ReviewReportUseCase {
       target?.status !== 'ACTIVE' ||
       accessHasExpired(target.accessExpiresAt)
     ) {
-      throw new BadRequestException('Target admin identity is not active');
+      throw AppException.BadRequest(
+        ErrorCode.REPORT_ASSIGNEE_NOT_ACTIVE,
+        'Target admin identity is not active',
+      );
     }
 
     const result = await this.prisma.report.update({
@@ -221,7 +219,7 @@ export class ReviewReportUseCase {
       where: { id: reportId },
     });
 
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw reportNotFound();
 
     let targetUserId: string | null = null;
     let targetProfileId: string | null = null;
@@ -274,7 +272,8 @@ export class ReviewReportUseCase {
       // A reported message is kept while its report is open, so one that is
       // gone cannot be judged here: the sanction is refused, not skipped.
       if (!message && penaltyAction !== 'IGNORE') {
-        throw new ConflictException(
+        throw AppException.Conflict(
+          ErrorCode.REPORTED_MESSAGE_GONE,
           `The reported message no longer exists: ${penaltyAction} cannot be applied to its sender from this report`,
         );
       }
@@ -334,10 +333,10 @@ export class ReviewReportUseCase {
   async bulkUpdate(adminId: string, ids: string[], status: ReportStatus) {
     const uniqueIds = [...new Set(ids)].slice(0, 50);
     if (uniqueIds.length === 0) {
-      throw new BadRequestException('ids required');
+      throw AppException.BadRequest(ErrorCode.INVALID_INPUT, 'ids required');
     }
     if (!['PENDING', 'RESOLVED', 'REJECTED', 'REVIEWING'].includes(status)) {
-      throw new BadRequestException('Invalid status');
+      throw AppException.BadRequest(ErrorCode.INVALID_INPUT, 'Invalid status');
     }
 
     const data: Prisma.ReportUncheckedUpdateManyInput = { status };

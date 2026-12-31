@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { LogAdminActionUseCase } from './log-admin-action.use-case.js';
@@ -77,9 +76,9 @@ describe('SetHashtagHiddenUseCase', () => {
   it('refuses a hashtag that does not exist', async () => {
     prisma.hashtag.findUnique.mockResolvedValue(null);
 
-    await expect(useCase.execute('admin-1', 'nope', true)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      useCase.execute('admin-1', 'nope', true),
+    ).rejects.toMatchObject({ errorCode: 'HASHTAG_NOT_FOUND', status: 404 });
     expect(prisma.hashtag.update).not.toHaveBeenCalled();
     expect(log.execute).not.toHaveBeenCalled();
   });

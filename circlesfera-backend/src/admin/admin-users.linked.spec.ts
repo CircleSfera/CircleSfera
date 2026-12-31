@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -98,9 +97,10 @@ describe('AdminUsersService: linked accounts', () => {
   it('refuses an account that does not exist', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
 
-    await expect(service.getLinkedAccounts('missing')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(service.getLinkedAccounts('missing')).rejects.toMatchObject({
+      errorCode: 'USER_NOT_FOUND',
+      status: 404,
+    });
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 });

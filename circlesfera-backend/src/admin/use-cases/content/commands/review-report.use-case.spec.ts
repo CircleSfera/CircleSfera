@@ -1,8 +1,3 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
 import { ReportStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
@@ -110,9 +105,10 @@ describe('ReviewReportUseCase assignee', () => {
 
   it('claim throws when report is missing', async () => {
     prisma.report.findUnique.mockResolvedValue(null);
-    await expect(useCase.claim(adminId, reportId)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(useCase.claim(adminId, reportId)).rejects.toMatchObject({
+      errorCode: 'REPORT_NOT_FOUND',
+      status: 404,
+    });
   });
 
   it('claim conflicts when another admin already owns REVIEWING', async () => {
@@ -121,9 +117,10 @@ describe('ReviewReportUseCase assignee', () => {
       status: ReportStatus.REVIEWING,
       assignedAdminId: otherAdminId,
     });
-    await expect(useCase.claim(adminId, reportId)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(useCase.claim(adminId, reportId)).rejects.toMatchObject({
+      errorCode: 'REPORT_ALREADY_CLAIMED',
+      status: 409,
+    });
   });
 
   it('unclaim clears assignee for owning admin', async () => {
@@ -156,9 +153,10 @@ describe('ReviewReportUseCase assignee', () => {
       status: ReportStatus.REVIEWING,
       assignedAdminId: otherAdminId,
     });
-    await expect(useCase.unclaim(adminId, reportId)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(useCase.unclaim(adminId, reportId)).rejects.toMatchObject({
+      errorCode: 'REPORT_CLAIMED_BY_OTHER',
+      status: 403,
+    });
   });
 
   it('bulk REVIEWING assigns current admin and clears resolvedAt', async () => {

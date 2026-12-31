@@ -1,8 +1,3 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -61,7 +56,7 @@ describe('AdminService — rules of the AI shield', () => {
 
     await expect(
       service.createFirewallRule('admin-1', { keyword: 'casino' }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ errorCode: 'FIREWALL_RULE_EXISTS', status: 409 });
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 
@@ -93,7 +88,7 @@ describe('AdminService — rules of the AI shield', () => {
 
     await expect(
       service.updateFirewallRule('admin-1', 'r1', {}),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({ errorCode: 'BAD_REQUEST', status: 400 });
     expect(prisma.moderationRule.update).toHaveBeenCalledTimes(1);
   });
 
@@ -103,10 +98,16 @@ describe('AdminService — rules of the AI shield', () => {
 
     await expect(
       service.updateFirewallRule('admin-1', 'gone', { action: 'MUTE' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({
+      errorCode: 'FIREWALL_RULE_NOT_FOUND',
+      status: 404,
+    });
     await expect(
       service.deleteFirewallRule('admin-1', 'gone'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({
+      errorCode: 'FIREWALL_RULE_NOT_FOUND',
+      status: 404,
+    });
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 });

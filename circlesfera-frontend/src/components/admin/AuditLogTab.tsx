@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AuditLogEntry } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime } from '../../utils/format';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -174,8 +175,11 @@ export default function AuditLogTab() {
       a.click();
       URL.revokeObjectURL(url);
       adminToast(t('admin.audit.toast_exported'), 'success');
-    } catch {
-      adminToast(t('admin.audit.toast_export_error'), 'error');
+    } catch (err) {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.audit.toast_export_error'),
+        'error',
+      );
     } finally {
       setExporting(false);
     }

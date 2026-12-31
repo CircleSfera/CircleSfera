@@ -1,12 +1,5 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AdminAction, type AdminIdentityStatus } from '@prisma/client';
 import { EnrolmentProofService } from '../admin-auth/enrolment-proof.service.js';
 import {
@@ -15,6 +8,7 @@ import {
   reviewerAccessEnd,
   reviewerAccessLatestEnd,
 } from '../admin-auth/external-reviewer.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -49,6 +43,9 @@ function hadAccess(admin: {
 function isReviewerRoleSet(roleIds: readonly string[]): boolean {
   return roleIds.length === 1 && roleIds[0] === EXTERNAL_REVIEWER_ROLE_ID;
 }
+
+const operatorNotFound = () =>
+  AppException.NotFound(ErrorCode.OPERATOR_NOT_FOUND, 'Operator not found');
 
 @Injectable()
 export class AdminOperatorsService {
@@ -90,12 +87,18 @@ export class AdminOperatorsService {
     const admin = await this.prisma.adminIdentity.findUnique({
       where: { id },
     });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
     if (admin.totpEnabled) {
-      throw new ConflictException('This operator already has an authenticator');
+      throw AppException.Conflict(
+        ErrorCode.OPERATOR_HAS_AUTHENTICATOR,
+        'This operator already has an authenticator',
+      );
     }
     if (admin.status !== 'ACTIVE') {
-      throw new ConflictException('This operator is not active');
+      throw AppException.Conflict(
+        ErrorCode.OPERATOR_NOT_ACTIVE,
+        'This operator is not active',
+      );
     }
     return admin;
   }
@@ -105,7 +108,8 @@ export class AdminOperatorsService {
   async sendEnrolmentLinkAgain(actorAdminId: string, id: string) {
     const admin = await this.awaitingEnrolment(id);
     if (hadAccess(admin)) {
-      throw new ConflictException(
+      throw AppException.Conflict(
+        ErrorCode.OPERATOR_HAD_ACCESS,
         'This operator has had access before: give them a code in person',
       );
     }
@@ -196,17 +200,24 @@ export class AdminOperatorsService {
 
   private validateRoleIds(roleIds: string[]) {
     if (!roleIds.length) {
-      throw new BadRequestException('At least one role is required');
+      throw AppException.BadRequest(
+        ErrorCode.OPERATOR_ROLE_REQUIRED,
+        'At least one role is required',
+      );
     }
     for (const id of roleIds) {
       if (!KNOWN_ROLE_IDS.has(id)) {
-        throw new BadRequestException(`Unknown role id: ${id}`);
+        throw AppException.BadRequest(
+          ErrorCode.INVALID_INPUT,
+          `Unknown role id: ${id}`,
+        );
       }
     }
     // The reviewer role is never held with another: whoever holds it reads
     // the review area and nothing else.
     if (roleIds.includes(EXTERNAL_REVIEWER_ROLE_ID) && roleIds.length > 1) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.REVIEWER_ROLE_ALONE,
         'The external reviewer role cannot be combined with another role',
       );
     }
@@ -224,11 +235,16 @@ export class AdminOperatorsService {
     }
     const end = new Date(asked);
     if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) {
-      throw new BadRequestException('The access end must be in the future');
+      throw AppException.BadRequest(
+        ErrorCode.OPERATOR_ACCESS_END_PAST,
+        'The access end must be in the future',
+      );
     }
     if (reviewer && end > reviewerAccessLatestEnd()) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.REVIEWER_ACCESS_TOO_LONG,
         `An external reviewer is given access for at most ${REVIEWER_ACCESS_MAX_DAYS} days at once`,
+        { maxDays: REVIEWER_ACCESS_MAX_DAYS },
       );
     }
     return end;
@@ -287,7 +303,7 @@ export class AdminOperatorsService {
       where: { id },
       include: { roles: { include: { role: true } } },
     });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
     return this.serialize(admin);
   }
 
@@ -309,7 +325,10 @@ export class AdminOperatorsService {
       where: { email },
     });
     if (existing) {
-      throw new ConflictException('An operator with this email already exists');
+      throw AppException.Conflict(
+        ErrorCode.OPERATOR_ALREADY_EXISTS,
+        'An operator with this email already exists',
+      );
     }
 
     // No CircleSfera account is needed, nor linked: the person sets a
@@ -351,10 +370,13 @@ export class AdminOperatorsService {
     status: AdminIdentityStatus,
   ) {
     if (actorAdminId === id && status === 'DISABLED') {
-      throw new ForbiddenException('Cannot disable your own operator account');
+      throw AppException.Forbidden(
+        ErrorCode.OPERATOR_IS_YOURSELF,
+        'Cannot disable your own operator account',
+      );
     }
     const admin = await this.prisma.adminIdentity.findUnique({ where: { id } });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
 
     const updated = await this.prisma.adminIdentity.update({
       where: { id },
@@ -392,7 +414,7 @@ export class AdminOperatorsService {
       where: { id },
       include: { roles: { select: { roleId: true } } },
     });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
 
     const wasReviewer = isReviewerRoleSet(admin.roles.map((r) => r.roleId));
     const reviewer = isReviewerRoleSet(roleIds);
@@ -454,13 +476,19 @@ export class AdminOperatorsService {
       where: { id },
       include: { roles: { select: { roleId: true } } },
     });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
     if (actorAdminId === id) {
-      throw new ForbiddenException('Cannot change your own access end');
+      throw AppException.Forbidden(
+        ErrorCode.OPERATOR_IS_YOURSELF,
+        'Cannot change your own access end',
+      );
     }
     const reviewer = isReviewerRoleSet(admin.roles.map((r) => r.roleId));
     if (reviewer && asked === null) {
-      throw new BadRequestException('An external reviewer always has an end');
+      throw AppException.BadRequest(
+        ErrorCode.REVIEWER_NEEDS_ACCESS_END,
+        'An external reviewer always has an end',
+      );
     }
     const accessExpiresAt = this.accessEndFor(reviewer, asked);
 
@@ -483,7 +511,7 @@ export class AdminOperatorsService {
 
   async resetMfa(actorAdminId: string, id: string) {
     const admin = await this.prisma.adminIdentity.findUnique({ where: { id } });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
 
     const updated = await this.prisma.adminIdentity.update({
       where: { id },
@@ -523,7 +551,7 @@ export class AdminOperatorsService {
   // touched: a forgotten one is replaced from a new access link.
   async unlock(actorAdminId: string, id: string) {
     const admin = await this.prisma.adminIdentity.findUnique({ where: { id } });
-    if (!admin) throw new NotFoundException('Operator not found');
+    if (!admin) throw operatorNotFound();
 
     const updated = await this.prisma.adminIdentity.update({
       where: { id },

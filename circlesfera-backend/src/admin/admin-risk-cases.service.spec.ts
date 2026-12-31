@@ -1,4 +1,3 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminRiskCasesService } from './admin-risk-cases.service.js';
@@ -153,7 +152,10 @@ describe('AdminRiskCasesService', () => {
 
     await expect(
       service.resolve('admin-1', 'case-1', 'BANNED'),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({
+      errorCode: 'RISK_CASE_ALREADY_RESOLVED',
+      status: 409,
+    });
     expect(prisma.riskCase.updateMany).not.toHaveBeenCalled();
     expect(strikes.banProfile).not.toHaveBeenCalled();
   });
@@ -163,7 +165,10 @@ describe('AdminRiskCasesService', () => {
 
     await expect(
       service.resolve('admin-1', 'case-1', 'BANNED'),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({
+      errorCode: 'RISK_CASE_ALREADY_RESOLVED',
+      status: 409,
+    });
     expect(strikes.banProfile).not.toHaveBeenCalled();
     expect(limits.clearRestricted).not.toHaveBeenCalled();
     expect(audit.execute).not.toHaveBeenCalled();
@@ -173,7 +178,7 @@ describe('AdminRiskCasesService', () => {
     prisma.riskCase.findUnique.mockResolvedValue(null);
     await expect(
       service.resolve('admin-1', 'nope', 'DISMISSED'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'RISK_CASE_NOT_FOUND', status: 404 });
   });
 
   it('lists open cases with the highest score first', async () => {

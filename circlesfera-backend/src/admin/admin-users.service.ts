@@ -1,12 +1,6 @@
-import type { UserSessionTerminateEvent } from '@circlesfera/shared';
+import { ErrorCode, type UserSessionTerminateEvent } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   type AccountType,
@@ -23,6 +17,7 @@ import { TurnstileService } from '../abuse/turnstile.service.js';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { FIRST_SIGN_IN_ORDER } from '../common/auth/sign-in-lookup.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
+import { AppException } from '../common/errors/app.exception.js';
 import {
   decodeKeysetCursor,
   encodeKeysetCursor,
@@ -53,6 +48,15 @@ import {
 } from './dto/staff-list-page.dto.js';
 import type { UpdateWaitlistEntryDto } from './dto/update-waitlist-entry.dto.js';
 import { userListRoleWhere } from './utils/user-list-role-filter.js';
+
+const userNotFound = () =>
+  AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
+
+const emailOnWaitlist = () =>
+  AppException.BadRequest(
+    ErrorCode.EMAIL_ALREADY_ON_WAITLIST,
+    'Email already on waitlist',
+  );
 
 type VLevel = 'BASIC' | 'VERIFIED' | 'BUSINESS' | 'ELITE';
 type AType = 'PERSONAL' | 'CREATOR' | 'BUSINESS';
@@ -196,7 +200,7 @@ export class AdminUsersService {
       where: { id: userId },
       select: { id: true },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
   }
 
   private async invalidateProfileCache(userId: string) {
@@ -362,7 +366,7 @@ export class AdminUsersService {
       include: { profiles: true },
     });
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw userNotFound();
     }
 
     // The six months to appeal the ban count from now, on every Profile.
@@ -437,7 +441,8 @@ export class AdminUsersService {
   // plain role, and it never creates, enables or disables an operator.
   async updateUserRole(adminId: string, userId: string, role: string) {
     if (role !== Role.USER) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.STAFF_ACCESS_FROM_OPERATORS,
         'The role of an account gives no staff access. Add the person in Operators.',
       );
     }
@@ -446,7 +451,7 @@ export class AdminUsersService {
       where: { id: userId },
       select: { id: true },
     });
-    if (!existing) throw new NotFoundException('User not found');
+    if (!existing) throw userNotFound();
 
     const user = await this.prisma.user.update({
       where: { id: userId },
@@ -648,7 +653,7 @@ export class AdminUsersService {
 
   async warnUser(adminId: string, userId: string, reason?: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     await this.logAction(
       adminId,
@@ -716,7 +721,7 @@ export class AdminUsersService {
       where: { id: userId },
       select: { id: true },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
     const note = await this.prisma.staffNote.create({
       data: { userId, authorId: adminId, body },
       select: {
@@ -754,7 +759,7 @@ export class AdminUsersService {
       where: { id: userId },
       select: { id: true, profiles: { select: { id: true } } },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     // What is said to be closed is what the record showed as open; rows of
     // sessions already ended are deleted with them and are not counted.
@@ -946,7 +951,7 @@ export class AdminUsersService {
         deviceSignals: { select: { visitorHash: true } },
       },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     // No IP or device signal: nothing to compare, so no linked accounts.
     const where = linkedAccountsWhere(user) ?? { id: { in: [] } };
@@ -1023,7 +1028,7 @@ export class AdminUsersService {
         deviceSignals: { select: { visitorHash: true } },
       },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     const linked = await this.getLinkedAccounts(userId);
     return computeTrustScore({
@@ -1038,10 +1043,13 @@ export class AdminUsersService {
 
   async applyBotLabel(adminId: string, userId: string, reason: string) {
     if (!reason?.trim()) {
-      throw new BadRequestException('A reason is required');
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'A reason is required',
+      );
     }
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -1074,7 +1082,7 @@ export class AdminUsersService {
 
   async clearBotLabel(adminId: string, userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw userNotFound();
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -1151,7 +1159,7 @@ export class AdminUsersService {
       select: { id: true },
     });
     if (existing) {
-      throw new BadRequestException('Email already on waitlist');
+      throw emailOnWaitlist();
     }
     const result = await this.prisma.waitlist.create({
       data: {
@@ -1182,7 +1190,7 @@ export class AdminUsersService {
         where: { ...emailEquals(data.email), id: { not: id } },
         select: { id: true },
       }));
-    if (taken) throw new BadRequestException('Email already on waitlist');
+    if (taken) throw emailOnWaitlist();
     const email = data.email && normalizeEmail(data.email);
     const result = await this.prisma.$transaction(async (tx) => {
       // Held until it is written, so that the address compared is the one
@@ -1262,7 +1270,12 @@ export class AdminUsersService {
       where: { id: adminId },
       select: { email: true },
     });
-    if (!admin) throw new NotFoundException('Staff member not found');
+    if (!admin) {
+      throw AppException.NotFound(
+        ErrorCode.OPERATOR_NOT_FOUND,
+        'Staff member not found',
+      );
+    }
     await this.emailService.sendBroadcastEmail(
       admin.email,
       dto.subject,

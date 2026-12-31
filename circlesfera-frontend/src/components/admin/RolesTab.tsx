@@ -61,6 +61,16 @@ function isStepUpRequired(err: unknown): boolean {
   );
 }
 
+// The code was not accepted. Any other failure comes from the action that
+// waited for it, and is not the code's fault.
+class StepUpFailed extends Error {
+  readonly reason: unknown;
+  constructor(reason: unknown) {
+    super('step-up failed');
+    this.reason = reason;
+  }
+}
+
 // Whether an operator has had access before (its own password, or a
 // sign-in): its access is then recovered only with a code given in person,
 // never with a link to its email.
@@ -158,7 +168,11 @@ export default function RolesTab({ onToast }: Props) {
 
   const stepUpMutation = useMutation({
     mutationFn: async () => {
-      await adminAuthApi.stepUp({ totpCode: stepUpCode.trim() });
+      try {
+        await adminAuthApi.stepUp({ totpCode: stepUpCode.trim() });
+      } catch (err) {
+        throw new StepUpFailed(err);
+      }
       if (pendingAction) await pendingAction();
     },
     onSuccess: () => {
@@ -167,8 +181,20 @@ export default function RolesTab({ onToast }: Props) {
       void invalidate();
       onToast(t('admin.operators.step_up_ok'), 'success');
     },
-    onError: () => {
-      onToast(t('admin.operators.step_up_failed'), 'error');
+    onError: (err) => {
+      // The code was taken and cannot be used again: the change is over.
+      if (!(err instanceof StepUpFailed)) {
+        setPendingAction(null);
+        setStepUpCode('');
+      }
+      onToast(
+        err instanceof StepUpFailed
+          ? apiErrorMessage(err.reason, t, 'admin.operators.step_up_failed', {
+              signIn: true,
+            })
+          : apiErrorMessage(err, t),
+        'error',
+      );
     },
   });
 

@@ -8,7 +8,7 @@ import {
   adminApi,
 } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
-import { apiErrorStatus } from '../../utils/apiErrorMessage';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -97,9 +97,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
     onError: (err) => {
       if (isStepUpCancelled(err)) return;
       onToast(
-        apiErrorStatus(err) === 409
-          ? t('admin.firewall.rule_exists')
-          : t('admin.firewall.rule_add_error'),
+        apiErrorMessage(err, t, 'admin.firewall.rule_add_error'),
         'error',
       );
     },
@@ -118,7 +116,11 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
       onToast(t('admin.firewall.rule_updated'), 'success');
       queryClient.invalidateQueries({ queryKey: ['admin', 'firewall-rules'] });
     },
-    onError: () => onToast(t('admin.firewall.rule_update_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.firewall.rule_update_error'),
+        'error',
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -132,7 +134,10 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
     },
     onError: (err) => {
       if (isStepUpCancelled(err)) return;
-      onToast(t('admin.firewall.rule_delete_error'), 'error');
+      onToast(
+        apiErrorMessage(err, t, 'admin.firewall.rule_delete_error'),
+        'error',
+      );
     },
   });
 

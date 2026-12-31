@@ -27,6 +27,7 @@ import type { AdminUserDetail } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { platformOrigin } from '../../utils/adminPanel';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay } from '../../utils/format';
 import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -145,7 +146,11 @@ function StaffNotes({ userId }: { userId: string }) {
       setDraft('');
       void queryClient.invalidateQueries({ queryKey: key });
     },
-    onError: () => adminToast(t('admin.user_preview.note_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.user_preview.note_error'),
+        'error',
+      ),
   });
 
   return (
@@ -235,8 +240,11 @@ function Sessions({ userId }: { userId: string }) {
       );
       void queryClient.invalidateQueries({ queryKey: key });
     },
-    onError: () =>
-      adminToast(t('admin.user_preview.sessions_close_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.user_preview.sessions_close_error'),
+        'error',
+      ),
   });
   const open = data?.open;
 
@@ -331,8 +339,11 @@ export default function UserDetailPanel({
         queryKey: ['admin', 'trust-score', userId],
       });
     },
-    onError: () => {
-      adminToast(t('admin.user_preview.bot_label_error', 'Failed'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.user_preview.bot_label_error'),
+        'error',
+      );
     },
   });
 

@@ -145,7 +145,10 @@ describe('ReviewPromotionUseCase', () => {
     'leaves alone one that is over: %s',
     async (status) => {
       row.status = status;
-      await expect(reject()).rejects.toThrow('is over');
+      await expect(reject()).rejects.toMatchObject({
+        errorCode: 'PROMOTION_CLOSED',
+        status: 400,
+      });
       expect(tx.promotion.updateMany).not.toHaveBeenCalled();
       expect(refund.execute).not.toHaveBeenCalled();
     },
@@ -154,7 +157,10 @@ describe('ReviewPromotionUseCase', () => {
   it('decides nothing on one that ended since it was read', async () => {
     prisma.promotion.findUnique.mockResolvedValue({ status: 'ACTIVE' });
     row.status = 'CANCELLED';
-    await expect(reject()).rejects.toThrow('is over');
+    await expect(reject()).rejects.toMatchObject({
+      errorCode: 'PROMOTION_CLOSED',
+      status: 400,
+    });
     expect(log.execute).not.toHaveBeenCalled();
     expect(refund.execute).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
@@ -162,7 +168,10 @@ describe('ReviewPromotionUseCase', () => {
 
   it('says so when there is no such promotion', async () => {
     prisma.promotion.findUnique.mockResolvedValue(null);
-    await expect(reject()).rejects.toThrow('Promotion not found');
+    await expect(reject()).rejects.toMatchObject({
+      errorCode: 'PROMOTION_NOT_FOUND',
+      status: 404,
+    });
   });
 
   it.each([true, false])(

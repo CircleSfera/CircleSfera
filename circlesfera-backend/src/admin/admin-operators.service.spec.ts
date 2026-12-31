@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AdminOperatorsService } from './admin-operators.service.js';
@@ -93,10 +92,30 @@ describe('AdminOperatorsService', () => {
     it('refuses an email that already is an operator', async () => {
       prisma.adminIdentity.findUnique.mockResolvedValue({ id: 'op-0' });
 
-      await expect(service.createOperator('actor-1', dto)).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        service.createOperator('actor-1', dto),
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_ALREADY_EXISTS',
+        status: 409,
+      });
     });
+
+    it.each([
+      ['no role', [], 'OPERATOR_ROLE_REQUIRED'],
+      ['a role that does not exist', ['arole_king'], 'INVALID_INPUT'],
+    ])('refuses %s', async (_name, roleIds, errorCode) => {
+      await expect(
+        service.createOperator('actor-1', { ...dto, roleIds }),
+      ).rejects.toMatchObject({ errorCode, status: 400 });
+      expect(prisma.adminIdentity.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it('nobody disables their own access', async () => {
+    await expect(
+      service.updateStatus('op-1', 'op-1', 'DISABLED'),
+    ).rejects.toMatchObject({ errorCode: 'OPERATOR_IS_YOURSELF', status: 403 });
+    expect(prisma.adminIdentity.update).not.toHaveBeenCalled();
   });
 
   describe('enrolment proofs', () => {
@@ -170,7 +189,10 @@ describe('AdminOperatorsService', () => {
         });
         await expect(
           service.sendEnrolmentLinkAgain('actor-1', 'op-1'),
-        ).rejects.toThrow(ConflictException);
+        ).rejects.toMatchObject({
+          errorCode: 'OPERATOR_HAD_ACCESS',
+          status: 409,
+        });
         await expect(
           service.issueEnrolmentCode('actor-1', 'op-1'),
         ).resolves.toMatchObject({ code: 'ABCD-EFGH-JKLM' });
@@ -206,21 +228,28 @@ describe('AdminOperatorsService', () => {
     });
 
     it.each([
-      ['an unknown operator', null],
+      ['an unknown operator', null, 'OPERATOR_NOT_FOUND', 404],
       [
         'an operator who already has an authenticator',
         { ...awaiting, totpEnabled: true },
+        'OPERATOR_HAS_AUTHENTICATOR',
+        409,
       ],
-      ['an operator who is not active', { ...awaiting, status: 'DISABLED' }],
-    ])('issues nothing for %s', async (_name, found) => {
+      [
+        'an operator who is not active',
+        { ...awaiting, status: 'DISABLED' },
+        'OPERATOR_NOT_ACTIVE',
+        409,
+      ],
+    ])('issues nothing for %s', async (_name, found, errorCode, status) => {
       prisma.adminIdentity.findUnique.mockResolvedValue(found);
 
       await expect(
         service.issueEnrolmentCode('actor-1', 'op-1'),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ errorCode, status });
       await expect(
         service.sendEnrolmentLinkAgain('actor-1', 'op-1'),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ errorCode, status });
       expect(proof.issueCode).not.toHaveBeenCalled();
       expect(proof.sendLink).not.toHaveBeenCalled();
     });
@@ -249,9 +278,10 @@ describe('AdminOperatorsService', () => {
     });
 
     it('refuses an unknown operator', async () => {
-      await expect(service.unlock('actor-1', 'nope')).rejects.toThrow(
-        'Operator not found',
-      );
+      await expect(service.unlock('actor-1', 'nope')).rejects.toMatchObject({
+        errorCode: 'OPERATOR_NOT_FOUND',
+        status: 404,
+      });
     });
   });
   describe('external reviewers', () => {
@@ -315,7 +345,11 @@ describe('AdminOperatorsService', () => {
           ...reviewerDto,
           accessExpiresAt: new Date(Date.now() + 91 * DAY).toISOString(),
         }),
-      ).rejects.toThrow(/90 days/);
+      ).rejects.toMatchObject({
+        errorCode: 'REVIEWER_ACCESS_TOO_LONG',
+        status: 400,
+        details: { maxDays: 90 },
+      });
     });
 
     it('never holds the role with another', async () => {
@@ -324,7 +358,10 @@ describe('AdminOperatorsService', () => {
           ...reviewerDto,
           roleIds: ['arole_external_reviewer', 'arole_support'],
         }),
-      ).rejects.toThrow(/cannot be combined/);
+      ).rejects.toMatchObject({
+        errorCode: 'REVIEWER_ROLE_ALONE',
+        status: 400,
+      });
       expect(prisma.adminIdentity.create).not.toHaveBeenCalled();
     });
 
@@ -336,7 +373,10 @@ describe('AdminOperatorsService', () => {
           roleIds: ['arole_support'],
           accessExpiresAt: new Date(Date.now() - DAY).toISOString(),
         }),
-      ).rejects.toThrow(/future/);
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_ACCESS_END_PAST',
+        status: 400,
+      });
 
       prisma.adminIdentity.create.mockResolvedValue({ id: 'op-1', roles: [] });
       await service.createOperator('actor-1', {
@@ -377,7 +417,10 @@ describe('AdminOperatorsService', () => {
       // given in person, never with a link to its email.
       await expect(
         service.sendEnrolmentLinkAgain('actor-1', 'rev-1'),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_HAD_ACCESS',
+        status: 409,
+      });
       await expect(
         service.issueEnrolmentCode('actor-1', 'rev-1'),
       ).resolves.toMatchObject({ expiresInHours: 24 });
@@ -393,10 +436,16 @@ describe('AdminOperatorsService', () => {
       });
       await expect(
         service.sendEnrolmentLinkAgain('actor-1', 'rev-1'),
-      ).rejects.toThrow(/already has an authenticator/);
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_HAS_AUTHENTICATOR',
+        status: 409,
+      });
       await expect(
         service.issueEnrolmentCode('actor-1', 'rev-1'),
-      ).rejects.toThrow(/already has an authenticator/);
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_HAS_AUTHENTICATOR',
+        status: 409,
+      });
       expect(proof.sendLink).not.toHaveBeenCalled();
     });
 
@@ -409,7 +458,10 @@ describe('AdminOperatorsService', () => {
       });
       await expect(
         service.sendEnrolmentLinkAgain('actor-1', 'rev-1'),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toMatchObject({
+        errorCode: 'OPERATOR_NOT_ACTIVE',
+        status: 409,
+      });
     });
 
     describe('access end', () => {
@@ -449,7 +501,10 @@ describe('AdminOperatorsService', () => {
         identity('arole_external_reviewer');
         await expect(
           service.setAccessExpiry('actor-1', 'rev-1', null),
-        ).rejects.toThrow(/always has an end/);
+        ).rejects.toMatchObject({
+          errorCode: 'REVIEWER_NEEDS_ACCESS_END',
+          status: 400,
+        });
         expect(prisma.adminIdentity.update).not.toHaveBeenCalled();
       });
 
@@ -468,11 +523,17 @@ describe('AdminOperatorsService', () => {
         identity('arole_support');
         await expect(
           service.setAccessExpiry('rev-1', 'rev-1', null),
-        ).rejects.toThrow(/your own/);
+        ).rejects.toMatchObject({
+          errorCode: 'OPERATOR_IS_YOURSELF',
+          status: 403,
+        });
         prisma.adminIdentity.findUnique.mockResolvedValue(null);
         await expect(
           service.setAccessExpiry('actor-1', 'nobody', null),
-        ).rejects.toThrow(/not found/);
+        ).rejects.toMatchObject({
+          errorCode: 'OPERATOR_NOT_FOUND',
+          status: 404,
+        });
       });
     });
 
@@ -597,7 +658,10 @@ describe('AdminOperatorsService', () => {
         prisma.adminIdentity.findUnique.mockResolvedValue(null);
         await expect(
           service.replaceRoles('actor-1', 'op-1', ['arole_support']),
-        ).rejects.toThrow(/not found/);
+        ).rejects.toMatchObject({
+          errorCode: 'OPERATOR_NOT_FOUND',
+          status: 404,
+        });
       });
     });
   });

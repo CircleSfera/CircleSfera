@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AdminStory } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -93,7 +94,11 @@ export default function StoriesTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'stories'] });
       onToast(t('admin.stories.toast_deleted'), 'success');
     },
-    onError: () => onToast(t('admin.stories.toast_delete_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.stories.toast_delete_error'),
+        'error',
+      ),
   });
 
   const moderationMutation = useMutation({
@@ -115,7 +120,11 @@ export default function StoriesTab({ onToast }: Props) {
         'success',
       );
     },
-    onError: () => onToast(t('admin.stories.toast_moderation_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.stories.toast_moderation_error'),
+        'error',
+      ),
   });
 
   const isExpired = (expiresAt: string) => new Date(expiresAt) < new Date();

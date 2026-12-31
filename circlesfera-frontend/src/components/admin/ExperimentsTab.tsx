@@ -21,6 +21,7 @@ import type {
 } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Select, Switch, Textarea } from '../ui';
@@ -35,6 +36,7 @@ import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination, SearchInput } from './AdminTable';
 import AdRetentionResults from './AdRetentionResults';
 import { adminToast } from './adminToast';
+import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 import { usePageInRange } from './usePageInRange';
 
 const FLAG_KEY_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -281,6 +283,7 @@ function UserAutocomplete({
 
 export default function ExperimentsTab() {
   const { t, i18n } = useTranslation();
+  const stepUp = useAdminStepUp();
   const queryClient = useQueryClient();
   const [subTab, setSubTab] = useState<SubTab>('flags');
   const [page, setPage] = useState(1);
@@ -336,7 +339,7 @@ export default function ExperimentsTab() {
         isEnabled?: boolean;
         percentage?: number;
       };
-    }) => adminApi.upsertFeatureFlag(key, data),
+    }) => stepUp.run(() => adminApi.upsertFeatureFlag(key, data)),
     onSuccess: async (_data, { key }) => {
       await queryClient.invalidateQueries({
         queryKey: ['admin', 'feature-flags'],
@@ -352,20 +355,29 @@ export default function ExperimentsTab() {
       setSelectedFlagId(null);
       adminToast(t('admin.experiments.toast_flag_saved'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_flag_save_error'), 'error');
+    onError: (err) => {
+      if (isStepUpCancelled(err)) return;
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_flag_save_error'),
+        'error',
+      );
     },
   });
 
   const deleteFlagMutation = useMutation({
-    mutationFn: (key: string) => adminApi.deleteFeatureFlag(key),
+    mutationFn: (key: string) =>
+      stepUp.run(() => adminApi.deleteFeatureFlag(key)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'feature-flags'] });
       setSelectedFlagId(null);
       adminToast(t('admin.experiments.toast_flag_deleted'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_flag_delete_error'), 'error');
+    onError: (err) => {
+      if (isStepUpCancelled(err)) return;
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_flag_delete_error'),
+        'error',
+      );
     },
   });
 
@@ -405,8 +417,11 @@ export default function ExperimentsTab() {
       setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_assigned'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_assign_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_assign_error'),
+        'error',
+      );
     },
   });
 
@@ -417,8 +432,11 @@ export default function ExperimentsTab() {
       if (selectedExperimentId === id) setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_removed'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_remove_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_remove_error'),
+        'error',
+      );
     },
   });
 
@@ -454,6 +472,7 @@ export default function ExperimentsTab() {
 
   return (
     <div className="space-y-2.5">
+      {stepUp.dialog}
       {/* ═══ Feature Flags Section ═══ */}
       {subTab === 'flags' && (
         <div className="space-y-2.5">

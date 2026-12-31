@@ -82,24 +82,57 @@ describe('LinkDomainsTab', () => {
   });
 
   it.each([
-    [409, 'Ese dominio ya está bloqueado'],
-    [400, 'Escribe un nombre de dominio, como ejemplo.com'],
-    [500, 'No se pudo guardar el cambio'],
-  ])('says why a domain was not blocked (%i)', async (status, text) => {
-    vi.mocked(adminApi.blockLinkDomain).mockRejectedValue(
-      Object.assign(new Error('no'), {
-        isAxiosError: true,
-        response: { status },
-      }),
-    );
-    renderWithProviders(<LinkDomainsTab />, { lng: 'es' });
+    [409, 'DOMAIN_ALREADY_BLOCKED', 'Ese dominio ya está bloqueado.'],
+    [400, 'DOMAIN_INVALID', 'Escribe un nombre de dominio, como ejemplo.com.'],
+    // Refused for its length, with no reason of its own.
+    [400, 'HTTP_EXCEPTION', 'Escribe un nombre de dominio, como ejemplo.com'],
+    [403, 'HTTP_EXCEPTION', 'No se pudo guardar el cambio'],
+    [
+      500,
+      'INTERNAL_ERROR',
+      'Algo ha fallado por nuestra parte. Inténtalo de nuevo.',
+    ],
+  ])(
+    'says why a domain was not blocked (%i %s)',
+    async (status, errorCode, text) => {
+      // What the API client rejects with: the status and the error body.
+      vi.mocked(adminApi.blockLinkDomain).mockRejectedValue({
+        status,
+        data: { statusCode: status, errorCode },
+      });
+      renderWithProviders(<LinkDomainsTab />, { lng: 'es' });
 
-    fireEvent.change(screen.getByLabelText('Dominio'), {
-      target: { value: 'evil.example' },
+      fireEvent.change(screen.getByLabelText('Dominio'), {
+        target: { value: 'evil.example' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Bloquear dominio' }));
+
+      await waitFor(() =>
+        expect(adminToast).toHaveBeenCalledWith(text, 'error'),
+      );
+    },
+  );
+
+  it('says when a domain to unblock was already taken off', async () => {
+    vi.mocked(adminApi.unblockLinkDomain).mockRejectedValue({
+      status: 404,
+      data: { errorCode: 'BLOCKED_DOMAIN_NOT_FOUND' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Bloquear dominio' }));
+    const { i18n } = renderWithProviders(<LinkDomainsTab />, { lng: 'es' });
 
-    await waitFor(() => expect(adminToast).toHaveBeenCalledWith(text, 'error'));
+    const [unblock] = await screen.findAllByRole('button', {
+      name: 'Desbloquear',
+    });
+    fireEvent.click(unblock);
+    const buttons = screen.getAllByRole('button', { name: 'Desbloquear' });
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() =>
+      expect(adminToast).toHaveBeenCalledWith(
+        i18n!.t('errors.codes.BLOCKED_DOMAIN_NOT_FOUND'),
+        'error',
+      ),
+    );
   });
 
   it('asks before unblocking, then unblocks', async () => {
