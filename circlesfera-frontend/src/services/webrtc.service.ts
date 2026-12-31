@@ -344,27 +344,21 @@ class WebRTCService {
     if (status !== 'active' && status !== 'ringing') return;
     if (!pass || !socket?.connected) return;
     const { id } = socket;
-    socket
-      .timeout(ANSWER_MS)
-      .emit(
-        'call:resume',
-        pass,
-        (silence: Error | null, answer?: { ok?: boolean }) => {
-          if (useCallStore.getState().pass !== pass) return;
-          if (silence) {
-            if (this.giveUp && socket.connected && socket.id === id) {
-              socket.io.engine.close();
-            }
-          } else if (answer?.ok) {
-            this.sayWhatIsSeen();
-            if (this.pc?.connectionState !== 'connected') this.restart();
-          } else {
-            const wasRinging = useCallStore.getState().status === 'ringing';
-            this.forget();
-            if (wasRinging) onUnanswered?.();
-          }
-        },
-      );
+    socket.timeout(ANSWER_MS).emit('call:resume', pass, (silence, answer) => {
+      if (useCallStore.getState().pass !== pass) return;
+      if (silence) {
+        if (this.giveUp && socket.connected && socket.id === id) {
+          socket.io.engine.close();
+        }
+      } else if (answer.ok) {
+        this.sayWhatIsSeen();
+        if (this.pc?.connectionState !== 'connected') this.restart();
+      } else {
+        const wasRinging = useCallStore.getState().status === 'ringing';
+        this.forget();
+        if (wasRinging) onUnanswered?.();
+      }
+    });
   }
 
   /** There is a connection to the server again, a new one. */

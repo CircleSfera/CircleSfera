@@ -180,19 +180,14 @@ describe('realtimeService', () => {
 
       line.receive('user_typing', { profileId: 'p-1', conversationId: 'c-1' });
       line.receive('user_typing', { profileId: 'p-1', conversationId: 'c-1' });
-      // An older server names the account instead of the profile.
-      line.receive('user_typing', { userId: 'u-2', conversationId: 'c-1' });
-      expect(typing()).toEqual({ 'c-1': ['p-1', 'u-2'] });
+      line.receive('user_typing', { profileId: 'p-2', conversationId: 'c-1' });
+      expect(typing()).toEqual({ 'c-1': ['p-1', 'p-2'] });
 
       line.receive('user_stopped_typing', {
         profileId: 'p-1',
         conversationId: 'c-1',
       });
-      expect(typing()).toEqual({ 'c-1': ['u-2'] });
-
-      line.receive('user_typing', { conversationId: 'c-1' });
-      line.receive('user_stopped_typing', { conversationId: 'c-1' });
-      expect(typing()).toEqual({ 'c-1': ['u-2'] });
+      expect(typing()).toEqual({ 'c-1': ['p-2'] });
     });
 
     it('keeps who is online and when they were last seen', () => {
@@ -201,7 +196,6 @@ describe('realtimeService', () => {
         isOnline: false,
         lastSeenAt: '2026-01-02T03:04:05.000Z',
       });
-      line.receive('user_status', { isOnline: true });
 
       expect(useSocketStore.getState().userStatuses).toEqual({
         'p-1': { isOnline: false, lastSeenAt: '2026-01-02T03:04:05.000Z' },

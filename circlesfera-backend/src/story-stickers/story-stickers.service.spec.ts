@@ -23,6 +23,7 @@ function prismaMock() {
   return {
     user: { findMany: vi.fn().mockResolvedValue([]) },
     block: { findFirst: vi.fn().mockResolvedValue(null) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     follow: { findUnique: vi.fn() },
     closeFriend: { findUnique: vi.fn() },
     highlightStory: { findMany: vi.fn().mockResolvedValue([]) },
@@ -395,6 +396,7 @@ describe('StoryStickersService', () => {
         image: 'p-std.jpg',
         username: 'ana',
         avatar: 'a.jpg',
+        blurred: false,
       });
       expect(cards.get('frame-1')?.image).toBe('f-cover.jpg');
     });
@@ -416,6 +418,7 @@ describe('StoryStickersService', () => {
         image: 'p.jpg',
         username: 'ana',
         avatar: null,
+        blurred: false,
       };
       const feed = service.forFeed(
         [

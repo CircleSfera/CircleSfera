@@ -1,5 +1,5 @@
 import { toast } from 'react-hot-toast';
-import { io, type Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import i18n from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { useNotificationsStore } from '../stores/notificationsStore';
@@ -9,12 +9,11 @@ import { noticeLine } from '../utils/noticeSender';
 import { signInPathFor } from '../utils/returnPath';
 import { isLeftBehind } from '../utils/sharedSession';
 import { renewSession } from './api';
+import type { AppSocket } from './appSocket';
 import { chatApi } from './chat.service';
 import { isSessionOver, msUntilRenewalDue } from './sessionFreshness';
 
-interface SocketWithRetry extends Socket {
-  _refreshRetryCount?: number;
-}
+type SocketWithRetry = AppSocket & { _refreshRetryCount?: number };
 
 const SOCKET_BASE_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/api\/v1\/?$/, '')
@@ -41,7 +40,7 @@ class RealtimeService {
   private socket: SocketWithRetry | null = null;
   private visibilityHandler: (() => void) | null = null;
 
-  public getSocket(): Socket | null {
+  public getSocket(): AppSocket | null {
     return this.socket;
   }
 
@@ -109,56 +108,41 @@ class RealtimeService {
       }
     });
 
-    this.socket.on(
-      'user_typing',
-      ({ profileId, userId, conversationId }: any) => {
-        const typerId = profileId ?? userId;
-        if (!typerId) return;
-        useSocketStore.setState((state) => {
-          const currentTyping = state.typingUsers[conversationId] || [];
-          if (!currentTyping.includes(typerId)) {
-            return {
-              typingUsers: {
-                ...state.typingUsers,
-                [conversationId]: [...currentTyping, typerId],
-              },
-            };
-          }
-          return state;
-        });
-      },
-    );
-
-    this.socket.on(
-      'user_stopped_typing',
-      ({ profileId, userId, conversationId }: any) => {
-        const typerId = profileId ?? userId;
-        if (!typerId) return;
-        useSocketStore.setState((state) => {
-          const currentTyping = state.typingUsers[conversationId] || [];
+    this.socket.on('user_typing', ({ profileId, conversationId }) => {
+      useSocketStore.setState((state) => {
+        const currentTyping = state.typingUsers[conversationId] || [];
+        if (!currentTyping.includes(profileId)) {
           return {
             typingUsers: {
               ...state.typingUsers,
-              [conversationId]: currentTyping.filter((id) => id !== typerId),
+              [conversationId]: [...currentTyping, profileId],
             },
           };
-        });
-      },
-    );
+        }
+        return state;
+      });
+    });
 
-    this.socket.on(
-      'user_status',
-      ({ profileId, userId, isOnline, lastSeenAt }: any) => {
-        const statusId = profileId ?? userId;
-        if (!statusId) return;
-        useSocketStore.setState((state) => ({
-          userStatuses: {
-            ...state.userStatuses,
-            [statusId]: { isOnline, lastSeenAt },
+    this.socket.on('user_stopped_typing', ({ profileId, conversationId }) => {
+      useSocketStore.setState((state) => {
+        const currentTyping = state.typingUsers[conversationId] || [];
+        return {
+          typingUsers: {
+            ...state.typingUsers,
+            [conversationId]: currentTyping.filter((id) => id !== profileId),
           },
-        }));
-      },
-    );
+        };
+      });
+    });
+
+    this.socket.on('user_status', ({ profileId, isOnline, lastSeenAt }) => {
+      useSocketStore.setState((state) => ({
+        userStatuses: {
+          ...state.userStatuses,
+          [profileId]: { isOnline, lastSeenAt },
+        },
+      }));
+    });
 
     // Notification Events
     this.socket.on('notification', (notification) => {
@@ -313,7 +297,7 @@ class RealtimeService {
     this.socket?.emit('typing_stop', { conversationId, recipientId });
   }
 
-  public markRead(conversationId: string, recipientId?: string) {
+  public markRead(conversationId: string, recipientId: string) {
     this.socket?.emit('mark_read', { conversationId, recipientId });
   }
 }

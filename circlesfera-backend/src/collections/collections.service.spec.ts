@@ -10,6 +10,9 @@ describe('CollectionsService', () => {
 
   const mockPrismaService = {
     user: { findMany: vi.fn().mockResolvedValue([]) },
+    // Who prefers general content, blurred, unless a test says otherwise.
+    profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'u-1' }) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     collection: {
       create: vi.fn(),
       findMany: vi.fn(),
@@ -222,6 +225,23 @@ describe('CollectionsService', () => {
       return mockPrismaService.collection.findMany.mock.calls.at(-1)?.[0]
         .include.bookmarks.where;
     };
+
+    it('of a video is its cover, never the video itself', async () => {
+      const saved = (thumbnailUrl: string | null) => ({
+        coverUrl: null,
+        bookmarks: [
+          { post: { media: [{ type: 'video', url: 'v.mp4', thumbnailUrl }] } },
+        ],
+      });
+      mockPrismaService.collection.findMany.mockResolvedValueOnce([
+        saved('v.jpg'),
+        saved(null),
+      ]);
+
+      const shown = await service.findAll('owner-1');
+
+      expect(shown.map((one) => one.coverUrl)).toEqual(['v.jpg', null]);
+    });
 
     it('is picked among the shown saved posts', async () => {
       expect(await coverWhere('owner-1')).toEqual(SHOWN);

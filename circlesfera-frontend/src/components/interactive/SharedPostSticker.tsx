@@ -11,6 +11,8 @@ export interface SharedPostCard {
   image: string | null;
   username: string;
   avatar: string | null;
+  /** Its picture shows blurred; pressing the card opens the post. */
+  blurred?: boolean;
 }
 
 /** Where the original opens: a Frame in the Frames viewer, a post on its page. */
@@ -36,12 +38,12 @@ export function SharedPostCardView({ card }: { card: SharedPostCard }) {
           {card.username}
         </span>
       </div>
-      <div className="relative aspect-4/5 bg-black/40">
+      <div className="relative aspect-4/5 overflow-hidden bg-black/40">
         {image && (
           <img
             src={image}
             alt=""
-            className="h-full w-full object-cover"
+            className={`h-full w-full object-cover${card.blurred ? ' blur-xl brightness-75' : ''}`}
             draggable={false}
           />
         )}

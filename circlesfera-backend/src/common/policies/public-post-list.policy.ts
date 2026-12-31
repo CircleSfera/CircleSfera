@@ -1,14 +1,17 @@
 import { type Prisma, Visibility } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { matureWhere, type ViewerContent } from '../content/viewer-content.js';
 import { LISTED_POST } from './removed-content.policy.js';
 
 // The posts a viewer may find in a public list (a place, a song): public
 // posts of public Profiles that moderation left up and their authors did not
-// delete, archive or schedule for later, none across a block either way; plus
-// the viewer's own, but what moderation removed or they deleted or archived.
+// delete, archive or schedule for later, none across a block either way, and
+// mature ones only when the viewer allows them; plus the viewer's own, but what
+// moderation removed or they deleted or archived.
 export async function publicPostListWhere(
   prisma: Pick<PrismaService, 'block'>,
-  viewerId?: string | null,
+  viewerId: string | null | undefined,
+  content: ViewerContent,
 ): Promise<Prisma.PostWhereInput> {
   const base: Prisma.PostWhereInput = {
     visibility: Visibility.PUBLIC,
@@ -17,6 +20,7 @@ export async function publicPostListWhere(
     archivedAt: null,
     scheduledStatus: 'PUBLISHED',
     profile: { privacyLevel: Visibility.PUBLIC },
+    ...matureWhere(content),
   };
   if (!viewerId) return base;
 

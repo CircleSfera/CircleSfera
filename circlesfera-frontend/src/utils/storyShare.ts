@@ -22,5 +22,6 @@ export function postStoryCard(post: Post): SharedPostCard {
         : (first?.standardUrl ?? first?.url)) ?? null,
     username: post.profile?.username ?? '',
     avatar: post.profile?.avatar ?? null,
+    blurred: post.shouldBlurSensitive ?? false,
   };
 }

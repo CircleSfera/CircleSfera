@@ -46,6 +46,14 @@ export function catchUpMessages(latest: Message[], shown: Message[]) {
   };
 }
 
+/**
+ * A message after an edit. What tells of the edit carries the message alone:
+ * its reactions, the message it answers and what it shares stay as shown.
+ */
+export function withEdit(shown: Message, edited: Message): Message {
+  return { ...shown, ...edited };
+}
+
 export function upsertSentMessage(prev: Message[], sent: Message): Message[] {
   if (sent.tempId) {
     const byTemp = prev.findIndex((m) => m.tempId === sent.tempId);

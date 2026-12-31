@@ -18,7 +18,7 @@ import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
-import { LiveService } from '../live/live.service.js';
+import { LiveBlocksService } from '../live/live-blocks.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { ActionLimitsService } from '../trust/action-limits.service.js';
@@ -62,7 +62,7 @@ export class FollowsService {
     @Inject(TurnstileService) private readonly turnstile: TurnstileService,
     @Inject(ActionLimitsService)
     private readonly actionLimits: ActionLimitsService,
-    @Inject(LiveService) private readonly live: LiveService,
+    @Inject(LiveBlocksService) private readonly lives: LiveBlocksService,
   ) {}
 
   // The Profile with this username, whatever its case.
@@ -380,7 +380,7 @@ export class FollowsService {
     ]);
     // A live that one of the two hosts, or is a guest on air in, is over for
     // the other at once. Not waited for, and never fails the block.
-    void this.live.hideOnBlock(blockerId, blockedId);
+    void this.lives.hideOnBlock(blockerId, blockedId);
     return { success: true };
   }
 

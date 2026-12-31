@@ -22,9 +22,11 @@ import {
 } from '../common/testing/http-controller.js';
 import { LiveController } from './live.controller.js';
 import { LiveService } from './live.service.js';
+import { LiveGuestsService } from './live-guests.service.js';
 import { LiveScheduleController } from './live-schedule.controller.js';
 import { LiveScheduleService } from './live-schedule.service.js';
 import { LiveStartNoticeService } from './live-start-notice.service.js';
+import { LiveViewingService } from './live-viewing.service.js';
 
 // The live module's controllers, in the order it registers them, read from
 // its source: importing the module would load every module it depends on.
@@ -223,7 +225,9 @@ describe('the routes of scheduled lives beside those of a live', () => {
       ),
       providers: [
         { provide: LiveScheduleService, useValue: schedule },
-        { provide: LiveService, useValue: live },
+        ...[LiveService, LiveViewingService, LiveGuestsService].map(
+          (provide) => ({ provide, useValue: live }),
+        ),
         { provide: LiveStartNoticeService, useValue: {} },
       ],
       guards: [

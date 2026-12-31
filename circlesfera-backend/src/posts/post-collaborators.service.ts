@@ -5,6 +5,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { $Enums, Visibility } from '@prisma/client';
 import { Queue } from 'bullmq';
+import {
+  loadViewerContent,
+  shouldBlur,
+} from '../common/content/viewer-content.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
@@ -171,7 +175,8 @@ export class PostCollaboratorsService {
     return { postId, collaborator: null };
   }
 
-  // The invitations a Profile has not answered yet, newest first.
+  // The invitations a Profile has not answered yet, newest first, without the
+  // picture of a post it would see blurred.
   async invitations(profileId: string) {
     const rows = await this.prisma.postCollaborator.findMany({
       where: {
@@ -187,6 +192,7 @@ export class PostCollaboratorsService {
           select: {
             id: true,
             type: true,
+            contentRating: true,
             caption: true,
             createdAt: true,
             profile: { select: PUBLIC_PROFILE_SELECT },
@@ -204,15 +210,18 @@ export class PostCollaboratorsService {
         },
       },
     });
-    return rows.map(({ invitedAt, post }) => ({
+    const content = await loadViewerContent(this.prisma, profileId);
+    return rows.map(({ invitedAt, post: { contentRating, ...post } }) => ({
       invitedAt,
       post: {
         ...post,
-        media: post.media.map(({ media, ...item }) => ({
-          ...item,
-          url: media?.url ?? item.url,
-          thumbnailUrl: media?.thumbnailUrl ?? item.thumbnailUrl,
-        })),
+        media: shouldBlur({ contentRating }, content)
+          ? []
+          : post.media.map(({ media, ...item }) => ({
+              ...item,
+              url: media?.url ?? item.url,
+              thumbnailUrl: media?.thumbnailUrl ?? item.thumbnailUrl,
+            })),
       },
     }));
   }

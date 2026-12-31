@@ -1,3 +1,4 @@
+import type { LiveQuestion } from '@circlesfera/shared';
 import { HelpCircle, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,13 +7,7 @@ import { Button } from '../ui';
 import { buttonLook } from '../ui/buttonLook';
 import { LiveSheet } from './LivePieces';
 
-export interface LiveQuestion {
-  id: string;
-  question: string;
-  username: string;
-  avatar?: string;
-  createdAt?: string;
-}
+export type { LiveQuestion };
 
 interface LiveQnAPanelProps {
   isOpen: boolean;

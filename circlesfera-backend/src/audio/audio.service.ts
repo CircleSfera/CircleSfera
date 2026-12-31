@@ -2,6 +2,10 @@ import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  loadViewerContent,
+  withBlur,
+} from '../common/content/viewer-content.js';
+import {
   createPaginatedResult,
   type PaginationDto,
 } from '../common/dto/pagination.dto.js';
@@ -120,9 +124,6 @@ export class AudioService {
       .catch(goneAs(...TRACK_GONE));
   }
 
-  // Get all posts (Posts and Frames) using a specific audio track, as the
-  // viewer sees them.
-  // Param id: The audio track's ID
   // The posts and Frames that use a song, newest first, a page at a time:
   // only those the viewer may find in a public list, with a like count the
   // author hid left out.
@@ -133,9 +134,10 @@ export class AudioService {
   ) {
     await this.findOne(id);
     const { page = 1, limit = 20, cursor } = pagination;
+    const content = await loadViewerContent(this.prisma, viewerProfileId);
     const where: Prisma.PostWhereInput = {
       audioId: id,
-      ...(await publicPostListWhere(this.prisma, viewerProfileId)),
+      ...(await publicPostListWhere(this.prisma, viewerProfileId, content)),
     };
     const [posts, total] = await Promise.all([
       this.prisma.post.findMany({
@@ -157,7 +159,11 @@ export class AudioService {
       this.prisma.post.count({ where }),
     ]);
     const shown = posts.map((post) =>
-      withLikeCountAsSeenBy(post, viewerProfileId),
+      withBlur(
+        withLikeCountAsSeenBy(post, viewerProfileId),
+        content,
+        viewerProfileId,
+      ),
     );
     return createPaginatedResult(
       shown,

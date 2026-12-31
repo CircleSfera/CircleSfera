@@ -257,15 +257,14 @@ describe('LiveViewer on the live connection', () => {
     expect(live.socket.emit).not.toHaveBeenCalled();
   });
 
-  it('shows how many people are watching, ignoring a count that is not a number', async () => {
+  it('shows how many people are watching', async () => {
     await watch();
     expect(screen.getByText('1')).toBeInTheDocument();
 
-    fire('live:viewer_count_update', { viewerCount: 328 });
-    expect(screen.getByText('328')).toBeInTheDocument();
-
-    fire('live:viewer_count_update', { viewerCount: 'many' });
-    fire('live:viewer_count_update', undefined);
+    fire('live:viewer_count_update', {
+      streamId: 'stream-1',
+      viewerCount: 328,
+    });
     expect(screen.getByText('328')).toBeInTheDocument();
   });
 
@@ -489,9 +488,9 @@ describe('LiveViewer on the live connection', () => {
       [...container.querySelectorAll('.text-3xl')].map((el) => el.textContent);
 
     fire('live:reaction_received', { reaction: '🚀' });
-    fire('live:reaction_received', {});
+    fire('live:reaction_received', { reaction: '🔥' });
     fire('live:heart_received', { reaction: '👏' });
-    fire('live:heart_received', undefined);
+    fire('live:heart_received', { reaction: '❤️' });
     expect(floating()).toEqual(['🚀', '🔥', '👏', '']);
     expect(container.querySelectorAll('.text-3xl svg')).toHaveLength(1);
 

@@ -7,7 +7,8 @@ import * as Sentry from '@sentry/nestjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VALIDATION_OPTIONS } from '../common/config/validation.config.js';
 import { RequestThrottlerGuard } from '../common/guards/request-throttler.guard.js';
-import { LiveService } from '../live/live.service.js';
+import { LiveBlocksService } from '../live/live-blocks.service.js';
+import { LiveGuestsService } from '../live/live-guests.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type CallPass,
@@ -97,7 +98,7 @@ describe('a realtime message, over a real socket', () => {
   let entering: Promise<void> | undefined;
   // Takes someone out of the video of a live.
   const removeFromRoom = vi.fn();
-  let lives: LiveService;
+  let lives: LiveBlocksService;
   // What the server waits for before it knows an account.
   const arrivalOf = new Map<string, Promise<void>>();
   // What the database takes to say that a call may be placed.
@@ -246,12 +247,18 @@ describe('a realtime message, over a real socket', () => {
     app = module.createNestApplication();
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
-    lives = new LiveService(
+    const recording = { removeFromRoom } as never;
+    lives = new LiveBlocksService(
+      new LiveGuestsService(
+        app.get(PrismaService),
+        app.get(AppGateway),
+        {} as never,
+        {} as never,
+        recording,
+      ),
       app.get(PrismaService),
       app.get(AppGateway),
-      {} as never,
-      {} as never,
-      { removeFromRoom } as never,
+      recording,
     );
   });
 

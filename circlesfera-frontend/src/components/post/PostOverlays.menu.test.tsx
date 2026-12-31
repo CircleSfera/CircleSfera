@@ -543,6 +543,7 @@ describe('PostOverlays', () => {
         id: 'post-1',
         type: 'POST',
         image: 'p-std.jpg',
+        blurred: false,
         username: 'ana',
         avatar: null,
       });

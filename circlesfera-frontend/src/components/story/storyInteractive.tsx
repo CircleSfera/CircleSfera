@@ -153,6 +153,7 @@ export function parsePostPayload(el: StoryElement): PostPayload | null {
     image: typeof d.image === 'string' ? d.image : null,
     username: d.username,
     avatar: typeof d.avatar === 'string' ? d.avatar : null,
+    blurred: d.blurred === true,
   };
 }
 
