@@ -55,9 +55,9 @@ export function useLiveGuests(streamId: string | null) {
     });
     // Only the host is told who is invited; the room hears who is on air.
     const socket = useSocketStore.getState().socket;
-    const changed = (data: { guests?: LiveGuest[] }) => {
+    const changed = (data: { guests: LiveGuest[] }) => {
       told++;
-      setGuests(data.guests ?? []);
+      setGuests(data.guests);
     };
     socket?.on('live:guest_invites', changed);
     return () => {

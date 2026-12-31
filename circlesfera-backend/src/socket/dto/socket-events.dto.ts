@@ -191,7 +191,7 @@ export class LivePinCommentDto {
   @IsString()
   @IsOptional()
   @MaxLength(2048)
-  avatar?: string;
+  avatar?: string | null;
 }
 
 export class LiveDeleteCommentDto {
@@ -246,7 +246,7 @@ export class LiveAskQuestionDto {
   @IsString()
   @IsOptional()
   @MaxLength(2048)
-  avatar?: string;
+  avatar?: string | null;
 }
 
 export class LiveHighlightQuestionDto {
@@ -278,5 +278,5 @@ export class LiveHighlightQuestionDto {
   @IsString()
   @IsOptional()
   @MaxLength(2048)
-  avatar?: string;
+  avatar?: string | null;
 }

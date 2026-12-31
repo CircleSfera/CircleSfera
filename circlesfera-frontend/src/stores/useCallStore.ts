@@ -1,24 +1,13 @@
+import type { CallKind, CallPass, CallPerson } from '@circlesfera/shared';
 import { create } from 'zustand';
 import { useSocketStore } from './socketStore';
 
-export type CallType = 'audio' | 'video';
+export type CallType = CallKind;
 export type CallStatus =
   'idle' | 'ringing' | 'incoming' | 'active' | 'ended' | 'declined';
 
-export interface CallUser {
-  id: string;
-  profile: {
-    username: string;
-    fullName?: string;
-    avatar?: string | null;
-  };
-}
-
-/** What lets this device take an answered call up again after a loss. */
-export interface CallPass {
-  callId: string;
-  pass: string;
-}
+export type CallUser = CallPerson;
+export type { CallPass };
 
 export interface CallState {
   status: CallStatus;
@@ -82,7 +71,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     socket.emit(
       'call:invite',
       { recipientId: targetUserId, type },
-      (answer?: { pass?: CallPass }) => {
+      (answer) => {
         const { status, remoteUser: called, pass } = get();
         if (status === 'ringing' && called === remoteUser && !pass) {
           set({ pass: answer?.pass ?? null });
@@ -113,12 +102,13 @@ export const useCallStore = create<CallState>((set, get) => ({
 
   sayAccepted: () => {
     const { remoteUser } = get();
+    if (!remoteUser) return;
     useSocketStore
       .getState()
       .socket?.emit(
         'call:accept',
-        { callerId: remoteUser?.id, answerId },
-        (answer?: { pass?: CallPass }) => {
+        { callerId: remoteUser.id, answerId },
+        (answer) => {
           // Unless the call was over by then.
           const { status, remoteUser: other } = get();
           if (answer?.pass && status === 'active' && other === remoteUser) {

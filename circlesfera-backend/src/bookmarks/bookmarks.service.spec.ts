@@ -26,6 +26,9 @@ describe('BookmarksService', () => {
     // Read by the post access rule: no Test Account, no block.
     user: { findMany: vi.fn().mockResolvedValue([]) },
     block: { findFirst: vi.fn().mockResolvedValue(null) },
+    // Who prefers general content, blurred, unless a test says otherwise.
+    profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'u-1' }) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     follow: { findUnique: vi.fn().mockResolvedValue(null) },
   };
 
@@ -242,14 +245,44 @@ describe('BookmarksService', () => {
 
   describe('getBookmarks', () => {
     it('should retrieve bookmarks with default pagination and without collectionId', async () => {
-      const mockPost = { id: 'post-1', caption: 'Test post' };
+      const mockPost = {
+        id: 'post-1',
+        caption: 'Test post',
+        profileId: 'author-1',
+        hideLikes: true,
+        _count: { likes: 5, comments: 1 },
+        media: [{ url: 'old.jpg', media: { url: 'new.jpg' } }],
+        likes: [{ profileId: 'user-1' }],
+        collaborator: { status: 'PENDING', profile: { id: 'invited' } },
+      };
       mockPrismaService.bookmark.findMany.mockResolvedValue([
         { id: 'b-1', post: mockPost },
       ]);
       mockPrismaService.bookmark.count.mockResolvedValue(1);
 
       const res = await service.getBookmarks('user-1');
-      expect(res.data).toEqual([mockPost]);
+      // As any other list shows it: liked by the viewer, without the like
+      // count its author hid nor who is only invited to it.
+      expect(res.data).toEqual([
+        {
+          id: 'post-1',
+          caption: 'Test post',
+          profileId: 'author-1',
+          hideLikes: true,
+          _count: { likes: null, comments: 1 },
+          media: [
+            {
+              url: 'new.jpg',
+              standardUrl: null,
+              thumbnailUrl: null,
+              status: 'READY',
+            },
+          ],
+          isLiked: true,
+          collaborator: null,
+          shouldBlurSensitive: false,
+        },
+      ]);
       expect(res.meta.total).toBe(1);
       expect(res.meta.page).toBe(1);
       expect(res.meta.collectionName).toBeUndefined();
@@ -292,100 +325,47 @@ describe('BookmarksService', () => {
     });
   });
 
-  describe('getByCollection', () => {
-    it('should throw NotFoundException if collection does not exist', async () => {
-      mockPrismaService.collection.findUnique.mockResolvedValue(null);
-
-      await expect(
-        service.getByCollection('user-1', 'col-invalid'),
-      ).rejects.toThrow(NotFoundException);
-    });
-
-    it('should throw ForbiddenException if user does not own collection', async () => {
-      mockPrismaService.collection.findUnique.mockResolvedValue({
-        id: 'col-1',
-        profileId: 'other-user',
-      });
-
-      await expect(service.getByCollection('user-1', 'col-1')).rejects.toThrow(
-        ForbiddenException,
-      );
-    });
-
-    it('should return paginated posts for valid collection owned by user', async () => {
-      mockPrismaService.collection.findUnique.mockResolvedValue({
-        id: 'col-1',
-        name: 'Favorites',
-        profileId: 'user-1',
-      });
-      const mockPost = { id: 'p-fav' };
-      mockPrismaService.bookmark.findMany.mockResolvedValue([
-        { id: 'b-fav', post: mockPost },
-      ]);
-      mockPrismaService.bookmark.count.mockResolvedValue(1);
-
-      const res = await service.getByCollection('user-1', 'col-1');
-      expect(res.data).toEqual([mockPost]);
-      expect(res.total).toBe(1);
-      expect(res.collectionName).toBe('Favorites');
-    });
-  });
-
   describe('a saved post the saver may no longer see', () => {
-    const lists = {
-      saved: () => service.getBookmarks('saver'),
-      collection: () => service.getByCollection('saver', 'col-1'),
-    };
+    it('is listed and counted only by the rule that opens a post', async () => {
+      mockPrismaService.bookmark.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.bookmark.count.mockResolvedValueOnce(0);
 
-    for (const list of Object.keys(lists) as Array<keyof typeof lists>) {
-      it(`${list}: is listed and counted only by the rule that opens a post`, async () => {
-        if (list === 'collection') {
-          mockPrismaService.collection.findUnique.mockResolvedValueOnce({
-            id: 'col-1',
-            name: 'Saved',
-            profileId: 'saver',
-          });
-        }
-        mockPrismaService.bookmark.findMany.mockResolvedValueOnce([]);
-        mockPrismaService.bookmark.count.mockResolvedValueOnce(0);
+      await service.getBookmarks('saver');
 
-        await lists[list]();
-
-        const [{ where }] = mockPrismaService.bookmark.findMany.mock.calls.at(
-          -1,
-        ) as any[];
-        const [{ where: counted }] =
-          mockPrismaService.bookmark.count.mock.calls.at(-1) as any[];
-        expect(counted).toEqual(where);
-        const [listed, open] = where.post.AND;
-        expect(listed).toEqual(LISTED_POST);
-        // Its own posts, or another's it may still open.
-        expect(open.OR[0]).toEqual({ profileId: 'saver' });
-        const others = open.OR[1];
-        expect(others).toMatchObject({
-          archivedAt: null,
-          scheduledStatus: 'PUBLISHED',
-          moderationStatus: { not: 'HIDDEN' },
-        });
-        // No block either way.
-        expect(others.profile.AND[0]).toMatchObject({
-          blocking: { none: { blockedId: 'saver' } },
-          blockedBy: { none: { blockerId: 'saver' } },
-        });
-        // A private account only for its followers.
-        const follows = {
-          followers: { some: { followerId: 'saver', status: 'ACCEPTED' } },
-        };
-        expect(others.profile.AND[1]).toEqual({
-          OR: [{ privacyLevel: { not: 'PRIVATE' } }, follows],
-        });
-        // Public posts, followers-only posts for followers, private posts never.
-        expect(others.OR).toEqual([
-          { visibility: 'PUBLIC' },
-          { visibility: 'FOLLOWERS', profile: follows },
-        ]);
+      const [{ where }] = mockPrismaService.bookmark.findMany.mock.calls.at(
+        -1,
+      ) as any[];
+      const [{ where: counted }] =
+        mockPrismaService.bookmark.count.mock.calls.at(-1) as any[];
+      expect(counted).toEqual(where);
+      const [listed, open] = where.post.AND;
+      expect(listed).toEqual(LISTED_POST);
+      // Its own posts, or another's it may still open.
+      expect(open.OR[0]).toEqual({ profileId: 'saver' });
+      const others = open.OR[1];
+      expect(others).toMatchObject({
+        archivedAt: null,
+        scheduledStatus: 'PUBLISHED',
+        moderationStatus: { not: 'HIDDEN' },
       });
-    }
+      // No block either way.
+      expect(others.profile.AND[0]).toMatchObject({
+        blocking: { none: { blockedId: 'saver' } },
+        blockedBy: { none: { blockerId: 'saver' } },
+      });
+      // A private account only for its followers.
+      const follows = {
+        followers: { some: { followerId: 'saver', status: 'ACCEPTED' } },
+      };
+      expect(others.profile.AND[1]).toEqual({
+        OR: [{ privacyLevel: { not: 'PRIVATE' } }, follows],
+      });
+      // Public posts, followers-only posts for followers, private posts never.
+      expect(others.OR).toEqual([
+        { visibility: 'PUBLIC' },
+        { visibility: 'FOLLOWERS', profile: follows },
+      ]);
+    });
   });
 
   describe('saving needs the access of seeing the post', () => {

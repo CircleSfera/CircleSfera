@@ -1,5 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import type {
+  ClientEventPayload,
+  ClientToServerEvents,
+} from '@circlesfera/shared';
 import {
   type ArgumentMetadata,
   BadRequestException,
@@ -27,7 +31,9 @@ vi.mock('@sentry/nestjs', async (original) => ({
 // What the app sends for each realtime message. The handlers' own tests call
 // them directly, past the validation every message goes through first, so a
 // message the validation refuses would pass them all.
-const SENT: Record<string, unknown[]> = {
+const SENT: {
+  [E in keyof ClientToServerEvents]: ClientEventPayload<E>[];
+} = {
   typing_start: [{ conversationId: 'c1', recipientId: 'p2' }],
   typing_stop: [{ conversationId: 'c1', recipientId: 'p2' }],
   send_reaction: [{ messageId: 'm1', conversationId: 'c1', reaction: '❤️' }],

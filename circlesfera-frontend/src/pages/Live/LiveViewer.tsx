@@ -1,4 +1,4 @@
-import type { LiveChatMessage } from '@circlesfera/shared';
+import type { LiveChatMessage, LiveGuestInvite } from '@circlesfera/shared';
 import { buttonLook } from '../../components/ui/buttonLook';
 import { BUTTON_STACK } from '../../components/ui/buttonWidth';
 import '@livekit/components-styles';
@@ -87,11 +87,9 @@ function WatchedLive({ streamId }: { streamId?: string }) {
   const [pinnedComment, setPinnedComment] = useState<PinnedCommentData | null>(
     null,
   );
-  const [pendingInvite, setPendingInvite] = useState<{
-    streamId: string;
-    streamTitle?: string | null;
-    host: { id?: string; username?: string; avatar?: string | null };
-  } | null>(null);
+  const [pendingInvite, setPendingInvite] = useState<LiveGuestInvite | null>(
+    null,
+  );
   // Goes up with everything heard or done that changes what this live's answer
   // may say of an invitation, so one asked for before it is not shown over it.
   const inviteHeardRef = useRef(0);
@@ -212,16 +210,11 @@ function WatchedLive({ streamId }: { streamId?: string }) {
     join();
     socket.on('connect', rejoin);
 
-    socket.on(
-      'live:viewer_count_update',
-      (data: { streamId?: string; viewerCount: number }) => {
-        if (isOfThisLive(data) && typeof data?.viewerCount === 'number') {
-          setViewerCount(data.viewerCount);
-        }
-      },
-    );
+    socket.on('live:viewer_count_update', (data) => {
+      if (isOfThisLive(data)) setViewerCount(data.viewerCount);
+    });
 
-    socket.on('live:chat_message', (msg: LiveChatMessage) => {
+    socket.on('live:chat_message', (msg) => {
       setChatMessages((prev) => [...prev.slice(-49), msg]); // Keep last 50
       setTimeout(
         () => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }),
@@ -231,18 +224,16 @@ function WatchedLive({ streamId }: { streamId?: string }) {
 
     // A pin may arrive after its comment was deleted: it is not shown again.
     const deletedComments = new Set<string>();
-    socket.on('live:comment_pinned', (data: PinnedCommentData) => {
-      if (!deletedComments.has(data?.commentId)) setPinnedComment(data);
+    socket.on('live:comment_pinned', (data) => {
+      if (!deletedComments.has(data.commentId)) setPinnedComment(data);
     });
 
-    socket.on('live:comment_unpinned', (data?: { streamId?: string }) => {
+    socket.on('live:comment_unpinned', (data) => {
       if (isOfThisLive(data)) setPinnedComment(null);
     });
 
     // The host deleted a comment: it goes without a trace, pinned or not.
-    socket.on('live:comment_deleted', (data?: { commentId?: string }) => {
-      const commentId = data?.commentId;
-      if (!commentId) return;
+    socket.on('live:comment_deleted', ({ commentId }) => {
       deletedComments.add(commentId);
       setChatMessages((prev) => prev.filter((msg) => msg.id !== commentId));
       setPinnedComment((prev) => (prev?.commentId === commentId ? null : prev));
@@ -257,17 +248,17 @@ function WatchedLive({ streamId }: { streamId?: string }) {
       }, 2000);
     };
 
-    socket.on('live:heart_received', (data: any) => {
-      triggerFloatingReaction(data?.reaction || '❤️');
+    socket.on('live:heart_received', ({ reaction }) => {
+      triggerFloatingReaction(reaction);
     });
 
-    socket.on('live:reaction_received', (data: any) => {
-      triggerFloatingReaction(data?.reaction || '🔥');
+    socket.on('live:reaction_received', ({ reaction }) => {
+      triggerFloatingReaction(reaction);
     });
 
-    socket.on('live:guest_invite', (data: any) => {
+    socket.on('live:guest_invite', (invite) => {
       inviteHeardRef.current++;
-      setPendingInvite(data);
+      setPendingInvite(invite);
     });
 
     // The invitation is no longer there to answer: the host took it back, or
@@ -277,31 +268,28 @@ function WatchedLive({ streamId }: { streamId?: string }) {
       if (id === streamId) inviteHeardRef.current++;
       setPendingInvite((shown) => (shown?.streamId === id ? null : shown));
     };
-    socket.on('live:guest_invite_withdrawn', (data?: { streamId?: string }) => {
-      dropInvite(data?.streamId);
+    socket.on('live:guest_invite_withdrawn', (data) => {
+      dropInvite(data.streamId);
       // It may have been covering the invitation of this live.
       if (!isOfThisLive(data)) readLive();
     });
 
-    socket.on(
-      'live:guests_changed',
-      (data: { streamId?: string; guests?: LiveGuest[] }) => {
-        if (!isOfThisLive(data)) return;
-        guestsHeard++;
-        const now = data?.guests ?? [];
-        setGuests(now);
-        const me = useAuthStore.getState().profile?.id;
-        if (now.some((g) => g.profileId === me && g.status === 'ON_AIR')) {
-          dropInvite(streamId);
-        }
-      },
-    );
+    socket.on('live:guests_changed', (data) => {
+      if (!isOfThisLive(data)) return;
+      guestsHeard++;
+      const now = data.guests;
+      setGuests(now);
+      const me = useAuthStore.getState().profile?.id;
+      if (now.some((g) => g.profileId === me && g.status === 'ON_AIR')) {
+        dropInvite(streamId);
+      }
+    });
 
     // Someone this person has a block with went on air as a guest: the live
     // is not theirs to watch while that lasts.
-    socket.on('live:unavailable', (data: { streamId?: string }) => {
+    socket.on('live:unavailable', (data) => {
       // Told once: each time would go back one more screen.
-      if (data?.streamId !== streamId || isLeavingRef.current) return;
+      if (data.streamId !== streamId || isLeavingRef.current) return;
       isLeavingRef.current = true;
       toast(t('live.unavailable'));
       navigate(-1);
@@ -311,21 +299,20 @@ function WatchedLive({ streamId }: { streamId?: string }) {
     // asked for now. A token is good only for a few minutes, so the one this
     // screen had before going on air cannot be used again. Someone only
     // invited, or on air on another device or in another live, stays as is.
-    socket.on('live:guest_removed', (data?: { streamId?: string }) => {
-      dropInvite(data?.streamId);
-      const onAirIn = onAirInRef.current;
-      if (onAirIn && (data?.streamId ?? onAirIn) === onAirIn) {
+    socket.on('live:guest_removed', (data) => {
+      dropInvite(data.streamId);
+      if (onAirInRef.current === data.streamId) {
         backToWatchingRef.current();
       }
     });
 
     // Phase 2 listeners
 
-    socket.on('live:question_asked', (q: LiveQuestion) => {
+    socket.on('live:question_asked', (q) => {
       setQuestions((prev) => [q, ...prev]);
     });
 
-    socket.on('live:question_highlighted', (q: LiveQuestion) => {
+    socket.on('live:question_highlighted', (q) => {
       setHighlightedQuestion(q);
     });
 

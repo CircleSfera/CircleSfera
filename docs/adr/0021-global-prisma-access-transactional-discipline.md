@@ -35,7 +35,7 @@ Verified current state (this ADR's originating audit):
   receives and never keeps a balance it debits from. This sidesteps an entire class of read-then-write races other
   platforms have to solve with locking.
 - External-trigger idempotency (Stripe webhook redelivery) is handled upstream of all of the above, not by
-  the transaction itself: `PaymentsService` maintains a `WebhookEvent` table keyed by Stripe's `event.id` with
+  the transaction itself: `PaymentNoticesService` maintains a `WebhookEvent` table keyed by Stripe's `event.id` with
   compare-and-swap claim semantics (`updateMany` on `status`) before any handler runs, so duplicate delivery
   cannot invoke a completed-payment handler twice regardless of what that handler does internally.
 - Not every multi-step write is transactional, and that is also deliberate, not an oversight. A follow/unfollow
@@ -70,7 +70,7 @@ reverse-engineer from examples:
    balance. If a future feature seems
    to need one, that is a new ADR, not a quiet addition.
 4. **External-trigger handlers (webhooks) claim their idempotency key before doing any domain write, not
-   after.** Follow `PaymentsService`'s `WebhookEvent` compare-and-swap pattern rather than relying on the
+   after.** Follow `PaymentNoticesService`'s `WebhookEvent` compare-and-swap pattern rather than relying on the
    domain write itself to be safely repeatable.
 5. **Fan-out side effects that are not the source of truth for a state transition stay outside the
    transaction, via `EventEmitter2` per ADR-0019's closed categories** (notifications, realtime transport,
@@ -109,6 +109,6 @@ tree (rule 1–2 above) instead of having to infer the pattern from unrelated fi
   money-adjacent multi-table writes.
 - `circlesfera-backend/src/socket/services/live-realtime.service.ts` (`decrementViewerCount`) — the atomic
   conditional-`updateMany` pattern in place of a transaction.
-- `circlesfera-backend/src/payments/payments.service.ts` — the `WebhookEvent` claim-before-write idempotency
+- `circlesfera-backend/src/payments/payment-notices.service.ts` — the `WebhookEvent` claim-before-write idempotency
   pattern.
 - `circlesfera-backend/.dependency-cruiser.cjs` — the actual enforced module-boundary rules.

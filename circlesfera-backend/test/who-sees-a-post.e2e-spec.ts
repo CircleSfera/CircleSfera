@@ -204,7 +204,10 @@ describe('Who sees a post (e2e)', () => {
           where: {
             AND: [
               { caption: { startsWith: word } },
-              await publicPostListWhere(prisma, who),
+              await publicPostListWhere(prisma, who, {
+                allowMature: false,
+                blurSensitiveContent: true,
+              }),
             ],
           },
         }),

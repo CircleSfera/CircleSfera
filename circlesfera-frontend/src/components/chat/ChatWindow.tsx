@@ -48,6 +48,7 @@ import {
   catchUpMessages,
   mergeServerMessagesWithOptimistic,
   upsertSentMessage,
+  withEdit,
 } from './mergeChatMessages';
 import { isUnavailable, personName } from './unavailable';
 
@@ -517,12 +518,10 @@ export default function ChatWindow() {
 
     const handleReaction = (data: {
       messageId: string;
-      profileId?: string;
-      userId?: string;
+      profileId: string;
       reaction: string;
     }) => {
-      const reactorId = data.profileId ?? data.userId;
-      if (!reactorId) return;
+      const reactorId = data.profileId;
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id === data.messageId) {
@@ -552,12 +551,11 @@ export default function ChatWindow() {
 
     const handleMessagesRead = (data: {
       conversationId: string;
-      profileId?: string;
-      userId?: string;
+      profileId: string;
       readAt: string;
     }) => {
-      const readerId = data.profileId ?? data.userId;
-      if (!readerId || data.conversationId !== id) return;
+      const readerId = data.profileId;
+      if (data.conversationId !== id) return;
       setConversation((prev) => {
         if (!prev) return prev;
         return {
@@ -572,7 +570,7 @@ export default function ChatWindow() {
     const handleMessageEdited = (editedMsg: Message) => {
       if (editedMsg.conversationId === id) {
         setMessages((prev) =>
-          prev.map((m) => (m.id === editedMsg.id ? editedMsg : m)),
+          prev.map((m) => (m.id === editedMsg.id ? withEdit(m, editedMsg) : m)),
         );
       }
     };
@@ -939,7 +937,7 @@ export default function ChatWindow() {
           const edited = res.data;
           if (edited?.id) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === edited.id ? edited : m)),
+              prev.map((m) => (m.id === edited.id ? withEdit(m, edited) : m)),
             );
           }
         } else {

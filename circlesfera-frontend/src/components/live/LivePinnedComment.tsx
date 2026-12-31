@@ -1,15 +1,10 @@
+import type { LivePinnedComment as PinnedCommentData } from '@circlesfera/shared';
 import { Pin, X } from 'lucide-react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import UserAvatar from '../UserAvatar';
 
-export interface PinnedCommentData {
-  commentId: string;
-  message: string;
-  username: string;
-  avatar?: string;
-  pinnedAt?: string;
-}
+export type { PinnedCommentData };
 
 interface LivePinnedCommentProps {
   pinnedComment: PinnedCommentData | null;

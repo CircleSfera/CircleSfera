@@ -288,7 +288,7 @@ export default function LiveBroadcaster() {
     join();
     socket.on('connect', join);
 
-    socket.on('live:chat_message', (msg: LiveChatMessage) => {
+    socket.on('live:chat_message', (msg) => {
       setChatMessages((prev) => [...prev.slice(-49), msg]);
       setCommentsCount((count) => count + 1);
       setTimeout(
@@ -299,20 +299,15 @@ export default function LiveBroadcaster() {
 
     // The number is of the people watching: the host is not among them. One
     // of another live, as one just left, is not for this screen.
-    socket.on(
-      'live:viewer_count_update',
-      (data: { streamId?: string; viewerCount: number }) => {
-        if ((data?.streamId ?? streamId) !== streamId) return;
-        if (typeof data?.viewerCount === 'number') {
-          setViewerCount(data.viewerCount);
-          setPeakViewers((peak) => Math.max(peak, data.viewerCount));
-        }
-      },
-    );
+    socket.on('live:viewer_count_update', (data) => {
+      if (data.streamId !== streamId) return;
+      setViewerCount(data.viewerCount);
+      setPeakViewers((peak) => Math.max(peak, data.viewerCount));
+    });
 
     // A pin may arrive after its comment was deleted: it is not shown again.
-    socket.on('live:comment_pinned', (data: PinnedCommentData) => {
-      if (!deletedComments.current.has(data?.commentId)) setPinnedComment(data);
+    socket.on('live:comment_pinned', (data) => {
+      if (!deletedComments.current.has(data.commentId)) setPinnedComment(data);
     });
 
     socket.on('live:comment_unpinned', () => {
@@ -320,16 +315,16 @@ export default function LiveBroadcaster() {
     });
 
     // Also taken off from another screen of the host.
-    socket.on('live:comment_deleted', (data?: { commentId?: string }) => {
-      if (data?.commentId) takeOffComment(data.commentId);
+    socket.on('live:comment_deleted', ({ commentId }) => {
+      takeOffComment(commentId);
     });
 
     // Phase 2 listeners
-    socket.on('live:question_asked', (q: LiveQuestion) => {
+    socket.on('live:question_asked', (q) => {
       setQuestions((prev) => [q, ...prev]);
     });
 
-    socket.on('live:question_highlighted', (q: LiveQuestion) => {
+    socket.on('live:question_highlighted', (q) => {
       setHighlightedQuestion(q);
     });
 
@@ -353,12 +348,12 @@ export default function LiveBroadcaster() {
       floating.add(timer);
     };
 
-    socket.on('live:heart_received', (data?: { reaction?: string }) => {
-      showReaction(data?.reaction || '❤️');
+    socket.on('live:heart_received', ({ reaction }) => {
+      showReaction(reaction);
     });
 
-    socket.on('live:reaction_received', (data?: { reaction?: string }) => {
-      showReaction(data?.reaction || '🔥');
+    socket.on('live:reaction_received', ({ reaction }) => {
+      showReaction(reaction);
     });
 
     return () => {

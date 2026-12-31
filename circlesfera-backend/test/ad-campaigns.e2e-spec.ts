@@ -13,7 +13,7 @@ import { AdReviewService } from '../src/ad-campaigns/ad-review.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
 import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
-import { PaymentsService } from '../src/payments/payments.service.js';
+import { PaymentNoticesService } from '../src/payments/payment-notices.service.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { StripeService } from '../src/stripe/stripe.service.js';
@@ -557,7 +557,7 @@ describe('Ad campaigns (e2e)', () => {
 
     // The provider's notice, twice at the same moment under two names.
     const notice = (name: string) =>
-      app.get(PaymentsService).processWebhookEvent({
+      app.get(PaymentNoticesService).processWebhookEvent({
         id: `evt_${id}_${name}`,
         type: 'checkout.session.completed',
         data: {
@@ -615,7 +615,7 @@ describe('Ad campaigns (e2e)', () => {
 
     // Disputed, the campaign stops, and nothing else is bought.
     const tell = (name: string, type: string, object: object) =>
-      app.get(PaymentsService).processWebhookEvent({
+      app.get(PaymentNoticesService).processWebhookEvent({
         id: `evt_${id}_${name}`,
         type,
         data: { object },

@@ -461,7 +461,11 @@ export class SearchService {
           some: {
             post: {
               AND: [
-                await publicPostListWhere(this.prisma, profileId),
+                await publicPostListWhere(
+                  this.prisma,
+                  profileId,
+                  await loadViewerContent(this.prisma, profileId),
+                ),
                 { profile: await visibleToViewerWhere(this.prisma, profileId) },
               ],
             },

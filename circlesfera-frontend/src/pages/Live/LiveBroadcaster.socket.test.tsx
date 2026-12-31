@@ -272,13 +272,10 @@ describe('LiveBroadcaster on the live connection', () => {
   it('shows how many are watching as the server counts them, without the host', async () => {
     await goLive();
 
-    fire('live:viewer_count_update', { viewerCount: 41 });
+    fire('live:viewer_count_update', { streamId: 'stream-1', viewerCount: 41 });
     expect(screen.getByText('41')).toBeInTheDocument();
 
-    fire('live:viewer_count_update', { viewerCount: 0 });
-    expect(screen.getByText('0')).toBeInTheDocument();
-
-    fire('live:viewer_count_update', {});
+    fire('live:viewer_count_update', { streamId: 'stream-1', viewerCount: 0 });
     expect(screen.getByText('0')).toBeInTheDocument();
 
     // The number of a live just left.
@@ -295,8 +292,8 @@ describe('LiveBroadcaster on the live connection', () => {
 
       fire('live:reaction_received', { reaction: '❤️' });
       fire('live:reaction_received', { reaction: '🚀' });
-      fire('live:reaction_received', {});
-      fire('live:heart_received', undefined);
+      fire('live:reaction_received', { reaction: '🔥' });
+      fire('live:heart_received', { reaction: '❤️' });
 
       expect(floating()).toHaveLength(4);
       expect([...floating()].map((el) => el.textContent)).toEqual([
@@ -319,7 +316,7 @@ describe('LiveBroadcaster on the live connection', () => {
       const before = vi.getTimerCount();
 
       fire('live:reaction_received', { reaction: '❤️' });
-      fire('live:heart_received', undefined);
+      fire('live:heart_received', { reaction: '❤️' });
       expect(vi.getTimerCount()).toBe(before + 2);
 
       unmount();
@@ -328,8 +325,14 @@ describe('LiveBroadcaster on the live connection', () => {
 
     it('counts the hearts, and only the hearts, as likes in the summary', async () => {
       await goLive();
-      fire('live:viewer_count_update', { viewerCount: 13 });
-      fire('live:viewer_count_update', { viewerCount: 9 });
+      fire('live:viewer_count_update', {
+        streamId: 'stream-1',
+        viewerCount: 13,
+      });
+      fire('live:viewer_count_update', {
+        streamId: 'stream-1',
+        viewerCount: 9,
+      });
       fire('live:reaction_received', { reaction: '❤️' });
       fire('live:reaction_received', { reaction: '❤️' });
       fire('live:heart_received', { reaction: '❤️' });

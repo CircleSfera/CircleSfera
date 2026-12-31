@@ -64,19 +64,19 @@ export const useCallListeners = () => {
       await webrtcService.startCall(receiverId, callType).catch(sayNoDevice);
     };
 
-    const handleSignal = async ({
-      signal,
-      fromId,
-    }: {
-      signal: {
+    const handleSignal = async (relayed: {
+      signal: unknown;
+      fromId: string;
+    }) => {
+      const { fromId } = relayed;
+      // What the other device sent, which the server passes on unread.
+      const signal = relayed.signal as {
         type: string;
         sdp?: string;
         candidate?: RTCIceCandidateInit;
         restart?: number;
         on?: boolean;
       };
-      fromId: string;
-    }) => {
       // An offer opens the microphone and the camera: only in a call this
       // person has taken, and from whoever is in it.
       const { status, remoteUser } = useCallStore.getState();
