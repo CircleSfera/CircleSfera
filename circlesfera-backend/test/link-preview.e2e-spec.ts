@@ -617,7 +617,7 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   // Editing a caption or cover sends a post back to automatic moderation
-  // (PostsService.update clears moderationPassedAt): until it passes again
+  // (PostEditingService.update clears moderationPassedAt): until it passes again
   // its page says noindex.
   it('marks a post noindex while automatic moderation has not passed it again', async () => {
     const postId = await (async () => {

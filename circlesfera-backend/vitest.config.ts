@@ -284,6 +284,11 @@ export default defineConfig({
           lines: 100,
         },
         'src/posts/posts.service.ts': { statements: 100, lines: 100 },
+        'src/posts/post-publishing.service.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/posts/post-editing.service.ts': { statements: 100, lines: 100 },
         'src/posts/posts.controller.ts': { statements: 100, lines: 100 },
         'src/posts/posts.processor.ts': { statements: 100, lines: 100 },
         'src/posts/services/post-distribution.service.ts': {

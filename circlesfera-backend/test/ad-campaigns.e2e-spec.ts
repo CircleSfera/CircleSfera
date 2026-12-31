@@ -14,7 +14,7 @@ import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
 import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
-import { PostsService } from '../src/posts/posts.service.js';
+import { PostEditingService } from '../src/posts/post-editing.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { StripeService } from '../src/stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../src/system-settings/system-settings.constants.js';
@@ -805,7 +805,9 @@ describe('Ad campaigns (e2e)', () => {
     expect(await status()).toBe('ACTIVE');
 
     // What the post says changes: both are reviewed again.
-    await app.get(PostsService).update(postId, { caption: 'Something else' });
+    await app
+      .get(PostEditingService)
+      .update(postId, { caption: 'Something else' });
     expect(await status()).toBe('IN_REVIEW');
     await prisma.post.update({
       where: { id: postId },

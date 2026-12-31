@@ -1,24 +1,12 @@
-import { randomUUID } from 'node:crypto';
-import { ErrorCode, PROFILE_PINS_MAX } from '@circlesfera/shared';
+import { PROFILE_PINS_MAX } from '@circlesfera/shared';
 import {
-  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-  ContentRating,
-  type PostType,
-  type Prisma,
-  Visibility,
-} from '@prisma/client';
-import { tellAuthorOfRemoval } from '../admin/utils/tell-author-of-removal.js';
-import { AIService, type ContentModerationResult } from '../ai/ai.service.js';
+import { type PostType, type Prisma, Visibility } from '@prisma/client';
 import { AnalyticsService } from '../analytics/analytics.service.js';
-import { reviewAdsOfPost } from '../common/ads/ad-review.js';
 import {
   loadViewerContent,
   matureWhere,
@@ -29,14 +17,10 @@ import {
   createPaginatedResult,
   type PaginationDto,
 } from '../common/dto/pagination.dto.js';
-import { AppException } from '../common/errors/app.exception.js';
 import {
-  getBlockedProfileIds,
   isBlockedEitherWay,
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
-import { allowedTargets } from '../common/policies/interaction.policy.js';
-import { setModerationStatus } from '../common/policies/moderation-decision.js';
 import {
   accessiblePostsWhere,
   assertCanAccessPost,
@@ -47,361 +31,42 @@ import {
 } from '../common/policies/removed-content.policy.js';
 import { notSetAsideWhere } from '../common/policies/set-aside.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
-import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
 import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
-import {
-  assertVideoUrlDuration,
-  mediaInputPath,
-} from '../common/utils/media-duration.util.js';
-import {
-  buildMediaCreateInput,
-  resolveMediaFields,
-} from '../common/utils/media-lifecycle.util.js';
-import { resolvePlaceAttachment } from '../common/utils/place.util.js';
+import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { PaidPostsService } from '../feed/paid-posts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { StudioTemplatesService } from '../studio-templates/studio-templates.service.js';
 import {
   TEMPLATE_INCLUDE,
   withTemplateInfo,
 } from '../studio-templates/template-info.js';
-import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
-import { SystemSettingsService } from '../system-settings/system-settings.service.js';
-import {
-  DELETION_TRANSACTION,
-  StoredFilesService,
-} from '../uploads/services/stored-files.service.js';
-import { UploadsService } from '../uploads/uploads.service.js';
-import { CreatePostDto } from './dto/create-post.dto.js';
-import { UpdatePostDto } from './dto/update-post.dto.js';
 import { withFollowStatus } from './follow-status.js';
 import {
   ACCEPTED_COLLABORATOR_INCLUDE,
   shownCollaborator,
 } from './post-collaborators.service.js';
-import { countProfilePins } from './profile-pins.js';
-import { FrameCoverService } from './services/frame-cover.service.js';
-import { PostDistributionService } from './services/post-distribution.service.js';
 
-// Core service for post CRUD, feed generation, pagination, and hashtag/mention extraction.
-/** The recording of a live, as it becomes a post. */
-export interface SharedRecording {
-  stream: { standardUrl: string; thumbnailUrl?: string };
-  /** Leaves it to the post, or throws, and no post is made. */
-  handOver: (tx: Prisma.TransactionClient, postId: string) => Promise<void>;
-}
-
+// Reading posts: one of them, and the lists of the feed, frames, a hashtag and a
+// profile, each with only what the viewer may see.
 @Injectable()
 export class PostsService {
-  private readonly logger = new Logger(PostsService.name);
-
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AnalyticsService)
     private readonly analyticsService: AnalyticsService,
-    @Inject(AIService) private readonly aiService: AIService,
-    @Inject(SystemSettingsService)
-    private readonly systemSettings: SystemSettingsService,
-    @Inject(PostDistributionService)
-    private readonly postDistributionService: PostDistributionService,
-    @Inject(FrameCoverService)
-    private readonly frameCover: FrameCoverService,
-    @Inject(StoredFilesService)
-    private readonly storedFiles: StoredFilesService,
-    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
-    @Inject(StudioTemplatesService)
-    private readonly studioTemplates: StudioTemplatesService,
     @Inject(PaidPostsService) private readonly paidPosts: PaidPostsService,
-    @Inject(UploadsService) private readonly uploads: UploadsService,
   ) {}
 
-  // Create a new post with media, caption, hashtags, and mentions.
-  // Extracts hashtags/mentions from the caption, creates notification for mentioned users,
-  // And enqueues AI embedding generation via BullMQ.
-  // Param profileId: The author's user ID
-  // Param dto: Post creation data (caption, mediaUrl, mediaType, etc.)
-  // Returns The created post with user profile and engagement counts
-  async create(
-    profileId: string,
-    dto: CreatePostDto,
-    // Given when the post is the recording of a live. Its length is not
-    // limited, and it stops being the live's as the post is written.
-    recording?: SharedRecording,
-  ) {
-    const postingEnabled = await this.systemSettings.isEnabled(
-      SYSTEM_SETTING_KEYS.CONTENT_POSTING_ENABLED,
-    );
-    if (!postingEnabled) {
-      throw new ForbiddenException('CONTENT_POSTING_DISABLED');
-    }
-
-    // Only a frame has a cover to choose; said before anything is created.
-    const choosesCover =
-      dto.coverTimeMs !== undefined || dto.coverImageUrl !== undefined;
-    if (choosesCover && dto.type !== 'FRAME') {
-      throw new BadRequestException('Only a frame has a cover to choose');
-    }
-    if (dto.coverImageUrl !== undefined) {
-      await this.frameCover.assertImage(profileId, dto.coverImageUrl);
-    }
-
-    // Only the sending Profile's own stored files can be attached.
-    await this.storedFiles.assertOwnedBy(
-      profileId,
-      (dto.media ?? []).flatMap((m) => [m.url, m.standardUrl, m.thumbnailUrl]),
-    );
-    // The server reads the videos of a post, so each must be one it may read:
-    // of the storage in use, or kept on its own disk, as a recording is.
-    const ownsUrl = (url: string) => this.uploads.ownsUrl(url);
-    const videos = (dto.media ?? []).filter(
-      (m) => m.type?.toLowerCase() === 'video',
-    );
-    if (videos.some((m) => mediaInputPath(m.url, ownsUrl) === null)) {
-      throw new BadRequestException('POST_MEDIA_NOT_OURS');
-    }
-
-    // A template credited must be one the author may use.
-    const templateId = dto.templateId
-      ? (await this.studioTemplates.usable(profileId, dto.templateId)).id
-      : null;
-
-    // Extract hashtags with ReDoS-safe, robust patterns
-    // Using word boundaries and excluding URLs/emails to avoid false positives
-    const hashtags = dto.caption ? dto.caption.match(/(?:^|\s)(#[\w-]+)/g) : [];
-    const uniqueTags = hashtags
-      ? [...new Set(hashtags.map((tag) => tag.trim().slice(1).toLowerCase()))]
-      : [];
-
-    // Profiles in a block relation with the author cannot be tagged.
-    const blockedForAuthor = dto.tags?.length
-      ? new Set(await getBlockedProfileIds(this.prisma, profileId))
-      : new Set<string>();
-    const notBlocked = (dto.tags ?? []).filter(
-      (t) => !blockedForAuthor.has(t.profileId),
-    );
-    // A Profile that does not let the author tag it is left out silently;
-    // one that approves tags by hand gets the tag waiting for it.
-    const tagRules = await allowedTargets(
-      this.prisma,
-      profileId,
-      notBlocked.map((t) => t.profileId),
-      'tag',
-    );
-    const taggable = notBlocked
-      .filter((t) => tagRules.has(t.profileId))
-      .map((t) => ({
-        ...t,
-        status: tagRules.get(t.profileId)?.manualTagApproval
-          ? ('PENDING' as const)
-          : ('SHOWN' as const),
-      }));
-
-    // Automatic moderation before the post is saved. When the service does
-    // not answer, the post is published all the same and checked in the
-    // background once the service is back; reports still reach staff.
-    const mediaUrls = dto.media?.map((m) => m.url) || [];
-    let moderation: ContentModerationResult | null = null;
-    try {
-      moderation = await this.aiService.moderateContent(
-        dto.caption || '',
-        mediaUrls,
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Automatic moderation did not answer; the post is published and checked later: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
-    }
-
-    let audioStartMs = 0;
-    if (dto.audioId) {
-      const audio = await this.prisma.audio.findUnique({
-        where: { id: dto.audioId },
-        select: { id: true, duration: true },
-      });
-      if (!audio) {
-        throw new BadRequestException('AUDIO_NOT_FOUND');
-      }
-      audioStartMs = resolveAudioStartMs({
-        audioId: dto.audioId,
-        audioStartMs: dto.audioStartMs,
-        trackDurationSec: audio.duration,
-      });
-    }
-
-    const postType = dto.type || 'POST';
-    const mediaItems = dto.media ?? [];
-
-    if (postType === 'FRAME') {
-      if (mediaItems.length === 0) {
-        throw new BadRequestException('FRAME_MEDIA_REQUIRED');
-      }
-      const nonVideo = mediaItems.filter(
-        (m) => (m.type || 'image').toLowerCase() !== 'video',
-      );
-      if (nonVideo.length > 0) {
-        throw new BadRequestException('FRAME_VIDEO_ONLY');
-      }
-      // Single-clip product surface — validate the primary video.
-      if (!recording) {
-        await assertVideoUrlDuration('FRAME', mediaItems[0].url, ownsUrl);
-      }
-    } else {
-      for (const item of mediaItems) {
-        if ((item.type || '').toLowerCase() === 'video') {
-          await assertVideoUrlDuration('POST', item.url, ownsUrl);
-        }
-      }
-    }
-
-    if (moderation?.flagged) {
-      throw AppException.BadRequest(
-        ErrorCode.CONTENT_BLOCKED_BY_MODERATION,
-        'The content breaks the community guidelines and was blocked.',
-      );
-    }
-
-    const scheduledAt =
-      dto.scheduledAt && new Date(dto.scheduledAt) > new Date()
-        ? new Date(dto.scheduledAt)
-        : undefined;
-
-    const createdPost = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
-        // The place and its names are saved with the post or not at all.
-        const placeAttachment = await resolvePlaceAttachment(tx, {
-          placeId: dto.placeId,
-          place: dto.place,
-          location: dto.location,
-        });
-
-        const post = await tx.post.create({
-          data: {
-            profileId,
-            caption: dto.caption,
-            type: postType,
-            // A Frame is always upright: only a post keeps a shape.
-            shape: postType === 'POST' ? (dto.shape ?? null) : null,
-            location: placeAttachment.location,
-            placeId: placeAttachment.placeId,
-            hideLikes: dto.hideLikes,
-            turnOffComments: dto.turnOffComments,
-            audioId: dto.audioId,
-            audioStartMs,
-            templateId,
-            // Only a post with a song and a video can have the song in its
-            // video; anything else plays the song over it, as before.
-            audioInVideo: Boolean(
-              dto.audioId &&
-                dto.audioInVideo &&
-                dto.media?.some((m) => m.type === 'video'),
-            ),
-            contentRating: dto.contentRating || ContentRating.GENERAL,
-            visibility: dto.visibility || Visibility.PUBLIC,
-            scheduledAt: scheduledAt ?? null,
-            scheduledStatus: scheduledAt ? 'SCHEDULED' : 'PUBLISHED',
-            tags:
-              taggable.length > 0
-                ? {
-                    create: taggable.map((t) => ({
-                      profileId: t.profileId,
-                      x: t.x,
-                      y: t.y,
-                      status: t.status,
-                    })),
-                  }
-                : undefined,
-          },
-        });
-
-        // Media and PostMedia rows are written in two batched inserts. Media
-        // ids are generated here so each PostMedia row can reference its
-        // Media row without a query per item.
-        if (dto.media && dto.media.length > 0) {
-          // A video whose stream is already made is published with it.
-          const streams = await this.storedFiles.streamsOf(
-            tx,
-            dto.media.map((item) => item.url),
-          );
-          const items = dto.media.map((item, index) => ({
-            item: { ...item, ...streams.get(item.url), ...recording?.stream },
-            index,
-            mediaId: randomUUID(),
-          }));
-          await tx.media.createMany({
-            data: items.map(({ item, mediaId }) => ({
-              id: mediaId,
-              ...buildMediaCreateInput(item),
-            })),
-          });
-          await tx.postMedia.createMany({
-            data: items.map(({ item, index, mediaId }) => ({
-              postId: post.id,
-              mediaId,
-              url: item.url,
-              standardUrl: item.standardUrl,
-              thumbnailUrl: item.thumbnailUrl,
-              type: item.type || 'image',
-              filter: item.filter,
-              altText: item.altText,
-              order: index,
-            })),
-          });
-        }
-
-        // Hashtags in four statements whatever their number: create the
-        // missing tags, increment every tag's count, read their ids, link
-        // them to the post. Tags are sorted so concurrent posts touch rows in
-        // the same order.
-        if (uniqueTags.length > 0) {
-          const sortedTags = [...uniqueTags].sort();
-          await tx.hashtag.createMany({
-            data: sortedTags.map((tag) => ({ tag, postCount: 0 })),
-            skipDuplicates: true,
-          });
-          await tx.hashtag.updateMany({
-            where: { tag: { in: sortedTags } },
-            data: { postCount: { increment: 1 } },
-          });
-          const hashtags = await tx.hashtag.findMany({
-            where: { tag: { in: sortedTags } },
-            select: { id: true },
-          });
-          await tx.postHashtag.createMany({
-            data: hashtags.map((h) => ({ postId: post.id, hashtagId: h.id })),
-            skipDuplicates: true,
-          });
-        }
-
-        await recording?.handOver(tx, post.id);
-        if (dto.coverTimeMs !== undefined) {
-          await this.frameCover.choose(post.id, dto.coverTimeMs, tx);
-        }
-        if (dto.coverImageUrl !== undefined) {
-          await this.frameCover.chooseImage(post.id, dto.coverImageUrl, tx);
-        }
-        // Feeds, notices and checks. A scheduled one waits for its time.
-        if (!scheduledAt) {
-          await this.postDistributionService.recordPublished(tx, post.id, {
-            moderationUnchecked: moderation === null,
-          });
-        }
-        return post;
-      },
-    );
-    this.postDistributionService.sendRecorded();
-
-    // Fetch complete post with relations before returning
-    const createdPostWithRelations = await this.prisma.post.findUniqueOrThrow({
-      where: { id: createdPost.id },
+  // Retrieve a single post by ID with full relations and engagement flags.
+  // Param id: The post's unique identifier
+  // Param currentProfileId: The viewer, for isLiked/isBookmarked
+  // Throws NotFoundException if the post does not exist
+  async findOne(id: string, currentProfileId: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id },
       include: {
-        media: { include: { media: true } },
-        hashtags: { include: { hashtag: true } },
-        tags: true,
-        audio: true,
-        place: true,
         profile: { select: PUBLIC_PROFILE_SELECT },
         _count: {
           select: {
@@ -409,84 +74,43 @@ export class PostsService {
             comments: SHOWN_COMMENTS_COUNT,
           },
         },
+        likes: { where: { profileId: currentProfileId }, take: 1 },
+        media: { include: { media: true } },
+        audio: true,
+        place: true,
+        poll: { select: { id: true } },
+        qnaBox: { select: { id: true } },
+        collaborator: ACCEPTED_COLLABORATOR_INCLUDE,
+        ...TEMPLATE_INCLUDE,
       },
     });
-    return {
-      ...createdPostWithRelations,
-      media: createdPostWithRelations.media.map(resolveMediaFields),
-    };
-  }
 
-  // Retrieve posts filtered by hashtag with pagination.
-  // Param tag: The hashtag to filter by (without #)
-  // Param pagination: Page and limit parameters
-  // Returns Paginated list of posts containing the given hashtag
-  async getByTag(
-    tag: string,
-    pagination: PaginationDto,
-    currentProfileId: string,
-  ) {
-    const { page = 1, limit = 10, cursor } = pagination;
-    const skip = cursor ? 1 : (page - 1) * limit;
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    // Shared read-access rule: blocks, privacy, audience and moderation.
+    await assertCanAccessPost(this.prisma, post, currentProfileId);
+
+    // Track view asynchronously (don't block the response)
+    this.analyticsService
+      .trackPostView(post.id, currentProfileId)
+      .catch((err) => {
+        console.error('Failed to track view in findOne:', err);
+      });
+
     const content = await loadViewerContent(this.prisma, currentProfileId);
-
-    const [posts, total] = await Promise.all([
-      this.prisma.post.findMany({
-        where: {
-          hashtags: {
-            some: {
-              hashtag: {
-                tag: tag.toLowerCase(),
-                // The page of one hidden by staff lists nothing.
-                isHidden: false,
-              },
-            },
-          },
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
-        },
-        skip,
-        take: limit,
-        ...(cursor && { cursor: { id: cursor } }),
-        orderBy: { createdAt: 'desc' },
-        include: {
-          profile: { select: PUBLIC_PROFILE_SELECT },
-          media: { include: { media: true } },
-          _count: {
-            select: {
-              likes: true,
-              comments: SHOWN_COMMENTS_COUNT,
-            },
-          },
-          likes: { where: { profileId: currentProfileId }, take: 1 },
-        },
-      }),
-      this.prisma.post.count({
-        where: {
-          hashtags: {
-            some: {
-              hashtag: {
-                tag: tag.toLowerCase(),
-                // The page of one hidden by staff lists nothing.
-                isHidden: false,
-              },
-            },
-          },
-          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
-        },
-      }),
-    ]);
-
-    const processedPosts = posts.map((post) =>
-      this.injectIsLiked(post, currentProfileId, content),
+    const [withTemplate] = await withTemplateInfo(
+      this.prisma,
+      [post],
+      currentProfileId,
     );
-
-    return createPaginatedResult(
-      processedPosts,
-      total,
-      page,
-      limit,
-      posts.length > 0 ? posts[posts.length - 1].id : undefined,
+    const [withFollow] = await withFollowStatus(
+      this.prisma,
+      [this.injectIsLiked(withTemplate, currentProfileId, content)],
+      currentProfileId,
     );
+    return withFollow as Record<string, unknown>;
   }
 
   // List all posts with optional sorting (latest/trending) and pagination.
@@ -631,58 +255,76 @@ export class PostsService {
     );
   }
 
-  // Retrieve a single post by ID with full relations and engagement flags.
-  // Param id: The post's unique identifier
-  // Param currentProfileId: The viewer, for isLiked/isBookmarked
-  // Throws NotFoundException if the post does not exist
-  async findOne(id: string, currentProfileId: string) {
-    const post = await this.prisma.post.findUnique({
-      where: { id },
-      include: {
-        profile: { select: PUBLIC_PROFILE_SELECT },
-        _count: {
-          select: {
-            likes: true,
-            comments: SHOWN_COMMENTS_COUNT,
-          },
-        },
-        likes: { where: { profileId: currentProfileId }, take: 1 },
-        media: { include: { media: true } },
-        audio: true,
-        place: true,
-        poll: { select: { id: true } },
-        qnaBox: { select: { id: true } },
-        collaborator: ACCEPTED_COLLABORATOR_INCLUDE,
-        ...TEMPLATE_INCLUDE,
-      },
-    });
-
-    if (!post) {
-      throw new NotFoundException('Post not found');
-    }
-
-    // Shared read-access rule: blocks, privacy, audience and moderation.
-    await assertCanAccessPost(this.prisma, post, currentProfileId);
-
-    // Track view asynchronously (don't block the response)
-    this.analyticsService
-      .trackPostView(post.id, currentProfileId)
-      .catch((err) => {
-        console.error('Failed to track view in findOne:', err);
-      });
-
+  // Retrieve posts filtered by hashtag with pagination.
+  // Param tag: The hashtag to filter by (without #)
+  // Param pagination: Page and limit parameters
+  // Returns Paginated list of posts containing the given hashtag
+  async getByTag(
+    tag: string,
+    pagination: PaginationDto,
+    currentProfileId: string,
+  ) {
+    const { page = 1, limit = 10, cursor } = pagination;
+    const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
-    const [withTemplate] = await withTemplateInfo(
-      this.prisma,
-      [post],
-      currentProfileId,
+
+    const [posts, total] = await Promise.all([
+      this.prisma.post.findMany({
+        where: {
+          hashtags: {
+            some: {
+              hashtag: {
+                tag: tag.toLowerCase(),
+                // The page of one hidden by staff lists nothing.
+                isHidden: false,
+              },
+            },
+          },
+          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+        },
+        skip,
+        take: limit,
+        ...(cursor && { cursor: { id: cursor } }),
+        orderBy: { createdAt: 'desc' },
+        include: {
+          profile: { select: PUBLIC_PROFILE_SELECT },
+          media: { include: { media: true } },
+          _count: {
+            select: {
+              likes: true,
+              comments: SHOWN_COMMENTS_COUNT,
+            },
+          },
+          likes: { where: { profileId: currentProfileId }, take: 1 },
+        },
+      }),
+      this.prisma.post.count({
+        where: {
+          hashtags: {
+            some: {
+              hashtag: {
+                tag: tag.toLowerCase(),
+                // The page of one hidden by staff lists nothing.
+                isHidden: false,
+              },
+            },
+          },
+          ...(await this.getGlobalVisibilityFilter(currentProfileId)),
+        },
+      }),
+    ]);
+
+    const processedPosts = posts.map((post) =>
+      this.injectIsLiked(post, currentProfileId, content),
     );
-    const [withFollow] = await withFollowStatus(
-      this.prisma,
-      [this.injectIsLiked(withTemplate, currentProfileId, content)],
-      currentProfileId,
+
+    return createPaginatedResult(
+      processedPosts,
+      total,
+      page,
+      limit,
+      posts.length > 0 ? posts[posts.length - 1].id : undefined,
     );
-    return withFollow as Record<string, unknown>;
   }
 
   // Retrieve posts by a specific user's username with optional type filter.
@@ -954,225 +596,6 @@ export class PostsService {
       page,
       limit,
       posts.length > 0 ? posts[posts.length - 1].id : undefined,
-    );
-  }
-
-  // GetFeed and getDiscoveryFeed have been migrated to the FeedModule (feed.service.ts)
-  // As part of the new Hybrid AI Algorithm architecture.
-  // Please use FeedService for feed generation.
-
-  // Update a post's caption and media. Only the author can update.
-  // Param id: The post ID
-  // Param profileId: The requesting user's ID (must be the author)
-  // Param dto: Updated post data
-  // Throws NotFoundException if post not found
-  // Throws ForbiddenException if user is not the author
-  async update(id: string, dto: UpdatePostDto) {
-    // The OwnershipGuard ensures the post exists and belongs to the user
-
-    // A post with a collaborator, invited or accepted, stays public: its
-    // collaborator's followers were shown it as such.
-    if (dto.visibility !== undefined && dto.visibility !== Visibility.PUBLIC) {
-      const collaborator = await this.prisma.postCollaborator.findUnique({
-        where: { postId: id },
-        select: { postId: true },
-      });
-      if (collaborator) {
-        throw AppException.BadRequest(
-          ErrorCode.COLLAB_REQUIRES_PUBLIC,
-          'A post with a collaborator stays public',
-        );
-      }
-    }
-
-    // A new caption or cover is checked again before the post is sold or
-    // tipped again: until then it is off sale.
-    const recheck =
-      dto.caption !== undefined ||
-      dto.coverTimeMs !== undefined ||
-      dto.coverImageUrl !== undefined;
-    const newCover =
-      dto.coverTimeMs !== undefined || dto.coverImageUrl !== undefined;
-    const change = {
-      where: { id },
-      data: {
-        caption: dto.caption,
-        visibility: dto.visibility as Visibility,
-        turnOffComments: dto.turnOffComments,
-        hideLikes: dto.hideLikes,
-        ...(recheck ? { moderationPassedAt: null } : {}),
-      },
-      include: {
-        profile: { select: PUBLIC_PROFILE_SELECT },
-        _count: {
-          select: {
-            likes: true,
-            comments: SHOWN_COMMENTS_COUNT,
-          },
-        },
-        media: { include: { media: true } },
-      },
-    } satisfies Prisma.PostUpdateArgs;
-    // An ad that shows it is reviewed again with its new content, or the
-    // post does not change. The cover is chosen first: a post with no cover
-    // to choose is refused before its caption changes.
-    let makeCover: (() => void) | undefined;
-    const { coverTimeMs, coverImageUrl } = dto;
-    if (coverImageUrl !== undefined) {
-      await this.frameCover.assertImageFor(id, coverImageUrl);
-    }
-    const post = recheck
-      ? await this.prisma.$transaction(async (tx) => {
-          // Held, so the caption it is compared with is the one it replaces,
-          // also when two changes arrive at once.
-          await tx.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR NO KEY UPDATE`;
-          if (coverTimeMs !== undefined) {
-            makeCover = await this.frameCover.choose(id, coverTimeMs, tx);
-          }
-          if (coverImageUrl !== undefined) {
-            await this.frameCover.chooseImage(id, coverImageUrl, tx);
-          }
-          const before = await tx.post.findUnique({
-            where: { id },
-            select: { caption: true },
-          });
-          // A topic is that of its words: it goes with them, and is given
-          // again once the new ones are read.
-          const newWords =
-            dto.caption !== undefined &&
-            (dto.caption ?? '') !== (before?.caption ?? '');
-          const changed = await tx.post.update({
-            ...change,
-            data: { ...change.data, ...(newWords ? { topic: null } : {}) },
-          });
-          if (newCover || changed.caption !== before?.caption) {
-            await reviewAdsOfPost(tx, id);
-          }
-          return changed;
-        })
-      : await this.prisma.post.update(change);
-    // The change is written: each of these is tried though another fails, and
-    // the first failure is told.
-    const caption = post.caption ?? '';
-    const { postDistributionService } = this;
-    const asked = await Promise.allSettled([
-      makeCover?.(),
-      // A changed caption or cover is checked again, as a new post is.
-      recheck && postDistributionService.moderateEditedCaption(id, caption),
-      // A new caption is embedded again, and so its topic given again.
-      dto.caption !== undefined &&
-        postDistributionService.reembedEditedCaption(id, caption),
-    ]);
-    const failed = asked.find((one) => one.status === 'rejected');
-    if (failed) throw failed.reason;
-    return { ...post, media: post.media.map(resolveMediaFields) };
-  }
-
-  // Pin a post or Frame to the top of its author's profile. Ownership is
-  // checked by OwnershipGuard. A Profile pins at most PROFILE_PINS_MAX of the
-  // posts it shows, counting those it pinned as collaborator; pinning one
-  // already pinned changes nothing.
-  async pinToProfile(id: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const post = await tx.post.findUnique({
-        where: { id },
-        select: {
-          id: true,
-          profileId: true,
-          pinnedToProfileAt: true,
-          deletedAt: true,
-          archivedAt: true,
-          moderationStatus: true,
-        },
-      });
-      if (!post || post.deletedAt || post.archivedAt) {
-        throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
-      }
-      if (post.pinnedToProfileAt) {
-        return { id, pinnedToProfileAt: post.pinnedToProfileAt };
-      }
-      // The Profile is locked so two pins at once cannot pass the limit.
-      await tx.$queryRaw`SELECT id FROM "profiles" WHERE id = ${post.profileId} FOR UPDATE`;
-      const pins = await countProfilePins(tx, post.profileId);
-      if (pins >= PROFILE_PINS_MAX) {
-        throw AppException.Conflict(
-          ErrorCode.PROFILE_PINS_FULL,
-          `A Profile pins at most ${PROFILE_PINS_MAX} posts`,
-        );
-      }
-      return tx.post.update({
-        where: { id },
-        data: { pinnedToProfileAt: new Date() },
-        select: { id: true, pinnedToProfileAt: true },
-      });
-    });
-  }
-
-  // Unpin a post or Frame from its author's profile.
-  async unpinFromProfile(id: string) {
-    return this.prisma.post.update({
-      where: { id },
-      data: { pinnedToProfileAt: null },
-      select: { id: true, pinnedToProfileAt: true },
-    });
-  }
-
-  // Delete a post (a frame too) into its author's Recently deleted: it is
-  // shown to nobody else from now on, and its author can restore it for 30
-  // days, as it was, with its likes and comments; then it is erased. The
-  // author's files of it are marked detached with it, readable by them only:
-  // both happen, or neither. Ownership is checked by OwnershipGuard.
-  // Throws NotFoundException if the post is not found or already deleted.
-  async remove(id: string) {
-    await this.prisma.$transaction(async (tx) => {
-      // Locked first: a restore or a second delete waits for this one.
-      const held = await tx.$queryRaw<
-        Array<{ profileId: string; deletedAt: Date | null }>
-      >`SELECT "profileId", "deletedAt" FROM "posts" WHERE id = ${id} FOR UPDATE`;
-      const post = held[0];
-      if (!post || post.deletedAt) {
-        throw new NotFoundException('Post not found');
-      }
-      await tx.post.update({
-        where: { id },
-        data: { deletedAt: new Date() },
-        select: { id: true },
-      });
-      const media = await tx.postMedia.findMany({
-        where: { postId: id },
-        select: { url: true, standardUrl: true, thumbnailUrl: true },
-      });
-      await this.storedFiles.detachDeleted(
-        post.profileId,
-        media.flatMap((m) => [m.url, m.standardUrl, m.thumbnailUrl]),
-        tx,
-      );
-    }, DELETION_TRANSACTION);
-  }
-
-  // Staff removal of a post (bypasses ownership check). The post is not
-  // deleted: it is kept with its files, shown to nobody, its author
-  // included, for the six months its author has to appeal, and erased after.
-  // The author is told in the app, with a way to appeal.
-  // Throws NotFoundException if post not found
-  async adminRemove(id: string) {
-    const post = await this.prisma.post.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-    if (!post) {
-      throw new NotFoundException('Post not found');
-    }
-
-    const removed = await setModerationStatus(
-      this.prisma,
-      'POST',
-      id,
-      'REMOVED',
-    );
-    await tellAuthorOfRemoval(
-      (notice) => this.eventEmitter.emit('notification.create', notice),
-      { kind: 'POST', id, authorProfileId: removed.profileId },
     );
   }
 

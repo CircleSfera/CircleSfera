@@ -9,7 +9,7 @@ import {
   appealDeadline,
 } from '../../appeals/appeal-window.js';
 import { AppException } from '../../common/errors/app.exception.js';
-import { PostsService } from '../../posts/posts.service.js';
+import { PostPublishingService } from '../../posts/post-publishing.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import {
@@ -84,7 +84,7 @@ export class LiveRecordingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadsService,
-    private readonly posts: PostsService,
+    private readonly posts: PostPublishingService,
   ) {}
 
   // The days left before a recording not published is deleted.

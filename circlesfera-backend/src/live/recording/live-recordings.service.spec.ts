@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../../common/errors/app.exception.js';
-import type { PostsService } from '../../posts/posts.service.js';
+import type { PostPublishingService } from '../../posts/post-publishing.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
@@ -58,7 +58,7 @@ describe('LiveRecordingsService', () => {
   const service = new LiveRecordingsService(
     prisma as unknown as PrismaService,
     uploads as unknown as UploadsService,
-    posts as unknown as PostsService,
+    posts as unknown as PostPublishingService,
   );
   const row = (over: Record<string, unknown> = {}) => ({
     id: 's1',
