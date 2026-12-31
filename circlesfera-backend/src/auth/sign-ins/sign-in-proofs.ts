@@ -1,9 +1,15 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { assertSessionOpen, type SignInSession } from '../open-session.js';
+import {
+  assertSessionOpen,
+  hasSamePassword,
+  type SignInSession,
+  type SignInThen,
+} from '../open-session.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
@@ -28,8 +34,14 @@ export class SignInProofs {
     private readonly passwordTries: PasswordChangeLimit,
   ) {}
 
-  /** Refuses unless the proof is good. With both, only the password is read. */
-  async assert(session: SignInSession, proof: SignInProof): Promise<void> {
+  /**
+   * Refuses unless the proof is good. With both, only the password is read.
+   * Answers the sign-in it was good for.
+   */
+  async assert(
+    session: SignInSession,
+    proof: SignInProof,
+  ): Promise<SignInThen> {
     if (!proof.currentPassword && !proof.passkeyAssertion) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
     }
@@ -63,6 +75,37 @@ export class SignInProofs {
       // sending the request again, which would try the wrong proof twice.
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
+    return { id: signIn.id, password: signIn.password };
+  }
+
+  /**
+   * Refuses once the password is another than when the person was proven. The
+   * session that changes a password stays open, so its being open does not
+   * say that a proof given before still counts.
+   */
+  async assertStill(
+    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    proven: SignInThen,
+  ): Promise<void> {
+    if (!(await hasSamePassword(db, proven))) {
+      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
+    }
+  }
+
+  /**
+   * Makes, for whoever proves who they are, what begins a change: it is given
+   * only if the password is still the same after it is made. A new password
+   * ends what was begun before it, and this gives nothing begun after it.
+   */
+  async whileProven<T>(
+    session: SignInSession,
+    proof: SignInProof,
+    begin: () => Promise<T>,
+  ): Promise<T> {
+    const proven = await this.assert(session, proof);
+    const begun = await begin();
+    await this.assertStill(this.prisma, proven);
+    return begun;
   }
 
   // Counted with the tries at changing the password: all of them guess the

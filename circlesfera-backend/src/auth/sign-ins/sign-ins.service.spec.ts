@@ -29,7 +29,7 @@ describe('SignInsService', () => {
     ),
   };
   const email = { sendVerificationEmail: vi.fn() };
-  const proofs = { assert: vi.fn() };
+  const proofs = { assert: vi.fn(), assertStill: vi.fn() };
   const counters = new Map<string, number>();
   const cache = {
     get: vi.fn(async (key: string) => counters.get(key)),
@@ -156,6 +156,29 @@ describe('SignInsService', () => {
   });
 
   describe('proof of who asks', () => {
+    it('has to be good still when the change is written', async () => {
+      const proven = { id: 's-shared', password: 'hash-then' };
+      sessionSignIn = { ...sessionSignIn, id: 's-other' };
+      const share = { profileId: 'p-2', signInId: 's-other' };
+
+      for (const change of [
+        () => service.giveOwn(session, own, proof),
+        () => service.share(session, share, proof),
+      ]) {
+        proofs.assert.mockResolvedValueOnce(proven);
+        proofs.assertStill.mockRejectedValueOnce(
+          AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
+        );
+        expect(await codeOf(change())).toBe('400 SIGN_IN_PROOF_INVALID');
+      }
+      expect(proofs.assertStill.mock.calls).toEqual([
+        [tx, proven],
+        [tx, proven],
+      ]);
+      expect(tx.signIn.create).not.toHaveBeenCalled();
+      expect(tx.profile.update).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['own', () => service.giveOwn(session, own, proof)],
       [

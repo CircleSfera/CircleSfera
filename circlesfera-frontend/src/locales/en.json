@@ -516,6 +516,11 @@
         "code_label": "6-digit code",
         "disable_btn": "Turn off verification",
         "generate_error": "We couldn't create the QR code. Try again.",
+        "proof": {
+          "title": "Set up two-step verification",
+          "text": "Enter your password to confirm it is you. We will then show you a QR code.",
+          "confirm": "Continue"
+        },
         "enable_success": "Two-step verification is on",
         "invalid_code": "Invalid verification code",
         "disable_success": "Two-step verification is off",
@@ -4886,6 +4891,7 @@
       "PASSKEY_NOT_FOUND": "That passkey is no longer among yours.",
       "TWO_FACTOR_NOT_CHECKED": "We couldn't check your two-step verification. Try with the next code. If it keeps failing, write to support.",
       "TWO_FACTOR_ALREADY_ON": "Two-step verification is already on. To set up another app, turn it off first.",
+      "TWO_FACTOR_SETUP_ENDED": "This QR code is no longer valid. Start again and scan the new one.",
       "TWO_FACTOR_TRIES_SPENT": "Too many wrong codes. Wait 15 minutes and try again.",
       "ACCOUNT_NOT_ACTIVE": "Your account is suspended or inactive. Sign in again to see what you can do.",
       "EMAIL_ALREADY_REGISTERED": "That email already has an account. Sign in, or reset your password if you don't remember it.",

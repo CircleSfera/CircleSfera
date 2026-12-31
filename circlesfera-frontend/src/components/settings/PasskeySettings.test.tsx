@@ -450,6 +450,34 @@ describe('PasskeySettings', () => {
     },
   );
 
+  it('says nothing of a password that is being changed, until it is tried', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.deletePasskey).mockRejectedValue(
+      Object.assign(new Error('refused'), {
+        status: 400,
+        data: { errorCode: 'SIGN_IN_PROOF_INVALID' },
+      }),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    confirmWith(i18n!, 'wrong', 'remove');
+    await screen.findByRole('alert');
+
+    fireEvent.change(
+      screen.getByLabelText(i18n!.t('settings.signIns.current_password')),
+      { target: { value: 'wrong too' } },
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Refused again for the same reason: it is said again.
+    press(i18n!, 'settings.passkey_settings.proof.remove_confirm');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t('errors.codes.SIGN_IN_PROOF_INVALID'),
+    );
+    expect(passkeyApi.deletePasskey).toHaveBeenCalledTimes(2);
+  });
+
   it('says to sign in again when the session was closed, also with a passkey', async () => {
     vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
     vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
@@ -483,6 +511,11 @@ describe('PasskeySettings', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // Nor is another password written: the refusal is of this one.
+    const password = screen.getByLabelText(
+      i18n!.t('settings.signIns.current_password'),
+    );
+    expect(password).toHaveAttribute('readonly');
 
     refuse(
       Object.assign(new Error('refused'), {
@@ -491,6 +524,7 @@ describe('PasskeySettings', () => {
       }),
     );
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(password).not.toHaveAttribute('readonly');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),

@@ -248,23 +248,23 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
           passwordResetByEmailAt: null,
         },
       });
-      codes = await twoFactor.turnOnTwoFactorAuthentication(
-        userId,
-        appCode(),
-        each,
-      );
-      await prisma.signIn.update({
-        where: { id: each },
-        data: { twoFactorLastTimeStep: null },
-      });
+      const familyId = `family-${uniqueSuffix()}`;
       await prisma.refreshToken.create({
         data: {
           token: `token-${uniqueSuffix()}`,
           userId,
           signInId: each,
-          familyId: `family-${uniqueSuffix()}`,
+          familyId,
           expiresAt: new Date(Date.now() + 24 * HOUR),
         },
+      });
+      codes = await twoFactor.turnOnTwoFactorAuthentication(
+        { userId, signInId: each, sessionId: familyId },
+        appCode(),
+      );
+      await prisma.signIn.update({
+        where: { id: each },
+        data: { twoFactorLastTimeStep: null },
       });
     }
   }

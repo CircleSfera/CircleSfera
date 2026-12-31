@@ -9,9 +9,9 @@ import SettingsSection from './SettingsSection';
 
 export default function SecuritySettings() {
   const { t } = useTranslation();
-  // A changed password signs out the other sessions: the list is mounted
-  // again so it reads them anew.
-  const [sessionsVersion, setSessionsVersion] = useState(0);
+  // A changed password signs out the other sessions, so their list is mounted
+  // again to read them anew, and ends a second step being set up.
+  const [passwordVersion, setPasswordVersion] = useState(0);
   // A session working on a Profile as a team member cannot change the
   // account's password (the server refuses it): the section is left out.
   const asTeamMember = useAuthStore((state) => !!state.profile?.memberRole);
@@ -27,18 +27,18 @@ export default function SecuritySettings() {
           {asTeamMember ? null : (
             <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
               <ChangePasswordSettings
-                onChanged={() => setSessionsVersion((version) => version + 1)}
+                onChanged={() => setPasswordVersion((version) => version + 1)}
               />
             </div>
           )}
           <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-            <ActiveSessionsSettings key={sessionsVersion} />
+            <ActiveSessionsSettings key={passwordVersion} />
           </div>
           <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
             <PasskeySettings />
           </div>
           <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-            <TwoFactorSettings />
+            <TwoFactorSettings passwordVersion={passwordVersion} />
           </div>
         </div>
       </SettingsSection>

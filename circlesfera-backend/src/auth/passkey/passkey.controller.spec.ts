@@ -65,7 +65,13 @@ describe('PasskeyController', () => {
   const mockAuth = {
     loginById: vi.fn(),
   };
-  const mockProofs = { assert: vi.fn() };
+  const mockProofs = {
+    assert: vi.fn(),
+    whileProven: vi.fn(
+      async (_session: unknown, _proof: unknown, begin: () => unknown) =>
+        begin(),
+    ),
+  };
 
   beforeAll(async () => {
     app = await createControllerApp({
@@ -269,16 +275,22 @@ describe('PasskeyController', () => {
   });
 
   it.each([
-    ['add', 'post', 'register-options', 'generateRegistrationOptions'],
-    ['remove', 'delete', 'pk-1', 'deletePasskey'],
+    [
+      'add',
+      'post',
+      'register-options',
+      'generateRegistrationOptions',
+      'whileProven',
+    ],
+    ['remove', 'delete', 'pk-1', 'deletePasskey', 'assert'],
   ] as const)(
     'does nothing to %s a passkey until the person of the session is proven',
-    async (_, verb, path, action) => {
+    async (_, verb, path, action, check) => {
       const proof = {
         currentPassword: 'the-password',
         passkeyAssertion: { id: 'cred-1' },
       };
-      mockProofs.assert.mockRejectedValueOnce(
+      mockProofs[check].mockRejectedValueOnce(
         AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
       );
 
@@ -288,13 +300,13 @@ describe('PasskeyController', () => {
         .send(proof)
         .expect(400);
 
-      expect(mockProofs.assert).toHaveBeenCalledWith(
+      expect(mockProofs[check].mock.calls[0].slice(0, 2)).toEqual([
         expect.objectContaining({
           userId: TEST_USER.userId,
           signInId: TEST_USER.signInId,
         }),
         proof,
-      );
+      ]);
       expect(mockPasskey[action]).not.toHaveBeenCalled();
     },
   );

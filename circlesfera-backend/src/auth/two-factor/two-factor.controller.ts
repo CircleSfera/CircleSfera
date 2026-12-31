@@ -4,9 +4,9 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Post,
   Req,
-  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -16,19 +16,26 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { SignInProofDto } from '../sign-ins/dto/sign-in-proof.dto.js';
+import { SignInProofs } from '../sign-ins/sign-in-proofs.js';
 import { TwoFactorCodeDto } from './dto/two-factor-code.dto.js';
 import { TwoFactorTurnOffDto } from './dto/two-factor-turn-off.dto.js';
 import { TwoFactorService } from './two-factor.service.js';
 
 interface AuthRequest {
-  user: { userId: string; email: string; role: string; signInId?: string };
+  user: {
+    userId: string;
+    email: string;
+    role: string;
+    signInId?: string;
+    sessionId?: string;
+  };
 }
 
-// How many codes one address may try a minute, with an open session, to turn
-// the second step on or off or to make new recovery codes: as many as signing
-// in.
+// How many codes, or proofs of who the person is, one address may try a
+// minute with an open session, to set up the second step, to turn it on or off
+// or to make new recovery codes: as many as signing in.
 export function codeTriesPerMinute(
   env: NodeJS.ProcessEnv = process.env,
 ): number {
@@ -41,27 +48,32 @@ export function codeTriesPerMinute(
 @ApiTags('2FA')
 @Controller('2fa')
 export class TwoFactorController {
-  constructor(private readonly twoFactorService: TwoFactorService) {}
+  constructor(
+    private readonly twoFactorService: TwoFactorService,
+    @Inject(SignInProofs) private readonly proofs: SignInProofs,
+  ) {}
 
+  // An open session is not enough: whoever turns the second step on without
+  // being the person would leave them out of their own account.
   @Post('generate')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ short: { limit: codeTriesPerMinute(), ttl: 60_000 } })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Generate a new 2FA secret and QR code URL' })
   @ApiResponse({ status: 201 })
-  async generate(@Req() req: AuthRequest, @Res() res: Response) {
+  async generate(@Req() req: AuthRequest, @Body() proof: SignInProofDto) {
+    const proven = await this.proofs.assert(req.user, proof);
     const { otpauthUrl } =
-      await this.twoFactorService.generateTwoFactorAuthenticationSecret({
-        id: req.user.userId,
-        email: req.user.email,
-        signInId: req.user.signInId,
-      });
+      await this.twoFactorService.generateTwoFactorAuthenticationSecret(
+        req.user,
+        req.user.email,
+        (tx) => this.proofs.assertStill(tx, proven),
+      );
 
     const qrCodeDataUrl =
       await this.twoFactorService.generateQrCodeDataURL(otpauthUrl);
 
-    return res.json({
-      qrCodeDataUrl,
-    });
+    return { qrCodeDataUrl };
   }
 
   @Post('turn-on')
@@ -75,9 +87,8 @@ export class TwoFactorController {
     // The only time these codes can be read.
     const recoveryCodes =
       await this.twoFactorService.turnOnTwoFactorAuthentication(
-        req.user.userId,
+        req.user,
         body.twoFactorAuthenticationCode,
-        req.user.signInId,
       );
     return { message: '2FA has been turned on successfully', recoveryCodes };
   }

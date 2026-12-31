@@ -4,9 +4,30 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Input } from '../ui';
 import { BUTTON_PAIR, BUTTON_ROW, FIELD_COLUMN } from '../ui/buttonWidth';
 
-interface PasskeyProofDialogProps {
+const TEXTS = {
+  addPasskey: {
+    title: 'settings.passkey_settings.proof.add_title',
+    text: 'settings.passkey_settings.proof.add_text',
+    confirm: 'settings.passkey_settings.proof.add_confirm',
+  },
+  removePasskey: {
+    title: 'settings.passkey_settings.proof.remove_title',
+    text: 'settings.passkey_settings.proof.remove_text',
+    confirm: 'settings.passkey_settings.proof.remove_confirm',
+  },
+  twoStep: {
+    title: 'settings.security.2fa.proof.title',
+    text: 'settings.security.2fa.proof.text',
+    confirm: 'settings.security.2fa.proof.confirm',
+  },
+} as const;
+
+/** The changes that ask who is there. */
+export type ProvenChange = keyof typeof TEXTS;
+
+interface SignInProofDialogProps {
   /** What is confirmed; nothing while the dialog is closed. */
-  change: 'add' | 'remove' | null;
+  change: ProvenChange | null;
   isPending: boolean;
   /** Why the last try did not go through. */
   error: string | null;
@@ -19,21 +40,22 @@ interface PasskeyProofDialogProps {
 }
 
 /**
- * Asks who is there before a passkey is added or removed: an open session is
- * not enough for either. The password or a passkey they already have says it.
+ * Asks who is there before a passkey is added or removed, or the second step
+ * is set up: an open session is not enough. The password or a passkey they
+ * already have says it.
  */
-export function PasskeyProofDialog({
+export function SignInProofDialog({
   change,
   onCreate,
   onClose,
   ...form
-}: PasskeyProofDialogProps) {
+}: SignInProofDialogProps) {
   const { t } = useTranslation();
   return (
     <Dialog
       isOpen={change !== null}
       onClose={onClose}
-      title={change && t(`settings.passkey_settings.proof.${change}_title`)}
+      title={change && t(TEXTS[change].title)}
       maxWidth="sm"
     >
       {/* Mounted for each change: a password typed is not kept for the next. */}
@@ -83,15 +105,22 @@ function ProofForm({
   onPassword,
   onPasskey,
   onClose,
-}: Omit<PasskeyProofDialogProps, 'change' | 'onCreate'> & {
-  change: 'add' | 'remove';
+}: Omit<SignInProofDialogProps, 'change' | 'onCreate'> & {
+  change: ProvenChange;
 }) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const [isEmpty, setIsEmpty] = useState(false);
+  // What was said of a password that has been changed since: it is not said of
+  // the new one until it is tried.
+  const [pastError, setPastError] = useState<string | null>(null);
+  const alert = isEmpty
+    ? t('settings.signIns.current_password_required')
+    : error !== pastError && error;
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    setPastError(null);
     setIsEmpty(!password);
     if (password) onPassword(password);
   };
@@ -99,7 +128,7 @@ function ProofForm({
   return (
     <form onSubmit={onSubmit} className={`py-4 ${FIELD_COLUMN}`} noValidate>
       <p className="text-sm leading-relaxed text-white/80">
-        {t(`settings.passkey_settings.proof.${change}_text`)}
+        {t(TEXTS[change].text)}
       </p>
       <Input
         type="password"
@@ -108,14 +137,17 @@ function ProofForm({
         onChange={(event) => {
           setPassword(event.target.value);
           setIsEmpty(false);
+          setPastError(error);
         }}
+        // What is refused is always what is written.
+        readOnly={isPending}
         autoComplete="current-password"
         maxLength={128}
         required
       />
-      {(isEmpty || error) && (
+      {alert && (
         <p role="alert" className="text-sm text-brand-secondary">
-          {isEmpty ? t('settings.signIns.current_password_required') : error}
+          {alert}
         </p>
       )}
       <div className={BUTTON_PAIR}>
@@ -129,10 +161,10 @@ function ProofForm({
         </Button>
         <Button
           type="submit"
-          variant={change === 'remove' ? 'danger' : 'primary'}
+          variant={change === 'removePasskey' ? 'danger' : 'primary'}
           isLoading={isPending}
         >
-          {t(`settings.passkey_settings.proof.${change}_confirm`)}
+          {t(TEXTS[change].confirm)}
         </Button>
       </div>
       {onPasskey && (
@@ -142,6 +174,7 @@ function ProofForm({
             variant="ghost"
             onClick={() => {
               setIsEmpty(false);
+              setPastError(null);
               onPasskey();
             }}
             disabled={isPending}

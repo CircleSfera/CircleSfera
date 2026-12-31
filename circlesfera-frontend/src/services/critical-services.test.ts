@@ -118,7 +118,12 @@ const cases: Case[] = [
       { currentPassword: 'old password', newPassword: 'new password' },
     ],
   ],
-  ['auth.generate2fa', () => authApi.generate2fa(), 'post', ['/2fa/generate']],
+  [
+    'auth.generate2fa',
+    () => authApi.generate2fa({ currentPassword: 'p' }),
+    'post',
+    ['/2fa/generate', { currentPassword: 'p' }],
+  ],
   [
     'auth.enable2fa',
     () => authApi.enable2fa({ code: '123456' }),

@@ -97,11 +97,12 @@ export class PasskeyController {
     @CurrentUser() user: CurrentUserData,
     @Body() proof: SignInProofDto,
   ) {
-    await this.proofs.assert(user, proof);
-    return this.passkeyService.generateRegistrationOptions(
-      user.userId,
-      undefined,
-      user.signInId,
+    return this.proofs.whileProven(user, proof, () =>
+      this.passkeyService.generateRegistrationOptions(
+        user.userId,
+        undefined,
+        user.signInId,
+      ),
     );
   }
 

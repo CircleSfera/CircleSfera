@@ -1,14 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { QrCode, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useBackGuard } from '../hooks/useBackGuard';
 import { useLeaveGuard, useUnloadGuard } from '../hooks/useLeaveGuard';
 import { authApi, type OpenTwoStepReset } from '../services/auth.service';
+import { passkeyApi, type SignInProof } from '../services/passkey.service';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
 import { formatMoment } from '../utils/format';
+import { passkeyProofError, provePasskey } from '../utils/passkeyProof';
+import { SignInProofDialog } from './settings/SignInProofDialog';
 import { RecoveryCodesOnce } from './two-factor/RecoveryCodesOnce';
 import {
   type SecondStepCode,
@@ -80,13 +83,28 @@ function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
   );
 }
 
-export function TwoFactorSettings() {
+export function TwoFactorSettings({
+  passwordVersion = 0,
+}: {
+  /** Another one each time the password is changed. */
+  passwordVersion?: number;
+}) {
   const { t } = useTranslation();
   const profile = useAuthStore((state) => state.profile);
   const setProfile = useAuthStore((state) => state.setProfile);
   const queryClient = useQueryClient();
 
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
+  // A new password ends the set-up that was begun before it: its code would
+  // never be right.
+  const [setUp, setSetUp] = useState<{
+    qrCodeDataUrl: string;
+    passwordVersion: number;
+  } | null>(null);
+  const qrCodeDataUrl =
+    setUp?.passwordVersion === passwordVersion ? setUp.qrCodeDataUrl : null;
+  // Setting it up asks first who the person is, and says why it was refused.
+  const [isProving, setIsProving] = useState(false);
+  const [proofError, setProofError] = useState<string | null>(null);
   // Turning it off and making new recovery codes take a current code as well:
   // the form that asks for it opens from its button.
   const [open, setOpen] = useState<'disable' | 'codes' | null>(null);
@@ -125,28 +143,56 @@ export function TwoFactorSettings() {
   // was lost: it offers to turn it off or to make codes, not to set it up.
   const showIfAlreadyOn = (error: unknown) => {
     if (apiErrorCode(error) !== 'TWO_FACTOR_ALREADY_ON') return;
-    setQrCodeDataUrl(null);
+    setSetUp(null);
     showAs(true);
+  };
+  // Its password was changed from another tab or device: it begins again.
+  const closeIfEnded = (error: unknown) => {
+    if (apiErrorCode(error) === 'TWO_FACTOR_SETUP_ENDED') setSetUp(null);
   };
 
   const generateMutation = useMutation({
-    mutationFn: () => authApi.generate2fa(),
-    onSuccess: (res) => {
-      setQrCodeDataUrl(res.data.qrCodeDataUrl);
+    mutationFn: async (given: { currentPassword: string } | 'passkey') => {
+      const proof: SignInProof =
+        given === 'passkey' ? await provePasskey() : given;
+      const { data } = await authApi.generate2fa(proof);
+      return { qrCodeDataUrl: data.qrCodeDataUrl, passwordVersion };
     },
-    onError: (error) => {
-      toast.error(
-        apiErrorMessage(error, t, 'settings.security.2fa.generate_error'),
+    // With no connection it says so, instead of waiting for it.
+    networkMode: 'always',
+    onMutate: () => setProofError(null),
+    onSuccess: (begun) => {
+      setIsProving(false);
+      setSetUp(begun);
+    },
+    onError: (error, given) => {
+      if (apiErrorCode(error) === 'TWO_FACTOR_ALREADY_ON') {
+        setIsProving(false);
+        toast.error(t('errors.codes.TWO_FACTOR_ALREADY_ON'));
+        showIfAlreadyOn(error);
+        return;
+      }
+      setProofError(
+        given === 'passkey'
+          ? passkeyProofError(error, t)
+          : apiErrorMessage(error, t, 'settings.security.2fa.generate_error'),
       );
-      showIfAlreadyOn(error);
     },
   });
+  // Without the list, or while it comes, the password is what is asked for.
+  const passkeys = useQuery({
+    queryKey: ['passkeys', 'forProof'],
+    queryFn: async () => (await passkeyApi.listPasskeys()).data,
+    enabled: isProving,
+    staleTime: 0,
+  });
+  const hasPasskey = Array.isArray(passkeys.data) && passkeys.data.length > 0;
 
   const enableMutation = useMutation({
     mutationFn: (code: string) => authApi.enable2fa({ code }),
     onSuccess: (res) => {
       toast.success(t('settings.security.2fa.enable_success'));
-      setQrCodeDataUrl(null);
+      setSetUp(null);
       showAs(true);
       return showCodes(res.data.recoveryCodes);
     },
@@ -155,6 +201,7 @@ export function TwoFactorSettings() {
         apiErrorMessage(error, t, 'settings.security.2fa.invalid_code'),
       );
       showIfAlreadyOn(error);
+      closeIfEnded(error);
     },
   });
 
@@ -330,24 +377,38 @@ export function TwoFactorSettings() {
             submitLabel={t('settings.security.2fa.verify_btn')}
             isPending={enableMutation.isPending}
             onCode={(code) => enableMutation.mutate(code)}
+            onCancel={() => setSetUp(null)}
           />
         </div>
       ) : (
         <Button
           variant="secondary"
           type="button"
-          onClick={() => generateMutation.mutate()}
-          disabled={generateMutation.isPending}
+          onClick={() => {
+            setProofError(null);
+            setIsProving(true);
+          }}
           className="button-alone"
         >
-          {generateMutation.isPending ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <QrCode size={16} />
-          )}
+          <QrCode size={16} />
           {t('settings.security.2fa.setup_btn')}
         </Button>
       )}
+      <SignInProofDialog
+        change={isProving ? 'twoStep' : null}
+        isPending={generateMutation.isPending}
+        error={proofError}
+        onPassword={(currentPassword) =>
+          generateMutation.mutate({ currentPassword })
+        }
+        onPasskey={
+          hasPasskey ? () => generateMutation.mutate('passkey') : undefined
+        }
+        // Stays while the answer is on its way: it is said in the dialog.
+        onClose={() => {
+          if (!generateMutation.isPending) setIsProving(false);
+        }}
+      />
     </div>
   );
 }

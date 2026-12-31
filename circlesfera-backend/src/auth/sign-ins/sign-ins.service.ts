@@ -76,7 +76,7 @@ export class SignInsService {
     input: { profileId: string; email: string; password: string },
     proof: SignInProof,
   ) {
-    await this.proofs.assert(session, proof);
+    const proven = await this.proofs.assert(session, proof);
 
     const profile = await this.prisma.profile.findFirst({
       where: { id: input.profileId, userId: session.userId },
@@ -116,6 +116,7 @@ export class SignInsService {
       await retryOnDeadlock(() =>
         this.prisma.$transaction(async (tx) => {
           await lockOpenSession(tx, session);
+          await this.proofs.assertStill(tx, proven);
           const created = await tx.signIn.create({
             data: {
               userId: session.userId,
@@ -166,7 +167,7 @@ export class SignInsService {
     input: { profileId: string; signInId: string },
     proof: SignInProof,
   ) {
-    await this.proofs.assert(session, proof);
+    const proven = await this.proofs.assert(session, proof);
 
     const [profile, target] = await Promise.all([
       this.prisma.profile.findFirst({
@@ -196,6 +197,7 @@ export class SignInsService {
     await retryOnDeadlock(() =>
       this.prisma.$transaction(async (tx) => {
         await lockOpenSession(tx, session);
+        await this.proofs.assertStill(tx, proven);
         await tx.profile.update({
           where: { id: profile.id },
           data: { signInId: target.id },

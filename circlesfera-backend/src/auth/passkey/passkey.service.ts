@@ -21,7 +21,12 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { lockOpenSession, type SignInSession } from '../open-session.js';
+import {
+  hasSamePassword,
+  lockOpenSession,
+  type SignInSession,
+  type SignInThen,
+} from '../open-session.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { stopReset } from '../two-factor/second-step-reset-rules.js';
@@ -170,11 +175,11 @@ export class PasskeyService {
   // the passkeys of a signed-in person belong to.
   private async firstSignInOf(
     userId: string,
-  ): Promise<{ id: string; email: string } | null> {
+  ): Promise<(SignInThen & { email: string }) | null> {
     return this.prisma.signIn.findFirst({
       where: { userId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, email: true },
+      select: { id: true, email: true, password: true },
     });
   }
 
@@ -184,11 +189,11 @@ export class PasskeyService {
   private async sessionSignInOf(
     userId: string,
     signInId?: string,
-  ): Promise<{ id: string; email: string } | null> {
+  ): Promise<(SignInThen & { email: string }) | null> {
     if (!signInId) return this.firstSignInOf(userId);
     return this.prisma.signIn.findFirst({
       where: { id: signInId, userId },
-      select: { id: true, email: true },
+      select: { id: true, email: true, password: true },
     });
   }
 
@@ -371,7 +376,8 @@ export class PasskeyService {
     }
 
     // The sign-in of the session: the challenge must have been issued for
-    // it, and the passkey is stored on it.
+    // it, and the passkey is stored on it. It is read before the challenge is
+    // taken: a new password written later is then seen when it is stored.
     const signIn = await this.sessionSignInOf(userId, signInId);
     if (!signIn) {
       throw new BadRequestException('Sign-in not found');
@@ -420,7 +426,7 @@ export class PasskeyService {
       select: { locale: true },
     });
     try {
-      await this.storePasskeyWithinLimit(session, {
+      await this.storePasskeyWithinLimit(session, signIn, {
         userId,
         signInId: signIn.id,
         credentialID: id,
@@ -445,12 +451,14 @@ export class PasskeyService {
     return { verified: true, userVerified };
   }
 
-  // Stores a verified passkey unless the account is already at the limit or
-  // the session that adds it was closed. The account row is locked first,
+  // Stores a verified passkey unless the account is already at the limit, the
+  // session that adds it was closed or the password is no longer the one the
+  // sign-in had when the challenge was taken. The account row is locked first,
   // until the transaction ends, so simultaneous registrations for one account
   // are counted in turn.
   private async storePasskeyWithinLimit(
     session: SignInSession,
+    signIn: SignInThen,
     data: {
       userId: string;
       signInId: string;
@@ -462,7 +470,10 @@ export class PasskeyService {
   ): Promise<void> {
     const store = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${session.userId} FOR UPDATE`;
-      await lockOpenSession(tx, session, data.signInId);
+      await lockOpenSession(tx, session, signIn.id);
+      if (!(await hasSamePassword(tx, signIn))) {
+        throw passkeyNotAdded('The password was changed meanwhile');
+      }
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });

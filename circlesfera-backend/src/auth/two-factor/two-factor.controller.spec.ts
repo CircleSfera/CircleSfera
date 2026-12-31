@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
@@ -9,6 +10,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { AppException } from '../../common/errors/app.exception.js';
 import {
   BEARER,
   createControllerApp,
@@ -16,6 +18,7 @@ import {
 } from '../../common/testing/http-controller.js';
 import { MEMBER_ALLOWED } from '../../team/member-allowed.decorator.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { SignInProofs } from '../sign-ins/sign-in-proofs.js';
 import {
   codeTriesPerMinute,
   TwoFactorController,
@@ -23,6 +26,10 @@ import {
 import { TwoFactorService } from './two-factor.service.js';
 
 describe('TwoFactorController', () => {
+  const caller = expect.objectContaining({
+    userId: TEST_USER.userId,
+    signInId: TEST_USER.signInId,
+  });
   let app: INestApplication;
 
   const mockService = {
@@ -34,10 +41,19 @@ describe('TwoFactorController', () => {
     status: vi.fn(),
   };
 
+  const proven = { id: 'sign-in-1', password: 'hash' };
+  const proofs = {
+    assert: vi.fn(async () => proven),
+    assertStill: vi.fn(async () => undefined),
+  };
+
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [TwoFactorController],
-      providers: [{ provide: TwoFactorService, useValue: mockService }],
+      providers: [
+        { provide: TwoFactorService, useValue: mockService },
+        { provide: SignInProofs, useValue: proofs },
+      ],
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
@@ -57,6 +73,23 @@ describe('TwoFactorController', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('makes no secret for someone who does not prove who they are', async () => {
+    proofs.assert.mockRejectedValueOnce(
+      AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
+    );
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/2fa/generate')
+      .set(BEARER)
+      .send({ currentPassword: 'wrong' })
+      .expect(400);
+
+    expect(res.body.errorCode).toBe('SIGN_IN_PROOF_INVALID');
+    expect(
+      mockService.generateTwoFactorAuthenticationSecret,
+    ).not.toHaveBeenCalled();
+  });
+
   it('generates a QR payload for the caller userId and email', async () => {
     mockService.generateTwoFactorAuthenticationSecret.mockResolvedValue({
       otpauthUrl: 'otpauth://test',
@@ -68,6 +101,7 @@ describe('TwoFactorController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/2fa/generate')
       .set(BEARER)
+      .send({ currentPassword: 'right' })
       .expect(201);
 
     expect(res.body).toEqual({
@@ -75,11 +109,15 @@ describe('TwoFactorController', () => {
     });
     expect(
       mockService.generateTwoFactorAuthenticationSecret,
-    ).toHaveBeenCalledWith({
-      id: TEST_USER.userId,
-      email: TEST_USER.email,
-      signInId: TEST_USER.signInId,
+    ).toHaveBeenCalledWith(caller, TEST_USER.email, expect.any(Function));
+    expect(proofs.assert).toHaveBeenCalledWith(caller, {
+      currentPassword: 'right',
     });
+    // Where it is written, it is looked at again.
+    const [, , assertProven] =
+      mockService.generateTwoFactorAuthenticationSecret.mock.calls[0];
+    await assertProven('tx');
+    expect(proofs.assertStill).toHaveBeenCalledWith('tx', proven);
     expect(mockService.generateQrCodeDataURL).toHaveBeenCalledWith(
       'otpauth://test',
     );
@@ -114,9 +152,8 @@ describe('TwoFactorController', () => {
       recoveryCodes: ['abcde-23456'],
     });
     expect(mockService.turnOnTwoFactorAuthentication).toHaveBeenCalledWith(
-      TEST_USER.userId,
+      caller,
       '123456',
-      TEST_USER.signInId,
     );
   });
 
@@ -234,7 +271,12 @@ describe('TwoFactorController', () => {
   });
 
   it('allows as many codes a minute as signing in, to turn it on or off or to make new ones', () => {
-    for (const route of ['turnOn', 'turnOff', 'makeRecoveryCodes'] as const) {
+    for (const route of [
+      'generate',
+      'turnOn',
+      'turnOff',
+      'makeRecoveryCodes',
+    ] as const) {
       const method = TwoFactorController.prototype[route];
       expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(
         codeTriesPerMinute(),

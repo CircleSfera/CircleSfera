@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { untilBlockedBy } from './utils/until-blocked-by.js';
 
 // The second step of a sign-in against the real server and database: a new
 // secret is made only while it is off, and it is turned on or off only on
@@ -38,6 +39,7 @@ describe('Two-step verification of a sign-in (e2e)', () => {
       .set('Cookie', cookies)
       .set('x-csrf-token', csrfToken)
       .send(body);
+  const me = { currentPassword: account.password };
   const codeOf = (secret: string) => ({
     twoFactorAuthenticationCode: generateSync({ secret }),
   });
@@ -76,14 +78,7 @@ describe('Two-step verification of a sign-in (e2e)', () => {
       await other.query('BEGIN');
       await other.query(sql, values);
       const answered = answer().then((res) => res);
-      let waiting = false;
-      for (let i = 0; i < 400 && !waiting; i++) {
-        const blocked = await prisma.$queryRaw<unknown[]>`
-          SELECT 1 FROM pg_stat_activity
-          WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-        waiting = blocked.length > 0;
-        if (!waiting) await new Promise((r) => setTimeout(r, 25));
-      }
+      const waiting = await untilBlockedBy(prisma, pid);
       await other.query(waiting ? 'COMMIT' : 'ROLLBACK');
       const res = await answered;
       expect(waiting, 'no write waited for the other').toBe(true);
@@ -156,7 +151,7 @@ describe('Two-step verification of a sign-in (e2e)', () => {
   });
 
   it('is set up, turned on and off on the sign-in of the session only', async () => {
-    await post('generate').expect(201);
+    await post('generate', me).expect(201);
     const made = await held(signInId);
     expect(made.twoFactorSecret).toContain(':');
     const secret = crypto.decrypt(made.twoFactorSecret!);
@@ -187,11 +182,24 @@ describe('Two-step verification of a sign-in (e2e)', () => {
     });
   });
 
+  it('is not set up by an open session alone', async () => {
+    const alone = await post('generate').expect(400);
+    expect(alone.body.errorCode).toBe('SIGN_IN_PROOF_REQUIRED');
+    const wrong = await post('generate', {
+      currentPassword: 'AnotherPassword1!',
+    }).expect(400);
+    expect(wrong.body.errorCode).toBe('SIGN_IN_PROOF_INVALID');
+
+    await expect(held(signInId)).resolves.toMatchObject({
+      twoFactorSecret: null,
+    });
+  });
+
   it('makes no new secret while it is on, and keeps the one in use', async () => {
     const stored = crypto.encrypt(generateSecret());
     await keep(stored, true);
 
-    const res = await post('generate').expect(409);
+    const res = await post('generate', me).expect(409);
 
     expect(res.body.errorCode).toBe('TWO_FACTOR_ALREADY_ON');
     await expect(held(signInId)).resolves.toMatchObject({
@@ -207,7 +215,7 @@ describe('Two-step verification of a sign-in (e2e)', () => {
     const res = await whileAnotherWrites(
       'UPDATE sign_ins SET "isTwoFactorEnabled" = true WHERE id = $1',
       [signInId],
-      () => post('generate'),
+      () => post('generate', me),
     );
 
     expect(res.status).toBe(409);
@@ -245,6 +253,59 @@ describe('Two-step verification of a sign-in (e2e)', () => {
     },
   );
 
+  it('is set up again after a new password: what was begun is over', async () => {
+    await post('generate', me).expect(201);
+    const secret = crypto.decrypt((await held(signInId)).twoFactorSecret!);
+    const change = (currentPassword: string, newPassword: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Cookie', cookies)
+        .set('x-csrf-token', csrfToken)
+        .send({ currentPassword, newPassword })
+        .expect(200);
+    await change(account.password, 'Second-Password-7');
+
+    const res = await post('turn-on', codeOf(secret)).expect(409);
+    expect(res.body.errorCode).toBe('TWO_FACTOR_SETUP_ENDED');
+    await expect(held(signInId)).resolves.toMatchObject({
+      isTwoFactorEnabled: false,
+      twoFactorSecret: null,
+    });
+
+    // One that is on stays on, with the same secret.
+    const stored = crypto.encrypt(secret);
+    await keep(stored, true);
+    await change('Second-Password-7', account.password);
+    await expect(held(signInId)).resolves.toMatchObject({
+      isTwoFactorEnabled: true,
+      twoFactorSecret: stored,
+    });
+  });
+
+  it('begins nothing with a password that is being changed, and leaves what was begun with the new one', async () => {
+    const { password } = await prisma.signIn.findUniqueOrThrow({
+      where: { id: signInId },
+      select: { password: true },
+    });
+    const newer = crypto.encrypt(generateSecret());
+
+    const res = await whileAnotherWrites(
+      'UPDATE sign_ins SET password = $1, "twoFactorSecret" = $2 WHERE id = $3',
+      ['another-hash', newer, signInId],
+      () => post('generate', me),
+    );
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: { password },
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorCode).toBe('SIGN_IN_PROOF_INVALID');
+    await expect(held(signInId)).resolves.toMatchObject({
+      twoFactorSecret: newer,
+    });
+  });
+
   it('encrypts a secret kept from before they were when it is turned on, and removes it when turned off', async () => {
     const plain = generateSecret();
     await keep(plain, false);
@@ -260,6 +321,31 @@ describe('Two-step verification of a sign-in (e2e)', () => {
     await expect(held(signInId)).resolves.toMatchObject({
       isTwoFactorEnabled: false,
       twoFactorSecret: null,
+    });
+  });
+
+  it('is neither set up nor turned on by a session that was closed', async () => {
+    const secret = generateSecret();
+    const stored = crypto.encrypt(secret);
+    await keep(stored, false);
+    const open = { signInId, isRevoked: false };
+    const { count } = await prisma.refreshToken.updateMany({
+      where: open,
+      data: { isRevoked: true },
+    });
+    expect(count).toBeGreaterThan(0);
+
+    for (const refused of [
+      await post('generate', me),
+      await post('turn-on', codeOf(secret)),
+    ]) {
+      expect(refused.status).toBe(409);
+      expect(refused.body.errorCode).toBe('SESSION_NOT_KNOWN');
+    }
+    await expect(held(signInId)).resolves.toEqual({
+      isTwoFactorEnabled: false,
+      twoFactorSecret: stored,
+      twoFactorLastTimeStep: null,
     });
   });
 });

@@ -35,6 +35,11 @@ const wrongCode = {
 };
 const ENCRYPTED = /^[0-9a-f]+:[0-9a-f]+:[0-9a-f]+$/;
 const TIME_STEP = 59_000_000;
+const sessionOf = (signInId?: string) => ({
+  userId: 'user-1',
+  signInId,
+  sessionId: 'session-1',
+});
 
 describe('TwoFactorService', () => {
   let service: TwoFactorService;
@@ -55,6 +60,9 @@ describe('TwoFactorService', () => {
       updateMany: vi.fn(),
     },
     secondStepReset: { updateMany: vi.fn() },
+    // The session that asks, open or closed.
+    refreshToken: { count: vi.fn() },
+    $queryRaw: vi.fn(),
     // What is written together is written with this client, and only while
     // the transaction runs.
     $transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => {
@@ -122,6 +130,7 @@ describe('TwoFactorService', () => {
     mockPrismaService.signIn.findFirst.mockResolvedValue(null);
     mockPrismaService.signIn.updateMany.mockResolvedValue({ count: 1 });
     mockPrismaService.signIn.count.mockResolvedValue(0);
+    mockPrismaService.refreshToken.count.mockResolvedValue(1);
     mockPrismaService.recoveryCode.updateMany.mockResolvedValue({ count: 1 });
     redis = new FakeRedis();
     for (const write of [
@@ -156,12 +165,15 @@ describe('TwoFactorService', () => {
   });
 
   describe('generateTwoFactorAuthenticationSecret', () => {
+    const assertProven = vi.fn(async (_tx: unknown) => {
+      expect(inTransaction).toBe(true);
+    });
     const generate = (signInId?: string) =>
-      service.generateTwoFactorAuthenticationSecret({
-        id: 'user-1',
-        email: 'user@example.com',
-        signInId,
-      });
+      service.generateTwoFactorAuthenticationSecret(
+        sessionOf(signInId),
+        'user@example.com',
+        assertProven,
+      );
 
     it('keeps a new secret, encrypted, on the sign-in only while its second step is off', async () => {
       signInHolds(null);
@@ -215,6 +227,24 @@ describe('TwoFactorService', () => {
       );
     });
 
+    it('makes none for a session that was closed meanwhile', async () => {
+      signInHolds(null);
+      mockPrismaService.refreshToken.count.mockResolvedValue(0);
+
+      await expect(generate()).rejects.toMatchObject({
+        errorCode: 'SESSION_NOT_KNOWN',
+      });
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves the one there is when the person is no longer proven', async () => {
+      signInHolds(null);
+      assertProven.mockRejectedValueOnce(new Error('not proven'));
+
+      await expect(generate()).rejects.toThrow('not proven');
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+    });
+
     it('generates no secret for an account without a sign-in, and writes nothing', async () => {
       await expect(generate()).rejects.toThrow(BadRequestException);
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
@@ -236,7 +266,7 @@ describe('TwoFactorService', () => {
     [
       'turning it on',
       (signInId?: string) =>
-        service.turnOnTwoFactorAuthentication('user-1', '123456', signInId),
+        service.turnOnTwoFactorAuthentication(sessionOf(signInId), '123456'),
       { isTwoFactorEnabled: true },
       false,
       { isTwoFactorEnabled: false },
@@ -374,10 +404,15 @@ describe('TwoFactorService', () => {
     it.each([
       ['no sign-in', () => undefined],
       ['no secret', () => signInHolds(null, 'sign-in-1', isOn)],
-    ])('takes no code with %s', async (_case, given) => {
+    ])('takes no code with %s', async (what, given) => {
       given();
 
-      await expect(turn()).rejects.toMatchObject(wrongCode);
+      // Off and with a secret no more: the set-up that was begun is over.
+      await expect(turn()).rejects.toMatchObject(
+        what === 'no secret' && !isOn
+          ? { status: 409, errorCode: 'TWO_FACTOR_SETUP_ENDED' }
+          : wrongCode,
+      );
       expect(verifySync).not.toHaveBeenCalled();
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
@@ -386,7 +421,7 @@ describe('TwoFactorService', () => {
   describe('turning it on while it is on', () => {
     const alreadyOn = { status: 409, errorCode: 'TWO_FACTOR_ALREADY_ON' };
     const turnOn = () =>
-      service.turnOnTwoFactorAuthentication('user-1', '123456');
+      service.turnOnTwoFactorAuthentication(sessionOf(), '123456');
 
     it('hands out no codes and checks none', async () => {
       signInHolds(cryptoService.encrypt('SECRET'));
@@ -395,6 +430,17 @@ describe('TwoFactorService', () => {
       await expect(turnOn()).rejects.toMatchObject(alreadyOn);
       expect(verifySync).not.toHaveBeenCalled();
       expect(mockPrismaService.recoveryCode.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('is not turned on by a session that was closed', async () => {
+      signInHolds(cryptoService.encrypt('SECRET'), 'sign-in-1', false);
+      codeIs(true);
+      mockPrismaService.refreshToken.count.mockResolvedValue(0);
+
+      await expect(turnOn()).rejects.toMatchObject({
+        errorCode: 'SESSION_NOT_KNOWN',
+      });
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
 
     it('says the same when another request turned it on meanwhile', async () => {
@@ -416,7 +462,7 @@ describe('TwoFactorService', () => {
   it('tells the email of the sign-in when it is turned on and when it is turned off', async () => {
     codeIs(true);
     signInHolds(cryptoService.encrypt('SECRET'), 'sign-in-1', false);
-    await service.turnOnTwoFactorAuthentication('user-1', '123456');
+    await service.turnOnTwoFactorAuthentication(sessionOf(), '123456');
     signInHolds(cryptoService.encrypt('SECRET'));
     await service.turnOffTwoFactorAuthentication('user-1', { code: '123456' });
 
@@ -459,7 +505,7 @@ describe('TwoFactorService', () => {
       [
         'turning it on',
         false,
-        () => service.turnOnTwoFactorAuthentication('user-1', '123456'),
+        () => service.turnOnTwoFactorAuthentication(sessionOf(), '123456'),
       ],
       [
         'making new ones',
@@ -501,7 +547,7 @@ describe('TwoFactorService', () => {
     it('are told by email to the sign-in when new ones replace them, not when they are the first', async () => {
       codeIs(true);
       signInHolds(cryptoService.encrypt('SECRET'), 'sign-in-1', false);
-      await service.turnOnTwoFactorAuthentication('user-1', '123456');
+      await service.turnOnTwoFactorAuthentication(sessionOf(), '123456');
       expect(
         mockEmailService.sendRecoveryCodesMadeEmail,
       ).not.toHaveBeenCalled();
@@ -678,7 +724,7 @@ describe('TwoFactorService', () => {
 
     it('is encrypted by the write that turns the second step on', async () => {
       signInHolds('LEGACY_PLAINTEXT_SECRET', 'sign-in-1', false);
-      await service.turnOnTwoFactorAuthentication('user-1', '123456');
+      await service.turnOnTwoFactorAuthentication(sessionOf(), '123456');
 
       expect(verifySync).toHaveBeenCalledWith(
         expect.objectContaining({ secret: 'LEGACY_PLAINTEXT_SECRET' }),

@@ -200,6 +200,8 @@ export enum ErrorCode {
   TWO_FACTOR_NOT_CHECKED = 'TWO_FACTOR_NOT_CHECKED',
   // Setting up the second step while it is on: it is turned off first.
   TWO_FACTOR_ALREADY_ON = 'TWO_FACTOR_ALREADY_ON',
+  // The set-up of the second step that was begun is over: another is begun.
+  TWO_FACTOR_SETUP_ENDED = 'TWO_FACTOR_SETUP_ENDED',
   // Too many wrong codes of the second step for the sign-in in a short time.
   TWO_FACTOR_TRIES_SPENT = 'TWO_FACTOR_TRIES_SPENT',
   // Taking the second step off for whoever lost it. To the person: the link

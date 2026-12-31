@@ -15,6 +15,7 @@ import { PasskeyModule } from './passkey/passkey.module.js';
 import { SignInsController } from './sign-ins/sign-ins.controller.js';
 import { SignInsService } from './sign-ins/sign-ins.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
+import { TwoFactorController } from './two-factor/two-factor.controller.js';
 import { TwoFactorModule } from './two-factor/two-factor.module.js';
 
 @Module({
@@ -30,7 +31,7 @@ import { TwoFactorModule } from './two-factor/two-factor.module.js';
       getRegisterQueueOptions(QUEUE_NAMES.USERS_PROCESSING),
     ),
   ],
-  controllers: [AuthController, SignInsController],
+  controllers: [AuthController, SignInsController, TwoFactorController],
   providers: [AuthService, JwtStrategy, SignInsService],
   exports: [AuthService],
 })

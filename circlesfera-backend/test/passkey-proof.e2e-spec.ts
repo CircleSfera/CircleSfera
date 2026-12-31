@@ -20,6 +20,7 @@ import { softwarePasskey } from '../src/common/testing/software-passkey.js';
 import { EmailService } from '../src/email/email.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { untilBlockedBy } from './utils/until-blocked-by.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
@@ -34,6 +35,7 @@ describe('Proof to change passkeys (e2e)', () => {
   let cookies: string[];
   let owner = { userId: '', signInId: '' };
   let otherSignInId = '';
+  let passwordHash = '';
 
   const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
   const id = uniqueSuffix();
@@ -65,6 +67,26 @@ describe('Proof to change passkeys (e2e)', () => {
   };
   const passkeysOf = (signInId: string) =>
     prisma.passkey.count({ where: { signInId } });
+  // Waits until as many challenges of the sign-in are there: what a request in
+  // progress has done so far.
+  const challengesAre = async (expected: number) => {
+    const count = () =>
+      prisma.passkeyChallenge.count({ where: { signInId: owner.signInId } });
+    for (let i = 0; i < 400 && (await count()) !== expected; i++) {
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    expect(await count()).toBe(expected);
+  };
+  // Waits until a request waits for what a transaction has written: whatever
+  // it reads after that, it reads once the transaction has ended.
+  const isWaitedFor = async (
+    tx: Pick<PrismaService, '$queryRaw'>,
+  ): Promise<void> => {
+    const [{ pid }] = await tx.$queryRaw<
+      { pid: number }[]
+    >`SELECT pg_backend_pid() AS pid`;
+    expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
+  };
   const signIn = async (password: string) => {
     const login = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -104,11 +126,11 @@ describe('Proof to change passkeys (e2e)', () => {
       .set('x-csrf-token', csrfToken)
       .send(account)
       .expect(201);
-    await signIn(account.password);
     const own = await prisma.signIn.findUniqueOrThrow({
       where: { email: account.email },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, password: true },
     });
+    passwordHash = own.password;
     owner = { userId: own.userId, signInId: own.id };
     const other = await prisma.signIn.create({
       data: {
@@ -121,9 +143,19 @@ describe('Proof to change passkeys (e2e)', () => {
     otherSignInId = other.id;
   });
 
+  // Each begins with the password of the account and a session of its own,
+  // whatever another did to them.
   beforeEach(async () => {
     await prisma.passkey.deleteMany({ where: { userId: owner.userId } });
+    await prisma.passkeyChallenge.deleteMany({
+      where: { userId: owner.userId },
+    });
     await app.get(PasswordChangeLimit).clear(owner.signInId);
+    await prisma.signIn.update({
+      where: { id: owner.signInId },
+      data: { password: passwordHash },
+    });
+    await signIn(account.password);
   });
 
   afterAll(async () => {
@@ -280,13 +312,12 @@ describe('Proof to change passkeys (e2e)', () => {
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
     await expect(passkeysOf(otherSignInId)).resolves.toBe(1);
 
-    await signIn('Third-Password-8');
     mail.mockRestore();
   });
 
   it('stores no passkey that is answered while a new password is being written', async () => {
     const begun = await send('post', 'passkey/register-options')
-      .send({ currentPassword: 'Third-Password-8' })
+      .send({ currentPassword: account.password })
       .expect(201);
     let answer: Promise<request.Response> | undefined;
 
@@ -304,12 +335,65 @@ describe('Proof to change passkeys (e2e)', () => {
           ),
         })
         .then((res) => res);
-      // Long enough for the answer to get as far as it can.
-      await new Promise((done) => setTimeout(done, 1000));
+      // It is past everything but storing the passkey.
+      await challengesAre(0);
+      await isWaitedFor(tx);
       await tx.refreshToken.deleteMany({ where: { userId: owner.userId } });
     });
 
     expect((await answer)?.status).toBe(409);
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
   });
+
+  // The session that changes the password stays open, so its being open does
+  // not stop a passkey begun with the old one.
+  it.each([
+    ['begins none', 'passkey/register-options', 'SIGN_IN_PROOF_INVALID'],
+    ['stores none', 'passkey/register-verify', 'PASSKEY_NOT_ADDED'],
+  ])(
+    '%s while that same session changes the password',
+    async (_, path, code) => {
+      const isBeginning = path === 'passkey/register-options';
+      const proof = { currentPassword: account.password };
+      const begun = isBeginning
+        ? null
+        : await send('post', 'passkey/register-options')
+            .send(proof)
+            .expect(201);
+      let answer: Promise<request.Response> | undefined;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.signIn.update({
+          where: { id: owner.signInId },
+          data: { password: 'another-hash' },
+        });
+        // The one already begun is taken by its answer before it can be ended.
+        if (isBeginning) {
+          await tx.passkeyChallenge.deleteMany({
+            where: { signInId: owner.signInId },
+          });
+        }
+        answer = send('post', path)
+          .send(
+            begun
+              ? {
+                  registrationResponse: softwarePasskey().register(
+                    begun.body.challenge,
+                    rp,
+                  ),
+                }
+              : proof,
+          )
+          .then((res) => res);
+        // Begun or taken, with the old password in both cases.
+        await challengesAre(isBeginning ? 1 : 0);
+        await isWaitedFor(tx);
+      });
+      const res = await answer;
+
+      expect(res?.status).toBe(400);
+      expect(res?.body.errorCode).toBe(code);
+      await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
+    },
+  );
 });

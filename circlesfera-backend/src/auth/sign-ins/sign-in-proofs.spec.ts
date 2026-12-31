@@ -12,6 +12,7 @@ const PASSWORD = 'Current-Password-1';
 describe('SignInProofs', () => {
   const prisma = {
     signIn: { findFirst: vi.fn() },
+    $queryRaw: vi.fn(),
     refreshToken: { count: vi.fn() },
   };
   const passkeys = { provesSignIn: vi.fn() };
@@ -48,6 +49,30 @@ describe('SignInProofs', () => {
       passkeys as never,
       new PasswordChangeLimit(redis as never),
     );
+  });
+
+  it('gives what was begun only while the password is the one that was proven', async () => {
+    const begin = vi.fn(async () => 'begun');
+    const run = (proof: object) => proofs.whileProven(session, proof, begin);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 's-1' }])
+      .mockResolvedValueOnce([]);
+
+    await expect(run({ currentPassword: PASSWORD })).resolves.toBe('begun');
+    const [sql, ...values] = prisma.$queryRaw.mock.calls[0];
+    // It waits for a password that is being written.
+    expect(sql.join('?')).toContain('FOR SHARE');
+    expect(values).toEqual(['s-1', password]);
+    // Another password was written while it was being made.
+    await expect(run({ currentPassword: PASSWORD })).rejects.toMatchObject({
+      errorCode: 'SIGN_IN_PROOF_INVALID',
+    });
+    expect(begin).toHaveBeenCalledTimes(2);
+
+    await expect(run({ currentPassword: 'wrong' })).rejects.toMatchObject({
+      errorCode: 'SIGN_IN_PROOF_INVALID',
+    });
+    expect(begin).toHaveBeenCalledTimes(2);
   });
 
   it.each([{}, { currentPassword: '' }])(

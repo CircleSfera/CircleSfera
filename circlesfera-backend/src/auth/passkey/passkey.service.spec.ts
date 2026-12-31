@@ -81,7 +81,11 @@ describe('PasskeyService', () => {
 
   // The sign-in of the account each test describes, and the passkeys stored,
   // by their credential id: those a test keeps with keepPasskey.
-  const SIGN_IN = { id: 'sign-in-1', email: 'test@example.com' };
+  const SIGN_IN = {
+    id: 'sign-in-1',
+    email: 'test@example.com',
+    password: 'hash',
+  };
   type PasskeyRow = {
     credentialID: string;
     userId: string;
@@ -106,7 +110,9 @@ describe('PasskeyService', () => {
       update: vi.fn(),
     },
     signIn: {
-      findFirst: vi.fn(async (): Promise<typeof SIGN_IN | null> => SIGN_IN),
+      findFirst: vi.fn(
+        async (): Promise<Omit<typeof SIGN_IN, 'password'> | null> => SIGN_IN,
+      ),
     },
     passkey: {
       count: vi.fn(async () => 0),
@@ -147,8 +153,9 @@ describe('PasskeyService', () => {
     $transaction: vi.fn(async (cb: (tx: any) => Promise<any>) =>
       cb(mockPrismaService),
     ),
-    // The account row locked before passkeys are counted.
-    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
+    // The rows locked before a passkey is stored, all there: the account, the
+    // sign-in, and the sign-in with the password it had.
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => [{ id: 'locked' }]),
   };
 
   const sessionOf = (userId: string) => ({ userId, sessionId: 'session-1' });
@@ -496,6 +503,8 @@ describe('PasskeyService', () => {
       expect(locks.map(([sql]) => sql.join('?'))).toEqual([
         'SELECT id FROM users WHERE id = ? FOR UPDATE',
         'SELECT id FROM sign_ins WHERE id = ? FOR UPDATE',
+        // With the sign-in locked: whether its password is still the same.
+        'SELECT id FROM sign_ins WHERE id = ? AND password = ? FOR SHARE',
       ]);
       const lock = mockPrismaService.$queryRaw.mock.invocationCallOrder[1];
       const session =
@@ -507,6 +516,28 @@ describe('PasskeyService', () => {
       expect(session).toBeLessThan(count);
       expect(count).toBeLessThan(create);
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
+    });
+
+    it('stores no passkey once the password is another', async () => {
+      keepRegistrationChallenge('expected-challenge', 'user-1');
+      mockVerifyRegistrationResponse.mockResolvedValue({
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-2', publicKey: Buffer.from('k'), counter: 0 },
+        },
+      } as unknown as VerifiedRegistrationResponse);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: 'user-1' }])
+        .mockResolvedValueOnce([{ id: SIGN_IN.id }])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        service.verifyRegistration(sessionOf('user-1'), {
+          challenge: 'expected-challenge',
+          response: {},
+        }),
+      ).rejects.toMatchObject({ errorCode: 'PASSKEY_NOT_ADDED' });
+      expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -1349,7 +1380,7 @@ describe('PasskeyService', () => {
       expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
         where: { userId: 'user-1' },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, email: true },
+        select: { id: true, email: true, password: true },
       });
       expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
