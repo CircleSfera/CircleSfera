@@ -1,9 +1,3 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
 import { ReportStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewReportUseCase } from './review-report.use-case.js';
@@ -208,7 +202,7 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
     });
 
     const error = await t.useCase.claim(adminId, reportId).catch((e) => e);
-    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getStatus()).toBe(409);
     // The global filter only passes errorCode, message and details on.
     expect(error.getResponse()).toMatchObject({
       errorCode: 'REPORT_ALREADY_CLAIMED',
@@ -218,9 +212,10 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
 
   it('unclaim needs an existing report and allows an unassigned one', async () => {
     t.prisma.report.findUnique.mockResolvedValueOnce(null);
-    await expect(t.useCase.unclaim(adminId, reportId)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(t.useCase.unclaim(adminId, reportId)).rejects.toMatchObject({
+      errorCode: 'REPORT_NOT_FOUND',
+      status: 404,
+    });
 
     t.prisma.report.findUnique.mockResolvedValueOnce({ assignedAdminId: null });
     await t.useCase.unclaim(adminId, reportId);
@@ -239,9 +234,10 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
     });
 
     const error = await t.useCase.unclaim(adminId, reportId).catch((e) => e);
-    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.getStatus()).toBe(403);
     expect(error.getResponse()).toMatchObject({
-      code: 'REPORT_CLAIMED_BY_OTHER',
+      errorCode: 'REPORT_CLAIMED_BY_OTHER',
+      details: { assignedAdminId: 'admin-2' },
     });
   });
 
@@ -249,13 +245,15 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
     t.prisma.report.findUnique.mockResolvedValueOnce(null);
     await expect(
       t.useCase.reassign(adminId, reportId, 'admin-2'),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'REPORT_NOT_FOUND', status: 404 });
+
+    const notActive = { errorCode: 'REPORT_ASSIGNEE_NOT_ACTIVE', status: 400 };
 
     t.prisma.report.findUnique.mockResolvedValue({ id: reportId });
     t.prisma.adminIdentity.findUnique.mockResolvedValueOnce(null);
     await expect(
       t.useCase.reassign(adminId, reportId, 'ghost'),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toMatchObject(notActive);
 
     t.prisma.adminIdentity.findUnique.mockResolvedValueOnce({
       id: 'admin-3',
@@ -263,7 +261,7 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
     });
     await expect(
       t.useCase.reassign(adminId, reportId, 'admin-3'),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toMatchObject(notActive);
 
     // Nor to staff whose access has run out.
     t.prisma.adminIdentity.findUnique.mockResolvedValueOnce({
@@ -273,7 +271,7 @@ describe('ReviewReportUseCase claim, unclaim and reassign', () => {
     });
     await expect(
       t.useCase.reassign(adminId, reportId, 'admin-4'),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toMatchObject(notActive);
     expect(t.prisma.report.update).not.toHaveBeenCalled();
   });
 
@@ -323,7 +321,7 @@ describe('ReviewReportUseCase.resolveWithPenalty — offending Profile', () => {
     t.prisma.report.findUnique.mockResolvedValue(null);
     await expect(
       t.useCase.resolveWithPenalty(adminId, reportId, 'STRIKE'),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'REPORT_NOT_FOUND', status: 404 });
   });
 
   it('a reported account is sanctioned on its first Profile', async () => {
@@ -405,11 +403,11 @@ describe('ReviewReportUseCase.resolveWithPenalty — offending Profile', () => {
 
       await expect(
         t.useCase.resolveWithPenalty(adminId, reportId, penalty),
-      ).rejects.toThrow(
-        new ConflictException(
-          `The reported message no longer exists: ${penalty} cannot be applied to its sender from this report`,
-        ),
-      );
+      ).rejects.toMatchObject({
+        errorCode: 'REPORTED_MESSAGE_GONE',
+        status: 409,
+        message: `The reported message no longer exists: ${penalty} cannot be applied to its sender from this report`,
+      });
 
       expect(t.strikes.applyViolation).not.toHaveBeenCalled();
       expect(t.strikes.banProfile).not.toHaveBeenCalled();
@@ -480,10 +478,10 @@ describe('ReviewReportUseCase.bulkUpdate', () => {
   it('refuses an empty selection and an unknown status', async () => {
     await expect(
       t.useCase.bulkUpdate(adminId, [], ReportStatus.RESOLVED),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toMatchObject({ errorCode: 'INVALID_INPUT', status: 400 });
     await expect(
       t.useCase.bulkUpdate(adminId, ['a'], 'ARCHIVED' as ReportStatus),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toMatchObject({ errorCode: 'INVALID_INPUT', status: 400 });
     expect(t.prisma.report.updateMany).not.toHaveBeenCalled();
   });
 

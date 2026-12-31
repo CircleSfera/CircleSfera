@@ -1,4 +1,3 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationsService } from '../../../../notifications/notifications.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -70,7 +69,7 @@ describe('WarnLiveHostUseCase', () => {
 
     await expect(
       useCase.execute('admin-1', 'gone', 'Too loud'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND', status: 404 });
     expect(log.execute).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
   });
@@ -84,7 +83,7 @@ describe('WarnLiveHostUseCase', () => {
 
     await expect(
       useCase.execute('admin-1', 'live-1', 'Too loud'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_ACTIVE', status: 400 });
     expect(log.execute).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
   });

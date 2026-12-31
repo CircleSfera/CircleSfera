@@ -210,6 +210,29 @@ describe('FirewallRulesTab', () => {
     ).toHaveValue('word');
   });
 
+  it.each([
+    [409, 'FIREWALL_RULE_EXISTS', 'There is already a rule for that phrase.'],
+    [
+      400,
+      'INVALID_INPUT',
+      "Some of the details aren't valid. Check them and try again.",
+    ],
+  ])('says why a rule was refused (%i %s)', async (status, errorCode, text) => {
+    api.createFirewallRule.mockRejectedValue({ status, data: { errorCode } });
+    show();
+    await screen.findByText('No static rules');
+    fireEvent.click(screen.getByRole('button', { name: 'New rule' }));
+    fireEvent.change(
+      within(detail()).getByRole('textbox', { name: 'Keyword or phrase' }),
+      { target: { value: 'word' } },
+    );
+    fireEvent.click(
+      within(detail()).getByRole('button', { name: 'Save rule' }),
+    );
+
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(text, 'error'));
+  });
+
   it('opens a rule with no other action to choose than sending to review', async () => {
     api.getFirewallRules.mockResolvedValue(
       list([rule('a', { action: 'BLOCK' })]) as never,

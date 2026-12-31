@@ -20,6 +20,7 @@ import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay, formatWaiting } from '../../utils/format';
 import HlsVideoPlayer from '../common/HlsVideoPlayer';
 import MediaThumb, {
@@ -180,7 +181,11 @@ export default function ReportsTab({ onToast }: Props) {
       }
       onToast(t('admin.reports.toast_updated'), 'success');
     },
-    onError: () => onToast(t('admin.reports.toast_update_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.reports.toast_update_error'),
+        'error',
+      ),
   });
 
   const claimMutation = useMutation({
@@ -191,17 +196,11 @@ export default function ReportsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       onToast(t('admin.reports.toast_claimed'), 'success');
     },
-    onError: (err: unknown) => {
-      // The API client rejects with { status, data }, data being the error body.
-      const code = (err as { data?: { errorCode?: string } } | null)?.data
-        ?.errorCode;
+    onError: (err) =>
       onToast(
-        code === 'REPORT_ALREADY_CLAIMED'
-          ? t('admin.reports.toast_claim_conflict')
-          : t('admin.reports.toast_claim_error'),
+        apiErrorMessage(err, t, 'admin.reports.toast_claim_error'),
         'error',
-      );
-    },
+      ),
   });
 
   const unclaimMutation = useMutation({
@@ -212,7 +211,11 @@ export default function ReportsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       onToast(t('admin.reports.toast_unclaimed'), 'success');
     },
-    onError: () => onToast(t('admin.reports.toast_unclaim_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.reports.toast_unclaim_error'),
+        'error',
+      ),
   });
 
   const reassignMutation = useMutation({
@@ -224,7 +227,11 @@ export default function ReportsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       onToast(t('admin.reports.toast_reassigned'), 'success');
     },
-    onError: () => onToast(t('admin.reports.toast_reassign_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.reports.toast_reassign_error'),
+        'error',
+      ),
   });
 
   const penaltyMutation = useMutation({
@@ -246,7 +253,11 @@ export default function ReportsTab({ onToast }: Props) {
       };
       onToast(msgs[variables.action], 'success');
     },
-    onError: () => onToast(t('admin.reports.toast_penalty_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.reports.toast_penalty_error'),
+        'error',
+      ),
   });
 
   const bulkMutation = useMutation({
@@ -264,7 +275,11 @@ export default function ReportsTab({ onToast }: Props) {
           : 'admin.reports.toast_bulk_dismissed';
       onToast(t(msgKey, { count: variables.ids.length }), 'success');
     },
-    onError: () => onToast(t('admin.reports.toast_bulk_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.reports.toast_bulk_error'),
+        'error',
+      ),
   });
 
   const isFiltered =
@@ -757,9 +772,13 @@ export default function ReportsTab({ onToast }: Props) {
                                         'success',
                                       );
                                     })
-                                    .catch(() =>
+                                    .catch((err: unknown) =>
                                       onToast(
-                                        t('admin.reports.toast_delete_error'),
+                                        apiErrorMessage(
+                                          err,
+                                          t,
+                                          'admin.reports.toast_delete_error',
+                                        ),
                                         'error',
                                       ),
                                     );

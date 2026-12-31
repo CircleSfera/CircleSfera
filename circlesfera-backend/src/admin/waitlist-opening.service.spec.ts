@@ -1,4 +1,4 @@
-import { ConflictException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WaitlistOpeningService } from './waitlist-opening.service.js';
 
@@ -63,9 +63,10 @@ describe('WaitlistOpeningService', () => {
 
   it('says that emails are not being sent', async () => {
     inviter.sends = false;
-    await expect(service.tellNext('admin-1', 50)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(service.tellNext('admin-1', 50)).rejects.toMatchObject({
+      errorCode: 'EMAIL_SENDING_OFF',
+      status: 409,
+    });
     expect(inviter.tellNext).not.toHaveBeenCalled();
   });
 

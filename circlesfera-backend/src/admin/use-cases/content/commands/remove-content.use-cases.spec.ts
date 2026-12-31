@@ -200,9 +200,17 @@ describe('staff removal of content', () => {
     );
     await expect(
       useCase.execute('admin-1', 'USER' as never, 'x', 'REMOVED'),
-    ).rejects.toThrow('Invalid targetType');
+    ).rejects.toMatchObject({
+      errorCode: 'INVALID_INPUT',
+      status: 400,
+      message: 'Invalid targetType: USER',
+    });
     await expect(
       useCase.execute('admin-1', 'POST', 'x', 'GONE' as never),
-    ).rejects.toThrow('Invalid status');
+    ).rejects.toMatchObject({
+      errorCode: 'INVALID_INPUT',
+      status: 400,
+      message: 'Invalid status: GONE',
+    });
   });
 });

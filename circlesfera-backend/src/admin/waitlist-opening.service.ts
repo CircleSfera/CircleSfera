@@ -1,5 +1,7 @@
-import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WaitlistInviter } from '../waitlist/waitlist-inviter.service.js';
 
@@ -28,7 +30,10 @@ export class WaitlistOpeningService {
   /** Tells as many of the next ones, and records how many were told. */
   async tellNext(adminId: string, count: number) {
     if (!this.inviter.sends) {
-      throw new ConflictException('Emails are not being sent');
+      throw AppException.Conflict(
+        ErrorCode.EMAIL_SENDING_OFF,
+        'Emails are not being sent',
+      );
     }
     const open = await this.inviter.isOpen();
     const { told, failed } = await this.inviter.tellNext(count, open);

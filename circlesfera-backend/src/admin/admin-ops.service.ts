@@ -1,16 +1,12 @@
-import { AD_RETENTION_FLAG } from '@circlesfera/shared';
+import { AD_RETENTION_FLAG, ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, type Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import type Stripe from 'stripe';
 import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import {
   FIRST_PROFILE_ORDER,
@@ -71,7 +67,10 @@ export class AdminOpsService {
 
   async addFirewallSignature(adminId: string, text: string, category: string) {
     if (!text || text.trim().length === 0) {
-      throw new BadRequestException('Text cannot be empty');
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'Text cannot be empty',
+      );
     }
 
     const embedding = await this.aiService.generateEmbedding(text);
@@ -167,7 +166,10 @@ export class AdminOpsService {
     // Its people are taken by chance, or its results say nothing, and they are
     // let go after a time.
     if (experimentKey === AD_RETENTION_FLAG) {
-      throw new BadRequestException('Nobody is put in this test by hand');
+      throw AppException.BadRequest(
+        ErrorCode.EXPERIMENT_PEOPLE_BY_CHANCE,
+        'Nobody is put in this test by hand',
+      );
     }
     const experiment = await this.prisma.userExperiment.upsert({
       where: {
@@ -245,11 +247,15 @@ export class AdminOpsService {
     },
   ) {
     if (!data.key?.trim()) {
-      throw new BadRequestException('key is required');
+      throw AppException.BadRequest(
+        ErrorCode.FEATURE_FLAG_KEY_INVALID,
+        'key is required',
+      );
     }
     const key = data.key.trim();
     if (!/^[a-z][a-z0-9_]{1,79}$/.test(key)) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.FEATURE_FLAG_KEY_INVALID,
         'key must be snake_case (lowercase letters, digits, underscores), 2–80 characters, starting with a letter',
       );
     }
@@ -257,7 +263,10 @@ export class AdminOpsService {
       data.percentage !== undefined &&
       (data.percentage < 0 || data.percentage > 100)
     ) {
-      throw new BadRequestException('percentage must be 0–100');
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'percentage must be 0–100',
+      );
     }
 
     const flag = await this.prisma.featureFlag.upsert({
@@ -297,7 +306,10 @@ export class AdminOpsService {
   async deleteFeatureFlag(adminId: string, key: string) {
     const flag = await this.prisma.featureFlag.findUnique({ where: { key } });
     if (!flag) {
-      throw new NotFoundException(`Feature flag '${key}' not found`);
+      throw AppException.NotFound(
+        ErrorCode.FEATURE_FLAG_NOT_FOUND,
+        `Feature flag '${key}' not found`,
+      );
     }
 
     await this.prisma.featureFlag.delete({ where: { key } });
@@ -360,7 +372,10 @@ export class AdminOpsService {
       where: { id },
     });
     if (!event) {
-      throw new NotFoundException('Webhook event not found');
+      throw AppException.NotFound(
+        ErrorCode.WEBHOOK_EVENT_NOT_FOUND,
+        'Webhook event not found',
+      );
     }
     return event;
   }
@@ -372,13 +387,20 @@ export class AdminOpsService {
       where: { id },
     });
     if (!stored) {
-      throw new NotFoundException('Webhook event not found');
+      throw AppException.NotFound(
+        ErrorCode.WEBHOOK_EVENT_NOT_FOUND,
+        'Webhook event not found',
+      );
     }
     if (stored.status === 'PROCESSED') {
-      throw new BadRequestException('Event already processed');
+      throw AppException.BadRequest(
+        ErrorCode.WEBHOOK_EVENT_ALREADY_PROCESSED,
+        'Event already processed',
+      );
     }
     if (stored.provider !== 'stripe') {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.WEBHOOK_REPLAY_NOT_SUPPORTED,
         `Replay not supported for provider: ${stored.provider}`,
       );
     }
@@ -391,7 +413,10 @@ export class AdminOpsService {
 
     const payload = stored.payload as unknown as Stripe.Event;
     if (!payload?.id) {
-      throw new BadRequestException('Stored payload missing Stripe event id');
+      throw AppException.BadRequest(
+        ErrorCode.WEBHOOK_REPLAY_NOT_SUPPORTED,
+        'Stored payload missing Stripe event id',
+      );
     }
 
     await this.paymentsService.processWebhookEvent(payload);

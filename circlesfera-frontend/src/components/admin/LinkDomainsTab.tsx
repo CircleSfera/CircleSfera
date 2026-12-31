@@ -3,13 +3,13 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { isAxiosError } from 'axios';
 import { Link2Off, RefreshCw, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import { adminApi, type BlockedLinkDomain } from '../../services/admin.service';
+import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input } from '../ui';
@@ -76,19 +76,18 @@ export default function LinkDomainsTab() {
       setReason('');
       void refresh();
     },
-    onError: (err) => {
-      const status = isAxiosError(err) ? err.response?.status : undefined;
+    onError: (err) =>
       adminToast(
-        t(
-          status === 409
-            ? 'admin.link_domains.toast_exists'
-            : status === 400
-              ? 'admin.link_domains.toast_invalid'
-              : 'admin.link_domains.toast_error',
+        apiErrorMessage(
+          err,
+          t,
+          // One too long is refused before its name is read, with no code.
+          apiErrorStatus(err) === 400
+            ? 'admin.link_domains.toast_invalid'
+            : 'admin.link_domains.toast_error',
         ),
         'error',
-      );
-    },
+      ),
   });
 
   const unblock = useMutation({
@@ -100,7 +99,11 @@ export default function LinkDomainsTab() {
       );
       void refresh();
     },
-    onError: () => adminToast(t('admin.link_domains.toast_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.link_domains.toast_error'),
+        'error',
+      ),
     onSettled: () => setToUnblock(null),
   });
 

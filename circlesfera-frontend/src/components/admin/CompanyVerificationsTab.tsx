@@ -8,6 +8,7 @@ import {
   companyVerificationStaffApi,
   type StaffCompanyApplication,
 } from '../../services/companyVerification.service';
+import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { countryName } from '../../utils/countries';
 import { formatDay } from '../../utils/format';
 import { LoadingSpinner } from '../LoadingStates';
@@ -140,9 +141,13 @@ function ApplicationCard({
     mutationFn: () => companyVerificationStaffApi.identityName(application.id),
     gcTime: 0,
     onSuccess: (res) => setIdentityName(res.name),
-    onError: () =>
+    onError: (err) =>
       adminToast(
-        t('admin.company_verifications.identity_name_failed'),
+        apiErrorMessage(
+          err,
+          t,
+          'admin.company_verifications.identity_name_failed',
+        ),
         'error',
       ),
   });
@@ -159,9 +164,11 @@ function ApplicationCard({
     mutationFn: () => companyVerificationStaffApi.number(application.id),
     gcTime: 0,
     onSuccess: (res) => setFullNumbers(res),
-    onError: () =>
+    onError: (err) =>
       adminToast(
-        t(
+        apiErrorMessage(
+          err,
+          t,
           eu
             ? 'admin.company_verifications.tax_id_failed'
             : 'admin.company_verifications.registration_number_failed',
@@ -204,8 +211,18 @@ function ApplicationCard({
         queryKey: ['admin', 'company-verifications'],
       });
     },
-    onError: () =>
-      adminToast(t('admin.company_verifications.decide_failed'), 'error'),
+    onError: (err) =>
+      adminToast(
+        // The text of this code tells the company to withdraw its request.
+        apiErrorCode(err) === 'COMPANY_VERIFICATION_LOCKED'
+          ? t('admin.company_verifications.already_decided')
+          : apiErrorMessage(
+              err,
+              t,
+              'admin.company_verifications.decide_failed',
+            ),
+        'error',
+      ),
   });
 
   const open = async (documentId: string) => {

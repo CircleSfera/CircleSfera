@@ -1,4 +1,3 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -45,7 +44,10 @@ describe('AdminUsersService: account role', () => {
     async (role) => {
       await expect(
         service.updateUserRole('admin-1', 'user-1', role),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toMatchObject({
+        errorCode: 'STAFF_ACCESS_FROM_OPERATORS',
+        status: 400,
+      });
 
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(prisma.adminIdentity.create).not.toHaveBeenCalled();
@@ -71,7 +73,7 @@ describe('AdminUsersService: account role', () => {
 
     await expect(
       service.updateUserRole('admin-1', 'missing', 'USER'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND', status: 404 });
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 });

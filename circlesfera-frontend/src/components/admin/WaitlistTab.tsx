@@ -7,6 +7,7 @@ import type { WaitlistEntry } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Select } from '../ui';
@@ -64,7 +65,11 @@ export default function WaitlistTab() {
       setCreateName('');
       adminToast(t('admin.waitlist.toast_added'), 'success');
     },
-    onError: () => adminToast(t('admin.waitlist.toast_add_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.waitlist.toast_add_error'),
+        'error',
+      ),
   });
 
   const updateMutation = useMutation({
@@ -75,7 +80,11 @@ export default function WaitlistTab() {
       setSelectedId(null);
       adminToast(t('admin.waitlist.toast_saved'), 'success');
     },
-    onError: () => adminToast(t('admin.waitlist.toast_save_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.waitlist.toast_save_error'),
+        'error',
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -85,7 +94,11 @@ export default function WaitlistTab() {
       if (selectedId === id) setSelectedId(null);
       adminToast(t('admin.waitlist.toast_deleted'), 'success');
     },
-    onError: () => adminToast(t('admin.waitlist.toast_delete_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.waitlist.toast_delete_error'),
+        'error',
+      ),
   });
 
   const handleDelete = (id: string) => {

@@ -43,6 +43,16 @@ describe('the domains staff block for links', () => {
     }
   });
 
+  it('that cannot be read as one are refused with a code the panel has a text for', async () => {
+    for (const bad of ['http://', 'localhost']) {
+      await expect(s.service.block('admin-1', bad)).rejects.toMatchObject({
+        errorCode: 'DOMAIN_INVALID',
+        status: 400,
+      });
+    }
+    expect(s.prisma.blockedLinkDomain.create).not.toHaveBeenCalled();
+  });
+
   it('are added once, with who added them and why, and the change is audited', async () => {
     await s.service.block('admin-1', 'Evil.example', ' phishing ');
 
@@ -64,18 +74,24 @@ describe('the domains staff block for links', () => {
     );
 
     s.prisma.blockedLinkDomain.findUnique.mockResolvedValueOnce({ id: 'd-1' });
-    await expect(s.service.block('admin-1', 'evil.example')).rejects.toThrow(
-      'DOMAIN_ALREADY_BLOCKED',
-    );
+    await expect(
+      s.service.block('admin-1', 'evil.example'),
+    ).rejects.toMatchObject({
+      errorCode: 'DOMAIN_ALREADY_BLOCKED',
+      status: 409,
+    });
   });
 
   it('say it is already blocked when another staff member blocked it a moment before', async () => {
     s.prisma.blockedLinkDomain.create.mockRejectedValueOnce(
       Object.assign(new Error('unique'), { code: 'P2002' }),
     );
-    await expect(s.service.block('admin-1', 'evil.example')).rejects.toThrow(
-      'DOMAIN_ALREADY_BLOCKED',
-    );
+    await expect(
+      s.service.block('admin-1', 'evil.example'),
+    ).rejects.toMatchObject({
+      errorCode: 'DOMAIN_ALREADY_BLOCKED',
+      status: 409,
+    });
 
     s.prisma.blockedLinkDomain.create.mockRejectedValueOnce(
       new Error('db down'),
@@ -124,9 +140,10 @@ describe('the domains staff block for links', () => {
       s.tx,
     );
 
-    await expect(s.service.unblock('admin-1', 'nope')).rejects.toThrow(
-      'not found',
-    );
+    await expect(s.service.unblock('admin-1', 'nope')).rejects.toMatchObject({
+      errorCode: 'BLOCKED_DOMAIN_NOT_FOUND',
+      status: 404,
+    });
   });
 
   it('are listed in order, and found by a part of their name', async () => {

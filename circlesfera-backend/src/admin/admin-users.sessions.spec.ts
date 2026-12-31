@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -90,7 +89,7 @@ describe('AdminUsersService: the sessions of an account', () => {
 
     await expect(
       service.closeUserSessions('admin-1', 'gone'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND', status: 404 });
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();

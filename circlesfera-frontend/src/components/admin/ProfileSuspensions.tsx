@@ -8,6 +8,7 @@ import type {
 } from '../../services/admin.service';
 import { adminApi, SUSPENSION_CAUSES } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -87,7 +88,11 @@ export default function ProfileSuspensions({
       close();
       void refresh();
     },
-    onError: () => adminToast(t('admin.profile_suspension.error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.profile_suspension.error'),
+        'error',
+      ),
   });
   const lift = useMutation({
     mutationFn: () =>
@@ -97,8 +102,11 @@ export default function ProfileSuspensions({
       setLifting(null);
       void refresh();
     },
-    onError: () =>
-      adminToast(t('admin.profile_suspension.lift_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.profile_suspension.lift_error'),
+        'error',
+      ),
   });
 
   const standing = (profile: AdminProfileStanding) => {

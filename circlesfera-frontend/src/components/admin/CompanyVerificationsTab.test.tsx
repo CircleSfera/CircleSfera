@@ -539,6 +539,28 @@ describe('CompanyVerificationsTab', () => {
     );
   });
 
+  it('says to staff, not to the company, that an application was already decided', async () => {
+    api.queue.mockResolvedValue({ items: [application({})], total: 1 });
+    api.decide.mockRejectedValueOnce({
+      status: 409,
+      data: { errorCode: 'COMPANY_VERIFICATION_LOCKED' },
+    });
+    const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
+    await screen.findByTestId('company-application-app-1');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n!.t('admin.company_verifications.approve'),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(adminToast).toHaveBeenCalledWith(
+        'This application no longer waits for a decision. Reload the page.',
+        'error',
+      ),
+    );
+  });
+
   it('says when nothing waits, and when the queue cannot be read', async () => {
     api.queue.mockResolvedValueOnce({ items: [], total: 0 });
     const { i18n, unmount } = renderWithProviders(<CompanyVerificationsTab />);

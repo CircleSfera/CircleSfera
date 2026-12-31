@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveRecordingService } from '../../../../live/recording/live-recording.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -24,9 +23,10 @@ describe('EndLiveStreamUseCase', () => {
 
   it('refuses a broadcast that does not exist', async () => {
     prisma.liveStream.findUnique.mockResolvedValue(null);
-    await expect(useCase.execute('admin-1', 'live-1')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(useCase.execute('admin-1', 'live-1')).rejects.toMatchObject({
+      errorCode: 'STREAM_NOT_FOUND',
+      status: 404,
+    });
   });
 
   it('answers a broadcast already ended as it is', async () => {

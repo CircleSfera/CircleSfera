@@ -1,6 +1,8 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { PLAN_FEATURE_KEYS } from '../common/constants/plan-features.constants.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdatePlanDto } from './dto/update-plan.dto.js';
 
@@ -38,7 +40,9 @@ export class AdminPlansService {
       where: { id },
       select: PLAN_FIELDS,
     });
-    if (!before) throw new NotFoundException('Plan not found');
+    if (!before) {
+      throw AppException.NotFound(ErrorCode.PLAN_NOT_FOUND, 'Plan not found');
+    }
 
     const [plan] = await this.prisma.$transaction([
       this.prisma.platformPlan.update({

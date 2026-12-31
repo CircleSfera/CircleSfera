@@ -138,7 +138,58 @@ describe('ReportsTab', () => {
 
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith(
-        i18n!.t('admin.reports.toast_claim_conflict'),
+        'Another moderator already took this report.',
+        'error',
+      ),
+    );
+  });
+
+  it('says a report cannot be released while somebody else has it', async () => {
+    vi.mocked(adminApi.getReports).mockResolvedValue(
+      page([
+        report({ status: 'REVIEWING', assignedAdminId: 'admin-1' }),
+      ]) as never,
+    );
+    vi.mocked(adminApi.unclaimReport).mockRejectedValue({
+      status: 403,
+      data: {
+        errorCode: 'REPORT_CLAIMED_BY_OTHER',
+        details: { assignedAdminId: 'admin-2' },
+      },
+    });
+    const { i18n } = await openReport();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n!.t('admin.reports.unclaim') }),
+    );
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith(
+        'Another moderator is handling this report.',
+        'error',
+      ),
+    );
+  });
+
+  it('says a strike cannot be given when the reported message is gone', async () => {
+    vi.mocked(adminApi.getReports).mockResolvedValue(
+      page([
+        report({ targetType: 'USER', details: '[URGENT] doxxing' }),
+      ]) as never,
+    );
+    vi.mocked(adminApi.resolveReportWithPenalty).mockRejectedValue({
+      status: 409,
+      data: { errorCode: 'REPORTED_MESSAGE_GONE' },
+    });
+    const { i18n } = await openReport();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n!.t('admin.reports.strike') }),
+    );
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith(
+        "The reported message no longer exists, so its sender can't be penalised from this report.",
         'error',
       ),
     );
@@ -146,7 +197,7 @@ describe('ReportsTab', () => {
 
   it('reports any other claim failure', async () => {
     vi.mocked(adminApi.claimReport).mockRejectedValue(
-      Object.assign(new Error('down'), { status: 500, data: {} }),
+      Object.assign(new Error('refused'), { status: 400, data: {} }),
     );
     const { i18n } = await openReport();
 

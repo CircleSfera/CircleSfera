@@ -1,5 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
@@ -18,7 +20,12 @@ export class SetHashtagHiddenUseCase {
       where: { id: hashtagId },
       select: { id: true, tag: true, isHidden: true },
     });
-    if (!hashtag) throw new NotFoundException('Hashtag not found');
+    if (!hashtag) {
+      throw AppException.NotFound(
+        ErrorCode.HASHTAG_NOT_FOUND,
+        'Hashtag not found',
+      );
+    }
     // Asked for what it already is: nothing changes and nothing is logged.
     if (hashtag.isHidden === hidden)
       return { id: hashtag.id, isHidden: hidden };

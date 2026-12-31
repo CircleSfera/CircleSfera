@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService, parseBroadcastLog } from './admin-users.service.js';
 
@@ -88,9 +87,10 @@ describe('AdminUsersService: broadcasts', () => {
   it('sends no test for a staff member it does not know', async () => {
     prisma.adminIdentity.findUnique.mockResolvedValue(null);
 
-    await expect(service.sendBroadcastTest('gone', dto)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(service.sendBroadcastTest('gone', dto)).rejects.toMatchObject({
+      errorCode: 'OPERATOR_NOT_FOUND',
+      status: 404,
+    });
     expect(email.sendBroadcastEmail).not.toHaveBeenCalled();
   });
 

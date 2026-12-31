@@ -15,6 +15,7 @@ import type { AdminPost } from '../../services/admin.service';
 import { adminApi, type EnhancedStats } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -116,7 +117,11 @@ export default function PostsTab({ onToast }: Props) {
       if (selectedPostId === id) setSelectedPostId(null);
       onToast(t('admin.posts.toast_deleted'), 'success');
     },
-    onError: () => onToast(t('admin.posts.toast_delete_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.posts.toast_delete_error'),
+        'error',
+      ),
   });
 
   const handleExport = async () => {
@@ -130,8 +135,8 @@ export default function PostsTab({ onToast }: Props) {
       a.click();
       URL.revokeObjectURL(url);
       onToast(t('admin.posts.toast_csv_exported'), 'success');
-    } catch {
-      onToast(t('admin.posts.toast_csv_error'), 'error');
+    } catch (err) {
+      onToast(apiErrorMessage(err, t, 'admin.posts.toast_csv_error'), 'error');
     }
   };
 

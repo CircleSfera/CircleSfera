@@ -6,6 +6,7 @@ import {
   type AdminSystemSetting,
   adminApi,
 } from '../../services/admin.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminPageHeader } from './AdminPageHeader';
@@ -43,8 +44,8 @@ export default function SettingsTab({ onToast }: Props) {
       onToast(t('admin.settings.saved_success'), 'success');
       queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] });
     },
-    onError: () => {
-      onToast(t('admin.settings.saved_error'), 'error');
+    onError: (err) => {
+      onToast(apiErrorMessage(err, t, 'admin.settings.saved_error'), 'error');
     },
   });
 

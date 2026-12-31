@@ -1,12 +1,6 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, type Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { AppException } from '../common/errors/app.exception.js';
@@ -27,7 +21,10 @@ const prismaCode = (err: unknown) => (err as { code?: string } | null)?.code;
 // A rule that was deleted meanwhile is "not found", not a server error.
 function ruleNotFound(err: unknown): never {
   if (prismaCode(err) === 'P2025') {
-    throw new NotFoundException('Rule not found');
+    throw AppException.NotFound(
+      ErrorCode.FIREWALL_RULE_NOT_FOUND,
+      'Rule not found',
+    );
   }
   throw err;
 }
@@ -215,7 +212,10 @@ export class AdminService {
       .catch((err: unknown) => {
         // The phrase of a rule is unique.
         if (prismaCode(err) === 'P2002') {
-          throw new ConflictException('A rule for this phrase already exists');
+          throw AppException.Conflict(
+            ErrorCode.FIREWALL_RULE_EXISTS,
+            'A rule for this phrase already exists',
+          );
         }
         throw err;
       });
@@ -235,7 +235,7 @@ export class AdminService {
     body: UpdateFirewallRuleDto,
   ) {
     if (body.action === undefined && body.isActive === undefined) {
-      throw new BadRequestException('Nothing to change');
+      throw AppException.BadRequest(ErrorCode.BAD_REQUEST, 'Nothing to change');
     }
     const rule = await this.prisma.moderationRule
       .update({

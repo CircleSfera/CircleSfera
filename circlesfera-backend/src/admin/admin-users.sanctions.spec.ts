@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -75,7 +74,10 @@ describe('AdminUsersService: sanctions on an account', () => {
     async (_name, sanction) => {
       prisma.user.findUnique.mockResolvedValue(null);
 
-      await expect(sanction()).rejects.toBeInstanceOf(NotFoundException);
+      await expect(sanction()).rejects.toMatchObject({
+        errorCode: 'USER_NOT_FOUND',
+        status: 404,
+      });
 
       expect(writes).toEqual([]);
       expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();

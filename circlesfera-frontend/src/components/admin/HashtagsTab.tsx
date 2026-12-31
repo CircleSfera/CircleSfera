@@ -6,6 +6,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AdminHashtag } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -53,7 +54,11 @@ export default function HashtagsTab() {
       );
       void queryClient.invalidateQueries({ queryKey: ['admin', 'hashtags'] });
     },
-    onError: () => adminToast(t('admin.hashtags.toast_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.hashtags.toast_error'),
+        'error',
+      ),
     onSettled: () => setToHide(null),
   });
   // Hiding is asked first; showing again is done at once.

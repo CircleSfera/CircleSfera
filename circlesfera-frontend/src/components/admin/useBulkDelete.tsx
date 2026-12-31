@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
@@ -64,7 +65,7 @@ export function useBulkDelete({ ids, remove, onDone, onToast }: Options): {
     },
     onError: (err) => {
       if (isStepUpCancelled(err)) return;
-      onToast(t('admin.bulk.delete_error'), 'error');
+      onToast(apiErrorMessage(err, t, 'admin.bulk.delete_error'), 'error');
     },
   });
 

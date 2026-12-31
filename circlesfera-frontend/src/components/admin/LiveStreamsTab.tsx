@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { AdminLiveStream } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatNumber } from '../../utils/format';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -72,8 +73,11 @@ export default function LiveStreamsTab() {
       setSelectedStream((open) => (open?.id === id ? null : open));
       adminToast(t('admin.live.toast_ended'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.live.toast_end_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.live.toast_end_error'),
+        'error',
+      );
     },
   });
 
@@ -84,8 +88,11 @@ export default function LiveStreamsTab() {
       setWarnHostId(null);
       adminToast(t('admin.live.toast_warned'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.live.toast_warn_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.live.toast_warn_error'),
+        'error',
+      );
     },
   });
 

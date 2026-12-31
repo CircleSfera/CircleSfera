@@ -1,4 +1,3 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminProfileSuspensionService } from './admin-profile-suspension.service.js';
@@ -99,18 +98,21 @@ describe('AdminProfileSuspensionService', () => {
   it('refuses a Profile that does not exist, and one that is banned', async () => {
     const input = { cause: 'SCAM' as const, days: 7, note: 'Fake giveaway.' };
     prisma.profile.findUnique.mockResolvedValueOnce(null);
-    await expect(service.suspend('admin-1', 'nope', input)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.suspend('admin-1', 'nope', input),
+    ).rejects.toMatchObject({ errorCode: 'PROFILE_NOT_FOUND', status: 404 });
 
     prisma.profile.findUnique.mockResolvedValueOnce({
       id: 'p-1',
       userId: 'u-1',
       isAccountBanned: true,
     });
-    await expect(service.suspend('admin-1', 'p-1', input)).rejects.toThrow(
-      ConflictException,
-    );
+    await expect(
+      service.suspend('admin-1', 'p-1', input),
+    ).rejects.toMatchObject({
+      errorCode: 'PROFILE_ALREADY_BANNED',
+      status: 409,
+    });
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(strikes.announceSuspension).not.toHaveBeenCalled();
@@ -164,20 +166,23 @@ describe('AdminProfileSuspensionService', () => {
   });
 
   it('has nothing to lift on a Profile that is not suspended, or whose suspension ran out', async () => {
-    await expect(service.lift('admin-1', 'p-1')).rejects.toThrow(
-      ConflictException,
-    );
+    await expect(service.lift('admin-1', 'p-1')).rejects.toMatchObject({
+      errorCode: 'PROFILE_NOT_SUSPENDED',
+      status: 409,
+    });
     prisma.profile.findUnique.mockResolvedValueOnce({
       id: 'p-1',
       suspendedUntil: new Date(NOW.getTime() - DAY_MS),
     });
-    await expect(service.lift('admin-1', 'p-1')).rejects.toThrow(
-      ConflictException,
-    );
+    await expect(service.lift('admin-1', 'p-1')).rejects.toMatchObject({
+      errorCode: 'PROFILE_NOT_SUSPENDED',
+      status: 409,
+    });
     prisma.profile.findUnique.mockResolvedValueOnce(null);
-    await expect(service.lift('admin-1', 'nope')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(service.lift('admin-1', 'nope')).rejects.toMatchObject({
+      errorCode: 'PROFILE_NOT_FOUND',
+      status: 404,
+    });
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

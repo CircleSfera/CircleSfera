@@ -21,6 +21,7 @@ import type {
 } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Select, Switch, Textarea } from '../ui';
@@ -352,8 +353,11 @@ export default function ExperimentsTab() {
       setSelectedFlagId(null);
       adminToast(t('admin.experiments.toast_flag_saved'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_flag_save_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_flag_save_error'),
+        'error',
+      );
     },
   });
 
@@ -364,8 +368,11 @@ export default function ExperimentsTab() {
       setSelectedFlagId(null);
       adminToast(t('admin.experiments.toast_flag_deleted'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_flag_delete_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_flag_delete_error'),
+        'error',
+      );
     },
   });
 
@@ -405,8 +412,11 @@ export default function ExperimentsTab() {
       setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_assigned'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_assign_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_assign_error'),
+        'error',
+      );
     },
   });
 
@@ -417,8 +427,11 @@ export default function ExperimentsTab() {
       if (selectedExperimentId === id) setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_removed'), 'success');
     },
-    onError: () => {
-      adminToast(t('admin.experiments.toast_remove_error'), 'error');
+    onError: (err) => {
+      adminToast(
+        apiErrorMessage(err, t, 'admin.experiments.toast_remove_error'),
+        'error',
+      );
     },
   });
 

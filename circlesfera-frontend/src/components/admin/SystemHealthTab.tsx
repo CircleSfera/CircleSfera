@@ -18,6 +18,7 @@ import type { AdminWebhookEvent } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatTime } from '../../utils/format';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -117,8 +118,8 @@ export default function SystemHealthTab() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'webhooks'] });
       queryClient.invalidateQueries({ queryKey: ['systemHealth'] });
     },
-    onError: () => {
-      adminToast(t('admin.health.replay_error'), 'error');
+    onError: (err) => {
+      adminToast(apiErrorMessage(err, t, 'admin.health.replay_error'), 'error');
     },
   });
 

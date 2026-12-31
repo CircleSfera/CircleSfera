@@ -1,5 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { isRemoved } from '../../../../common/policies/removed-content.policy.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { REMOVAL_TARGET_TYPES } from '../../../../notifications/removal-notice.js';
@@ -39,7 +41,12 @@ export class RemoveLiveUseCase {
       where: { id: streamId },
       select: { hostId: true, status: true },
     });
-    if (!live) throw new NotFoundException('Live stream not found');
+    if (!live) {
+      throw AppException.NotFound(
+        ErrorCode.STREAM_NOT_FOUND,
+        'Live stream not found',
+      );
+    }
 
     if (live.status === 'LIVE') {
       await this.endLive.execute(adminId, streamId);

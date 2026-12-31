@@ -12,6 +12,7 @@ import {
   companyVerificationStaffApi,
   type KeptCompany,
 } from '../../services/companyVerification.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { countryName } from '../../utils/countries';
 import { formatDay } from '../../utils/format';
 import { Button, Input, Select } from '../ui';
@@ -41,8 +42,15 @@ export function KeptCompanies() {
         items: after ? [...(shown?.items ?? []), ...items] : items,
         more,
       })),
-    onError: () =>
-      adminToast(t('admin.company_verifications.kept.search_failed'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(
+          err,
+          t,
+          'admin.company_verifications.kept.search_failed',
+        ),
+        'error',
+      ),
   });
   const wanted = text.trim();
 
@@ -126,8 +134,15 @@ function KeptCard({ company }: { company: KeptCompany }) {
     mutationFn: (why: CompanyProofReason) =>
       companyVerificationStaffApi.keptNumber(company.id, why),
     gcTime: 0,
-    onError: () =>
-      adminToast(t('admin.company_verifications.kept.number_failed'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(
+          err,
+          t,
+          'admin.company_verifications.kept.number_failed',
+        ),
+        'error',
+      ),
   });
   const number = readNumber.data;
 

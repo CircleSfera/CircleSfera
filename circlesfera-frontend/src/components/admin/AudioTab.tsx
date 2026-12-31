@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AdminAudio } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -91,7 +92,11 @@ export default function AudioTab({ onToast }: AudioTabProps) {
       onToast(t('admin.audio.toast_created'), 'success');
       closeForm();
     },
-    onError: () => onToast(t('admin.audio.toast_create_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.audio.toast_create_error'),
+        'error',
+      ),
   });
 
   const updateMutation = useMutation({
@@ -107,7 +112,11 @@ export default function AudioTab({ onToast }: AudioTabProps) {
       onToast(t('admin.audio.toast_updated'), 'success');
       closeForm();
     },
-    onError: () => onToast(t('admin.audio.toast_update_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.audio.toast_update_error'),
+        'error',
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -118,7 +127,11 @@ export default function AudioTab({ onToast }: AudioTabProps) {
       setDeleteTarget(null);
       if (selectedId === id) closeForm();
     },
-    onError: () => onToast(t('admin.audio.toast_delete_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.audio.toast_delete_error'),
+        'error',
+      ),
   });
 
   const openEdit = (track: AdminAudio) => {

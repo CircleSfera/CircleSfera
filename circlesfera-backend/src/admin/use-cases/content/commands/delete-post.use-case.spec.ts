@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EmailService } from '../../../../email/email.service.js';
 import type { NotificationsService } from '../../../../notifications/notifications.service.js';
@@ -146,9 +145,10 @@ describe('DeletePostUseCase', () => {
   it('refuses a post that does not exist, and logs and removes nothing', async () => {
     prisma.post.findUnique.mockResolvedValue(null);
 
-    await expect(useCase.execute('admin-1', 'nope')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(useCase.execute('admin-1', 'nope')).rejects.toMatchObject({
+      errorCode: 'POST_NOT_FOUND',
+      status: 404,
+    });
     expect(log.execute).not.toHaveBeenCalled();
     expect(prisma.post.update).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();

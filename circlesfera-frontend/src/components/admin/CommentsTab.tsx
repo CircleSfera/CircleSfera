@@ -6,6 +6,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AdminComment } from '../../services/admin.service';
 import { adminApi, type EnhancedStats } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -103,11 +104,15 @@ export default function CommentsTab({ onToast }: Props) {
         'success',
       );
     },
-    onError: (_, args) => {
+    onError: (err, args) => {
       onToast(
-        args.action === 'delete'
-          ? t('admin.comments.toast_delete_error')
-          : t('admin.comments.toast_hide_error'),
+        apiErrorMessage(
+          err,
+          t,
+          args.action === 'delete'
+            ? 'admin.comments.toast_delete_error'
+            : 'admin.comments.toast_hide_error',
+        ),
         'error',
       );
     },

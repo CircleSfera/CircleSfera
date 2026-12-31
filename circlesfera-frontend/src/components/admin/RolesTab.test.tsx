@@ -700,6 +700,57 @@ describe('RolesTab', () => {
     fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByPlaceholderText('000000')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [
+      { status: 403, data: { errorCode: 'OPERATOR_IS_YOURSELF' } },
+      "You can't disable your own access or change when it ends. Ask somebody else on the team.",
+    ],
+    [refused, 'Something went wrong. Please try again.'],
+  ])(
+    'with the code accepted, says why the change was refused and not that the code is wrong',
+    async (failure, text) => {
+      api.getOperators.mockResolvedValue(list([operator('a')]) as never);
+      api.updateOperatorStatus
+        .mockRejectedValueOnce(stepUpNeeded)
+        .mockRejectedValueOnce(failure);
+      show();
+      const pane = await open('Operator a');
+
+      fireEvent.click(within(pane).getByRole('button', { name: 'Disable' }));
+      fireEvent.change(await screen.findByPlaceholderText('000000'), {
+        target: { value: '123456' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+      await waitFor(() =>
+        expect(onToast).toHaveBeenLastCalledWith(text, 'error'),
+      );
+      expect(auth.stepUp).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('says how long the access of a reviewer may be when the day is too far', async () => {
+    api.createOperator.mockRejectedValue({
+      status: 400,
+      data: { errorCode: 'REVIEWER_ACCESS_TOO_LONG', details: { maxDays: 90 } },
+    });
+    show();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'New operator' }),
+    );
+    fireEvent.click(
+      within(fillNewOperator()).getByRole('button', { name: 'Create' }),
+    );
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith(
+        'An external reviewer is given access for 90 days at most. Choose an earlier date.',
+        'error',
+      ),
+    );
+  });
+
   describe('external reviewers', () => {
     const reviewer = (over: object = {}) =>
       operator('rev', {

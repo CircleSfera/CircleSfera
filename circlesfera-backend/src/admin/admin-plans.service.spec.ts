@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPlansService } from './admin-plans.service.js';
 
@@ -133,7 +132,7 @@ describe('AdminPlansService', () => {
 
     await expect(
       service.updatePlan('admin-1', 'missing', { isActive: false }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ errorCode: 'PLAN_NOT_FOUND', status: 404 });
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 });

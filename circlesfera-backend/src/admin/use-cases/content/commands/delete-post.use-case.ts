@@ -1,6 +1,8 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { emailForProfile } from '../../../../common/auth/sign-in-lookup.js';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { setModerationStatus } from '../../../../common/policies/moderation-decision.js';
 import { EmailService } from '../../../../email/email.service.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
@@ -52,7 +54,9 @@ export class DeletePostUseCase {
       },
     });
 
-    if (!post) throw new NotFoundException('Post not found');
+    if (!post) {
+      throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
+    }
 
     await this.logAdminAction.execute(
       adminId,

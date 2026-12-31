@@ -19,6 +19,7 @@ import {
   type RiskCaseStatus,
 } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatWaiting } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -88,7 +89,11 @@ export default function SpamReviewTab() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'risk-cases'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
     },
-    onError: () => adminToast(t('admin.spam_review.toast_error'), 'error'),
+    onError: (err) =>
+      adminToast(
+        apiErrorMessage(err, t, 'admin.spam_review.toast_error'),
+        'error',
+      ),
   });
 
   const cases = data?.data ?? [];

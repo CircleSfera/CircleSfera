@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
@@ -91,7 +92,11 @@ export default function UserVerificationTab({
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       onToast(t('admin.verification.toast_updated'), 'success');
     },
-    onError: () => onToast(t('admin.verification.toast_update_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.verification.toast_update_error'),
+        'error',
+      ),
   });
 
   const revokeKycMutation = useMutation({
@@ -100,8 +105,11 @@ export default function UserVerificationTab({
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       onToast(t('admin.verification.toast_kyc_revoked'), 'success');
     },
-    onError: () =>
-      onToast(t('admin.verification.toast_kyc_revoke_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.verification.toast_kyc_revoke_error'),
+        'error',
+      ),
   });
 
   const syncKycMutation = useMutation({
@@ -120,8 +128,11 @@ export default function UserVerificationTab({
         );
       }
     },
-    onError: () =>
-      onToast(t('admin.verification.toast_kyc_sync_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.verification.toast_kyc_sync_error'),
+        'error',
+      ),
   });
 
   const users = usersData?.data?.data || [];

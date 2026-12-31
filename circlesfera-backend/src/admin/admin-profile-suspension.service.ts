@@ -1,14 +1,14 @@
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, type SuspensionCause } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const profileNotFound = () =>
+  AppException.NotFound(ErrorCode.PROFILE_NOT_FOUND, 'Profile not found');
 
 // The direct staff suspension of one Profile, for a serious cause. The other
 // Profiles of the same person are not touched.
@@ -29,9 +29,12 @@ export class AdminProfileSuspensionService {
       where: { id: profileId },
       select: { id: true, userId: true, isAccountBanned: true },
     });
-    if (!profile) throw new NotFoundException('Profile not found');
+    if (!profile) throw profileNotFound();
     if (profile.isAccountBanned) {
-      throw new ConflictException('This profile is banned');
+      throw AppException.Conflict(
+        ErrorCode.PROFILE_ALREADY_BANNED,
+        'This profile is banned',
+      );
     }
 
     const until = new Date(Date.now() + input.days * DAY_MS);
@@ -75,9 +78,12 @@ export class AdminProfileSuspensionService {
       where: { id: profileId },
       select: { id: true, suspendedUntil: true },
     });
-    if (!profile) throw new NotFoundException('Profile not found');
+    if (!profile) throw profileNotFound();
     if (!profile.suspendedUntil || profile.suspendedUntil <= new Date()) {
-      throw new ConflictException('This profile is not suspended');
+      throw AppException.Conflict(
+        ErrorCode.PROFILE_NOT_SUSPENDED,
+        'This profile is not suspended',
+      );
     }
 
     await this.prisma.$transaction([

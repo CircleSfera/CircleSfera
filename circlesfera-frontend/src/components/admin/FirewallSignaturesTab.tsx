@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { adminApi, type FirewallSignature } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -92,7 +93,11 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
       clearSelection();
       queryClient.invalidateQueries({ queryKey: ['admin', 'firewall'] });
     },
-    onError: () => onToast(t('admin.firewall.toast_add_error'), 'error'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.firewall.toast_add_error'),
+        'error',
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -106,7 +111,10 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
     },
     onError: (err) => {
       if (isStepUpCancelled(err)) return;
-      onToast(t('admin.firewall.toast_delete_error'), 'error');
+      onToast(
+        apiErrorMessage(err, t, 'admin.firewall.toast_delete_error'),
+        'error',
+      );
     },
   });
 

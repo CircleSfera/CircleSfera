@@ -1,14 +1,11 @@
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   AdminAction,
   type RiskCaseDecision,
   type RiskCaseStatus,
 } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
 import { ActionLimitsService } from '../trust/action-limits.service.js';
@@ -110,9 +107,17 @@ export class AdminRiskCasesService {
       where: { id: caseId },
       include: { profile: { select: { id: true, userId: true } } },
     });
-    if (!riskCase) throw new NotFoundException('Risk case not found');
+    if (!riskCase) {
+      throw AppException.NotFound(
+        ErrorCode.RISK_CASE_NOT_FOUND,
+        'Risk case not found',
+      );
+    }
     if (riskCase.status !== 'OPEN') {
-      throw new ConflictException('Risk case is already resolved');
+      throw AppException.Conflict(
+        ErrorCode.RISK_CASE_ALREADY_RESOLVED,
+        'Risk case is already resolved',
+      );
     }
     const { id: profileId, userId } = riskCase.profile;
     const now = new Date();
@@ -135,7 +140,10 @@ export class AdminRiskCasesService {
       },
     });
     if (claim.count === 0) {
-      throw new ConflictException('Risk case is already resolved');
+      throw AppException.Conflict(
+        ErrorCode.RISK_CASE_ALREADY_RESOLVED,
+        'Risk case is already resolved',
+      );
     }
 
     switch (decision) {

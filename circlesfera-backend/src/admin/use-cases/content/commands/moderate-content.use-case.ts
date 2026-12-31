@@ -1,10 +1,7 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { $Enums, AdminAction } from '@prisma/client';
+import { AppException } from '../../../../common/errors/app.exception.js';
 import { setModerationStatus } from '../../../../common/policies/moderation-decision.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { removalNotice } from '../../../../notifications/removal-notice.js';
@@ -31,10 +28,16 @@ export class ModerateContentUseCase {
     note?: string,
   ) {
     if (!['POST', 'STORY', 'COMMENT'].includes(targetType)) {
-      throw new BadRequestException(`Invalid targetType: ${targetType}`);
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        `Invalid targetType: ${targetType}`,
+      );
     }
     if (!['VISIBLE', 'HIDDEN', 'REMOVED'].includes(status)) {
-      throw new BadRequestException(`Invalid status: ${status}`);
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        `Invalid status: ${status}`,
+      );
     }
 
     // Removing keeps the row: it is hidden from everyone, its author
