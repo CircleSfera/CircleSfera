@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Delete,
-  forwardRef,
   Get,
   Inject,
   Param,
@@ -43,8 +42,7 @@ import { ProfilesService } from './profiles.service.js';
 export class ProfilesController {
   constructor(
     @Inject(ProfilesService) private readonly profilesService: ProfilesService,
-    @Inject(forwardRef(() => AuthService))
-    private readonly authService: AuthService,
+    @Inject(AuthService) private readonly authService: AuthService,
   ) {}
 
   // Search for profiles by username or full name. Hidden from either side of a block.
