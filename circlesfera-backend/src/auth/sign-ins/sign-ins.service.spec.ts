@@ -15,6 +15,7 @@ describe('SignInsService', () => {
     // The sign-in of the session is locked, and its live tokens counted.
     $queryRaw: vi.fn(),
     refreshToken: { count: vi.fn() },
+    secondStepReset: { count: vi.fn() },
   };
   // Who holds an email, asked in any case (emailEquals): a sign-in, an
   // account, or nobody.
@@ -67,6 +68,7 @@ describe('SignInsService', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     tx.refreshToken.count.mockResolvedValue(1);
+    tx.secondStepReset.count.mockResolvedValue(0);
     counters.clear();
     sessionSignIn = {
       id: 's-shared',
@@ -92,6 +94,30 @@ describe('SignInsService', () => {
     });
     tx.signIn.create.mockResolvedValue({ id: 's-new' });
   });
+
+  it.each([
+    ['its own', () => service.giveOwn(session, own, proof)],
+    [
+      'another',
+      () =>
+        service.share(session, { profileId: 'p-2', signInId: 's-b' }, proof),
+    ],
+  ])(
+    'moves no Profile to %s sign-in while support has a request open to remove the passkeys of the one it leaves',
+    async (_, move) => {
+      tx.secondStepReset.count.mockResolvedValue(1);
+      sessionSignIn.id = 's-b';
+
+      expect(await codeOf(move())).toBe('409 PASSKEYS_IN_QUESTION');
+      expect(tx.secondStepReset.count.mock.calls[0][0].where).toMatchObject({
+        signInId: 's-shared',
+        removesPasskeys: true,
+      });
+      expect(tx.profile.update).not.toHaveBeenCalled();
+      expect(tx.signIn.create).not.toHaveBeenCalled();
+      expect(tx.signIn.deleteMany).not.toHaveBeenCalled();
+    },
+  );
 
   describe('list', () => {
     it('says, for each Profile of the person, how it signs in', async () => {

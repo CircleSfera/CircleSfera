@@ -15,6 +15,7 @@ import {
 import {
   AdminAction,
   NotificationType,
+  type Prisma,
   type SecondStepResetState,
 } from '@prisma/client';
 import {
@@ -31,6 +32,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
 import {
+  notDone,
   resetEmailJob,
   writeOutcomeEmail,
 } from './second-step-reset-emails.js';
@@ -164,6 +166,7 @@ export class SecondStepResetService {
       },
     });
     // The last of each that was to remove the passkeys, newer ones or not.
+    const now = new Date();
     const removals = await this.prisma.secondStepReset.findMany({
       where: { signIn: { userId }, removesPasskeys: true },
       orderBy: { createdAt: 'desc' },
@@ -171,9 +174,10 @@ export class SecondStepResetService {
       select: { signInId: true, ...OBJECTION_SELECT },
     });
     const objected = new Set(
-      removals.filter(isObjected).map((reset) => reset.signInId),
+      removals
+        .filter((reset) => isObjected(reset, now))
+        .map((reset) => reset.signInId),
     );
-    const now = new Date();
     return signIns.map(
       ({ user, profiles, _count, secondStepResets: [last], ...signIn }) => ({
         ...signIn,
@@ -230,7 +234,9 @@ export class SecondStepResetService {
         select: RESET_SIGN_IN_SELECT,
       });
       if (!signIn) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
-      const refused = await whyNoReset(tx, signIn, now);
+      const refused = await whyNoReset(tx, signIn, now, {
+        evenIfLeaving: removesPasskeys,
+      });
       if (refused) throw this.refusal(refused);
       // Without it there is nothing to compare what the person says with.
       if (!signIn.user.dateOfBirth) {
@@ -259,7 +265,7 @@ export class SecondStepResetService {
             select: OBJECTION_SELECT,
           })
         : null;
-      const afterObjection = isObjected(last);
+      const afterObjection = isObjected(last, now);
       if (afterObjection && last?.startedById === adminId) {
         throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_OTHER_STAFF);
       }
@@ -291,6 +297,10 @@ export class SecondStepResetService {
         },
         select: { id: true },
       });
+      // None is added with a proof given before this.
+      if (removesPasskeys) {
+        await tx.passkeyChallenge.deleteMany({ where: { signInId } });
+      }
       await tx.adminAuditLog.create(
         audit(AdminAction.SECOND_STEP_RESET_STARTED, {
           ...(removesPasskeys && { removesPasskeys }),
@@ -366,8 +376,10 @@ export class SecondStepResetService {
     const noPassword = whyNoPassword(signIn, new Date());
     if (noPassword) throw this.refusalToPerson(noPassword);
 
-    // Counted with the tries at changing it: both guess the same password.
-    await this.passwordTries.take(signIn.id, ErrorCode.PASSWORD_TRIES_SPENT);
+    // Counted on their own, for whoever has the link: a session of the sign-in
+    // that keeps giving wrong passwords takes no try from them.
+    const tries = `second-step-reset:${reset.id}`;
+    await this.passwordTries.take(tries, ErrorCode.PASSWORD_TRIES_SPENT);
     if (!(await passwordMatches(signIn.password, password))) {
       // Not 401: there is no session here to renew.
       throw AppException.BadRequest(ErrorCode.CURRENT_PASSWORD_INCORRECT);
@@ -414,7 +426,7 @@ export class SecondStepResetService {
     });
     // Stopped while the email was being sent.
     if (count === 0) throw this.linkInvalid();
-    await this.passwordTries.clear(signIn.id);
+    await this.passwordTries.clear(tries);
     await this.tellProfiles(
       signIn.profiles.map((profile) => profile.id),
       reset.id,
@@ -443,6 +455,7 @@ export class SecondStepResetService {
       if (!signIn) return null;
       const refused = await whyNoReset(tx, signIn, now, {
         evenIfOff: removesPasskeys,
+        evenIfLeaving: removesPasskeys,
       });
       const { count } = await tx.secondStepReset.updateMany({
         where: { id, state: 'UNCONFIRMED', confirmBy: { gt: now } },
@@ -455,7 +468,7 @@ export class SecondStepResetService {
       await writeOutcomeEmail(
         tx,
         { outbox: this.outbox, emailService: this.emailService },
-        'notDone',
+        notDone(removesPasskeys),
         id,
         signIn,
       );
@@ -522,6 +535,33 @@ export class SecondStepResetService {
       );
     });
     this.outbox.triggerImmediatePublish();
+  }
+
+  /**
+   * Stops one that removes the passkeys as the second step is turned on again:
+   * while it is open that takes the password, so its person is back in, and
+   * what they set up is not to be taken off. They are told that the passkeys
+   * are still there.
+   */
+  async stopAsTurnedOn(
+    tx: Prisma.TransactionClient,
+    signInId: string,
+  ): Promise<void> {
+    const open = await tx.secondStepReset.findFirst({
+      where: { signInId, ...openResetWhere(new Date()) },
+      select: { id: true },
+    });
+    if (!open || !(await stopReset(tx, { id: open.id }, 'SECOND_STEP'))) return;
+    await writeOutcomeEmail(
+      tx,
+      { outbox: this.outbox, emailService: this.emailService },
+      'notDonePasskeys',
+      open.id,
+      await tx.signIn.findUniqueOrThrow({
+        where: { id: signInId },
+        select: RESET_SIGN_IN_SELECT,
+      }),
+    );
   }
 
   /** Staff stop it, whoever of them started it. */

@@ -18,8 +18,8 @@ export const PASSWORD_CHANGE_WINDOW_SECONDS = 15 * 60;
 
 /**
  * How many times one sign-in may give its current password to change it, or to
- * confirm that its second step is taken off, whatever the address the tries
- * come from. Each try takes its place on an atomic Redis
+ * prove who is at a session, whatever the address the tries come from. The
+ * link that confirms that its second step is taken off has tries of its own. Each try takes its place on an atomic Redis
  * counter before its current password is checked, so tries sent together
  * cannot all be checked: past the allowance none is. Without Redis no try
  * is taken: the current password is never checked without a limit.

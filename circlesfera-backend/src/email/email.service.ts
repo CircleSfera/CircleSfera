@@ -59,7 +59,7 @@ export interface SendMailOptions {
 
 // How a reset of the second step ended, as its person is told.
 export type SecondStepResetOutcome =
-  'done' | 'notDone' | 'donePasskeys' | 'objected';
+  'done' | 'notDone' | 'donePasskeys' | 'notDonePasskeys' | 'objected';
 
 // Where an email handed to the queue is: still to leave, given up for good, or
 // gone. The queue forgets the ended ones in time, and then knows of none.

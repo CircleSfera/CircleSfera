@@ -157,7 +157,10 @@ export class TwoFactorService {
           twoFactorSecret: this.cryptoService.encrypt(secret),
         }),
       }),
-      (tx, id) => replaceRecoveryCodes(tx, this.cryptoService, id),
+      async (tx, id) => {
+        await this.resets.stopAsTurnedOn(tx, id);
+        return replaceRecoveryCodes(tx, this.cryptoService, id);
+      },
       { onlyWhileOff: true, session },
     );
     if (signIn) {

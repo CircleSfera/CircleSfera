@@ -4,6 +4,7 @@ import {
   SECOND_STEP_RESET_AFTER_PASSWORD_DAYS,
   SECOND_STEP_RESET_DATE_TRIES,
   SECOND_STEP_RESET_DATE_TRIES_HOURS,
+  SECOND_STEP_RESET_OBJECTION_DAYS,
 } from '@circlesfera/shared';
 import type {
   Prisma,
@@ -11,6 +12,7 @@ import type {
   SecondStepResetEnd,
   SecondStepResetState,
 } from '@prisma/client';
+import { AppException } from '../../common/errors/app.exception.js';
 import { emailIn } from '../../common/utils/like-filter.util.js';
 import {
   isProfileUsable,
@@ -93,22 +95,42 @@ export const OBJECTION_SELECT = {
   endedBy: true,
   afterObjection: true,
   startedById: true,
+  createdAt: true,
 } satisfies Prisma.SecondStepResetSelect;
 
 /**
  * Whether removing the passkeys of a sign-in was objected to and is still not
  * settled, by the last reset that was to remove them: somebody in a session
- * stopped it, or came in with the password and the second step.
+ * stopped it, not long ago.
  */
 export function isObjected(
-  last: Pick<SecondStepReset, 'state' | 'endedBy' | 'afterObjection'> | null,
+  last: Pick<
+    SecondStepReset,
+    'state' | 'endedBy' | 'afterObjection' | 'createdAt'
+  > | null,
+  now: Date,
 ): boolean {
   if (!last || last.state === 'DONE') return false;
-  return (
-    last.afterObjection ||
-    last.endedBy === 'SETTINGS' ||
-    last.endedBy === 'SECOND_STEP'
-  );
+  const counts =
+    now.getTime() - last.createdAt.getTime() <
+    SECOND_STEP_RESET_OBJECTION_DAYS * DAY_MS;
+  return counts && (last.afterObjection || last.endedBy === 'SETTINGS');
+}
+
+/**
+ * Refuses while a reset that removes the passkeys of a sign-in is open: until
+ * it ends they prove nothing, and no Profile leaves that sign-in. Otherwise
+ * whoever holds one its person does not recognise could take the Profiles
+ * elsewhere, or set things up anew, before it is removed.
+ */
+export async function assertPasskeysNotInQuestion(
+  db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
+  signInId: string,
+): Promise<void> {
+  const open = await db.secondStepReset.count({
+    where: { signInId, removesPasskeys: true, ...openResetWhere(new Date()) },
+  });
+  if (open > 0) throw AppException.Conflict(ErrorCode.PASSKEYS_IN_QUESTION);
 }
 
 /** What says whether the second step of a sign-in may be taken off. */
@@ -174,24 +196,34 @@ export function whyNoPassword(
  * Why the second step of a sign-in cannot be taken off for its person, or
  * null. Looked at when it is started, when it is confirmed and when its time
  * comes. An account its own person put aside comes back when they sign in, so
- * it may. With `evenIfOff` a second step that is off already is no reason: the
- * passkeys are still to be removed.
+ * it may. For one that removes the passkeys, two things that whoever is in a
+ * session can do are no reason, or they would stop it with them: with
+ * `evenIfOff`, a second step that is off already; with `evenIfLeaving`, an
+ * account its person asked to delete, which can still come back.
  */
 export async function whyNoReset(
   db: Pick<Prisma.TransactionClient, 'adminIdentity'>,
   signIn: ResetSignIn,
   now: Date,
-  { evenIfOff = false }: { evenIfOff?: boolean } = {},
+  {
+    evenIfOff = false,
+    evenIfLeaving = false,
+  }: { evenIfOff?: boolean; evenIfLeaving?: boolean } = {},
 ): Promise<NoReset | null> {
   const { user, profiles } = signIn;
   if (!signIn.isTwoFactorEnabled && !evenIfOff) {
     return { code: ErrorCode.SECOND_STEP_RESET_NOT_ON };
   }
+  const canComeBack =
+    evenIfLeaving &&
+    user.scheduledDeletionAt !== null &&
+    user.scheduledDeletionAt > now;
   if (
     user.isRootBanned ||
-    user.deletedAt ||
-    user.scheduledDeletionAt ||
-    (!user.isActive && !user.deactivatedAt) ||
+    (!canComeBack &&
+      (user.deletedAt ||
+        user.scheduledDeletionAt ||
+        (!user.isActive && !user.deactivatedAt))) ||
     !profiles.some((profile) => isProfileUsable(profile, now))
   ) {
     return { code: ErrorCode.SECOND_STEP_RESET_ACCOUNT };

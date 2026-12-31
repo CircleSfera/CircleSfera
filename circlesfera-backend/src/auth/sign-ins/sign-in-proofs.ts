@@ -13,6 +13,7 @@ import {
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
+import { assertPasskeysNotInQuestion } from '../two-factor/second-step-reset-rules.js';
 
 /** The proof that goes with creating or removing a way to sign in. */
 export interface SignInProof {
@@ -63,6 +64,9 @@ export class SignInProofs {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
 
+    if (!proof.currentPassword) {
+      await assertPasskeysNotInQuestion(this.prisma, signIn.id);
+    }
     const proven = proof.currentPassword
       ? await this.isPassword(signIn, proof.currentPassword)
       : await this.passkeys.provesSignIn(

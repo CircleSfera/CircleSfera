@@ -35,7 +35,7 @@ function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
   const stop = useMutation({
     mutationFn: () => authApi.stopTwoStepReset(),
     onSuccess: () => {
-      toast.success(t('settings.security.2fa.reset.stopped'));
+      toast.success(t(`settings.security.2fa.reset.stopped${how}`));
     },
     onError: (error) => {
       toast.error(

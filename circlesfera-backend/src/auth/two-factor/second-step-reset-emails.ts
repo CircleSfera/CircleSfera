@@ -22,6 +22,11 @@ export function resetEmailJob(
   return `${SECOND_STEP_RESET_JOB_PREFIX}${reset.id}-${reset.confirmedAt?.getTime() ?? 'asked'}`;
 }
 
+/** How its person is told that a reset was not done. */
+export function notDone(removesPasskeys: boolean): SecondStepResetOutcome {
+  return removesPasskeys ? 'notDonePasskeys' : 'notDone';
+}
+
 /**
  * Tells the person how a reset ended, that it was done or that it could not
  * be: written in the transaction that ends it, so that it is never lost.

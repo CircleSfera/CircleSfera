@@ -4,6 +4,7 @@ import {
   getQueuePolicy,
   QUEUE_NAMES,
 } from '../../common/constants/queue-policy.constants.js';
+import type { SecondStepResetOutcome } from '../../email/email.service.js';
 import {
   OPEN_RESETS_PER_RUN,
   SecondStepResetDueService,
@@ -86,7 +87,7 @@ describe('SecondStepResetDueService', () => {
     prisma.secondStepReset.findMany.mockImplementation(async ({ where }) =>
       where.toldAt === null ? unfinished : open,
     );
-  const outcomeWritten = (step: 'done' | 'notDone' | 'donePasskeys') => {
+  const outcomeWritten = (step: SecondStepResetOutcome) => {
     expect(email.secondStepResetOutcomeMail.mock.calls).toEqual([
       ['own@example.com', 'es', step],
     ]);
@@ -302,16 +303,55 @@ describe('SecondStepResetDueService', () => {
     expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
   });
 
+  const ASKED = new Date('2027-02-01T10:00:00.000Z');
+  const LATER = new Date('2027-12-01T10:00:00.000Z');
+  const leaving = (scheduledDeletionAt: Date) =>
+    signIn({
+      isTwoFactorEnabled: false,
+      user: {
+        ...signIn().user,
+        isActive: false,
+        deletedAt: ASKED,
+        scheduledDeletionAt,
+      },
+    });
+
+  it('removes the passkeys of an account that is to be deleted and can still come back, and takes only the second step off no such account', async () => {
+    tx.signIn.findUnique.mockResolvedValue(leaving(LATER));
+    reads([{ ...DUE, removesPasskeys: true, createdAt: ASKED }]);
+    await service.run(NOW);
+    expect(tx.passkey.deleteMany).toHaveBeenCalledTimes(1);
+    outcomeWritten('donePasskeys');
+
+    vi.clearAllMocks();
+    reads([DUE]);
+    await service.run(NOW);
+    endedNotAllowed();
+  });
+
+  it('tells its person that the passkeys are still there when it is not done, with the second step off as well', async () => {
+    // Its time to come back is over.
+    tx.signIn.findUnique.mockResolvedValue(leaving(NOW));
+    reads([{ ...DUE, removesPasskeys: true, createdAt: ASKED }]);
+
+    await service.run(NOW);
+
+    endedNotAllowed();
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
+    outcomeWritten('notDonePasskeys');
+  });
+
   it.each([true, false])(
     'removes the passkeys when it was asked for, with the second step on (%s) or not',
     async (isTwoFactorEnabled) => {
-      reads([{ ...DUE, removesPasskeys: true }]);
+      reads([{ ...DUE, removesPasskeys: true, createdAt: ASKED }]);
       tx.signIn.findUnique.mockResolvedValue(signIn({ isTwoFactorEnabled }));
 
       await service.run(NOW);
 
       expect(tx.passkey.deleteMany.mock.calls).toEqual([
-        [{ where: { signInId: 'sign-in-1' } }],
+        // One added after it was asked for is its person's.
+        [{ where: { signInId: 'sign-in-1', createdAt: { lte: ASKED } } }],
       ]);
       // Before the sessions are closed: none is opened with one after that.
       expect(tx.passkey.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(

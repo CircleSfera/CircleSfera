@@ -84,6 +84,11 @@ describe('EmailTemplates', () => {
         winter,
       ),
       donePasskeys: EmailTemplates.secondStepReset(ctx, 'donePasskeys', url),
+      notDonePasskeys: EmailTemplates.secondStepReset(
+        ctx,
+        'notDonePasskeys',
+        url,
+      ),
       objected: EmailTemplates.secondStepReset(ctx, 'objected', url),
     }));
     for (const mail of [enMails, esMails].flatMap((of) => Object.values(of))) {
@@ -100,8 +105,10 @@ describe('EmailTemplates', () => {
     expect(enMails.waitingPasskeys.html).toContain('does not stop it');
     expect(esMails.waitingPasskeys.html).toContain('no lo detiene');
     expect(esMails.waitingPasskeys.subject).toContain('5 de enero');
-    expect(enMails.donePasskeys.html).toContain('removed every passkey');
-    expect(esMails.donePasskeys.html).toContain('quitado todas las passkeys');
+    expect(enMails.donePasskeys.html).toContain('removed the passkeys');
+    expect(esMails.donePasskeys.html).toContain('quitado las passkeys');
+    expect(enMails.notDonePasskeys.html).toContain('We changed nothing');
+    expect(esMails.notDonePasskeys.html).toContain('No hemos cambiado nada');
     expect(enMails.objected.html).toContain('another member of the team');
     expect(esMails.objected.html).toContain('otra persona del equipo');
 

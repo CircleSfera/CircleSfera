@@ -26,6 +26,10 @@ export const SECOND_STEP_RESET_DATE_TRIES_HOURS = 24;
 // the password says no more than the mailbox does.
 export const SECOND_STEP_RESET_AFTER_PASSWORD_DAYS = 7;
 
+// How long an objection to removing the passkeys counts: until then only
+// another member of staff may ask for it again.
+export const SECOND_STEP_RESET_OBJECTION_DAYS = 90;
+
 // How long the person has to confirm it from their email.
 export const SECOND_STEP_RESET_CONFIRM_HOURS = 24;
 

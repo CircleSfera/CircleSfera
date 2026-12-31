@@ -42,6 +42,7 @@ describe('SecondStepResetService', () => {
     },
     adminIdentity: { count: vi.fn() },
     adminAuditLog: { create: vi.fn(), findMany: vi.fn() },
+    passkeyChallenge: { deleteMany: vi.fn() },
     secondStepReset: {
       count: vi.fn(),
       findFirst: vi.fn(),
@@ -193,6 +194,7 @@ describe('SecondStepResetService', () => {
         endedBy: 'SETTINGS',
         afterObjection: false,
         startedById: 'admin-1',
+        createdAt: NOW,
         ...over,
       });
     const kept = () => tx.secondStepReset.create.mock.calls[0][0].data;
@@ -216,11 +218,37 @@ describe('SecondStepResetService', () => {
           orderBy: { createdAt: 'desc' },
         }),
       );
+      // What was begun to add one ends with it.
+      expect(tx.passkeyChallenge.deleteMany.mock.calls).toEqual([
+        [{ where: { signInId: 'sign-in-1' } }],
+      ]);
+    });
+
+    it('is started for an account that is to be deleted and can still come back, only to remove its passkeys', async () => {
+      const user = {
+        isActive: false,
+        deletedAt: NOW,
+        scheduledDeletionAt: DAY_LATER,
+      };
+      tx.signIn.findFirst.mockResolvedValue(signIn({ user }));
+      await start({ removesPasskeys: true });
+      expect(kept()).toMatchObject({ removesPasskeys: true });
+
+      tx.secondStepReset.create.mockClear();
+      await expect(start()).rejects.toMatchObject({
+        errorCode: 'SECOND_STEP_RESET_ACCOUNT',
+      });
+      tx.signIn.findFirst.mockResolvedValue(
+        signIn({ user: { ...user, scheduledDeletionAt: NOW } }),
+      );
+      await expect(start({ removesPasskeys: true })).rejects.toMatchObject({
+        errorCode: 'SECOND_STEP_RESET_ACCOUNT',
+      });
+      expect(tx.secondStepReset.create).not.toHaveBeenCalled();
     });
 
     it.each([
       ['it was stopped in a session', {}],
-      ['somebody came in with the second step', { endedBy: 'SECOND_STEP' }],
       [
         'it was asked for after an objection, and nobody confirmed it',
         { state: 'EXPIRED', endedBy: null, afterObjection: true },
@@ -249,6 +277,8 @@ describe('SecondStepResetService', () => {
       ['it was done', { state: 'DONE', endedBy: null, afterObjection: true }],
       ['its person stopped it from the email', { endedBy: 'LINK' }],
       ['nobody confirmed it', { state: 'EXPIRED', endedBy: null }],
+      ['its person came in with the second step', { endedBy: 'SECOND_STEP' }],
+      ['it was long ago', { createdAt: new Date('2026-12-01T10:00:00.000Z') }],
     ])('is no objection that %s', async (_, last) => {
       removal(last);
       await start({ removesPasskeys: true });
@@ -714,6 +744,15 @@ describe('SecondStepResetService', () => {
       });
     });
 
+    it('has tries of its own, whatever wrong passwords a session gives', async () => {
+      const ofSession = new PasswordChangeLimit(redis as never);
+      for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
+        await ofSession.take('sign-in-1');
+      }
+
+      await expect(confirm()).resolves.toMatchObject({ state: 'WAITING' });
+    });
+
     it('goes on when a Profile cannot be told in the app', async () => {
       notifications.create
         .mockRejectedValueOnce(new TypeError('x'))
@@ -837,6 +876,40 @@ describe('SecondStepResetService', () => {
       ]);
       expect(outbox.triggerImmediatePublish).toHaveBeenCalledTimes(1);
       expect(email.sendSecondStepResetEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('as the second step is turned on again', () => {
+    const turnedOn = () => service.stopAsTurnedOn(tx as never, 'sign-in-1');
+
+    it('stops, and its person is told that the passkeys are still there', async () => {
+      tx.secondStepReset.findFirst.mockResolvedValue({ id: 'reset-1' });
+
+      await turnedOn();
+
+      expect(tx.secondStepReset.updateMany).toHaveBeenCalledWith({
+        where: { id: 'reset-1', ...OPEN },
+        data: expect.objectContaining({
+          state: 'STOPPED',
+          endedBy: 'SECOND_STEP',
+        }),
+      });
+      expect(email.secondStepResetOutcomeMail).toHaveBeenCalledWith(
+        'own@example.com',
+        'en',
+        'notDonePasskeys',
+      );
+      expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells nothing when there is none, or something else ended it', async () => {
+      await turnedOn();
+      expect(tx.secondStepReset.updateMany).not.toHaveBeenCalled();
+
+      tx.secondStepReset.findFirst.mockResolvedValue({ id: 'reset-1' });
+      tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+      await turnedOn();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
     });
   });
 
@@ -1031,7 +1104,11 @@ describe('SecondStepResetService', () => {
         of('five', [{ ...row, state: 'WAITING' }]),
       ]);
 
-      const ended = { endedBy: 'SETTINGS', afterObjection: false };
+      const ended = {
+        endedBy: 'SETTINGS',
+        afterObjection: false,
+        createdAt: NOW,
+      };
       prisma.secondStepReset.findMany.mockResolvedValue([
         { signInId: 'one', state: 'STOPPED', ...ended },
         { signInId: 'two', state: 'DONE', ...ended },

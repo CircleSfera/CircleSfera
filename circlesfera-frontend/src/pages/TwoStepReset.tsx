@@ -152,7 +152,11 @@ function ResetOfLink({ token }: { token: string }) {
           tone="text-green-400"
           title={t('auth.two_step_reset.stopped_title')}
         >
-          {t('auth.two_step_reset.stopped_text')}
+          {t(
+            open?.removesPasskeys
+              ? 'auth.two_step_reset.stopped_text_passkeys'
+              : 'auth.two_step_reset.stopped_text',
+          )}
         </Said>
       );
     }

@@ -76,7 +76,7 @@ describe('TwoFactorService', () => {
   };
   let inTransaction = false;
 
-  const mockResets = { ofSignIn: vi.fn() };
+  const mockResets = { ofSignIn: vi.fn(), stopAsTurnedOn: vi.fn() };
 
   const mockEmailService = {
     sendRecoveryCodeUsedEmail: vi.fn(),
@@ -529,6 +529,10 @@ describe('TwoFactorService', () => {
               normalizeRecoveryCode(code),
             ),
           })),
+        );
+        // Turned on, what was to be taken off with it is not any more.
+        expect(mockResets.stopAsTurnedOn.mock.calls).toEqual(
+          isOn ? [] : [[mockPrismaService, 'sign-in-1']],
         );
       },
     );

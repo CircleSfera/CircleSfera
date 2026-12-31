@@ -197,6 +197,18 @@ describe('TwoStepReset', () => {
     },
   );
 
+  it('says that nothing changed once one that removes the passkeys is stopped', async () => {
+    vi.mocked(authApi.openTwoStepResetLink).mockResolvedValue({
+      data: { state: 'WAITING', until, removesPasskeys: true },
+    } as never);
+    open();
+    await screen.findByRole('button', { name: TEXT.stop });
+    press(TEXT.stop);
+
+    await title(TEXT.stopped_title);
+    expect(screen.getByText(TEXT.stopped_text_passkeys)).toBeVisible();
+  });
+
   it('says the link no longer works when it does not, or ended while the page was open', async () => {
     vi.mocked(authApi.openTwoStepResetLink).mockRejectedValue(INVALID);
     const { unmount } = open();

@@ -213,6 +213,9 @@ export enum ErrorCode {
   // To whoever is in a session: they objected already, and support went on
   // after looking at it. The settings do not stop it.
   SECOND_STEP_RESET_DECIDED = 'SECOND_STEP_RESET_DECIDED',
+  // Support has a request open to remove the passkeys of the sign-in: until it
+  // ends they prove nothing, and no Profile leaves that sign-in.
+  PASSKEYS_IN_QUESTION = 'PASSKEYS_IN_QUESTION',
   // To staff, why it cannot be started: the second step is off, one is open
   // already, the person has staff access, the account is not in use, it has no
   // date of birth to compare, or its password has to be reset first.

@@ -192,7 +192,11 @@ describe('TwoFactorSettings', () => {
           TEXT.if_not_you,
         );
         expect(screen.getByRole('heading', { name: title })).toBeVisible();
-        expect(stop()).toBeEnabled();
+        vi.mocked(authApi.stopTwoStepReset).mockResolvedValue({} as never);
+        fireEvent.click(stop() as HTMLElement);
+        await waitFor(() =>
+          expect(toast.success).toHaveBeenCalledWith(TEXT.stopped_passkeys),
+        );
       },
     );
 

@@ -2058,7 +2058,7 @@
       "start_confirm": "Send",
       "started_toast": "Link sent",
       "start_error": "The link could not be sent",
-      "stopped_toast": "Stopped: two-step verification stays on",
+      "stopped_toast": "Stopped: nothing has changed",
       "stop_error": "It could not be stopped",
       "started": "Asked by {{who}} on {{when}}",
       "state": {

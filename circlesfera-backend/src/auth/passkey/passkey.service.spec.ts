@@ -1626,7 +1626,8 @@ describe('PasskeyService', () => {
     ).toMatchObject([
       [
         {
-          where: { signInId: 'sign-in-1' },
+          // Not one that removes the passkeys.
+          where: { signInId: 'sign-in-1', removesPasskeys: false },
           data: { state: 'STOPPED', endedBy: 'SECOND_STEP' },
         },
       ],

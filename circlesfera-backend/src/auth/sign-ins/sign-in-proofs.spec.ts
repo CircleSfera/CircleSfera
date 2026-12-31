@@ -14,6 +14,7 @@ describe('SignInProofs', () => {
     signIn: { findFirst: vi.fn() },
     $queryRaw: vi.fn(),
     refreshToken: { count: vi.fn() },
+    secondStepReset: { count: vi.fn() },
   };
   const passkeys = { provesSignIn: vi.fn() };
   const session = { userId: 'u-1', signInId: 's-1', sessionId: 'open' };
@@ -31,6 +32,7 @@ describe('SignInProofs', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     prisma.refreshToken.count.mockResolvedValue(1);
+    prisma.secondStepReset.count.mockResolvedValue(0);
     // A light hash: what one check costs is not what these tests are about.
     password ??= await argon2.hash(PASSWORD, {
       memoryCost: 1024,
@@ -123,6 +125,21 @@ describe('SignInProofs', () => {
     expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
       'proven',
     );
+  });
+
+  it('takes no passkey while support has a request open to remove them, and still takes the password', async () => {
+    prisma.secondStepReset.count.mockResolvedValue(1);
+    passkeys.provesSignIn.mockResolvedValue(true);
+
+    expect(await outcome({ passkeyAssertion: { id: 'cred-1' } })).toBe(
+      '409 PASSKEYS_IN_QUESTION',
+    );
+    expect(passkeys.provesSignIn).not.toHaveBeenCalled();
+    expect(prisma.secondStepReset.count.mock.calls[0][0].where).toMatchObject({
+      signInId: 's-1',
+      removesPasskeys: true,
+    });
+    expect(await outcome({ currentPassword: PASSWORD })).toBe('proven');
   });
 
   it('gives the tries back with the right password', async () => {
