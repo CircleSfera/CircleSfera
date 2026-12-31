@@ -7,6 +7,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { ActionLimitsService } from '../../../trust/action-limits.service.js';
+import { conversationFor, SHOWN_MEMBERS } from '../../conversation-members.js';
 
 @Injectable()
 export class CreateGroupUseCase {
@@ -57,18 +58,7 @@ export class CreateGroupUseCase {
           ],
         },
         include: {
-          participants: {
-            include: {
-              profile: {
-                select: {
-                  id: true,
-                  username: true,
-                  avatar: true,
-                  fullName: true,
-                },
-              },
-            },
-          },
+          participants: SHOWN_MEMBERS,
         },
       });
 
@@ -76,7 +66,9 @@ export class CreateGroupUseCase {
         const mine = existing.participants.find(
           (p) => p.profileId === profileId,
         );
-        if (!mine?.deletedAt) return existing;
+        if (!mine?.deletedAt) {
+          return conversationFor(this.prisma, profileId, existing);
+        }
         // The caller had removed this chat: it comes back for them, as a
         // new message brings it back. Its row is held first, so the nightly
         // erasure of chats everybody left cannot take it at that moment; if
@@ -92,12 +84,12 @@ export class CreateGroupUseCase {
           return true;
         });
         if (back) {
-          return {
+          return conversationFor(this.prisma, profileId, {
             ...existing,
             participants: existing.participants.map((p) =>
               p.id === mine.id ? { ...p, deletedAt: null } : p,
             ),
-          };
+          });
         }
       }
 
@@ -116,7 +108,7 @@ export class CreateGroupUseCase {
         await this.actionLimits.consume(profileId, 'message_request');
       }
 
-      return this.prisma.conversation.create({
+      const started = await this.prisma.conversation.create({
         data: {
           isGroup: false,
           participants: {
@@ -130,20 +122,10 @@ export class CreateGroupUseCase {
           },
         },
         include: {
-          participants: {
-            include: {
-              profile: {
-                select: {
-                  id: true,
-                  username: true,
-                  avatar: true,
-                  fullName: true,
-                },
-              },
-            },
-          },
+          participants: SHOWN_MEMBERS,
         },
       });
+      return conversationFor(this.prisma, profileId, started);
     }
 
     const nonCreatorIds = uniqueParticipantIds.filter((id) => id !== profileId);
@@ -184,25 +166,14 @@ export class CreateGroupUseCase {
         },
       },
       include: {
-        participants: {
-          include: {
-            profile: {
-              select: {
-                id: true,
-                username: true,
-                avatar: true,
-                fullName: true,
-              },
-            },
-          },
-        },
+        participants: SHOWN_MEMBERS,
       },
     });
 
     const event: ChatConversationCreatedEvent['payload'] = { conversation };
     this.eventEmitter.emit('chat.conversation.created', event);
 
-    return conversation;
+    return conversationFor(this.prisma, profileId, conversation);
   }
 
   // Profiles that take no message requests are reached only by the Profiles

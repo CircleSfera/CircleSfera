@@ -12,6 +12,7 @@ describe('MakeGroupAdminUseCase', () => {
     participant: { findFirst: ReturnType<typeof vi.fn> };
     conversation: { findUnique: ReturnType<typeof vi.fn> };
     block: { findMany: ReturnType<typeof vi.fn> };
+    restriction: { findMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let mockEventEmitter: { emit: ReturnType<typeof vi.fn> };
@@ -32,6 +33,7 @@ describe('MakeGroupAdminUseCase', () => {
       },
       conversation: { findUnique: vi.fn().mockResolvedValue(updatedConv) },
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      restriction: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn(),
     };
     mockPrisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>

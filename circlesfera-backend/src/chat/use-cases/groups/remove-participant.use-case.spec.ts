@@ -16,6 +16,7 @@ describe('RemoveParticipantUseCase', () => {
       findUnique: ReturnType<typeof vi.fn>;
     };
     block: { findMany: ReturnType<typeof vi.fn> };
+    restriction: { findMany: ReturnType<typeof vi.fn> };
   };
   let mockEventEmitter: { emit: ReturnType<typeof vi.fn> };
   let mockSuccession: {
@@ -34,6 +35,7 @@ describe('RemoveParticipantUseCase', () => {
         findUnique: vi.fn(),
       },
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      restriction: { findMany: vi.fn().mockResolvedValue([]) },
     };
     mockEventEmitter = { emit: vi.fn() };
     mockSuccession = {

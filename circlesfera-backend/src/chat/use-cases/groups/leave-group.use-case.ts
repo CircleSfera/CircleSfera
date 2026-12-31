@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { SHOWN_MEMBERS } from '../../conversation-members.js';
 import { GroupAdminSuccessionService } from '../../services/group-admin-succession.service.js';
 
 @Injectable()
@@ -28,12 +29,22 @@ export class LeaveGroupUseCase {
   ) {
     const participant = await this.prisma.participant.findFirst({
       where: { conversationId, profileId },
+      include: { conversation: { select: { isGroup: true } } },
     });
 
     if (!participant) {
       throw AppException.Forbidden(
         ErrorCode.FORBIDDEN_ACCESS,
         'You are not a participant in this conversation',
+      );
+    }
+
+    // A chat of two is removed from the person's own inbox, never left: the
+    // other would be told.
+    if (!participant.conversation.isGroup) {
+      throw AppException.BadRequest(
+        ErrorCode.BAD_REQUEST,
+        'Only a group can be left',
       );
     }
 
@@ -65,18 +76,7 @@ export class LeaveGroupUseCase {
     const updated = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: {
-        participants: {
-          include: {
-            profile: {
-              select: {
-                id: true,
-                username: true,
-                avatar: true,
-                fullName: true,
-              },
-            },
-          },
-        },
+        participants: SHOWN_MEMBERS,
       },
     });
 

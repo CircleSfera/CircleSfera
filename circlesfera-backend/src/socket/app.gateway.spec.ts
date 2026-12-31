@@ -1350,7 +1350,7 @@ describe('AppGateway payload bounds and authorization', () => {
           participants: [
             { profileId: 'p-stays', deletedAt: null },
             { profileId: 'p-declined', deletedAt: new Date() },
-            null,
+            {},
           ],
         },
       });
