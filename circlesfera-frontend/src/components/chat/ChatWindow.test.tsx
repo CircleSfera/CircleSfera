@@ -657,6 +657,19 @@ describe('ChatWindow', () => {
 
       expect(socketState.stopTyping).toHaveBeenCalledWith('c1', 'p2');
     });
+
+    it('says that I stopped after a single key, once', async () => {
+      const i18n = await renderLoadedChat();
+      await screen.findByText('Ana Ruiz');
+      vi.useFakeTimers();
+
+      typeMessage(i18n, 'h');
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+
+      expect(socketState.stopTyping).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('sending a text message', () => {
@@ -797,8 +810,8 @@ describe('ChatWindow', () => {
       expect(screen.getAllByTestId(/^message-/)).toHaveLength(2);
     });
 
-    it('keeps the old text when the edit is refused', async () => {
-      vi.mocked(chatApi.editMessage).mockRejectedValue(new Error('down'));
+    it('keeps the old text when the edit is refused, and goes on changing that message', async () => {
+      vi.mocked(chatApi.editMessage).mockRejectedValueOnce(new Error('down'));
       const i18n = await renderLoadedChat();
 
       fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
@@ -808,7 +821,21 @@ describe('ChatWindow', () => {
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(i18n.t('chat.send_error')),
       );
-      expect(screen.getByText('qué tal')).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('message-m2')).getByText('qué tal'),
+      ).toBeInTheDocument();
+
+      // Sent again as it is, it is still that change and not a new message.
+      expect(
+        screen.getByText(i18n.t('chat.editing_message')),
+      ).toBeInTheDocument();
+      vi.mocked(chatApi.editMessage).mockResolvedValueOnce({
+        data: message('m2', 'me', 'no se guarda'),
+      } as never);
+      send(i18n);
+      expect(await screen.findByText('no se guarda')).toBeInTheDocument();
+      expect(chatApi.editMessage).toHaveBeenCalledTimes(2);
+      expect(chatApi.sendMessage).not.toHaveBeenCalled();
     });
 
     it('shows a message edited by the other person as it arrives', async () => {
