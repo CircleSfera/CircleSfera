@@ -14,7 +14,7 @@ import {
 } from '../src/seo/search-engine-posts.js';
 import { PLAIN_CARD, PLAIN_CARD_URL } from '../src/seo/seo.service.js';
 import { SITEMAP_GENERATION_KEY } from '../src/seo/sitemap-cache.js';
-import { UsersService } from '../src/users/users.service.js';
+import { UserSettingsService } from '../src/users/user-settings.service.js';
 import { createPost, createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -644,7 +644,7 @@ describe('Link previews and search engines (e2e)', () => {
   // the next request and their pages say noindex at once; turned on again,
   // they come back.
   it('takes the posts out of search engines at once when the Profile turns it off', async () => {
-    const users = app.get(UsersService);
+    const users = app.get(UserSettingsService);
     // The site map is read, and kept, while the post is listed.
     expect((await sitemapOf('posts')).listed).toContain(creatorPostId);
 
@@ -670,7 +670,7 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   it('offers the choice to a Creator Profile of someone 18 or older only, and refuses it to a Personal one', async () => {
-    const users = app.get(UsersService);
+    const users = app.get(UserSettingsService);
     await expect(
       users.getSettings(creator.userId, creator.id),
     ).resolves.toMatchObject({ postsInSearchEngines: true });

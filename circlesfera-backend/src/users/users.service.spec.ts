@@ -27,11 +27,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { AccountDataService } from './account-data.service.js';
+import { AccountErasureService } from './account-erasure.service.js';
 import {
   ContentPreferenceDto,
   VisibilityDto,
 } from './dto/update-settings.dto.js';
+import { IdentityVerificationService } from './identity-verification.service.js';
 import { legalNoticeSeenFields } from './legal-notice-seen.js';
+import { UserSettingsService } from './user-settings.service.js';
 import { UsersService } from './users.service.js';
 
 const mockUploadsService = {
@@ -48,6 +52,10 @@ describe('UsersService', () => {
     }),
   };
   let service: UsersService;
+  let accountData: AccountDataService;
+  let accountErasure: AccountErasureService;
+  let userSettings: UserSettingsService;
+  let identity: IdentityVerificationService;
 
   // What else the export reads about the person, empty unless a test fills it.
   const heldModels = {
@@ -169,6 +177,10 @@ describe('UsersService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
+        AccountDataService,
+        AccountErasureService,
+        UserSettingsService,
+        IdentityVerificationService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StripeService, useValue: mockStripeService },
         { provide: OutboxService, useValue: mockOutboxService },
@@ -185,6 +197,10 @@ describe('UsersService', () => {
     }).compile();
 
     service = module.get<UsersService>(UsersService);
+    accountData = module.get(AccountDataService);
+    accountErasure = module.get(AccountErasureService);
+    userSettings = module.get(UserSettingsService);
+    identity = module.get(IdentityVerificationService);
   });
 
   it('should be defined', () => {
@@ -285,7 +301,7 @@ describe('UsersService', () => {
     it('throws error when user account or relations are not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.exportUserData('missing-user')).rejects.toThrow(
+      await expect(accountData.exportUserData('missing-user')).rejects.toThrow(
         'User not found',
       );
     });
@@ -309,7 +325,7 @@ describe('UsersService', () => {
         { amountCents: 300, reason: 'fraudulent', status: 'won' },
       ]);
 
-      const data = await service.exportUserData('u1');
+      const data = await accountData.exportUserData('u1');
 
       expect(paymentModels.promotion.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { userId: 'u1' } }),
@@ -358,7 +374,7 @@ describe('UsersService', () => {
         })
         .mockResolvedValueOnce({ profiles: [] });
 
-      const data = await service.exportUserData('u1');
+      const data = await accountData.exportUserData('u1');
 
       expect(
         mockPrismaService.user.findUnique.mock.calls[0][0].select
@@ -378,7 +394,7 @@ describe('UsersService', () => {
         })
         .mockResolvedValueOnce({ profiles: [] });
 
-      const data = await service.exportUserData('u1');
+      const data = await accountData.exportUserData('u1');
 
       expect(data.legalNoticeSeenVersion).toBe('2026-12-27');
       expect(data.legalNoticeSeen).toBe('2026-12-27#2');
@@ -397,7 +413,7 @@ describe('UsersService', () => {
           ],
         });
 
-      const data = (await service.exportUserData('u1')) as {
+      const data = (await accountData.exportUserData('u1')) as {
         profiles: { posts: { id: string; topic: string }[] }[];
       };
 
@@ -428,7 +444,7 @@ describe('UsersService', () => {
         })
         .mockResolvedValueOnce({ profiles: [] });
 
-      const data = await service.exportUserData('u1');
+      const data = await accountData.exportUserData('u1');
 
       expect(
         mockPrismaService.user.findUnique.mock.calls[0][0].select.adInterests,
@@ -441,7 +457,7 @@ describe('UsersService', () => {
         .mockResolvedValueOnce({ id: 'u2', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({ profiles: [] });
 
-      const none = await service.exportUserData('u2');
+      const none = await accountData.exportUserData('u2');
 
       expect(none.adInterests).toEqual({
         topics: [],
@@ -563,7 +579,7 @@ describe('UsersService', () => {
           profile: { username: 'shop' },
         },
       ];
-      const res = await service.exportUserData('u_exp');
+      const res = await accountData.exportUserData('u_exp');
       // The lives each Profile scheduled and those it asked to be reminded
       // of are asked for with the Profile.
       const profilesArgs =
@@ -765,7 +781,7 @@ describe('UsersService', () => {
         { platform: 'ios', createdAt: new Date(), lastSeenAt: new Date() },
       ]);
 
-      const res = (await service.exportUserData('u_exp')) as any;
+      const res = (await accountData.exportUserData('u_exp')) as any;
 
       expect(res.warningsAndStrikes).toHaveLength(1);
       expect(res.spamReviewCases[0].score).toBe(80);
@@ -871,7 +887,7 @@ describe('UsersService', () => {
       const objection = { createdAt: new Date('2026-12-06T10:00:00Z') };
       heldModels.adContextObjection.findUnique.mockResolvedValue(objection);
 
-      const res = (await service.exportUserData('u_ads')) as any;
+      const res = (await accountData.exportUserData('u_ads')) as any;
 
       expect(res.adConsents).toEqual(answers);
       expect(res.adContextObjection).toEqual(objection);
@@ -925,7 +941,7 @@ describe('UsersService', () => {
         { ...seen, promotionId: 'promo', promotion: target },
       ]);
 
-      const res = (await service.exportUserData('u_seen')) as any;
+      const res = (await accountData.exportUserData('u_seen')) as any;
 
       expect(res.hiddenAdvertisers).toEqual([
         { advertiser: 'acme', hiddenAt: at },
@@ -964,7 +980,7 @@ describe('UsersService', () => {
       ];
       heldModels.adCampaign.findMany.mockResolvedValue(campaigns);
 
-      const res = (await service.exportUserData('u_adv')) as any;
+      const res = (await accountData.exportUserData('u_adv')) as any;
 
       expect(res.adCampaigns).toEqual(campaigns);
       const [query] = heldModels.adCampaign.findMany.mock.calls[0];
@@ -1058,7 +1074,9 @@ describe('UsersService', () => {
       // Everyone left in the group, read once the erasure commits.
       participant.findMany.mockResolvedValueOnce([{ profileId: 'p-oldest' }]);
 
-      await expect(service.deleteScheduledUser('u_admin')).resolves.toBe(true);
+      await expect(accountErasure.deleteScheduledUser('u_admin')).resolves.toBe(
+        true,
+      );
 
       expect(participant.findMany).toHaveBeenCalledWith({
         where: {
@@ -1104,7 +1122,9 @@ describe('UsersService', () => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
       mockEventEmitter.emit.mockClear();
 
-      await expect(service.deleteScheduledUser('u_back')).resolves.toBe(false);
+      await expect(accountErasure.deleteScheduledUser('u_back')).resolves.toBe(
+        false,
+      );
 
       expect(message.create).not.toHaveBeenCalled();
       expect(mockEventEmitter.emit).not.toHaveBeenCalledWith(
@@ -1115,7 +1135,7 @@ describe('UsersService', () => {
 
     it('deletes the account and queues every file its Profiles uploaded, in one transaction', async () => {
       mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
-      const res = await service.deleteScheduledUser('u_sched');
+      const res = await accountErasure.deleteScheduledUser('u_sched');
       expect(res).toBe(true);
       expect(mockPrismaService.user.deleteMany).toHaveBeenCalledWith({
         where: {
@@ -1157,7 +1177,7 @@ describe('UsersService', () => {
           mockPrismaService.user.deleteMany.mockClear();
           mockPrismaService.user.findUnique.mockResolvedValueOnce(account);
 
-          await service.deleteScheduledUser('u_sched');
+          await accountErasure.deleteScheduledUser('u_sched');
 
           expect(companyVerification.deleteMany).toHaveBeenCalledWith({
             where: {
@@ -1209,7 +1229,7 @@ describe('UsersService', () => {
         mockPrismaService.user.deleteMany.mockClear();
         mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
 
-        await service.deleteScheduledUser('u_sched');
+        await accountErasure.deleteScheduledUser('u_sched');
 
         expect(heldModels.adConsentProof.createMany).toHaveBeenCalledWith({
           data: [
@@ -1247,11 +1267,11 @@ describe('UsersService', () => {
       try {
         // Not before the Privacy Policy says so.
         vi.setSystemTime(new Date('2027-01-19T23:59:59Z'));
-        await service.deleteScheduledUser('u_sched');
+        await accountErasure.deleteScheduledUser('u_sched');
         expect(heldModels.adConsentProof.createMany).not.toHaveBeenCalled();
 
         vi.setSystemTime(new Date('2027-01-20T00:00:00Z'));
-        await service.deleteScheduledUser('u_sched');
+        await accountErasure.deleteScheduledUser('u_sched');
       } finally {
         vi.useRealTimers();
       }
@@ -1275,13 +1295,13 @@ describe('UsersService', () => {
 
     it('keeps no proof of who never answered, nor of an account restored meanwhile', async () => {
       mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
-      await service.deleteScheduledUser('u_sched');
+      await accountErasure.deleteScheduledUser('u_sched');
 
       heldModels.adConsent.findMany.mockResolvedValue([
         { choice: 'GENERAL', textVersion: 'v1', createdAt: new Date() },
       ]);
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
-      await service.deleteScheduledUser('u_back');
+      await accountErasure.deleteScheduledUser('u_back');
 
       expect(heldModels.adConsentProof.createMany).not.toHaveBeenCalled();
     });
@@ -1292,7 +1312,7 @@ describe('UsersService', () => {
       );
       mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
 
-      await service.deleteScheduledUser('u_big');
+      await accountErasure.deleteScheduledUser('u_big');
 
       const batches = mockUploadsService.scheduleMediaDeletion.mock.calls.map(
         ([keys]) => keys.length,
@@ -1301,7 +1321,7 @@ describe('UsersService', () => {
     });
 
     it('works out what its campaigns did not spend before they are gone, and ends its promotions, only once the account is held', async () => {
-      await service.deleteScheduledUser('u_sched');
+      await accountErasure.deleteScheduledUser('u_sched');
 
       const { updateMany, deleteMany } = mockPrismaService.user;
       const { findMany } = heldModels.adCampaign;
@@ -1327,7 +1347,7 @@ describe('UsersService', () => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
       mockPrismaService.user.deleteMany.mockClear();
       heldModels.adCampaign.findMany.mockClear();
-      const res = await service.deleteScheduledUser('u_restored');
+      const res = await accountErasure.deleteScheduledUser('u_restored');
       expect(res).toBe(false);
       expect(mockPrismaService.user.deleteMany).not.toHaveBeenCalled();
       expect(heldModels.adCampaign.findMany).not.toHaveBeenCalled();
@@ -1343,7 +1363,7 @@ describe('UsersService', () => {
         { id: 'sign-in-2' },
       ]);
 
-      const result = await service.scheduleDeletion('user-abc');
+      const result = await accountErasure.scheduleDeletion('user-abc');
 
       expect(result).toBeInstanceOf(Date);
       // A request to take the second step off any of its sign-ins stops.
@@ -1384,7 +1404,7 @@ describe('UsersService', () => {
     it('eraseNow queues the hard delete at once, with its own job id, through the same transaction', async () => {
       mockPrismaService.user.update.mockResolvedValue({});
 
-      const at = await service.eraseNow('user-now');
+      const at = await accountErasure.eraseNow('user-now');
 
       expect(at).toBeInstanceOf(Date);
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
@@ -1425,7 +1445,7 @@ describe('UsersService', () => {
     it('cancelScheduledDeletion throws error when user not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       await expect(
-        service.cancelScheduledDeletion('missing-cancel'),
+        accountErasure.cancelScheduledDeletion('missing-cancel'),
       ).rejects.toThrow('User not found');
     });
 
@@ -1435,7 +1455,7 @@ describe('UsersService', () => {
         scheduledDeletionAt: null,
       });
       await expect(
-        service.cancelScheduledDeletion('u_no_sched'),
+        accountErasure.cancelScheduledDeletion('u_no_sched'),
       ).rejects.toThrow('No scheduled deletion to cancel');
     });
 
@@ -1445,7 +1465,7 @@ describe('UsersService', () => {
         scheduledDeletionAt: new Date(Date.now() - 10000),
       });
       await expect(
-        service.cancelScheduledDeletion('u_expired'),
+        accountErasure.cancelScheduledDeletion('u_expired'),
       ).rejects.toThrow('Deletion grace window has expired');
     });
 
@@ -1459,7 +1479,7 @@ describe('UsersService', () => {
       const mockJob = { remove: vi.fn().mockResolvedValue(undefined) };
       mockUsersQueue.getJob.mockResolvedValue(mockJob);
 
-      const res = await service.cancelScheduledDeletion('u_restore');
+      const res = await accountErasure.cancelScheduledDeletion('u_restore');
       // Its Profiles show the account active again.
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
         where: { userId: 'u_restore' },
@@ -1492,7 +1512,8 @@ describe('UsersService', () => {
         new Error('Job not found in queue'),
       );
 
-      const res = await service.cancelScheduledDeletion('u_restore_job_err');
+      const res =
+        await accountErasure.cancelScheduledDeletion('u_restore_job_err');
       expect(res.success).toBe(true);
     });
   });
@@ -1501,7 +1522,7 @@ describe('UsersService', () => {
     it('stores the language and returns only it', async () => {
       mockPrismaService.user.update.mockResolvedValue({ locale: 'en' });
 
-      await expect(service.updateLocale('u_loc', 'en')).resolves.toEqual({
+      await expect(userSettings.updateLocale('u_loc', 'en')).resolves.toEqual({
         locale: 'en',
       });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
@@ -1525,7 +1546,7 @@ describe('UsersService', () => {
       });
 
       await expect(
-        service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
+        userSettings.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
       ).resolves.toEqual({
         legalNoticeSeenVersion: '2027-01-20',
         legalNoticeSeen: '2027-01-20',
@@ -1553,7 +1574,7 @@ describe('UsersService', () => {
         });
 
         await expect(
-          service.markLegalNoticeSeen('u_legal', '2026-12-27#2'),
+          userSettings.markLegalNoticeSeen('u_legal', '2026-12-27#2'),
         ).resolves.toEqual({
           legalNoticeSeenVersion: '2027-06-01',
           legalNoticeSeen: '2027-06-01',
@@ -1606,7 +1627,9 @@ describe('UsersService', () => {
           legalNoticeSeenVersion: kept,
         });
 
-        await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        await expect(
+          userSettings.markLegalNoticeSeen('u_legal'),
+        ).resolves.toEqual({
           legalNoticeSeenVersion: version,
           legalNoticeSeen: whole,
         });
@@ -1618,7 +1641,7 @@ describe('UsersService', () => {
     it('answers 404 when the account is gone', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.markLegalNoticeSeen('u_legal')).rejects.toThrow(
+      await expect(userSettings.markLegalNoticeSeen('u_legal')).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -1678,7 +1701,7 @@ describe('UsersService', () => {
     });
 
     it('answers the private choice and the push switch of the Profile the session acts as', async () => {
-      const res = await service.getSettings('u-1', 'p-1');
+      const res = await userSettings.getSettings('u-1', 'p-1');
 
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
         where: { id: 'p-1', userId: 'u-1' },
@@ -1721,7 +1744,7 @@ describe('UsersService', () => {
         userId: 'u-new',
       });
 
-      const res = await service.getSettings('u-new', 'p-1');
+      const res = await userSettings.getSettings('u-new', 'p-1');
 
       expect(mockPrismaService.userSettings.create).toHaveBeenCalledWith({
         data: { userId: 'u-new' },
@@ -1730,7 +1753,7 @@ describe('UsersService', () => {
     });
 
     it("saves what is the person's on the person and what is the Profile's on the Profile", async () => {
-      await service.updateSettings('u-1', 'p-1', {
+      await userSettings.updateSettings('u-1', 'p-1', {
         privacyLevel: VisibilityDto.PUBLIC,
         contentPreference: ContentPreferenceDto.MATURE,
         blurSensitiveContent: false,
@@ -1784,7 +1807,7 @@ describe('UsersService', () => {
     });
 
     it('leaves the Profile alone when neither of its two settings is sent', async () => {
-      await service.updateSettings('u-1', 'p-1', {} as any);
+      await userSettings.updateSettings('u-1', 'p-1', {} as any);
 
       expect(tx.userSettings.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1804,7 +1827,7 @@ describe('UsersService', () => {
       const now = new Date('2026-11-23T10:00:00.000Z');
       vi.useFakeTimers({ now, toFake: ['Date'] });
       try {
-        await service.updateSettings('u-1', 'p-1', {
+        await userSettings.updateSettings('u-1', 'p-1', {
           saveStoriesToArchive: false,
         });
       } finally {
@@ -1821,7 +1844,7 @@ describe('UsersService', () => {
     });
 
     it('saves stories again, and forgets when it was off', async () => {
-      await service.updateSettings('u-1', 'p-1', {
+      await userSettings.updateSettings('u-1', 'p-1', {
         saveStoriesToArchive: true,
       });
 
@@ -1838,12 +1861,16 @@ describe('UsersService', () => {
         saveStoriesToArchive: false,
         user: { dateOfBirth: null },
       });
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         saveStoriesToArchive: false,
       });
 
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         saveStoriesToArchive: true,
       });
     });
@@ -1854,18 +1881,24 @@ describe('UsersService', () => {
         allowStoryShares: false,
         user: { dateOfBirth: null },
       });
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         allowStoryShares: false,
       });
 
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         allowStoryShares: true,
       });
     });
 
     it('turns sharing to stories off for the Profile the session acts as', async () => {
-      await service.updateSettings('u-1', 'p-1', { allowStoryShares: false });
+      await userSettings.updateSettings('u-1', 'p-1', {
+        allowStoryShares: false,
+      });
 
       expect(tx.profile.update).toHaveBeenCalledWith({
         where: { id: 'p-1' },
@@ -1907,14 +1940,14 @@ describe('UsersService', () => {
             profileOf(accountType, ofAge),
           );
           await expect(
-            service.getSettings('u-1', 'p-1'),
+            userSettings.getSettings('u-1', 'p-1'),
           ).resolves.toMatchObject({ postsInSearchEngines: true });
 
           mockPrismaService.profile.findFirst.mockResolvedValueOnce(
             profileOf(accountType, ofAge, false),
           );
           await expect(
-            service.getSettings('u-1', 'p-1'),
+            userSettings.getSettings('u-1', 'p-1'),
           ).resolves.toMatchObject({ postsInSearchEngines: false });
         },
       );
@@ -1931,7 +1964,7 @@ describe('UsersService', () => {
         mockPrismaService.profile.findFirst.mockResolvedValueOnce(
           profileOf(accountType, born),
         );
-        const res = await service.getSettings('u-1', 'p-1');
+        const res = await userSettings.getSettings('u-1', 'p-1');
         expect(res).not.toHaveProperty('postsInSearchEngines');
       });
 
@@ -1943,7 +1976,7 @@ describe('UsersService', () => {
           { username: 'ana' },
         ]);
 
-        await service.updateSettings('u-1', 'p-1', {
+        await userSettings.updateSettings('u-1', 'p-1', {
           postsInSearchEngines: false,
         });
 
@@ -1964,7 +1997,7 @@ describe('UsersService', () => {
           new Error('connection lost'),
         );
 
-        await service.updateSettings('u-1', 'p-1', {
+        await userSettings.updateSettings('u-1', 'p-1', {
           postsInSearchEngines: false,
         });
 
@@ -1985,7 +2018,9 @@ describe('UsersService', () => {
         mockCacheManager.del.mockRejectedValueOnce(new Error('cache down'));
 
         await expect(
-          service.updateSettings('u-1', 'p-1', { postsInSearchEngines: false }),
+          userSettings.updateSettings('u-1', 'p-1', {
+            postsInSearchEngines: false,
+          }),
         ).resolves.toBeDefined();
       });
 
@@ -2004,7 +2039,7 @@ describe('UsersService', () => {
             profileOf(accountType, born),
           );
 
-          const refused = service.updateSettings('u-1', 'p-1', {
+          const refused = userSettings.updateSettings('u-1', 'p-1', {
             postsInSearchEngines: true,
             allowStoryShares: false,
           });
@@ -2018,7 +2053,9 @@ describe('UsersService', () => {
     });
 
     it('answers who may mention, tag or message the Profile, open to all until chosen', async () => {
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         mentionsFrom: 'EVERYONE',
         tagsFrom: 'EVERYONE',
         manualTagApproval: false,
@@ -2033,7 +2070,9 @@ describe('UsersService', () => {
         messageRequests: false,
         user: { dateOfBirth: null },
       });
-      await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
+      await expect(
+        userSettings.getSettings('u-1', 'p-1'),
+      ).resolves.toMatchObject({
         mentionsFrom: 'FOLLOWING',
         tagsFrom: 'NOBODY',
         manualTagApproval: true,
@@ -2042,7 +2081,7 @@ describe('UsersService', () => {
     });
 
     it('saves who may mention, tag or message the Profile the session acts as, and only what was sent', async () => {
-      await service.updateSettings('u-1', 'p-1', {
+      await userSettings.updateSettings('u-1', 'p-1', {
         mentionsFrom: 'FOLLOWING',
         manualTagApproval: true,
         messageRequests: false,
@@ -2062,7 +2101,7 @@ describe('UsersService', () => {
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
 
       await expect(
-        service.updateSettings('u-1', 'p-of-someone-else', {
+        userSettings.updateSettings('u-1', 'p-of-someone-else', {
           privacyLevel: VisibilityDto.PUBLIC,
         }),
       ).rejects.toThrow('Profile not found');
@@ -2079,7 +2118,7 @@ describe('UsersService', () => {
       });
       mockPrismaService.user.update.mockResolvedValue({});
 
-      const res = await service.createIdentitySession(
+      const res = await identity.createIdentitySession(
         'u_kyc',
         'https://app.com/return',
       );
@@ -2100,7 +2139,7 @@ describe('UsersService', () => {
         url: null,
       });
 
-      const res = await service.createIdentitySession(
+      const res = await identity.createIdentitySession(
         'u_kyc2',
         'https://app.com/fallback',
       );
@@ -2126,7 +2165,7 @@ describe('UsersService', () => {
           session,
         );
       }
-      return service.handleIdentityWebhook(session);
+      return identity.handleIdentityWebhook(session);
     };
 
     it('reads the date of birth from the session asked again, as an event carries none', async () => {
@@ -2137,7 +2176,7 @@ describe('UsersService', () => {
         verified_outputs: { dob: { year: 1990, month: 5, day: 1 } },
       });
 
-      await service.handleIdentityWebhook({
+      await identity.handleIdentityWebhook({
         id: 'vs_full',
         status: 'verified',
         metadata: { userId: 'u_full' },
@@ -2353,7 +2392,7 @@ describe('UsersService', () => {
         stripeIdentitySessionId: null,
       });
 
-      const res = await service.syncIdentitySession('u_nosess');
+      const res = await identity.syncIdentitySession('u_nosess');
       expect(res).toEqual({ status: 'no_session' });
     });
 
@@ -2364,7 +2403,7 @@ describe('UsersService', () => {
         dateOfBirthVerified: true,
       });
 
-      const res = await service.syncIdentitySession('u_verified');
+      const res = await identity.syncIdentitySession('u_verified');
       expect(res).toEqual({ status: 'already_verified' });
       expect(
         mockStripeService.getIdentityVerificationSession,
@@ -2382,7 +2421,7 @@ describe('UsersService', () => {
         verified_outputs: { dob: { year: 1990, month: 1, day: 15 } },
       });
 
-      const res = await service.syncIdentitySession('u_again');
+      const res = await identity.syncIdentitySession('u_again');
 
       expect(res).toEqual({ status: 'verified' });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith(
@@ -2403,7 +2442,7 @@ describe('UsersService', () => {
         verified_outputs: null,
       });
 
-      const res = await service.syncIdentitySession('u_sync_ver');
+      const res = await identity.syncIdentitySession('u_sync_ver');
       expect(res).toEqual({ status: 'verified' });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2424,7 +2463,7 @@ describe('UsersService', () => {
         status: 'requires_input',
       });
 
-      const res = await service.syncIdentitySession('u_req');
+      const res = await identity.syncIdentitySession('u_req');
       expect(res).toEqual({ status: 'requires_input' });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u_req' },
@@ -2441,7 +2480,7 @@ describe('UsersService', () => {
         status: 'processing',
       });
 
-      const res = await service.syncIdentitySession('u_proc');
+      const res = await identity.syncIdentitySession('u_proc');
       expect(res).toEqual({ status: 'processing' });
       expect(mockPrismaService.user.update).not.toHaveBeenCalled();
     });

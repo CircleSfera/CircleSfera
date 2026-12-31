@@ -62,7 +62,7 @@ role where data loss is a real risk, not a cosmetic one. Two layers apply:
   enqueue commit atomically in the same Postgres transaction, and a 5-second cron
   (`OutboxService.handleCronSweep`) re-publishes any event still `PENDING` or stuck `PROCESSING` past
   its lease — recovering from an app crash or Redis being unreachable at enqueue time. Adopted at
-  `uploads.service.ts`, `users.service.ts`, `users/data-export.service.ts` — i.e. the `CRITICAL_DATA`
+  `uploads.service.ts`, `users/account-erasure.service.ts`, `users/data-export.service.ts` — i.e. the `CRITICAL_DATA`
   workload class. Non-critical queues (feed-fanout, analytics, notifications) intentionally skip the
   outbox: an occasional lost job there is an acceptable, cheaper trade-off than transactional
   overhead on high-throughput paths.

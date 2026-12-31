@@ -12,7 +12,7 @@ import { CompanyVerificationReviewService } from '../src/company-verification/co
 import { KeptCompanyService } from '../src/company-verification/kept-company.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProfilesService } from '../src/profiles/profiles.service.js';
-import { UsersService } from '../src/users/users.service.js';
+import { AccountErasureService } from '../src/users/account-erasure.service.js';
 import { createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -137,7 +137,7 @@ describe('Retention of company verifications (e2e)', () => {
       data: { isActive: false, deletedAt, scheduledDeletionAt: new Date() },
     });
     await expect(
-      app.get(UsersService).deleteScheduledUser(userId),
+      app.get(AccountErasureService).deleteScheduledUser(userId),
     ).resolves.toBe(true);
     // Staff still find the proof of an erased account, and nothing else.
     const found = await app
@@ -186,7 +186,7 @@ describe('Retention of company verifications (e2e)', () => {
       data: { isActive: false, deletedAt, scheduledDeletionAt: deletedAt },
     });
 
-    await app.get(UsersService).deleteScheduledUser(userId);
+    await app.get(AccountErasureService).deleteScheduledUser(userId);
 
     expect(await kept([approved])).toMatchObject([
       { profileId: null, endedAt: deletedAt },

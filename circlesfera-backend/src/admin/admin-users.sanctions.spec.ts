@@ -59,6 +59,8 @@ describe('AdminUsersService: sanctions on an account', () => {
       {} as never,
       {} as never,
       events as never,
+      {} as never,
+      {} as never,
     );
   });
 

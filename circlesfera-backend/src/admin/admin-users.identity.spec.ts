@@ -25,6 +25,8 @@ describe('AdminUsersService: identity check', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 
@@ -66,7 +68,7 @@ describe('AdminUsersService: identity check', () => {
     const findUnique = vi.fn().mockResolvedValue(account);
     Object.assign(service, {
       prisma: { user: { findUnique } },
-      usersService: {
+      identity: {
         syncIdentitySession: vi
           .fn()
           .mockResolvedValue({ status: 'processing' }),

@@ -26,10 +26,13 @@ import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { ownWebOrigins } from '../common/config/origin.config.js';
+import { AccountErasureService } from './account-erasure.service.js';
 import { DataExportService } from './data-export.service.js';
 import { MarkLegalNoticeSeenDto } from './dto/mark-legal-notice-seen.dto.js';
 import { UpdateLocaleDto } from './dto/update-locale.dto.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
+import { IdentityVerificationService } from './identity-verification.service.js';
+import { UserSettingsService } from './user-settings.service.js';
 import { UsersService } from './users.service.js';
 
 // REST controller for user management and follow suggestions.
@@ -37,6 +40,12 @@ import { UsersService } from './users.service.js';
 export class UsersController {
   constructor(
     @Inject(UsersService) private readonly usersService: UsersService,
+    @Inject(AccountErasureService)
+    private readonly accountErasure: AccountErasureService,
+    @Inject(UserSettingsService)
+    private readonly userSettings: UserSettingsService,
+    @Inject(IdentityVerificationService)
+    private readonly identity: IdentityVerificationService,
     @Inject(DataExportService)
     private readonly dataExportService: DataExportService,
     @Optional()
@@ -111,7 +120,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async deleteMe(@CurrentUser() user: CurrentUserData) {
-    const scheduledDeletionAt = await this.usersService.scheduleDeletion(
+    const scheduledDeletionAt = await this.accountErasure.scheduleDeletion(
       user.userId,
     );
     return {
@@ -126,7 +135,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 201 })
   async restoreMe(@CurrentUser() user: CurrentUserData) {
-    return this.usersService.cancelScheduledDeletion(user.userId);
+    return this.accountErasure.cancelScheduledDeletion(user.userId);
   }
 
   // Get user settings.
@@ -134,7 +143,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getSettings(@CurrentUser() user: CurrentUserData) {
-    return this.usersService.getSettings(user.userId, user.profileId);
+    return this.userSettings.getSettings(user.userId, user.profileId);
   }
 
   // Update user settings.
@@ -145,7 +154,7 @@ export class UsersController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: UpdateSettingsDto,
   ) {
-    return this.usersService.updateSettings(user.userId, user.profileId, dto);
+    return this.userSettings.updateSettings(user.userId, user.profileId, dto);
   }
 
   // Language of the account's emails and notices. Not behind the
@@ -157,7 +166,7 @@ export class UsersController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: UpdateLocaleDto,
   ) {
-    return this.usersService.updateLocale(user.userId, dto.locale);
+    return this.userSettings.updateLocale(user.userId, dto.locale);
   }
 
   // The person dismissed the in-app notice that the Privacy Policy and the
@@ -172,7 +181,7 @@ export class UsersController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: MarkLegalNoticeSeenDto,
   ) {
-    return this.usersService.markLegalNoticeSeen(user.userId, dto.seen);
+    return this.userSettings.markLegalNoticeSeen(user.userId, dto.seen);
   }
 
   // Identity Verification
@@ -187,7 +196,7 @@ export class UsersController {
     const frontendUrl =
       this.configService?.get<string>('FRONTEND_URL') ||
       'http://localhost:5173';
-    return this.usersService.createIdentitySession(
+    return this.identity.createIdentitySession(
       user.userId,
       this.ownReturnUrl(body?.returnUrl) ?? `${frontendUrl}/accounts/account`,
     );
@@ -221,6 +230,6 @@ export class UsersController {
   async syncIdentitySession(
     @CurrentUser() user: CurrentUserData,
   ): Promise<{ status: string }> {
-    return this.usersService.syncIdentitySession(user.userId);
+    return this.identity.syncIdentitySession(user.userId);
   }
 }
