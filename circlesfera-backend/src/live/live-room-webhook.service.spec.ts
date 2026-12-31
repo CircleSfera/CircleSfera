@@ -5,6 +5,7 @@ import { AccessToken, TrackSource, WebhookEvent } from 'livekit-server-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LiveRoomWebhookService } from './live-room-webhook.service.js';
+import type { LiveRoomsService } from './live-rooms.service.js';
 import type { LiveRecordingService } from './recording/live-recording.service.js';
 
 const KEY = 'test-key';
@@ -79,6 +80,7 @@ describe('LiveRoomWebhookService', () => {
       config({ LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET }),
       prisma as unknown as PrismaService,
       recording as unknown as LiveRecordingService,
+      recording as unknown as LiveRoomsService,
     );
   });
 
@@ -129,6 +131,7 @@ describe('LiveRoomWebhookService', () => {
       config({}),
       prisma as unknown as PrismaService,
       recording as unknown as LiveRecordingService,
+      recording as unknown as LiveRoomsService,
     );
     const { body, authorization } = await signed(joined(VIEWER, true));
 

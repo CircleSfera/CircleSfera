@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
 import { AppException } from '../../../../common/errors/app.exception.js';
 import { GUEST_PLACE_STATUSES } from '../../../../live/live-guest.policy.js';
+import { LiveRoomsService } from '../../../../live/live-rooms.service.js';
 import { LiveRecordingService } from '../../../../live/recording/live-recording.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
@@ -19,6 +20,8 @@ export class EndLiveStreamUseCase {
     private readonly logAdminAction: LogAdminActionUseCase,
     @Inject(LiveRecordingService)
     private readonly recording: LiveRecordingService,
+    @Inject(LiveRoomsService)
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   async execute(adminId: string, streamId: string) {
@@ -52,7 +55,7 @@ export class EndLiveStreamUseCase {
     await this.recording.stop(streamId);
     // Whoever is still in the room is taken out: ending it here alone
     // would leave the broadcast running for those already watching.
-    await this.recording.closeRoom(streamId);
+    await this.rooms.closeRoom(streamId);
 
     await this.logAdminAction.execute(
       adminId,

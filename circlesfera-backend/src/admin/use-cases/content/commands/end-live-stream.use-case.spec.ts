@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LiveRoomsService } from '../../../../live/live-rooms.service.js';
 import type { LiveRecordingService } from '../../../../live/recording/live-recording.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EndLiveStreamUseCase } from './end-live-stream.use-case.js';
@@ -15,6 +16,7 @@ describe('EndLiveStreamUseCase', () => {
     prisma as unknown as PrismaService,
     log as unknown as LogAdminActionUseCase,
     recording as unknown as LiveRecordingService,
+    recording as unknown as LiveRoomsService,
   );
 
   beforeEach(() => {

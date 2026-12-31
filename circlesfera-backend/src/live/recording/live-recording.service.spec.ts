@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   EgressStatus,
@@ -12,15 +13,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
+import { LiveMediaServer } from '../live-media-server.service.js';
+import {
+  LiveRoomsService,
+  RECENT_BLOCK_MS,
+  REMOVAL_AGAIN_MS,
+} from '../live-rooms.service.js';
 import {
   PERSON_PARTS_MAX,
   TRACK_TRIES_MAX,
 } from './live-recording.constants.js';
-import {
-  LiveRecordingService,
-  RECENT_BLOCK_MS,
-  REMOVAL_AGAIN_MS,
-} from './live-recording.service.js';
+import { LiveRecordingService } from './live-recording.service.js';
+import { LiveRecordingCheckService } from './live-recording-check.service.js';
 
 const sdk = vi.hoisted(() => ({
   listRooms: vi.fn(),
@@ -116,6 +120,8 @@ describe('LiveRecordingService', () => {
   // The parts that ended a moment ago and may have left something behind.
   let ended: { streamId: string; status: string; file: string }[];
   let service: LiveRecordingService;
+  let liveRooms: LiveRoomsService;
+  let checks: LiveRecordingCheckService;
   let recordings: string;
   const raw = (file: string) => path.join(recordings, file);
   let replays: { enqueue: Mock; recover: Mock };
@@ -124,11 +130,7 @@ describe('LiveRecordingService', () => {
     vi
       .spyOn(fs.promises, 'statfs')
       .mockResolvedValue({ bavail, blocks: 100 } as fs.StatsFs);
-  const warnings = () =>
-    vi.spyOn(
-      (service as unknown as { logger: { warn: () => void } }).logger,
-      'warn',
-    );
+  const warnings = () => vi.spyOn(Logger.prototype, 'warn');
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -191,9 +193,17 @@ describe('LiveRecordingService', () => {
       recover: vi.fn(async () => 'waiting'),
     };
     diskWith(50);
-    service = new LiveRecordingService(
-      prisma as unknown as PrismaService,
-      { get: (key: string) => settings[key] } as unknown as ConfigService,
+    const config = {
+      get: (key: string) => settings[key],
+    } as unknown as ConfigService;
+    const db = prisma as unknown as PrismaService;
+    const server = new LiveMediaServer(config);
+    liveRooms = new LiveRoomsService(server, db);
+    service = new LiveRecordingService(server, db, config);
+    checks = new LiveRecordingCheckService(
+      server,
+      service,
+      db,
       replays as unknown as LiveReplaysService,
     );
   });
@@ -239,14 +249,14 @@ describe('LiveRecordingService', () => {
         { name: 's2', numParticipants: 7, numPublishers: 2 },
         { name: 's3', numParticipants: 0, numPublishers: 0 },
       ]);
-      await expect(service.peopleSent()).resolves.toBe(10 + 12);
+      await expect(liveRooms.peopleSent()).resolves.toBe(10 + 12);
       sdk.listRooms.mockResolvedValueOnce([]);
-      await expect(service.peopleSent()).resolves.toBe(0);
+      await expect(liveRooms.peopleSent()).resolves.toBe(0);
     });
 
     it('is not known when the live service cannot be asked', async () => {
       sdk.listRooms.mockRejectedValueOnce(new Error('unreachable'));
-      await expect(service.peopleSent()).resolves.toBeNull();
+      await expect(liveRooms.peopleSent()).resolves.toBeNull();
     });
 
     it('is each camera and microphone being recorded', async () => {
@@ -278,22 +288,24 @@ describe('LiveRecordingService', () => {
   describe('openRooms', () => {
     it("names the live service's open rooms", async () => {
       sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }, { name: 's2' }]);
-      await expect(service.openRooms()).resolves.toEqual(new Set(['s1', 's2']));
+      await expect(liveRooms.openRooms()).resolves.toEqual(
+        new Set(['s1', 's2']),
+      );
     });
 
     it('is null when the live service fails or is not set up', async () => {
       sdk.listRooms.mockRejectedValueOnce(new Error('unreachable'));
-      await expect(service.openRooms()).resolves.toBeNull();
+      await expect(liveRooms.openRooms()).resolves.toBeNull();
 
       settings.LIVEKIT_API_KEY = undefined;
-      await expect(service.openRooms()).resolves.toBeNull();
+      await expect(liveRooms.openRooms()).resolves.toBeNull();
     });
 
     it('is null when the live service does not answer in time', async () => {
       vi.useFakeTimers();
       try {
         sdk.listRooms.mockReturnValueOnce(new Promise(() => {}));
-        const rooms = service.openRooms();
+        const rooms = liveRooms.openRooms();
         await vi.advanceTimersByTimeAsync(3000);
         await expect(rooms).resolves.toBeNull();
       } finally {
@@ -305,7 +317,7 @@ describe('LiveRecordingService', () => {
   describe('isInRoom', () => {
     it('finds one whose connection answers, and changes nothing of theirs', async () => {
       sdk.updateParticipant.mockResolvedValueOnce({ identity: 'host' });
-      await expect(service.isInRoom('s1', 'host')).resolves.toBe(true);
+      await expect(liveRooms.isInRoom('s1', 'host')).resolves.toBe(true);
       expect(sdk.updateParticipant).toHaveBeenCalledWith('s1', 'host', {});
     });
 
@@ -321,7 +333,7 @@ describe('LiveRecordingService', () => {
       sdk.updateParticipant.mockRejectedValueOnce(
         new ServerError('twirp', message, status, code),
       );
-      await expect(service.isInRoom('s1', 'host')).resolves.toBe(false);
+      await expect(liveRooms.isInRoom('s1', 'host')).resolves.toBe(false);
     });
 
     it('waits for the live service to say that nobody answers', async () => {
@@ -343,7 +355,7 @@ describe('LiveRecordingService', () => {
             );
           }),
         );
-        const isIn = service.isInRoom('s1', 'host');
+        const isIn = liveRooms.isInRoom('s1', 'host');
         await vi.advanceTimersByTimeAsync(4000);
         await expect(isIn).resolves.toBe(false);
       } finally {
@@ -353,12 +365,12 @@ describe('LiveRecordingService', () => {
 
     it('does not know when the live service fails or is late', async () => {
       sdk.updateParticipant.mockRejectedValueOnce(new Error('unreachable'));
-      await expect(service.isInRoom('s1', 'host')).resolves.toBeNull();
+      await expect(liveRooms.isInRoom('s1', 'host')).resolves.toBeNull();
 
       vi.useFakeTimers();
       try {
         sdk.updateParticipant.mockReturnValueOnce(new Promise(() => {}));
-        const isIn = service.isInRoom('s1', 'host');
+        const isIn = liveRooms.isInRoom('s1', 'host');
         await vi.advanceTimersByTimeAsync(7000);
         await expect(isIn).resolves.toBeNull();
       } finally {
@@ -678,7 +690,7 @@ describe('LiveRecordingService', () => {
       settings.LIVE_RECORDING_ENABLED = 'false';
       sdk.deleteRoom.mockResolvedValueOnce(undefined);
 
-      await service.closeRoom('s1');
+      await liveRooms.closeRoom('s1');
 
       expect(sdk.deleteRoom).toHaveBeenCalledWith('s1');
     });
@@ -688,13 +700,13 @@ describe('LiveRecordingService', () => {
         new ServerError('twirp', 'room not found', 404, 'not_found'),
       );
 
-      await expect(service.closeRoom('s1')).resolves.toBeUndefined();
+      await expect(liveRooms.closeRoom('s1')).resolves.toBeUndefined();
     });
 
     it('any other failure is left to the log, not to the caller', async () => {
       sdk.deleteRoom.mockRejectedValueOnce(new Error('connection refused'));
 
-      await expect(service.closeRoom('s1')).resolves.toBeUndefined();
+      await expect(liveRooms.closeRoom('s1')).resolves.toBeUndefined();
     });
   });
 
@@ -708,7 +720,7 @@ describe('LiveRecordingService', () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([{ id: 's1' }]);
       sdk.deleteRoom.mockResolvedValueOnce(undefined);
 
-      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(1);
+      await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(1);
 
       expect(prisma.liveStream.findMany).toHaveBeenCalledWith({
         where: {
@@ -773,7 +785,7 @@ describe('LiveRecordingService', () => {
         // Cai was unblocked since.
         keptOut('ana', 'bea', 'guest-1');
 
-        await service.closeRoomsLeftOpen(NOW);
+        await liveRooms.closeRoomsLeftOpen(NOW);
 
         expect(sdk.removeParticipant.mock.calls).toEqual([
           ['s1', 'ana'],
@@ -784,7 +796,7 @@ describe('LiveRecordingService', () => {
 
       it('is looked for among the recent blocks of who is on air', async () => {
         onAir([], ['guest-1']);
-        await service.closeRoomsLeftOpen(NOW);
+        await liveRooms.closeRoomsLeftOpen(NOW);
 
         expect(prisma.liveStream.findMany.mock.calls[1][0].where).toEqual({
           id: { in: ['s1', 's2'] },
@@ -805,7 +817,7 @@ describe('LiveRecordingService', () => {
         onAir([['guest-1', 'guest-2']], ['guest-1', 'guest-2']);
         prisma.liveStream.findUnique.mockRejectedValue(new Error('slow'));
 
-        await service.closeRoomsLeftOpen(NOW);
+        await liveRooms.closeRoomsLeftOpen(NOW);
         expect(sdk.removeParticipant).not.toHaveBeenCalled();
       });
 
@@ -817,7 +829,7 @@ describe('LiveRecordingService', () => {
         keptOut('ana', 'bea');
         sdk.removeParticipant.mockRejectedValueOnce(new Error('unreachable'));
 
-        await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+        await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
         expect(sdk.removeParticipant).toHaveBeenLastCalledWith('s1', 'bea');
       });
 
@@ -825,7 +837,7 @@ describe('LiveRecordingService', () => {
         prisma.liveStream.findMany
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([]);
-        await service.closeRoomsLeftOpen(NOW);
+        await liveRooms.closeRoomsLeftOpen(NOW);
         expect(prisma.block.findMany).not.toHaveBeenCalled();
 
         sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }]);
@@ -833,20 +845,20 @@ describe('LiveRecordingService', () => {
         prisma.block.findMany
           .mockReset()
           .mockRejectedValueOnce(new Error('down'));
-        await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+        await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
       });
     });
 
     it('reads nothing with no room open, and never throws', async () => {
       sdk.listRooms.mockResolvedValueOnce([]);
-      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
       sdk.listRooms.mockRejectedValueOnce(new Error('unreachable'));
-      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
       expect(prisma.liveStream.findMany).not.toHaveBeenCalled();
 
       sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }]);
       prisma.liveStream.findMany.mockRejectedValueOnce(new Error('down'));
-      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      await expect(liveRooms.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
     });
   });
 
@@ -854,7 +866,7 @@ describe('LiveRecordingService', () => {
     it('takes away the right to publish, leaving the participant watching', async () => {
       sdk.updateParticipant.mockResolvedValueOnce({});
 
-      await service.stopPublishing('s1', 'guest-1');
+      await liveRooms.stopPublishing('s1', 'guest-1');
 
       expect(sdk.updateParticipant).toHaveBeenCalledWith('s1', 'guest-1', {
         permission: {
@@ -871,7 +883,7 @@ describe('LiveRecordingService', () => {
       );
 
       await expect(
-        service.stopPublishing('s1', 'guest-1'),
+        liveRooms.stopPublishing('s1', 'guest-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -879,7 +891,7 @@ describe('LiveRecordingService', () => {
       sdk.updateParticipant.mockRejectedValueOnce(new Error('refused'));
 
       await expect(
-        service.stopPublishing('s1', 'guest-1'),
+        liveRooms.stopPublishing('s1', 'guest-1'),
       ).resolves.toBeUndefined();
     });
   });
@@ -888,7 +900,7 @@ describe('LiveRecordingService', () => {
     it('takes one participant out of the room', async () => {
       sdk.removeParticipant.mockResolvedValueOnce(undefined);
 
-      await service.removeFromRoom('s1', 'cohost-1');
+      await liveRooms.removeFromRoom('s1', 'cohost-1');
 
       expect(sdk.removeParticipant).toHaveBeenCalledWith('s1', 'cohost-1');
     });
@@ -899,7 +911,7 @@ describe('LiveRecordingService', () => {
       );
 
       await expect(
-        service.removeFromRoom('s1', 'cohost-1'),
+        liveRooms.removeFromRoom('s1', 'cohost-1'),
       ).resolves.toBeUndefined();
     });
 
@@ -929,7 +941,7 @@ describe('LiveRecordingService', () => {
           .mockResolvedValue(undefined);
 
         await expect(
-          service.removeFromRoom('s1', 'cohost-1'),
+          liveRooms.removeFromRoom('s1', 'cohost-1'),
         ).resolves.toBeUndefined();
         expect(sdk.removeParticipant).toHaveBeenCalledTimes(1);
 
@@ -949,7 +961,7 @@ describe('LiveRecordingService', () => {
       it('asks no more for one who may be in it again', async () => {
         sdk.removeParticipant.mockRejectedValue(new Error('refused'));
 
-        await service.removeFromRoom('s1', 'cohost-1');
+        await liveRooms.removeFromRoom('s1', 'cohost-1');
         await vi.advanceTimersByTimeAsync(REMOVAL_AGAIN_MS[0]);
         expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
 
@@ -975,7 +987,7 @@ describe('LiveRecordingService', () => {
           .mockRejectedValueOnce(new Error('refused'))
           .mockResolvedValue(undefined);
 
-        await service.removeFromRoom('s1', 'cohost-1');
+        await liveRooms.removeFromRoom('s1', 'cohost-1');
         await vi.advanceTimersByTimeAsync(600_000);
 
         expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
@@ -984,7 +996,7 @@ describe('LiveRecordingService', () => {
       it('gives up after the last try', async () => {
         sdk.removeParticipant.mockRejectedValue(new Error('refused'));
 
-        await service.removeFromRoom('s1', 'cohost-1');
+        await liveRooms.removeFromRoom('s1', 'cohost-1');
         await vi.advanceTimersByTimeAsync(600_000);
 
         expect(sdk.removeParticipant).toHaveBeenCalledTimes(
@@ -1117,7 +1129,7 @@ describe('LiveRecordingService', () => {
 
     it('does nothing where recording is off and none had begun', async () => {
       settings.LIVE_RECORDING_ENABLED = undefined;
-      expect(await service.check(NOW)).toBe(0);
+      expect(await checks.check(NOW)).toBe(0);
       expect(prisma.liveStream.findFirst).toHaveBeenCalledWith({
         where: {
           OR: [
@@ -1139,7 +1151,7 @@ describe('LiveRecordingService', () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
       stored = [{ ...doneHost, status: 'RECORDING' }];
-      await service.check(NOW);
+      await checks.check(NOW);
       // Of a broadcast still on air: it is recorded no more.
       expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
@@ -1156,7 +1168,7 @@ describe('LiveRecordingService', () => {
       });
       fs.writeFileSync(raw(CO_FILE), 'raw');
       sdk.stopEgress.mockRejectedValueOnce(new Error('unreachable'));
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(sdk.stopEgress.mock.calls).toEqual([['EG_C1']]);
       // The second was over: its file is deleted.
       expect(fs.existsSync(raw(CO_FILE))).toBe(false);
@@ -1168,7 +1180,7 @@ describe('LiveRecordingService', () => {
     });
 
     it('reads each running recording with its parts', async () => {
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenCalledWith({
         where: { recordingStatus: 'RECORDING' },
         select: {
@@ -1202,7 +1214,7 @@ describe('LiveRecordingService', () => {
         EG_C1: { status: EgressStatus.EGRESS_ACTIVE },
       });
       stored = [{ ...doneHost, status: 'RECORDING' }];
-      expect(await service.check(NOW)).toBe(0);
+      expect(await checks.check(NOW)).toBe(0);
       expect(sdk.stopEgress).not.toHaveBeenCalled();
       expect(prisma.liveRecordingPart.updateMany).not.toHaveBeenCalled();
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
@@ -1220,7 +1232,7 @@ describe('LiveRecordingService', () => {
         EG_1: { status: EgressStatus.EGRESS_STARTING },
         EG_C1: { status: EgressStatus.EGRESS_ACTIVE },
       });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(sdk.stopEgress.mock.calls).toEqual([['EG_1'], ['EG_C1']]);
     });
 
@@ -1229,7 +1241,7 @@ describe('LiveRecordingService', () => {
         running({ recordingStartedAt: minutesAgo(24 * 60) }),
       ]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(sdk.stopEgress).not.toHaveBeenCalled();
     });
 
@@ -1237,7 +1249,7 @@ describe('LiveRecordingService', () => {
       diskWith(2);
       prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
 
@@ -1249,7 +1261,7 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce(page)
         .mockResolvedValueOnce([running({ id: 'z', ...over })]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({
@@ -1289,7 +1301,7 @@ describe('LiveRecordingService', () => {
           // Nobody told them.
           sends('co-9', ['TR_G9', TrackSource.CAMERA]),
         ]);
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(sdk.listParticipants).toHaveBeenCalledWith('s1');
         expect(
           prisma.liveRecordingPart.create.mock.calls.map(
@@ -1304,7 +1316,7 @@ describe('LiveRecordingService', () => {
         sdk.listParticipants.mockResolvedValue([
           sends('host-1', ['TR_V1', TrackSource.CAMERA]),
         ]);
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(prisma.liveRecordingPart.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({ file: 'live-s1-host-TR_V1-2' }),
@@ -1323,7 +1335,7 @@ describe('LiveRecordingService', () => {
           job('EG_LATE', { fileResults: [{ filename: `/out/${HOST_PART}` }] }),
         ]);
         fs.writeFileSync(raw(HOST_FILE), 'raw');
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(sdk.stopEgress.mock.calls).toEqual([['EG_LATE']]);
         expect(fs.existsSync(raw(HOST_FILE))).toBe(false);
         expect(fs.existsSync(raw(CO_FILE))).toBe(false);
@@ -1364,11 +1376,11 @@ describe('LiveRecordingService', () => {
         // Something of the host began to be kept meanwhile.
         prisma.liveStream.findMany.mockResolvedValueOnce([unrecorded()]);
         prisma.liveStream.updateMany.mockResolvedValueOnce({ count: 0 });
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(fs.existsSync(raw(CO_FILE))).toBe(true);
 
         prisma.liveStream.findMany.mockResolvedValueOnce([unrecorded()]);
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(prisma.liveStream.updateMany).toHaveBeenLastCalledWith({
           where: {
             id: 's1',
@@ -1403,7 +1415,7 @@ describe('LiveRecordingService', () => {
           ]);
           // What there is of a guest is stopped too.
           held = [{ egressId: 'EG_C1' }];
-          await service.check(NOW);
+          await checks.check(NOW);
           const told = prisma.liveStream.updateMany.mock.calls.filter(
             ([args]) =>
               (args as { data: { recordingStatus: string } }).data
@@ -1422,7 +1434,7 @@ describe('LiveRecordingService', () => {
           },
         });
         stored = [doneHost];
-        expect(await service.check(NOW)).toBe(0);
+        expect(await checks.check(NOW)).toBe(0);
         expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
       });
 
@@ -1436,7 +1448,7 @@ describe('LiveRecordingService', () => {
       ])('goes on when %s', async (_label, answer, times) => {
         sdk.listParticipants.mockRejectedValue(answer);
         const warn = warnings();
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(warn).toHaveBeenCalledTimes(times);
       });
     });
@@ -1444,7 +1456,7 @@ describe('LiveRecordingService', () => {
     it('leaves a part the recorder is closing', async () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([running(over)]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ENDING } });
-      expect(await service.check(NOW)).toBe(0);
+      expect(await checks.check(NOW)).toBe(0);
       expect(prisma.liveRecordingPart.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1457,7 +1469,7 @@ describe('LiveRecordingService', () => {
           fileResults: [fileOf({ duration: days })],
         },
       });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1475,7 +1487,7 @@ describe('LiveRecordingService', () => {
         jobs({ EG_1: { status, fileResults: [fileOf()] } });
         stored = [doneHost];
 
-        expect(await service.check(NOW)).toBe(1);
+        expect(await checks.check(NOW)).toBe(1);
 
         expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith({
           where: { id: 'P_HOST', status: 'RECORDING', egressId: 'EG_1' },
@@ -1514,7 +1526,7 @@ describe('LiveRecordingService', () => {
           ],
         },
       });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1549,7 +1561,7 @@ describe('LiveRecordingService', () => {
         { role: 'COHOST', file: CO_FILE, status: 'DONE', sizeBytes: 500n },
         { role: 'COHOST', file: 'y', status: 'FAILED', sizeBytes: 7n },
       ];
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1563,7 +1575,7 @@ describe('LiveRecordingService', () => {
       prisma.liveStream.updateMany.mockClear();
       prisma.liveStream.findMany.mockResolvedValueOnce([running(over)]);
       stored = [doneHost, { role: 'COHOST', status: 'RECORDING' }];
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1572,7 +1584,7 @@ describe('LiveRecordingService', () => {
       jobs({});
       stored = [doneHost];
       replays.enqueue.mockRejectedValue(new Error('redis down'));
-      expect(await service.check(NOW)).toBe(1);
+      expect(await checks.check(NOW)).toBe(1);
     });
 
     it('counts nothing when another server finished it first', async () => {
@@ -1580,7 +1592,7 @@ describe('LiveRecordingService', () => {
       jobs({});
       stored = [doneHost];
       prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
-      expect(await service.check(NOW)).toBe(0);
+      expect(await checks.check(NOW)).toBe(0);
       expect(replays.enqueue).not.toHaveBeenCalled();
     });
 
@@ -1589,7 +1601,7 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 's7' }]);
       replays.recover.mockResolvedValueOnce('failed');
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
         where: { id: 's7', recordingStatus: 'PROCESSING' },
         data: { recordingStatus: 'FAILED' },
@@ -1601,7 +1613,7 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 's7' }, { id: 's8' }]);
       replays.recover.mockRejectedValueOnce('redis down');
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith({
         where: { recordingStatus: 'PROCESSING' },
         select: { id: true },
@@ -1618,7 +1630,7 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce(page)
         .mockResolvedValueOnce([{ id: 'last' }]);
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           where: { recordingStatus: 'PROCESSING', id: { gt: 'w49' } },
@@ -1641,7 +1653,7 @@ describe('LiveRecordingService', () => {
       jobs({
         EG_1: { status: EgressStatus.EGRESS_COMPLETE, fileResults: files },
       });
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith({
         where: { id: 'P_HOST', status: 'RECORDING', egressId: 'EG_1' },
         data: { status: 'FAILED', endedAt: expect.any(Date) },
@@ -1653,7 +1665,7 @@ describe('LiveRecordingService', () => {
       async (status) => {
         prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
         jobs({ EG_1: { status, error: 'boom' } });
-        await service.check(NOW);
+        await checks.check(NOW);
         expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith({
           where: { id: 'P_HOST', status: 'RECORDING', egressId: 'EG_1' },
           data: { status: 'FAILED', endedAt: expect.any(Date) },
@@ -1671,7 +1683,7 @@ describe('LiveRecordingService', () => {
       ];
       fs.writeFileSync(raw(CO_FILE), 'raw');
 
-      expect(await service.check(NOW)).toBe(0);
+      expect(await checks.check(NOW)).toBe(0);
 
       expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
         where: { id: 's1', recordingStatus: 'RECORDING' },
@@ -1687,7 +1699,7 @@ describe('LiveRecordingService', () => {
       stored = [{ role: 'COHOST', file: CO_FILE, status: 'DONE' }];
       prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
       fs.writeFileSync(raw(CO_FILE), 'raw');
-      await service.check(NOW);
+      await checks.check(NOW);
       expect(fs.existsSync(raw(CO_FILE))).toBe(true);
     });
 
@@ -1714,7 +1726,7 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce({ count: 1 })
         .mockResolvedValueOnce({ count: 0 });
 
-      await service.check(NOW);
+      await checks.check(NOW);
 
       expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledTimes(2);
       expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith({
@@ -1759,7 +1771,7 @@ describe('LiveRecordingService', () => {
             recordingParts: [hostPart({ id: 'P_3' })],
           }),
         ]);
-        await service.check(NOW);
+        await checks.check(NOW);
         const given = prisma.liveRecordingPart.updateMany.mock.calls.map(
           ([args]) => (args as { where: { id: string } }).where.id,
         );
@@ -1774,14 +1786,14 @@ describe('LiveRecordingService', () => {
           release = resolve;
         }),
       );
-      const first = service.check(NOW);
-      expect(await service.check(NOW)).toBe(0);
+      const first = checks.check(NOW);
+      expect(await checks.check(NOW)).toBe(0);
       await vi.waitFor(() =>
         expect(prisma.liveStream.findMany).toHaveBeenCalledTimes(1),
       );
       release([]);
       await first;
-      await service.check(NOW);
+      await checks.check(NOW);
       // Two reads a check: the running recordings, then those waiting.
       expect(prisma.liveStream.findMany).toHaveBeenCalledTimes(4);
     });
@@ -1800,13 +1812,13 @@ describe('LiveRecordingService', () => {
         .mockResolvedValueOnce([{ status: EgressStatus.EGRESS_ACTIVE }]);
       stored = [doneHost];
       const warn = warnings();
-      expect(await service.check(NOW)).toBe(1);
+      expect(await checks.check(NOW)).toBe(1);
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
     it('never throws out of the schedule', async () => {
       prisma.liveStream.findMany.mockRejectedValue(new Error('db down'));
-      await expect(service.check()).resolves.toBe(0);
+      await expect(checks.check()).resolves.toBe(0);
     });
   });
 });

@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LiveService } from './live.service.js';
-import { LiveRecordingService } from './recording/live-recording.service.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 
 /**
  * How long a host may be out of their live's room before it ends. Longer
@@ -38,7 +38,7 @@ export class LiveHostPresenceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly live: LiveService,
-    private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   /**
@@ -64,7 +64,7 @@ export class LiveHostPresenceService {
         if (!onAir.has(id)) this.missing.delete(id);
       }
       if (lives.length === 0) return 0;
-      const rooms = await this.recording.openRooms();
+      const rooms = await this.rooms.openRooms();
       if (!rooms) return 0;
       for (let from = 0; from < lives.length; from += AT_ONCE) {
         const looks = lives
@@ -103,9 +103,7 @@ export class LiveHostPresenceService {
     rooms: Set<string>,
     now: Date,
   ): Promise<boolean> {
-    const isIn = rooms.has(id)
-      ? await this.recording.isInRoom(id, hostId)
-      : false;
+    const isIn = rooms.has(id) ? await this.rooms.isInRoom(id, hostId) : false;
     if (isIn === null) return false;
     if (isIn) {
       this.missing.delete(id);

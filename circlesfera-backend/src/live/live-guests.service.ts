@@ -32,6 +32,7 @@ import {
   refuseRemove,
 } from './live-guest.policy.js';
 import { LiveKitTokenService } from './live-kit-token.service.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 import { LiveRecordingService } from './recording/live-recording.service.js';
 
 const refused = (refusal: GuestRefusal): AppException => {
@@ -57,6 +58,7 @@ export class LiveGuestsService {
     private readonly systemSettings: SystemSettingsService,
     private readonly liveKitTokenService: LiveKitTokenService,
     private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   // Whether whoever goes on air in a live is recorded, as they are while its
@@ -373,7 +375,7 @@ export class LiveGuestsService {
   // watching identity; one that fails leaves the others. Never throws.
   private async removeFromVideoRoom(streamId: string, profileIds: string[]) {
     await Promise.allSettled(
-      profileIds.map((id) => this.recording.removeFromRoom(streamId, id)),
+      profileIds.map((id) => this.rooms.removeFromRoom(streamId, id)),
     );
   }
 
@@ -550,9 +552,9 @@ export class LiveGuestsService {
       // Done by the live service too, so their camera stops for everyone
       // even if their app does not react.
       if (room === 'disconnect') {
-        await this.recording.removeFromRoom(streamId, profileId);
+        await this.rooms.removeFromRoom(streamId, profileId);
       } else {
-        await this.recording.stopPublishing(streamId, profileId);
+        await this.rooms.stopPublishing(streamId, profileId);
       }
       // After that, and not waited for: the recorder may take its time to
       // close a file. Never throws.
