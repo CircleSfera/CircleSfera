@@ -19,6 +19,8 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import type { CreatePostDto } from './dto/create-post.dto.js';
+import { PostEditingService } from './post-editing.service.js';
+import { PostPublishingService } from './post-publishing.service.js';
 import { PostsService } from './posts.service.js';
 import { FrameCoverService } from './services/frame-cover.service.js';
 import { PostDistributionService } from './services/post-distribution.service.js';
@@ -45,6 +47,8 @@ vi.mock('../common/utils/media-duration.util.js', async (actual) => ({
 
 describe('PostsService', () => {
   let service: PostsService;
+  let publishing: PostPublishingService;
+  let editing: PostEditingService;
 
   const mockPrismaService = {
     user: {
@@ -159,6 +163,8 @@ describe('PostsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PostsService,
+        PostPublishingService,
+        PostEditingService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StoredFilesService, useValue: mockStoredFiles },
         { provide: AIService, useValue: mockAIService },
@@ -183,6 +189,8 @@ describe('PostsService', () => {
     }).compile();
 
     service = module.get<PostsService>(PostsService);
+    publishing = module.get(PostPublishingService);
+    editing = module.get(PostEditingService);
   });
 
   it('should be defined', () => {
@@ -204,7 +212,7 @@ describe('PostsService', () => {
       ];
 
       await expect(
-        service.create('user-1', { caption: 'x', media } as never),
+        publishing.create('user-1', { caption: 'x', media } as never),
       ).rejects.toThrow('FILE_NOT_OWNED');
       expect(mockStoredFiles.assertOwnedBy).toHaveBeenCalledWith('user-1', [
         '/uploads/a.jpg',
@@ -226,7 +234,7 @@ describe('PostsService', () => {
         ];
         try {
           await expect(
-            service.create('user-1', { type, media }),
+            publishing.create('user-1', { type, media }),
           ).rejects.toThrow('POST_MEDIA_NOT_OURS');
         } finally {
           mockUploads.ownsUrl.mockImplementation(() => true);
@@ -240,13 +248,13 @@ describe('PostsService', () => {
     it('throws ForbiddenException when content posting is disabled', async () => {
       mockSystemSettingsService.isEnabled.mockResolvedValueOnce(false);
       await expect(
-        service.create('user-1', { caption: 'test' }),
+        publishing.create('user-1', { caption: 'test' }),
       ).rejects.toThrow(ForbiddenException);
     });
 
     it('refuses a cover for a post that is not a frame, before creating it', async () => {
       await expect(
-        service.create('user-1', { caption: 'test', coverTimeMs: 1000 }),
+        publishing.create('user-1', { caption: 'test', coverTimeMs: 1000 }),
       ).rejects.toThrow('Only a frame has a cover to choose');
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
       expect(mockFrameCover.choose).not.toHaveBeenCalled();
@@ -254,7 +262,7 @@ describe('PostsService', () => {
 
     it('refuses a cover image for a post that is not a frame, before creating it', async () => {
       await expect(
-        service.create('user-1', {
+        publishing.create('user-1', {
           caption: 'test',
           coverImageUrl: '/uploads/cover.webp',
         }),
@@ -270,7 +278,7 @@ describe('PostsService', () => {
       );
 
       await expect(
-        service.create('user-1', {
+        publishing.create('user-1', {
           type: 'FRAME',
           media: [{ url: 'https://vid.mp4', type: 'video' }],
           coverImageUrl: 'https://elsewhere.example/cover.jpg',
@@ -287,7 +295,7 @@ describe('PostsService', () => {
     it('validates audio track exists and resolves offset when audioId provided', async () => {
       mockPrismaService.audio.findUnique.mockResolvedValueOnce(null);
       await expect(
-        service.create('user-1', { audioId: 'missing-audio' }),
+        publishing.create('user-1', { audioId: 'missing-audio' }),
       ).rejects.toThrow('AUDIO_NOT_FOUND');
 
       mockPrismaService.audio.findUnique.mockResolvedValueOnce({
@@ -318,7 +326,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      const result = await service.create('user-1', {
+      const result = await publishing.create('user-1', {
         audioId: 'aud-1',
         audioStartMs: 5000,
       });
@@ -365,8 +373,8 @@ describe('PostsService', () => {
       });
       const video = [{ url: 'https://cdn/v.mp4', type: 'video' }] as never;
 
-      await service.create('user-1', { media: video, templateId: 'tpl-1' });
-      await service.create('user-1', { media: video });
+      await publishing.create('user-1', { media: video, templateId: 'tpl-1' });
+      await publishing.create('user-1', { media: video });
       expect(mockStudioTemplates.usable).toHaveBeenCalledWith(
         'user-1',
         'tpl-1',
@@ -377,7 +385,7 @@ describe('PostsService', () => {
         new Error('Template not found'),
       );
       await expect(
-        service.create('user-1', { media: video, templateId: 'tpl-2' }),
+        publishing.create('user-1', { media: video, templateId: 'tpl-2' }),
       ).rejects.toThrow('Template not found');
       expect(mockTx.post.create).toHaveBeenCalledTimes(2);
     });
@@ -416,13 +424,13 @@ describe('PostsService', () => {
       const video = [{ url: 'https://cdn/v.mp4', type: 'video' }] as never;
       const photo = [{ url: 'https://cdn/p.jpg', type: 'image' }] as never;
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         audioId: 'aud-1',
         audioInVideo: true,
         media: video,
       });
-      await service.create('user-1', { audioInVideo: true, media: video });
-      await service.create('user-1', {
+      await publishing.create('user-1', { audioInVideo: true, media: video });
+      await publishing.create('user-1', {
         audioId: 'aud-1',
         audioInVideo: true,
         media: photo,
@@ -467,7 +475,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         place: {
           mapboxId: 'mapbox-1',
           name: 'Cádiz',
@@ -491,7 +499,7 @@ describe('PostsService', () => {
 
     it('rejects FRAME when no media items provided', async () => {
       await expect(
-        service.create('user-1', {
+        publishing.create('user-1', {
           type: 'FRAME',
           media: [],
         }),
@@ -500,7 +508,7 @@ describe('PostsService', () => {
 
     it('rejects a Frame that is not video', async () => {
       await expect(
-        service.create('user-1', {
+        publishing.create('user-1', {
           type: 'FRAME',
           media: [{ url: 'url1', type: 'image' }],
         }),
@@ -531,7 +539,7 @@ describe('PostsService', () => {
         media: [{ url: 'https://vid.mp4', type: 'video' }],
       });
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         type: 'FRAME',
         media: [{ url: 'https://vid.mp4', type: 'video' }],
         coverTimeMs: 2500,
@@ -572,7 +580,7 @@ describe('PostsService', () => {
         new Map([[LOCAL_VIDEO, stream]]),
       );
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         type: 'FRAME',
         media: [{ url: LOCAL_VIDEO, type: 'video' }],
         coverTimeMs: 2500,
@@ -628,7 +636,7 @@ describe('PostsService', () => {
       // Kept on this server's disk, though another storage is in use.
       mockUploads.ownsUrl.mockImplementation(() => false);
       try {
-        await service.create('user-1', frame, { stream, handOver });
+        await publishing.create('user-1', frame, { stream, handOver });
       } finally {
         mockUploads.ownsUrl.mockImplementation(() => true);
       }
@@ -642,7 +650,7 @@ describe('PostsService', () => {
       // One that cannot be handed over makes no post.
       handOver.mockRejectedValueOnce(new Error('taken'));
       await expect(
-        service.create('user-1', frame, { stream, handOver }),
+        publishing.create('user-1', frame, { stream, handOver }),
       ).rejects.toThrow('taken');
     });
 
@@ -666,7 +674,7 @@ describe('PostsService', () => {
         media: [{ url: 'https://vid.mp4', type: 'video' }],
       });
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         type: 'FRAME',
         media: [{ url: 'https://vid.mp4', type: 'video' }],
         coverImageUrl: '/uploads/cover.webp',
@@ -707,15 +715,15 @@ describe('PostsService', () => {
       const shapeWritten = () => created.mock.calls.at(-1)?.[0].data.shape;
 
       for (const shape of POST_SHAPES) {
-        await service.create('user-1', { caption: 'x', shape });
+        await publishing.create('user-1', { caption: 'x', shape });
         expect(shapeWritten()).toBe(shape);
       }
 
-      await service.create('user-1', { caption: 'x' });
+      await publishing.create('user-1', { caption: 'x' });
       expect(shapeWritten()).toBeNull();
 
       const [, other] = POST_SHAPES;
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         type: 'FRAME',
         media: [{ url: 'https://vid.mp4', type: 'video' }],
         shape: other,
@@ -747,7 +755,7 @@ describe('PostsService', () => {
         media: [{ url: 'https://vid.mp4', type: 'video' }],
       });
 
-      await service.create('user-1', {
+      await publishing.create('user-1', {
         type: 'POST',
         media: [{ url: 'https://vid.mp4', type: 'video' }],
       });
@@ -766,7 +774,7 @@ describe('PostsService', () => {
       });
 
       await expect(
-        service.create('user-1', {
+        publishing.create('user-1', {
           caption: 'Bad content',
         }),
       ).rejects.toMatchObject({
@@ -800,7 +808,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      const result = await service.create('user-1', { caption: 'Hello' });
+      const result = await publishing.create('user-1', { caption: 'Hello' });
 
       expect(result).toMatchObject({ id: 'unchecked-post' });
       expect(mockPostDistributionService.recordPublished).toHaveBeenCalledWith(
@@ -832,7 +840,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.create('user-1', { caption: 'Hello' });
+      await publishing.create('user-1', { caption: 'Hello' });
 
       expect(mockPostDistributionService.recordPublished).toHaveBeenCalledWith(
         mockTx,
@@ -870,7 +878,7 @@ describe('PostsService', () => {
         scheduledStatus: 'SCHEDULED',
       });
 
-      const result = await service.create('user-1', {
+      const result = await publishing.create('user-1', {
         caption: 'Scheduled for later',
         scheduledAt: new Date(futureDate),
       });
@@ -935,7 +943,7 @@ describe('PostsService', () => {
         _count: { likes: 0, comments: 0 },
       });
 
-      const _result = await service.create(profileId, dto);
+      const _result = await publishing.create(profileId, dto);
 
       expect(mockTx.post.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1031,7 +1039,7 @@ describe('PostsService', () => {
         _count: { likes: 0, comments: 0 },
       });
 
-      await service.create(profileId, dto);
+      await publishing.create(profileId, dto);
 
       // One batched insert for Media and one for PostMedia, linked by the
       // ids generated before the inserts.
@@ -1807,7 +1815,7 @@ describe('PostsService', () => {
     it('pins a post under the Profile lock, counting only the posts it shows', async () => {
       tx.post.count.mockResolvedValue(PROFILE_PINS_MAX - 1);
 
-      const result = await service.pinToProfile('post-1');
+      const result = await editing.pinToProfile('post-1');
 
       expect(result.pinnedToProfileAt).toBeInstanceOf(Date);
       expect(tx.$queryRaw).toHaveBeenCalled();
@@ -1825,7 +1833,7 @@ describe('PostsService', () => {
       tx.post.count.mockResolvedValue(PROFILE_PINS_MAX - 1);
       tx.postCollaborator.count.mockResolvedValue(1);
 
-      await expect(service.pinToProfile('post-1')).rejects.toMatchObject({
+      await expect(editing.pinToProfile('post-1')).rejects.toMatchObject({
         response: { errorCode: 'PROFILE_PINS_FULL' },
       });
       expect(tx.postCollaborator.count).toHaveBeenCalledWith({
@@ -1848,7 +1856,7 @@ describe('PostsService', () => {
     it('refuses a pin past the most a Profile can pin', async () => {
       tx.post.count.mockResolvedValue(PROFILE_PINS_MAX);
 
-      await expect(service.pinToProfile('post-1')).rejects.toMatchObject({
+      await expect(editing.pinToProfile('post-1')).rejects.toMatchObject({
         response: { errorCode: 'PROFILE_PINS_FULL' },
       });
       expect(tx.post.update).not.toHaveBeenCalled();
@@ -1860,7 +1868,7 @@ describe('PostsService', () => {
         ...shown,
         pinnedToProfileAt: at,
       });
-      await expect(service.pinToProfile('post-1')).resolves.toEqual({
+      await expect(editing.pinToProfile('post-1')).resolves.toEqual({
         id: 'post-1',
         pinnedToProfileAt: at,
       });
@@ -1871,7 +1879,7 @@ describe('PostsService', () => {
         null,
       ]) {
         tx.post.findUnique.mockResolvedValueOnce(gone);
-        await expect(service.pinToProfile('post-1')).rejects.toMatchObject({
+        await expect(editing.pinToProfile('post-1')).rejects.toMatchObject({
           response: { errorCode: 'POST_NOT_FOUND' },
         });
       }
@@ -1883,7 +1891,7 @@ describe('PostsService', () => {
         id: 'post-1',
         pinnedToProfileAt: null,
       });
-      await expect(service.unpinFromProfile('post-1')).resolves.toEqual({
+      await expect(editing.unpinFromProfile('post-1')).resolves.toEqual({
         id: 'post-1',
         pinnedToProfileAt: null,
       });
@@ -2496,7 +2504,7 @@ describe('PostsService', () => {
           media: [],
         });
 
-        await service.update('post-1', dto);
+        await editing.update('post-1', dto);
 
         expect(mockPrismaService.ad.findMany).toHaveBeenCalledTimes(
           again ? 1 : 0,
@@ -2517,7 +2525,7 @@ describe('PostsService', () => {
         caption: 'new',
         media: [],
       });
-      await service.update('post-1', { caption: 'new' });
+      await editing.update('post-1', { caption: 'new' });
       const [sql, id] = mockPrismaService.$queryRaw.mock.calls[0];
       expect(sql.join('?')).toMatch(/"posts" WHERE id = \? FOR NO KEY UPDATE$/);
       expect(id).toBe('post-1');
@@ -2543,7 +2551,7 @@ describe('PostsService', () => {
         const failing = what === 'its cover' ? makeCover : job();
         failing.mockRejectedValueOnce(new Error('the queue is down'));
         await expect(
-          service.update('post-1', { caption: 'new', coverTimeMs: 0 }),
+          editing.update('post-1', { caption: 'new', coverTimeMs: 0 }),
         ).rejects.toThrow('the queue is down');
         expect(makeCover).toHaveBeenCalled();
         const { moderateEditedCaption, reembedEditedCaption } =
@@ -2558,7 +2566,7 @@ describe('PostsService', () => {
         postId: 'post-1',
       });
       await expect(
-        service.update('post-1', { visibility: Visibility.FOLLOWERS }),
+        editing.update('post-1', { visibility: Visibility.FOLLOWERS }),
       ).rejects.toMatchObject({ errorCode: ErrorCode.COLLAB_REQUIRES_PUBLIC });
       expect(mockPrismaService.post.update).not.toHaveBeenCalled();
     });
@@ -2569,7 +2577,7 @@ describe('PostsService', () => {
         id: 'post-1',
         media: [],
       });
-      await service.update('post-1', { visibility: Visibility.FOLLOWERS });
+      await editing.update('post-1', { visibility: Visibility.FOLLOWERS });
       expect(mockPrismaService.post.update).toHaveBeenCalled();
     });
 
@@ -2580,7 +2588,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { coverImageUrl: '/uploads/cover.webp' });
+      await editing.update('post-1', { coverImageUrl: '/uploads/cover.webp' });
 
       expect(mockFrameCover.chooseImage).toHaveBeenCalledWith(
         'post-1',
@@ -2605,7 +2613,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { hideLikes: true });
+      await editing.update('post-1', { hideLikes: true });
 
       expect(
         mockPrismaService.post.update.mock.calls.at(-1)?.[0].data,
@@ -2622,7 +2630,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { coverTimeMs: 1200 });
+      await editing.update('post-1', { coverTimeMs: 1200 });
 
       expect(
         mockPostDistributionService.moderateEditedCaption,
@@ -2637,7 +2645,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      const result = await service.update('post-1', {
+      const result = await editing.update('post-1', {
         caption: 'new caption',
         visibility: Visibility.PUBLIC,
       });
@@ -2682,7 +2690,7 @@ describe('PostsService', () => {
           media: [],
         });
 
-        await service.update('post-1', { caption, coverTimeMs: 1200 });
+        await editing.update('post-1', { caption, coverTimeMs: 1200 });
 
         const [{ data }] = mockPrismaService.post.update.mock.lastCall ?? [];
         expect('topic' in data).toBe(goes);
@@ -2697,7 +2705,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { caption: '' });
+      await editing.update('post-1', { caption: '' });
 
       expect(
         mockPostDistributionService.reembedEditedCaption,
@@ -2711,7 +2719,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { coverTimeMs: 1200 });
+      await editing.update('post-1', { coverTimeMs: 1200 });
 
       expect(
         mockPostDistributionService.reembedEditedCaption,
@@ -2724,7 +2732,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', {
+      await editing.update('post-1', {
         turnOffComments: true,
         hideLikes: false,
       });
@@ -2745,7 +2753,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { visibility: Visibility.PUBLIC });
+      await editing.update('post-1', { visibility: Visibility.PUBLIC });
 
       expect(
         mockPostDistributionService.moderateEditedCaption,
@@ -2771,7 +2779,7 @@ describe('PostsService', () => {
         return { id: 'frame-1', media: [] };
       });
 
-      await service.update('frame-1', { caption: 'New', coverTimeMs: 3000 });
+      await editing.update('frame-1', { caption: 'New', coverTimeMs: 3000 });
 
       // In the transaction of the caption, and of what it does to the ads.
       expect(mockFrameCover.choose).toHaveBeenCalledWith(
@@ -2799,7 +2807,7 @@ describe('PostsService', () => {
         return { id: 'frame-1', media: [] };
       });
 
-      await service.update('frame-1', {
+      await editing.update('frame-1', {
         caption: 'New',
         coverImageUrl: '/uploads/cover.webp',
       });
@@ -2823,7 +2831,7 @@ describe('PostsService', () => {
       );
 
       await expect(
-        service.update('frame-1', {
+        editing.update('frame-1', {
           caption: 'New',
           coverImageUrl: '/uploads/cover.mp4',
         }),
@@ -2837,7 +2845,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('frame-1', { coverTimeMs: 0 });
+      await editing.update('frame-1', { coverTimeMs: 0 });
 
       expect(mockFrameCover.choose).toHaveBeenCalledWith(
         'frame-1',
@@ -2852,7 +2860,7 @@ describe('PostsService', () => {
       );
 
       await expect(
-        service.update('post-1', { caption: 'New', coverTimeMs: 3000 }),
+        editing.update('post-1', { caption: 'New', coverTimeMs: 3000 }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(mockPrismaService.post.update).not.toHaveBeenCalled();
     });
@@ -2863,7 +2871,7 @@ describe('PostsService', () => {
         media: [],
       });
 
-      await service.update('post-1', { caption: 'New' });
+      await editing.update('post-1', { caption: 'New' });
 
       expect(mockFrameCover.choose).not.toHaveBeenCalled();
     });
@@ -2889,7 +2897,7 @@ describe('PostsService', () => {
       mockPrismaService.$transaction.mockImplementationOnce((cb) => cb(tx));
       mockPrismaService.post.delete.mockClear();
 
-      await service.remove('post-1');
+      await editing.remove('post-1');
 
       // Locked first: a restore or a second delete waits for this one.
       const [sql, id] = tx.$queryRaw.mock.calls[0];
@@ -2919,14 +2927,14 @@ describe('PostsService', () => {
       mockPrismaService.$transaction.mockImplementationOnce((cb) => cb(tx));
       mockStoredFiles.detachDeleted.mockRejectedValueOnce(new Error('db down'));
 
-      await expect(service.remove('post-1')).rejects.toThrow('db down');
+      await expect(editing.remove('post-1')).rejects.toThrow('db down');
     });
 
     it('answers not found for a post that is missing or already deleted', async () => {
       for (const held of [[], [{ profileId: 'me', deletedAt: new Date() }]]) {
         const tx = txFor(held);
         mockPrismaService.$transaction.mockImplementationOnce((cb) => cb(tx));
-        await expect(service.remove('post-1')).rejects.toThrow(
+        await expect(editing.remove('post-1')).rejects.toThrow(
           'Post not found',
         );
         expect(tx.post.update).not.toHaveBeenCalled();
@@ -2937,7 +2945,7 @@ describe('PostsService', () => {
   describe('adminRemove', () => {
     it('throws NotFoundException when post does not exist', async () => {
       mockPrismaService.post.findUnique.mockResolvedValueOnce(null);
-      await expect(service.adminRemove('not-found')).rejects.toThrow(
+      await expect(editing.adminRemove('not-found')).rejects.toThrow(
         'Post not found',
       );
       expect(mockEventEmitter.emit).not.toHaveBeenCalled();
@@ -2953,7 +2961,7 @@ describe('PostsService', () => {
         moderationStatus: 'REMOVED',
       });
 
-      await service.adminRemove('p-admin');
+      await editing.adminRemove('p-admin');
       expect(mockPrismaService.post.update).toHaveBeenCalledWith({
         where: { id: 'p-admin' },
         data: {

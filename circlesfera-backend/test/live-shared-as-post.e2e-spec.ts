@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RemoveLiveUseCase } from '../src/admin/use-cases/content/commands/remove-live.use-case.js';
 import { LiveRecordingsService } from '../src/live/recording/live-recordings.service.js';
 import { MediaAuthService } from '../src/media/media-auth.service.js';
-import { PostsService } from '../src/posts/posts.service.js';
+import { PostPublishingService } from '../src/posts/post-publishing.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RiskDetectorService } from '../src/trust/risk-detector.service.js';
 import { StoredFilesService } from '../src/uploads/services/stored-files.service.js';
@@ -28,7 +28,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
     viewer: { user: '', profile: '' },
   };
   // Only what sharing goes through: nothing outside is asked.
-  const posts = Object.assign(Object.create(PostsService.prototype), {
+  const posts = Object.assign(Object.create(PostPublishingService.prototype), {
     prisma,
     storedFiles,
     uploads: storage,
@@ -39,7 +39,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
       sendRecorded: vi.fn(),
     },
     logger: { warn: vi.fn() },
-  }) as PostsService;
+  }) as PostPublishingService;
   const recordings = new LiveRecordingsService(
     prisma,
     {} as UploadsService,
@@ -150,7 +150,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
       Object.assign(Object.create(posts), {
         uploads: elsewhere,
         storedFiles: files,
-      }) as PostsService,
+      }) as PostPublishingService,
     ).publish(people.host.profile, live.id);
     expect(
       await prisma.postMedia.findFirst({

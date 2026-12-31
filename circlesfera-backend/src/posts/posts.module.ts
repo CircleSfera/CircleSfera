@@ -12,6 +12,8 @@ import { StudioTemplatesModule } from '../studio-templates/studio-templates.modu
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { CollaborationsController } from './collaborations.controller.js';
 import { PostCollaboratorsService } from './post-collaborators.service.js';
+import { PostEditingService } from './post-editing.service.js';
+import { PostPublishingService } from './post-publishing.service.js';
 import { PostTagsController } from './post-tags.controller.js';
 import { PostTagsService } from './post-tags.service.js';
 import { PostWhyService } from './post-why.service.js';
@@ -41,6 +43,8 @@ import { PostDistributionService } from './services/post-distribution.service.js
   controllers: [PostsController, CollaborationsController, PostTagsController],
   providers: [
     PostsService,
+    PostPublishingService,
+    PostEditingService,
     PostWhyService,
     PostCollaboratorsService,
     PostTagsService,
@@ -48,6 +52,6 @@ import { PostDistributionService } from './services/post-distribution.service.js
     PostsProcessor,
     FrameCoverService,
   ],
-  exports: [PostsService, PostDistributionService],
+  exports: [PostsService, PostPublishingService, PostDistributionService],
 })
 export class PostsModule {}
