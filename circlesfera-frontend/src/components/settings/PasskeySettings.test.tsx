@@ -335,6 +335,12 @@ describe('PasskeySettings', () => {
       i18n!.t('settings.passkey_settings.proof.create_text'),
     );
     expect(startRegistration).not.toHaveBeenCalled();
+    // The button that had the focus is gone.
+    expect(
+      screen.getByRole('button', {
+        name: i18n!.t('settings.passkey_settings.proof.create_confirm'),
+      }),
+    ).toHaveFocus();
     press(i18n!, 'settings.passkey_settings.proof.create_confirm');
 
     await waitFor(() =>
@@ -343,6 +349,34 @@ describe('PasskeySettings', () => {
     expect(passkeyApi.getRegistrationOptions).toHaveBeenCalledWith({
       passkeyAssertion: { id: 'cred' },
     });
+  });
+
+  it('asks who it is again when creating it waited too long', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+      data: { challenge: 's' },
+    } as never);
+    vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+    vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
+      data: { challenge: 'r' },
+    } as never);
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+    await screen.findByText(
+      i18n!.t('settings.passkey_settings.proof.create_text'),
+    );
+
+    const later = Date.now() + 5 * 60 * 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    onTestFinished(() => clock.mockRestore());
+    press(i18n!, 'settings.passkey_settings.proof.create_confirm');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      i18n!.t('errors.codes.PASSKEY_NOT_ADDED'),
+    );
+    expect(startRegistration).not.toHaveBeenCalled();
   });
 
   it.each([

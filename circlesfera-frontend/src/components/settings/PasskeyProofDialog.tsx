@@ -62,7 +62,13 @@ function CreateStep({
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button type="button" variant="primary" onClick={onCreate}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={onCreate}
+          // The button that had the focus is gone: this is the next one.
+          autoFocus
+        >
           {t('settings.passkey_settings.proof.create_confirm')}
         </Button>
       </div>

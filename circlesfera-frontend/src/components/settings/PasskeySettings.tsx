@@ -34,6 +34,12 @@ type PasskeyChange = 'add' | PasskeyInfo;
 /** What the browser needs to create a passkey. */
 type NewPasskey = Parameters<typeof startRegistration>[0]['optionsJSON'];
 
+/**
+ * How long creating a passkey may wait for its press. The server takes it for
+ * five minutes: this leaves one for the device to ask the person.
+ */
+const CREATE_WITHIN_MS = 4 * 60 * 1000;
+
 export const PasskeySettings: React.FC = () => {
   const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -47,7 +53,10 @@ export const PasskeySettings: React.FC = () => {
   const [change, setChange] = useState<PasskeyChange | null>(null);
   const [proofError, setProofError] = useState<string | null>(null);
   // The person is known and the new passkey is still to be created.
-  const [newPasskey, setNewPasskey] = useState<NewPasskey | null>(null);
+  const [newPasskey, setNewPasskey] = useState<{
+    options: NewPasskey;
+    before: number;
+  } | null>(null);
   const [isBiometricSupported, setIsBiometricSupported] = useState<
     boolean | null
   >(null);
@@ -209,11 +218,26 @@ export const PasskeySettings: React.FC = () => {
     if (change === 'add') {
       // Browsers may ask for one passkey per press only: creating the new one
       // takes another.
-      void beginRegister(provePasskey, passkeyErrorOf, setNewPasskey);
+      void beginRegister(provePasskey, passkeyErrorOf, (options) =>
+        setNewPasskey({ options, before: Date.now() + CREATE_WITHIN_MS }),
+      );
     } else if (change) {
       void remove(change, provePasskey, passkeyErrorOf);
     }
   };
+
+  // Too late, the device would keep a passkey the server refuses: who the
+  // person is gets asked again.
+  const onCreate =
+    newPasskey &&
+    (() => {
+      if (Date.now() < newPasskey.before) {
+        void createPasskey(newPasskey.options);
+      } else {
+        setNewPasskey(null);
+        setProofError(t('errors.codes.PASSKEY_NOT_ADDED'));
+      }
+    });
 
   return (
     <div className="space-y-6">
@@ -350,7 +374,7 @@ export const PasskeySettings: React.FC = () => {
         error={proofError}
         onPassword={onPassword}
         onPasskey={passkeys.length > 0 ? onPasskey : undefined}
-        onCreate={newPasskey ? () => createPasskey(newPasskey) : undefined}
+        onCreate={onCreate ?? undefined}
         onClose={closeProof}
       />
     </div>
