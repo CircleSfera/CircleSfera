@@ -6,9 +6,7 @@ module.exports = {
       severity: 'error',
       comment:
         'This dependency is part of a circular relationship. You might want to revise your solution.',
-      from: {
-        pathNot: '^src/auth/',
-      },
+      from: {},
       to: {
         circular: true,
       },

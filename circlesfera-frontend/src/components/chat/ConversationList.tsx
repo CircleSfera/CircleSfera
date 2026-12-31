@@ -12,12 +12,16 @@ import { Link, useParams } from 'react-router-dom';
 import { chatApi } from '../../services/chat.service';
 import { useAuthStore } from '../../stores/authStore';
 import { useSocketStore } from '../../stores/socketStore';
-import type { Message, Participant } from '../../types';
+import type { Conversation, Message, Participant } from '../../types';
 import { getMessagePreviewText } from '../../utils/chatMessageDisplay';
 import { EmptyState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import UserAvatar from '../UserAvatar';
-import { updateConversationCache } from './conversationCache';
+import {
+  isStillIn,
+  updateConversationCache,
+  withGroupChange,
+} from './conversationCache';
 import { isNotice } from './groupAdmins';
 import NewChatModal from './NewChatModal';
 import { isUnavailable, personName } from './unavailable';
@@ -155,14 +159,34 @@ export default function ConversationList() {
       );
     };
 
+    // A group changed its name, photo or members; whoever was taken out of it
+    // no longer has it in the list.
+    const handleGroupChange = (changed: Conversation) => {
+      const isOut = !!me?.id && !isStillIn(changed, me.id);
+      queryClient.setQueriesData<unknown>(
+        { queryKey: ['conversations'] },
+        (cached: unknown) =>
+          updateConversationCache(cached, (prev) => {
+            if (!prev.some((c) => c.id === changed.id)) return prev;
+            return isOut
+              ? prev.filter((c) => c.id !== changed.id)
+              : prev.map((c) =>
+                  c.id === changed.id ? withGroupChange(c, changed) : c,
+                );
+          }),
+      );
+    };
+
     socket.on('receiveMessage', handleNewMessage);
+    socket.on('conversation_updated', handleGroupChange);
     socket.on('conversationDeleted', handleConversationDeleted);
 
     return () => {
       socket.off('receiveMessage', handleNewMessage);
+      socket.off('conversation_updated', handleGroupChange);
       socket.off('conversationDeleted', handleConversationDeleted);
     };
-  }, [socket, queryClient]);
+  }, [socket, queryClient, me?.id]);
 
   const filteredConversations = conversations.filter((c) => {
     if (!searchQuery) return true;

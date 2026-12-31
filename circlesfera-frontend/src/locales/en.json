@@ -2989,6 +2989,8 @@
       "someone": "Someone"
     },
     "make_admin_error": "Couldn't make them an admin. Try again.",
+    "no_longer_in_group": "You are no longer in this group.",
+    "update_group_error": "Couldn't change the group. Try again.",
     "leave_group_error": "Couldn't leave the group. Try again.",
     "unavailable_user": "Unavailable user",
     "cannot_write_blocked": "You can’t send messages in this conversation.",

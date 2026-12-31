@@ -292,6 +292,42 @@ describe('ConversationList', () => {
     expect(screen.getByText('leo')).toBeInTheDocument();
   });
 
+  it('follows a group that changes, in its place, and drops one the person was taken out of', async () => {
+    const group = (id: string, name: string) => ({
+      ...conv(id, 'ana', 'hello'),
+      isGroup: true,
+      name,
+    });
+    vi.mocked(chatApi.getConversationPage).mockResolvedValue({
+      data: {
+        items: [group('g1', 'Trip'), group('g2', 'Work')],
+        nextCursor: null,
+      },
+    } as never);
+    renderWithProviders(<ConversationList />);
+    await screen.findByText('Trip');
+
+    act(() => {
+      const { messages: _messages, ...changed } = group('g2', 'Office');
+      handlers.get('conversation_updated')!(changed);
+    });
+    expect(await screen.findByText('Office')).toBeInTheDocument();
+    expect(screen.queryByText('Work')).not.toBeInTheDocument();
+    expect(order()).toEqual(['/direct/inbox/t/g1', '/direct/inbox/t/g2']);
+    expect(screen.getAllByText(/hello/)).toHaveLength(2);
+
+    act(() => {
+      handlers.get('conversation_updated')!({
+        ...group('g1', 'Trip'),
+        participants: [{ profileId: 'p-g1' }],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Trip')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Office')).toBeInTheDocument();
+  });
+
   describe('a page at a time', () => {
     // The inbox in two pages; the requests in one, with more to read.
     beforeEach(() => {

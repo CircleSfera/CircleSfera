@@ -17,6 +17,7 @@ describe('Conversation list pages (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let cookies: string[];
+  let csrf = '';
   let profileId = '';
   const otherUserIds: string[] = [];
   // Inbox, most recently active first.
@@ -68,6 +69,7 @@ describe('Conversation list pages (e2e)', () => {
       '/api/v1/csrf-token',
     );
     const csrfToken = csrfRes.body.csrfToken;
+    csrf = csrfToken;
     const csrfCookie =
       ((csrfRes.get('Set-Cookie') as string[]) || []).find((c) =>
         c.startsWith('x-csrf-token='),
@@ -164,5 +166,97 @@ describe('Conversation list pages (e2e)', () => {
 
     expect(res.body.items).toHaveLength(inbox.length);
     expect(res.body.nextCursor).toBeNull();
+  });
+
+  // What each member chose for the chat is theirs: no answer that shows its
+  // members says it of another.
+  it('never tells a member what another chose for the chat', async () => {
+    await prisma.signIn.updateMany({
+      where: { email: account.email },
+      data: { emailVerified: new Date() },
+    });
+    const others = await prisma.profile.findMany({
+      where: { userId: { in: otherUserIds.slice(0, 3) } },
+      select: { id: true },
+    });
+    const [other, second, third] = others.map((p) => p.id);
+    // One who restricts the reader is not told apart either.
+    await prisma.restriction.create({
+      data: { restricterId: other, restrictedId: profileId },
+    });
+    const chosen = {
+      mutedUntil: new Date('2099-01-01T00:00:00.000Z'),
+      pinnedAt: new Date(),
+      clearedAt: new Date('2020-01-01T00:00:00.000Z'),
+      requestHiddenByWords: true,
+    };
+    const start = (data: { isGroup: boolean; members: string[] }) =>
+      prisma.conversation.create({
+        data: {
+          isGroup: data.isGroup,
+          participants: {
+            create: [
+              { profileId, isAdmin: true },
+              ...data.members.map((id) => ({
+                profileId: id,
+                createdAt: joined,
+                ...chosen,
+              })),
+            ],
+          },
+        },
+        select: { id: true },
+      });
+    const joined = new Date('2021-01-01T00:00:00.000Z');
+    const group = await start({
+      isGroup: true,
+      members: [other, second, third],
+    });
+    const ask = (method: 'get' | 'put' | 'delete' | 'post', path: string) =>
+      request(app.getHttpServer())
+        [method](`/api/v1/chat/conversations${path}`)
+        .set('Cookie', cookies)
+        .set('x-csrf-token', csrf);
+
+    type Shown = {
+      id: string;
+      participants: { profileId: string; lastReadAt?: string }[];
+    };
+    const answers: Shown[] = [
+      (await ask('get', `/${group.id}`).expect(200)).body,
+      (await ask('get', '').expect(200)).body.find(
+        (c: Shown) => c.id === group.id,
+      ),
+      (await ask('get', '/page?folder=inbox').expect(200)).body.items.find(
+        (c: Shown) => c.id === group.id,
+      ),
+      (
+        await ask('put', `/${group.id}/group`)
+          .send({ name: 'Weekend' })
+          .expect(200)
+      ).body,
+      (await ask('put', `/${group.id}/participants/${other}/admin`).expect(200))
+        .body,
+      (await ask('delete', `/${group.id}/participants/${third}`).expect(200))
+        .body,
+      // The chat of two they already have.
+      (
+        await ask('post', '')
+          .send({ participantIds: [other] })
+          .expect(201)
+      ).body,
+    ];
+
+    for (const [i, answer] of answers.entries()) {
+      const shown = answer.participants.find((p) => p.profileId === other);
+      expect(shown, `answer ${i}`).toBeDefined();
+      expect(shown?.lastReadAt, `answer ${i}`).toBe(
+        shown && 'createdAt' in shown ? shown.createdAt : undefined,
+      );
+      expect(shown?.lastReadAt, `answer ${i}`).toBeTruthy();
+      for (const own of Object.keys(chosen)) {
+        expect(shown, `answer ${i}`).not.toHaveProperty(own);
+      }
+    }
   });
 });

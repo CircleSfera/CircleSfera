@@ -4,7 +4,6 @@ import {
   blocksAmong,
   idOnlyProfile,
   maskConversationFor,
-  maskedForViewer,
   maskMessage,
   maskParticipants,
   unavailableProfile,
@@ -108,7 +107,7 @@ describe('blocksAmong', () => {
   });
 });
 
-describe('maskParticipants and maskedForViewer', () => {
+describe('maskParticipants', () => {
   const conv = () => ({
     id: 'c',
     participants: [
@@ -134,22 +133,6 @@ describe('maskParticipants and maskedForViewer', () => {
     expect(maskParticipants(same, undefined)).toBe(same);
     const none: { id: string; participants?: [] } = { id: 'c' };
     expect(maskParticipants(none, new Set(['b']))).toEqual({ id: 'c' });
-  });
-
-  it('masks a conversation for the viewer from their blocks', async () => {
-    const none2: { id: string; participants?: [] } = { id: 'c' };
-    const db = {
-      block: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ blockerId: 'me', blockedId: 'b' }]),
-      },
-    };
-    const masked = await maskedForViewer(db as never, 'me', conv());
-    expect((masked.participants[1].profile as any).unavailable).toBe(true);
-    expect(
-      (await maskedForViewer(db as never, 'me', none2)).participants,
-    ).toBeUndefined();
   });
 });
 
@@ -211,6 +194,17 @@ describe('maskConversationFor and idOnlyProfile', () => {
     const none: { participants?: [] } = {};
     expect(maskConversationFor(none, null)).toBe(none);
     expect(idOnlyProfile({ username: 'z' })).toEqual({});
+  });
+
+  it('never says up to when a member read', () => {
+    const conv = {
+      participants: [{ profileId: 'b', isAdmin: true, lastReadAt: new Date() }],
+    };
+    for (const blocks of [new Set<string>(), null]) {
+      expect(maskConversationFor(conv, blocks).participants).toStrictEqual([
+        { profileId: 'b', isAdmin: true },
+      ]);
+    }
   });
 });
 
