@@ -24,8 +24,12 @@ import {
   TEST_USER,
   TEST_UUID,
 } from '../common/testing/http-controller.js';
+import { PaymentNoticesService } from './payment-notices.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
+import { PlanChangeService } from './plan-change.service.js';
+import { PlanStatusService } from './plan-status.service.js';
+import { PlanWithdrawalService } from './plan-withdrawal.service.js';
 
 describe('PaymentsController', () => {
   let app: INestApplication;
@@ -50,7 +54,13 @@ describe('PaymentsController', () => {
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [PaymentsController],
-      providers: [{ provide: PaymentsService, useValue: mockService }],
+      providers: [
+        PaymentsService,
+        PlanStatusService,
+        PlanChangeService,
+        PlanWithdrawalService,
+        PaymentNoticesService,
+      ].map((provide) => ({ provide, useValue: mockService })),
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },
         { guard: IdentityVerifiedGuard, mode: 'session' },

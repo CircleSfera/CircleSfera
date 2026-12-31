@@ -12,7 +12,7 @@ import {
   FIRST_PROFILE_ORDER,
   withPrimaryProfile,
 } from '../common/utils/user-profile-shape.util.js';
-import { PaymentsService } from '../payments/payments.service.js';
+import { PaymentNoticesService } from '../payments/payment-notices.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // Admin operations that are orthogonal to core user/content moderation:
@@ -23,7 +23,8 @@ export class AdminOpsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AIService) private readonly aiService: AIService,
-    @Inject(PaymentsService) private readonly paymentsService: PaymentsService,
+    @Inject(PaymentNoticesService)
+    private readonly paymentNotices: PaymentNoticesService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Inject(AdRetentionService)
     private readonly adRetention: AdRetentionService,
@@ -421,7 +422,7 @@ export class AdminOpsService {
       data: { status: 'PENDING' },
     });
 
-    await this.paymentsService.processWebhookEvent(payload);
+    await this.paymentNotices.processWebhookEvent(payload);
 
     await this.logAction(
       adminId,

@@ -1,7 +1,7 @@
 import { SubscriptionStatus } from '@prisma/client';
 import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaymentsService } from './payments.service.js';
+import { paymentServices } from './testing/payment-services.js';
 
 const sentry = vi.hoisted(() => ({
   captureMessage: vi.fn(),
@@ -134,7 +134,7 @@ describe('PaymentsService: changing plan', () => {
   let emails: { [name: string]: ReturnType<typeof vi.fn> };
   let stripe: { [name: string]: ReturnType<typeof vi.fn> };
   let prisma: any;
-  let service: PaymentsService;
+  let services: ReturnType<typeof paymentServices>;
   let syncTier: ReturnType<typeof vi.fn>;
   const row = () => rows[0];
 
@@ -196,7 +196,7 @@ describe('PaymentsService: changing plan', () => {
   };
   // The provider's notice of the state it holds.
   const notice = (object: Row = provider) =>
-    service.processWebhookEvent({
+    services.notices.processWebhookEvent({
       id: `evt_${Math.random()}`,
       type: 'customer.subscription.updated',
       data: { object },
@@ -245,13 +245,13 @@ describe('PaymentsService: changing plan', () => {
     ...over,
   });
   const up = (planId: string, amountDueCents = owedToday) =>
-    service.changePlan('u_1', 'prof_1', {
+    services.changes.changePlan('u_1', 'prof_1', {
       planId,
       direction: 'up',
       amountDueCents,
     });
   const down = (planId: string) =>
-    service.changePlan('u_1', 'prof_1', { planId, direction: 'down' });
+    services.changes.changePlan('u_1', 'prof_1', { planId, direction: 'down' });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -370,16 +370,17 @@ describe('PaymentsService: changing plan', () => {
       sendPlanChangeComingEmail: vi.fn().mockResolvedValue(undefined),
     };
     syncTier = vi.fn().mockResolvedValue(undefined);
-    service = new PaymentsService(
-      ...([] as unknown as ConstructorParameters<typeof PaymentsService>),
-    );
-    Object.assign(service as object, {
+    services = paymentServices({
       prisma,
-      stripeService: stripe,
-      emailService: emails,
-      usersService: { syncUserTier: syncTier },
-      logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      stripe,
+      email: emails,
+      users: { syncUserTier: syncTier },
     });
+    for (const one of Object.values(services)) {
+      Object.assign(one, {
+        logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      });
+    }
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -388,7 +389,7 @@ describe('PaymentsService: changing plan', () => {
   describe('for a higher-priced plan', () => {
     it('shows what is paid today, changing nothing', async () => {
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'creator'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'creator'),
       ).resolves.toEqual({
         planId: 'creator',
         planName: 'Creator',
@@ -491,7 +492,7 @@ describe('PaymentsService: changing plan', () => {
 
     it('charges nothing without an amount accepted', async () => {
       await expect(
-        service.changePlan('u_1', 'prof_1', {
+        services.changes.changePlan('u_1', 'prof_1', {
           planId: 'creator',
           direction: 'up',
         }),
@@ -575,7 +576,7 @@ describe('PaymentsService: changing plan', () => {
       withdrawable([]);
       stripe.latestPaidInvoice.mockResolvedValue(null);
       // Past the 14 days of the plan it had, not of the one just paid.
-      await service.withdrawPlan('u_1', 'prof_1');
+      await services.withdrawals.withdrawPlan('u_1', 'prof_1');
       expect(row()).toMatchObject({
         planId: 'creator',
         contractStartedAt: NOW,
@@ -606,7 +607,7 @@ describe('PaymentsService: changing plan', () => {
       it('gives back both what it cost and what was taken off for the plan before, each to its payment', async () => {
         await up('creator');
         withdrawable([moved, paidInvoice(), paidInvoice({ id: 'in_0' })]);
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(refunded()).toEqual([
           ['pi_2', 1233],
           ['pi_1', 266],
@@ -629,7 +630,7 @@ describe('PaymentsService: changing plan', () => {
           moved,
           paidInvoice(),
         ]);
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(refunded()).toEqual([
           ['pi_3', 1233],
           ['pi_2', 1233],
@@ -640,7 +641,7 @@ describe('PaymentsService: changing plan', () => {
       it('an earlier payment paid from the balance, or that can no longer be refunded, is left to staff', async () => {
         await up('creator');
         withdrawable([moved, paidInvoice({ paymentIntentId: null })]);
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(refunded()).toEqual([['pi_2', 1233]]);
         expect(row().withdrawalOwedByStaffCents).toBe(266);
 
@@ -648,7 +649,7 @@ describe('PaymentsService: changing plan', () => {
         await up('creator');
         withdrawable([moved, paidInvoice()]);
         refuseRefundOf('pi_1', { type: 'StripeInvalidRequestError' });
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(row()).toMatchObject({
           withdrawnAt: NOW,
           withdrawalRefundCents: 1233,
@@ -661,7 +662,7 @@ describe('PaymentsService: changing plan', () => {
         withdrawable([moved, paidInvoice()]);
         refuseRefundOf('pi_1', new Error('no answer'));
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         expect(row().withdrawnAt).toBeNull();
       });
@@ -684,7 +685,7 @@ describe('PaymentsService: changing plan', () => {
         endsOnce();
         refuseRefundOf('pi_1', new Error('no answer'));
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         await notice();
         expect(row()).toMatchObject({ status: 'CANCELLED', withdrawnAt: null });
@@ -695,14 +696,14 @@ describe('PaymentsService: changing plan', () => {
       it('stopped half-way, is finished by itself, for what was unused when it ended', async () => {
         await stopHalfWay();
         // While the request may still be at work, it is left to it.
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         later(3_600_000);
         // The provider still does not answer: tried again on the next run.
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(row().withdrawnAt).toBeNull();
 
         refuseRefundOf('none', null);
-        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(1);
         expect(refunded()).toEqual([
           ['pi_2', 1233],
           ['pi_1', 266],
@@ -712,19 +713,19 @@ describe('PaymentsService: changing plan', () => {
           withdrawalOwedByStaffCents: 0,
         });
         expect(emails.sendPlanWithdrawnEmail).toHaveBeenCalledTimes(1);
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
       });
 
       it('stopped half-way, is finished when the person tries again', async () => {
         await stopHalfWay();
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         refuseRefundOf('none', null);
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(row().withdrawalRefundCents).toBe(1499);
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
       });
 
@@ -734,14 +735,14 @@ describe('PaymentsService: changing plan', () => {
         refuseRefundOf('pi_1', new Error('no answer'));
         const failed = { errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' };
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject(failed);
         // Asked again before the notice of the end, and nothing answers.
         later(60_000);
         stripe.latestPaidInvoice.mockRejectedValueOnce(new Error('no answer'));
-        await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toThrow(
-          'no answer',
-        );
+        await expect(
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
+        ).rejects.toThrow('no answer');
         expect(row().withdrawalClaimedAt).toEqual(NOW);
       });
 
@@ -753,7 +754,7 @@ describe('PaymentsService: changing plan', () => {
           throw new Error('no answer');
         });
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         expect(row().withdrawalClaimedAt).toEqual(NOW);
       });
@@ -762,7 +763,7 @@ describe('PaymentsService: changing plan', () => {
         await stopHalfWay();
         later(3_600_000);
         refuseRefundOf('none', null);
-        await service.finishWithdrawals();
+        await services.withdrawals.finishWithdrawals();
         for (const [asked] of stripe.refundSubscriptionPayment.mock.calls) {
           expect(asked.countSince).toEqual(
             new Date(NOW.getTime() - 10 * 60_000),
@@ -778,15 +779,15 @@ describe('PaymentsService: changing plan', () => {
         prisma.platformSubscription.updateMany.mockRejectedValueOnce(
           new Error('db'),
         );
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         // However old, one failure is only one try.
         later(30 * DAY);
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(row().withdrawalTries).toBe(1);
         expect(sentry.captureMessage).not.toHaveBeenCalled();
         later(3_600_000);
         row().withdrawalTries = 71;
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
         expect(sentry.captureMessage.mock.calls[0][1].extra.owes).toBe(
           'unknown',
@@ -794,7 +795,7 @@ describe('PaymentsService: changing plan', () => {
         expect(row()).toMatchObject({ withdrawnAt: null });
         stripe.getSubscription.mockClear();
         later(5 * DAY);
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(stripe.getSubscription).not.toHaveBeenCalled();
       });
 
@@ -805,15 +806,15 @@ describe('PaymentsService: changing plan', () => {
         refuseRefundOf('pi_1', new Error('no answer'));
         const failed = { errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' };
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject(failed);
         expect(row().status).toBe('ACTIVE');
         later(2 * DAY);
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject(failed);
         refuseRefundOf('none', null);
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(refunded()).toEqual([
           ['pi_2', 1233],
           ['pi_1', 266],
@@ -832,12 +833,12 @@ describe('PaymentsService: changing plan', () => {
         endsOnce();
         refuseRefundOf('pi_1', new Error('no answer'));
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         await notice();
         later(3_600_000);
         refuseRefundOf('none', null);
-        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(1);
         expect(row().withdrawalRefundCents).toBe(1499);
       });
 
@@ -849,7 +850,7 @@ describe('PaymentsService: changing plan', () => {
           status: 'canceled',
           ended_at: seconds(endedAt),
         });
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(stripe.refundSubscriptionPayment).toHaveBeenCalledWith(
           expect.objectContaining({
             // One made just before ending it counts too.
@@ -865,11 +866,11 @@ describe('PaymentsService: changing plan', () => {
         stripe.refundSubscriptionPayment.mockClear();
         later(8 * DAY);
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         expect(sentry.captureMessage).not.toHaveBeenCalled();
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(stripe.refundSubscriptionPayment).not.toHaveBeenCalled();
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
         expect(sentry.captureMessage).toHaveBeenCalledWith(
@@ -897,7 +898,7 @@ describe('PaymentsService: changing plan', () => {
         await stopHalfWay();
         refuseRefundOf('none', null);
         later(5 * DAY);
-        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(1);
         expect(row().withdrawalRefundCents).toBe(1499);
       });
 
@@ -906,7 +907,7 @@ describe('PaymentsService: changing plan', () => {
         row().withdrawalTries = 71;
         later(3_600_000);
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'PAYMENT_PROVIDER_UNAVAILABLE' });
         expect(sentry.captureMessage).not.toHaveBeenCalled();
         expect(row()).toMatchObject({
@@ -922,7 +923,7 @@ describe('PaymentsService: changing plan', () => {
           withdrawalClaimedAt: new Date(NOW.getTime() - 60_000),
         });
         const update = prisma.platformSubscription.updateMany;
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         const letGo = update.mock.calls.findIndex(
           ([write]: [Row]) => write.data.withdrawalClaimedAt === null,
         );
@@ -936,7 +937,7 @@ describe('PaymentsService: changing plan', () => {
           withdrawalClaimedAt: new Date(NOW.getTime() - 3_600_000),
         });
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
         expect(row().withdrawalClaimedAt).toBeNull();
       });
@@ -945,7 +946,7 @@ describe('PaymentsService: changing plan', () => {
         await stopHalfWay();
         later(3_600_000);
         row().withdrawalTries = 71;
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(row()).toMatchObject({
           withdrawnAt: null,
           withdrawalFinishedAt: new Date(),
@@ -967,11 +968,11 @@ describe('PaymentsService: changing plan', () => {
         row().status = 'ACTIVE';
         syncTier.mockClear();
         later(8 * DAY);
-        await expect(service.finishWithdrawals()).resolves.toBe(0);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(0);
         expect(row()).toMatchObject({ status: 'CANCELLED', withdrawnAt: null });
         expect(syncTier).toHaveBeenCalledWith('u_1');
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          services.withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
       });
 
@@ -979,7 +980,7 @@ describe('PaymentsService: changing plan', () => {
         await stopHalfWay();
         refuseRefundOf('pi_1', { type: 'StripeInvalidRequestError' });
         later(3_600_000);
-        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(1);
         expect(row()).toMatchObject({
           withdrawalRefundCents: 1233,
           withdrawalOwedByStaffCents: 266,
@@ -1000,7 +1001,9 @@ describe('PaymentsService: changing plan', () => {
             ...at,
           });
           Object.assign(provider, over);
-          await expect(service.finishWithdrawals()).resolves.toBe(0);
+          await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(
+            0,
+          );
           expect(row()).toMatchObject({
             withdrawalClaimedAt: null,
             withdrawnAt: null,
@@ -1027,7 +1030,7 @@ describe('PaymentsService: changing plan', () => {
         });
         provider.status = 'incomplete_expired';
         later(3_600_000);
-        await expect(service.finishWithdrawals()).resolves.toBe(1);
+        await expect(services.withdrawals.finishWithdrawals()).resolves.toBe(1);
         expect(row()).toMatchObject({
           withdrawnAt: new Date(),
           withdrawalRefundCents: 0,
@@ -1038,7 +1041,7 @@ describe('PaymentsService: changing plan', () => {
         await up('creator');
         withdrawable([moved, paidInvoice()]);
         refuseRefundOf('pi_2', { type: 'StripeInvalidRequestError' });
-        await service.withdrawPlan('u_1', 'prof_1');
+        await services.withdrawals.withdrawPlan('u_1', 'prof_1');
         expect(row()).toMatchObject({
           withdrawnAt: NOW,
           withdrawalRefundCents: 266,
@@ -1069,7 +1072,7 @@ describe('PaymentsService: changing plan', () => {
       vi.setSystemTime(new Date(PERIOD_END.getTime() - 5 * 60_000));
       const renewing = { errorCode: 'PLAN_RENEWING' };
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'creator'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'creator'),
       ).rejects.toMatchObject(renewing);
       await expect(up('creator')).rejects.toMatchObject(renewing);
       // By the period at the provider: a row whose renewal was not told yet
@@ -1077,12 +1080,12 @@ describe('PaymentsService: changing plan', () => {
       renew();
       vi.setSystemTime(new Date(PERIOD_END.getTime() + DAY));
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'creator'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'creator'),
       ).resolves.toMatchObject({ direction: 'up' });
       hold('plus');
       vi.setSystemTime(new Date(PERIOD_END.getTime() - 5 * 60_000));
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        services.changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject(renewing);
       expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -1156,7 +1159,7 @@ describe('PaymentsService: changing plan', () => {
 
     it('shows when it starts, with nothing to pay', async () => {
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'plus'),
       ).resolves.toMatchObject({
         direction: 'down',
         priceCents: 399,
@@ -1223,7 +1226,7 @@ describe('PaymentsService: changing plan', () => {
 
     it('can be taken back: the plan held renews at the price it had', async () => {
       await down('plus');
-      const status = await service.keepPlan('u_1', 'prof_1');
+      const status = await services.changes.keepPlan('u_1', 'prof_1');
       expect(status.subscription).toMatchObject({
         planName: 'Creator',
         changeable: true,
@@ -1242,13 +1245,15 @@ describe('PaymentsService: changing plan', () => {
     it('taking it back once its renewal has come leaves the new plan', async () => {
       await down('plus');
       renew();
-      await service.keepPlan('u_1', 'prof_1');
+      await services.changes.keepPlan('u_1', 'prof_1');
       expect(row().planId).toBe('plus');
       expect(stripe.setNextSubscriptionPrice).toHaveBeenCalledTimes(1);
     });
 
     it('there is nothing to take back without one', async () => {
-      await expect(service.keepPlan('u_1', 'prof_1')).rejects.toMatchObject({
+      await expect(
+        services.changes.keepPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({
         errorCode: 'SUBSCRIPTION_NOT_FOUND',
       });
       expect(stripe.setNextSubscriptionPrice).not.toHaveBeenCalled();
@@ -1261,7 +1266,7 @@ describe('PaymentsService: changing plan', () => {
         errorCode: 'PLAN_CHANGE_COMING',
       });
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        services.changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_COMING' });
       expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -1276,7 +1281,7 @@ describe('PaymentsService: changing plan', () => {
       expect(row().nextPlanId).toBe('plus');
       Object.assign(row(), { nextPlanId: null, nextPriceCents: null });
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        services.changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_COMING' });
       expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -1287,12 +1292,14 @@ describe('PaymentsService: changing plan', () => {
         errorCode: 'PLAN_RENEWING',
       });
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'plus'),
       ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
       vi.setSystemTime(NOW);
       await down('plus');
       vi.setSystemTime(new Date(PERIOD_END.getTime() - 9 * 60_000));
-      await expect(service.keepPlan('u_1', 'prof_1')).rejects.toMatchObject({
+      await expect(
+        services.changes.keepPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({
         errorCode: 'PLAN_RENEWING',
       });
       expect(stripe.setNextSubscriptionPrice).toHaveBeenCalledTimes(1);
@@ -1307,7 +1314,7 @@ describe('PaymentsService: changing plan', () => {
       emails.sendPlanChangeComingEmail.mockRejectedValueOnce(new Error('down'));
       await down('plus');
       expect(row().nextPlanId).toBe('plus');
-      await service.keepPlan('u_1', 'prof_1');
+      await services.changes.keepPlan('u_1', 'prof_1');
       emails.sendPlanChangeComingEmail.mockClear();
       payer.email = null;
       await down('plus');
@@ -1318,16 +1325,16 @@ describe('PaymentsService: changing plan', () => {
     it('of a plan bought before at another price goes by what is paid, not by the price on sale', async () => {
       row().periodPriceCents = 300;
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'plus'),
       ).resolves.toMatchObject({ direction: 'up' });
       row().periodPriceCents = null;
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'plus'),
       ).resolves.toMatchObject({ direction: 'down' });
       hold('creator', 'year');
       row().periodPriceCents = null;
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', 'plus'),
+        services.changes.previewPlanChange('u_1', 'prof_1', 'plus'),
       ).resolves.toMatchObject({ direction: 'down', priceCents: 3990 });
     });
   });
@@ -1381,7 +1388,7 @@ describe('PaymentsService: changing plan', () => {
       set();
       await expect(up(to)).rejects.toMatchObject({ errorCode });
       await expect(
-        service.previewPlanChange('u_1', 'prof_1', to),
+        services.changes.previewPlanChange('u_1', 'prof_1', to),
       ).rejects.toMatchObject({ errorCode });
       expect(stripe.getSubscriptionWithInvoice).not.toHaveBeenCalled();
     },
@@ -1437,7 +1444,7 @@ describe('PaymentsService: changing plan', () => {
   it('a plan just paid, still unknown to the row, is not put on the yearly price of the one it had', async () => {
     paidElsewhere('creator_month', { moved_to_plan: 'creator' });
     await expect(
-      service.switchPlanToYearly('u_1', 'prof_1'),
+      services.changes.switchPlanToYearly('u_1', 'prof_1'),
     ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_OUTDATED' });
     expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     expect(row()).toMatchObject({
@@ -1451,7 +1458,7 @@ describe('PaymentsService: changing plan', () => {
   it('a year just paid, still unknown to the row, is not exchanged for a month of another plan', async () => {
     paidElsewhere('plus_year', { moved_to_yearly: 'true' });
     await expect(
-      service.previewPlanChange('u_1', 'prof_1', 'creator'),
+      services.changes.previewPlanChange('u_1', 'prof_1', 'creator'),
     ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_OUTDATED' });
     hold('plus');
     paidElsewhere('plus_year', { moved_to_yearly: 'true' });
@@ -1471,13 +1478,13 @@ describe('PaymentsService: changing plan', () => {
   ])('a period nobody paid is not credited: %s', async (_label, lastPaid) => {
     stripe.latestPaidInvoice.mockImplementation(async () => lastPaid());
     await expect(
-      service.previewPlanChange('u_1', 'prof_1', 'creator'),
+      services.changes.previewPlanChange('u_1', 'prof_1', 'creator'),
     ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
     await expect(up('creator')).rejects.toMatchObject({
       errorCode: 'PLAN_RENEWING',
     });
     await expect(
-      service.switchPlanToYearly('u_1', 'prof_1'),
+      services.changes.switchPlanToYearly('u_1', 'prof_1'),
     ).rejects.toMatchObject({ errorCode: 'PLAN_RENEWING' });
     expect(stripe.switchSubscriptionPrice).not.toHaveBeenCalled();
     stripe.latestPaidInvoice.mockImplementation(async () => paidInvoice());
@@ -1503,7 +1510,9 @@ describe('PaymentsService: changing plan', () => {
       errorCode: 'PLAN_CHANGE_IN_PROGRESS',
     });
     Object.assign(row(), { withdrawalClaimedAt: null, moveClaimedAt: NOW });
-    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+    await expect(
+      services.withdrawals.withdrawPlan('u_1', 'prof_1'),
+    ).rejects.toMatchObject({
       errorCode: 'PLAN_CHANGE_IN_PROGRESS',
     });
     expect(row().withdrawalClaimedAt).toBeNull();
@@ -1515,7 +1524,7 @@ describe('PaymentsService: changing plan', () => {
     vi.spyOn(prisma.platformSubscription, 'findFirst').mockResolvedValueOnce(
       read,
     );
-    await service.withdrawPlan('u_1', 'prof_1');
+    await services.withdrawals.withdrawPlan('u_1', 'prof_1');
     expect(row()).toMatchObject({ withdrawalClaimedAt: null });
   });
 
@@ -1525,7 +1534,9 @@ describe('PaymentsService: changing plan', () => {
     vi.spyOn(prisma.platformSubscription, 'findFirst').mockResolvedValueOnce(
       read,
     );
-    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+    await expect(
+      services.withdrawals.withdrawPlan('u_1', 'prof_1'),
+    ).rejects.toMatchObject({
       errorCode: 'PLAN_CHANGE_IN_PROGRESS',
     });
     expect(row()).toMatchObject({
@@ -1535,7 +1546,9 @@ describe('PaymentsService: changing plan', () => {
   });
 
   it('a withdrawal refused after the 14 days leaves the plan free to change', async () => {
-    await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject({
+    await expect(
+      services.withdrawals.withdrawPlan('u_1', 'prof_1'),
+    ).rejects.toMatchObject({
       errorCode: 'WITHDRAWAL_PERIOD_ENDED',
     });
     await up('creator');
@@ -1550,7 +1563,7 @@ describe('PaymentsService: changing plan', () => {
       resumeSubscription: vi.fn().mockResolvedValue(undefined),
     });
     emails.sendPlanResumedEmail = vi.fn().mockResolvedValue(undefined);
-    await service.resumePlan('u_1', 'prof_1');
+    await services.payments.resumePlan('u_1', 'prof_1');
     expect(emails.sendPlanResumedEmail).toHaveBeenCalledWith(
       'ana@example.com',
       'Creator',
@@ -1622,7 +1635,9 @@ describe('PaymentsService: changing plan', () => {
       next_plan_from: String(seconds(PERIOD_END)),
       price_before_next_plan: 'creator_month',
     });
-    await expect(service.keepPlan('u_1', 'prof_1')).rejects.toMatchObject({
+    await expect(
+      services.changes.keepPlan('u_1', 'prof_1'),
+    ).rejects.toMatchObject({
       errorCode: 'PRICE_NOT_FOUND',
     });
     // Gone at the provider: that is an ended plan.
