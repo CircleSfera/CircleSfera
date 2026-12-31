@@ -910,6 +910,18 @@ describe('ChatWindow', () => {
       expect(socketState.markRead).toHaveBeenLastCalledWith('c1', 'p2');
     });
 
+    it('puts a message sent from outside the chat at the end, and keeps the oldest', async () => {
+      await renderLoadedChat();
+
+      // A shared post or a forwarded message carries no id of this app.
+      emit('receiveMessage', message('m3', 'p2', 'mira esto'));
+
+      expect(await screen.findByText('mira esto')).toBeInTheDocument();
+      expect(
+        screen.getAllByTestId(/^message-/).map((el) => el.dataset.testid),
+      ).toEqual(['message-m1', 'message-m2', 'message-m3']);
+    });
+
     it('ignores messages of other conversations and repeated ones', async () => {
       await renderLoadedChat();
 
@@ -1588,6 +1600,39 @@ describe('ChatWindow', () => {
       expect(screen.queryByTestId('group-details')).not.toBeInTheDocument();
     });
 
+    it('follows what another admin changes, and nothing of another group', async () => {
+      const i18n = await renderLoadedChat();
+      expect((await screen.findAllByText('Trip')).length).toBeGreaterThan(0);
+
+      emit('conversation_updated', { ...groupConversation(), id: 'c2' });
+      emit('conversation_updated', {
+        ...groupConversation(),
+        name: 'Weekend',
+        participants: groupConversation().participants.slice(0, 2),
+      });
+
+      expect((await screen.findAllByText('Weekend')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('Trip')).not.toBeInTheDocument();
+      expect(
+        screen.getByText(i18n.t('chat.members', { count: 2 })),
+      ).toBeInTheDocument();
+      expect(screen.getByText('hola')).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('closes and says why when the person is taken out of the group', async () => {
+      const i18n = await renderLoadedChat();
+      await screen.findAllByText('Trip');
+
+      emit('conversation_updated', {
+        ...groupConversation(),
+        participants: groupConversation().participants.slice(1),
+      });
+
+      expect(mockNavigate).toHaveBeenCalledWith('/direct/inbox');
+      expect(toast).toHaveBeenCalledWith(i18n.t('chat.no_longer_in_group'));
+    });
+
     it('keeps the group as it was when a change fails', async () => {
       vi.mocked(chatApi.updateGroup).mockRejectedValue(new Error('down'));
       vi.mocked(chatApi.removeParticipant).mockRejectedValue(new Error('down'));
@@ -1600,6 +1645,9 @@ describe('ChatWindow', () => {
       fireEvent.click(screen.getByRole('button', { name: 'leave group' }));
 
       await waitFor(() => expect(chatApi.leaveGroup).toHaveBeenCalled());
+      expect(toast.error).toHaveBeenCalledWith(
+        i18n.t('chat.update_group_error'),
+      );
       expect(screen.getAllByText('Trip').length).toBeGreaterThan(0);
       expect(
         screen.getByText(i18n.t('chat.members', { count: 3 })),
