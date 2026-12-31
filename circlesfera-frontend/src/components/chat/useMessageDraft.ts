@@ -16,9 +16,9 @@ export function useMessageDraft() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<EditedMessage | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  // What is in the box by the time a message comes back unsent.
-  const textRef = useRef(text);
-  textRef.current = text;
+  // Whether something new was started by the time a message comes back unsent.
+  const startedRef = useRef(false);
+  startedRef.current = Boolean(text || replyTo || editing);
 
   const startReply = useCallback((message: Message) => {
     setReplyTo(message);
@@ -49,11 +49,11 @@ export function useMessageDraft() {
 
   /**
    * Puts back what could not be sent, so it is not lost, unless something new
-   * was typed. A change goes back as a change: sent again, it would otherwise
+   * was started. A change goes back as a change: sent again, it would otherwise
    * be a new message.
    */
   const giveBack = (taken: ReturnType<typeof take>) => {
-    if (textRef.current) return;
+    if (startedRef.current) return;
     setText(taken.text);
     setReplyTo(taken.replyTo);
     setEditing(taken.editing);
