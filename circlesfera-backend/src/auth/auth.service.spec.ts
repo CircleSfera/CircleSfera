@@ -128,6 +128,8 @@ describe('AuthService', () => {
       findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      count: vi.fn(),
     },
     signIn: {
       create: vi.fn().mockResolvedValue({ id: 'sign-in-new' }),
@@ -1075,7 +1077,7 @@ describe('AuthService', () => {
       });
 
       await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
     });
 
     it('reactivates a self-deactivated account on login', async () => {
@@ -1092,8 +1094,12 @@ describe('AuthService', () => {
       // under test here, so only the reactivation write is asserted.
       await service.login(dto).catch(() => undefined);
 
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: '1' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: '1',
+          deactivatedAt: { not: null },
+          scheduledDeletionAt: null,
+        },
         data: { isActive: true, deactivatedAt: null },
       });
     });
@@ -1110,7 +1116,7 @@ describe('AuthService', () => {
       });
 
       await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
     });
 
     it('should strictly reject plaintext passwords and fail closed without updating user', async () => {
@@ -1413,6 +1419,7 @@ describe('AuthService', () => {
         undefined,
         'prof-ok',
         'sign-in-multi-profile-user',
+        mockPrismaService,
       );
       issue.mockRestore();
     });
@@ -2404,8 +2411,11 @@ describe('AuthService', () => {
       mockUsersQueue.getJob.mockResolvedValue(mockJob);
 
       const result = await service.loginById('u-restored');
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u-restored' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'u-restored',
+          scheduledDeletionAt: { gt: expect.any(Date) },
+        },
         data: {
           isActive: true,
           deletedAt: null,
@@ -2419,6 +2429,43 @@ describe('AuthService', () => {
         where: { userId: 'u-restored' },
         select: { username: true },
       });
+    });
+
+    it('opens no session of an account that began to be erased meanwhile, unless another sign-in brought it back', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'u-restored',
+        email: 'restored@example.com',
+        isActive: false,
+        scheduledDeletionAt: new Date(Date.now() + 100000),
+      });
+      mockPrismaService.user.updateMany.mockResolvedValueOnce({ count: 0 });
+      mockPrismaService.user.count.mockResolvedValueOnce(0);
+      await expect(service.loginById('u-restored')).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(mockUsersQueue.getJob).not.toHaveBeenCalled();
+
+      mockPrismaService.user.updateMany.mockResolvedValueOnce({ count: 0 });
+      mockPrismaService.user.count.mockResolvedValueOnce(1);
+      await expect(service.loginById('u-restored')).resolves.toHaveProperty(
+        'accessToken',
+      );
+    });
+
+    it('opens the session again when the database ends it to break a deadlock', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'u-good',
+        email: 'good@example.com',
+        isActive: true,
+        isRootBanned: false,
+      });
+      mockPrismaService.refreshToken.create.mockRejectedValueOnce(
+        Object.assign(new Error('deadlock'), { code: 'P2034' }),
+      );
+
+      await expect(service.loginById('u-good')).resolves.toHaveProperty(
+        'accessToken',
+      );
     });
 
     it('signs in all the same when the deletion job cannot be reached', async () => {
@@ -2465,8 +2512,12 @@ describe('AuthService', () => {
 
       const result = await service.loginById('u-back');
 
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u-back' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'u-back',
+          deactivatedAt: { not: null },
+          scheduledDeletionAt: null,
+        },
         data: { isActive: true, deactivatedAt: null },
       });
       expect(result).toHaveProperty('accessToken');
@@ -2562,7 +2613,7 @@ describe('AuthService', () => {
       });
       mockPrismaService.passkey.count.mockResolvedValueOnce(0);
       await expect(signIn()).rejects.toMatchObject({ status: 401 });
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
       expect(mockUsersQueue.getJob).not.toHaveBeenCalled();
 
       mockPrismaService.passkey.count.mockResolvedValueOnce(1);
@@ -2929,8 +2980,11 @@ describe('AuthService', () => {
         identifier: 'gdpr@example.com',
         password: 'Password123!',
       });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u-gdpr' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'u-gdpr',
+          scheduledDeletionAt: { gt: expect.any(Date) },
+        },
         data: {
           isActive: true,
           deletedAt: null,

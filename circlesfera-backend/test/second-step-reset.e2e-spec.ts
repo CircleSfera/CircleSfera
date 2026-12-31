@@ -1080,6 +1080,36 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect(await stateOf(otherSignInId)).toMatchObject({ on: true });
   });
 
+  it('comes back from a deletion only when both steps of the sign-in are right', async () => {
+    const isActive = async () =>
+      (
+        await prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { isActive: true },
+        })
+      ).isActive;
+    onTestFinished(async () => {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+      });
+    });
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        isActive: false,
+        deletedAt: new Date(),
+        scheduledDeletionAt: new Date(Date.now() + 24 * HOUR),
+      },
+    });
+    const given = { identifier: email, password: PASSWORD };
+
+    await expect(auth.login(given)).rejects.toMatchObject({ status: 401 });
+    expect(await isActive()).toBe(false);
+    await auth.login({ ...given, twoFactorCode: appCode() });
+    expect(await isActive()).toBe(true);
+  });
+
   it('goes on when a session asks to delete the account, which comes back without them', async () => {
     await givePasskeys();
     const leaves = (days: number) =>
