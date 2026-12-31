@@ -239,6 +239,8 @@ enum SecondStepResetEnd {
   // One of its emails could not be delivered, or is not known to have left in
   // time, so its person may not know.
   NOT_TOLD
+  // The account was asked to be deleted.
+  ACCOUNT_DELETION
 }
 
 // The way back for whoever lost both the authenticator app and the recovery

@@ -629,6 +629,35 @@ describe('PasskeyService', () => {
   });
 
   describe('verifyAuthentication', () => {
+    it.each([
+      ['refuses a passkey removed since it was read', 'P2025'],
+      ['passes on any other failure of the write', 'P1001'],
+    ])('%s', async (_name, code) => {
+      await keepChallenge('auth-challenge', { signInId: null });
+      keepPasskey({
+        credentialID: 'cred-1',
+        userId: 'user-7',
+        signInId: 'sign-in-7',
+      });
+      mockVerifyAuthenticationResponse.mockResolvedValue({
+        verified: true,
+        authenticationInfo: { newCounter: 1 },
+      } as unknown as VerifiedAuthenticationResponse);
+      const failure = Object.assign(new Error('not written'), { code });
+      mockPrismaService.passkey.update.mockRejectedValueOnce(failure);
+
+      await expect(
+        service.verifyAuthentication('anyone', {
+          id: 'cred-1',
+          challenge: 'auth-challenge',
+        }),
+      ).rejects.toMatchObject(
+        code === 'P2025'
+          ? { errorCode: 'PASSKEY_REFUSED', status: 400 }
+          : { message: 'not written' },
+      );
+    });
+
     it('signs in the account and the sign-in of the passkey, moves its counter on, and takes the challenge once', async () => {
       await keepChallenge('auth-challenge', { signInId: null });
       keepPasskey({

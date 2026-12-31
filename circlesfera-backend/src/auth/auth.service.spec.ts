@@ -2652,7 +2652,10 @@ describe('AuthService', () => {
         service.loginById('u-good', {}, 'sign-in-good', 'passkey-1');
 
       mockPrismaService.passkey.count.mockResolvedValueOnce(0);
-      await expect(signIn()).rejects.toMatchObject({ status: 401 });
+      await expect(signIn()).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'PASSKEY_REFUSED',
+      });
       expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
       expect(mockPrismaService.passkey.count).toHaveBeenCalledWith({
         where: { id: 'passkey-1', signInId: 'sign-in-good' },
@@ -2666,7 +2669,9 @@ describe('AuthService', () => {
         scheduledDeletionAt: new Date(Date.now() + 100000),
       });
       mockPrismaService.passkey.count.mockResolvedValueOnce(0);
-      await expect(signIn()).rejects.toMatchObject({ status: 401 });
+      await expect(signIn()).rejects.toMatchObject({
+        errorCode: 'PASSKEY_REFUSED',
+      });
       expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
       expect(mockUsersQueue.getJob).not.toHaveBeenCalled();
 

@@ -1153,7 +1153,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
         withPasskey
           ? auth.loginById(userId, {}, signInId, 'gone')
           : auth.login(given),
-      ).rejects.toMatchObject({ status: 401 });
+      ).rejects.toMatchObject({ status: withPasskey ? 400 : 401 });
       expect(await read()).toMatchObject({ isActive: false });
       await expect(
         withPasskey
@@ -1435,7 +1435,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       expect(await last()).toMatchObject({ state: 'DONE' });
       expect(await stateOf()).toEqual(OFF);
       if (opened.status === 'rejected') {
-        expect(opened.reason).toMatchObject({ status: 401 });
+        expect(opened.reason).toMatchObject({ errorCode: 'PASSKEY_REFUSED' });
       }
     }
   });
@@ -1455,7 +1455,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       );
       expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
     });
-    expect(await opened).toMatchObject({ status: 401 });
+    expect(await opened).toMatchObject({ errorCode: 'PASSKEY_REFUSED' });
   });
 
   it('leaves in the outbox every email but the old ones of these resets', async () => {

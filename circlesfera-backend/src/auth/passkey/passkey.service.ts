@@ -643,14 +643,22 @@ export class PasskeyService {
     }
 
     // Update counter
-    await this.prisma.passkey.update({
-      where: {
-        credentialID: checkedWith.credentialID,
-      },
-      data: {
-        counter: BigInt(verification.authenticationInfo.newCounter),
-      },
-    });
+    try {
+      await this.prisma.passkey.update({
+        where: {
+          credentialID: checkedWith.credentialID,
+        },
+        data: {
+          counter: BigInt(verification.authenticationInfo.newCounter),
+        },
+      });
+    } catch (error: unknown) {
+      // Removed since it was read: it proves nothing any more.
+      if ((error as { code?: string } | null)?.code === 'P2025') {
+        throw passkeySignInRefused();
+      }
+      throw error;
+    }
 
     return {
       verified: true,

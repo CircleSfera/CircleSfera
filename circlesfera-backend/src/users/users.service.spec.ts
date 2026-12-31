@@ -1355,7 +1355,7 @@ describe('UsersService', () => {
           }),
           data: expect.objectContaining({
             state: 'STOPPED',
-            endedBy: 'SETTINGS',
+            endedBy: 'ACCOUNT_DELETION',
           }),
         },
       );

@@ -251,9 +251,10 @@ export class SecondStepResetDueService {
       // Gone, and its reset with it.
       if (!signIn) return;
 
-      // What it was started for may not hold any more: sanctioned meanwhile,
-      // on its way to being deleted, now of the staff, with a password to be
-      // reset, or off already.
+      // What it was started for may not hold any more: the account was
+      // sanctioned or can no longer come back from its deletion, it is now of
+      // the staff, its password is to be reset, or the second step is off
+      // already and there are no passkeys to remove with it.
       const refused = await whyNoReset(tx, signIn, now, {
         evenIfOff: removesPasskeys,
       });

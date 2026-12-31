@@ -72,6 +72,7 @@ import {
   type SignInSession,
   sessionNotKnown,
 } from './open-session.js';
+import { passkeySignInRefused } from './passkey/passkey.service.js';
 import { hashPassword, spendPasswordCheck } from './password.util.js';
 import { PasswordChangeLimit } from './password-change-limit.js';
 import {
@@ -1067,7 +1068,8 @@ export class AuthService {
       if (!signInId || !passkeyId) return;
       await db.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
       if (!(await db.passkey.count({ where: { id: passkeyId, signInId } }))) {
-        throw new UnauthorizedException('Invalid credentials');
+        // The same answer as every other refusal of a passkey.
+        throw passkeySignInRefused();
       }
     };
     if (refusal) {

@@ -91,8 +91,7 @@ export async function stopResetInSession(
 }
 
 /**
- * Stops the ones open in an account whose person asks to delete it, as they
- * could from the settings. One that removes the passkeys goes on: whoever is
+ * Stops the ones open in an account whose person asks to delete it. One that removes the passkeys goes on: whoever is
  * in a session would stop it this way.
  */
 export async function stopResetsAsLeaving(
@@ -104,7 +103,7 @@ export async function stopResetsAsLeaving(
     select: { id: true },
   });
   const signInId = { in: signIns.map(({ id }) => id) };
-  await stopReset(tx, { signInId, removesPasskeys: false }, 'SETTINGS');
+  await stopReset(tx, { signInId, removesPasskeys: false }, 'ACCOUNT_DELETION');
 }
 
 /** What says whether somebody objected to a reset that removes the passkeys. */
