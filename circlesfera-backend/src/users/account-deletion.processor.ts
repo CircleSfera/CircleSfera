@@ -6,12 +6,12 @@ import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
+import { AccountErasureService } from './account-erasure.service.js';
 import { getFinancialAuditRecords } from './data-retention.constants.js';
 import {
   USER_HARD_DELETED_EVENT,
   UserHardDeletedEvent,
 } from './events/user-hard-deleted.event.js';
-import { UsersService } from './users.service.js';
 
 @Injectable()
 export class AccountDeletionProcessor extends WorkerHost {
@@ -19,7 +19,7 @@ export class AccountDeletionProcessor extends WorkerHost {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly usersService: UsersService,
+    private readonly accountErasure: AccountErasureService,
     private readonly stripeService: StripeService,
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue('users-processing') private readonly usersQueue: Queue,
@@ -223,7 +223,7 @@ export class AccountDeletionProcessor extends WorkerHost {
       }
 
       // Phase 4: Database Deletion guarded against concurrent restoration
-      const deleted = await this.usersService.deleteScheduledUser(userId);
+      const deleted = await this.accountErasure.deleteScheduledUser(userId);
       if (!deleted) {
         this.logger.warn(
           `User ${userId} was not deleted from DB because account was restored concurrently.`,

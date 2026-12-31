@@ -968,6 +968,8 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       none,
       none,
       none,
+      none,
+      none,
     ).getUserDetail(userId);
     const changed = await prisma.user.update({
       where: { id: userId },

@@ -23,6 +23,8 @@ describe('AdminUsersService: the Waitlist', () => {
     none,
     none,
     none,
+    none,
+    none,
   );
   const logged = () => prisma.adminAuditLog.create.mock.lastCall?.[0].data;
 

@@ -2,6 +2,7 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { EmailService } from '../../email/email.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StripeService } from '../../stripe/stripe.service.js';
+import type { IdentityVerificationService } from '../../users/identity-verification.service.js';
 import type { UsersService } from '../../users/users.service.js';
 import type { PaymentEventsService } from '../payment-events.service.js';
 import { PaymentNoticesService } from '../payment-notices.service.js';
@@ -18,6 +19,7 @@ export function paymentServices(fakes: {
   stripe?: unknown;
   email?: unknown;
   users?: unknown;
+  identity?: unknown;
   paymentEvents?: unknown;
   events?: unknown;
 }) {
@@ -52,6 +54,7 @@ export function paymentServices(fakes: {
       stripe,
       email,
       users,
+      fakes.identity as IdentityVerificationService,
       fakes.paymentEvents as PaymentEventsService,
       studioAddOn,
       sync,

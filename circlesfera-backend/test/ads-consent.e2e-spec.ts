@@ -15,7 +15,8 @@ import {
 } from '../src/common/ads/ad-consent-proof.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { UsersService } from '../src/users/users.service.js';
+import { AccountDataService } from '../src/users/account-data.service.js';
+import { AccountErasureService } from '../src/users/account-erasure.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
@@ -278,11 +279,10 @@ describe('Ads consent (e2e)', () => {
   });
 
   it('is in the data export and erased with the account, but for its proof', async () => {
-    const users = app.get(UsersService);
     const id = await userId(ofAge.email);
     const personKey = adConsentProofKey(app.get(CryptoService), ofAge.email);
 
-    const exported = (await users.exportUserData(id)) as {
+    const exported = (await app.get(AccountDataService).exportUserData(id)) as {
       adConsents: { choice: string }[];
       adContextObjection: { createdAt: Date } | null;
     };
@@ -317,7 +317,9 @@ describe('Ads consent (e2e)', () => {
       where: { id },
       data: { isActive: false, scheduledDeletionAt: new Date() },
     });
-    await expect(users.deleteScheduledUser(id)).resolves.toBe(true);
+    await expect(
+      app.get(AccountErasureService).deleteScheduledUser(id),
+    ).resolves.toBe(true);
     expect(await prisma.adConsent.count({ where: { userId: id } })).toBe(0);
     expect(
       await prisma.adContextObjection.count({ where: { userId: id } }),
