@@ -11,14 +11,14 @@ interface PasskeyProofDialogProps {
   /** Why the last try did not go through. */
   error: string | null;
   onPassword: (currentPassword: string) => void;
-  /** To confirm with a passkey of the account in the place of the password. */
-  onPasskey: () => void;
+  /** To confirm with a passkey in the place of the password, if there is one. */
+  onPasskey?: () => void;
   onClose: () => void;
 }
 
 /**
  * Asks who is there before a passkey is added or removed: an open session is
- * not enough for either. Whoever removes one may confirm with a passkey too.
+ * not enough for either. The password or a passkey they already have says it.
  */
 export function PasskeyProofDialog({
   change,
@@ -66,7 +66,10 @@ function ProofForm({
         type="password"
         label={t('settings.signIns.current_password')}
         value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        onChange={(event) => {
+          setPassword(event.target.value);
+          setIsEmpty(false);
+        }}
         autoComplete="current-password"
         maxLength={128}
         required
@@ -93,12 +96,15 @@ function ProofForm({
           {t(`settings.passkey_settings.proof.${change}_confirm`)}
         </Button>
       </div>
-      {change === 'remove' && (
+      {onPasskey && (
         <div className={BUTTON_ROW}>
           <Button
             type="button"
             variant="ghost"
-            onClick={onPasskey}
+            onClick={() => {
+              setIsEmpty(false);
+              onPasskey();
+            }}
             disabled={isPending}
           >
             <Fingerprint size={16} aria-hidden />

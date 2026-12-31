@@ -209,7 +209,7 @@ describe('PasskeySettings', () => {
 
     expect(
       await screen.findByText(
-        i18n!.t('settings.passkey_settings.remove_error'),
+        i18n!.t('settings.passkey_settings.proof.passkey_error'),
       ),
     ).toBeInTheDocument();
     expect(passkeyApi.deletePasskey).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe('PasskeySettings', () => {
 
       expect(
         await screen.findByText(
-          i18n.t('settings.passkey_settings.remove_error'),
+          i18n.t('settings.passkey_settings.proof.passkey_error'),
         ),
       ).toBeInTheDocument();
       expect(passkeyApi.listPasskeys).toHaveBeenCalledTimes(1);
@@ -298,12 +298,62 @@ describe('PasskeySettings', () => {
       i18n!.t('settings.signIns.current_password_required'),
     );
     expect(passkeyApi.getRegistrationOptions).not.toHaveBeenCalled();
-    // One of the account may be anyone's who came in: it takes the password.
+    // None to confirm with yet.
     expect(
       screen.queryByRole('button', {
         name: i18n!.t('settings.passkey_settings.proof.use_passkey'),
       }),
     ).not.toBeInTheDocument();
+
+    // What was missing is not asked for once it is being typed.
+    fireEvent.change(
+      screen.getByLabelText(i18n!.t('settings.signIns.current_password')),
+      { target: { value: 'a' } },
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('adds one confirmed with another passkey of the account', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+      data: { challenge: 's' },
+    } as never);
+    vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+    vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
+      data: { challenge: 'r' },
+    } as never);
+    vi.mocked(startRegistration).mockResolvedValue({ id: 'new' } as never);
+    vi.mocked(passkeyApi.verifyRegistration).mockResolvedValue({} as never);
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    await waitFor(() =>
+      expect(passkeyApi.verifyRegistration).toHaveBeenCalledWith({ id: 'new' }),
+    );
+    expect(passkeyApi.getRegistrationOptions).toHaveBeenCalledWith({
+      passkeyAssertion: { id: 'cred' },
+    });
+  });
+
+  it('says why a passkey did not confirm it, also after a try with no password', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      new Error('cancelled'),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    press(i18n!, 'settings.passkey_settings.proof.remove_confirm');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        i18n!.t('settings.passkey_settings.proof.passkey_error'),
+      ),
+    );
   });
 
   it.each([

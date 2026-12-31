@@ -96,17 +96,20 @@ export const PasskeySettings: React.FC = () => {
     setChange(next);
   };
 
-  const register = async (currentPassword: string) => {
+  const register = async (
+    prove: () => Promise<SignInProof>,
+    refusal: (err: unknown) => string,
+  ) => {
     setLoading(true);
     setProofError(null);
 
     let options: { data: unknown };
     try {
-      options = await passkeyApi.getRegistrationOptions({ currentPassword });
+      options = await passkeyApi.getRegistrationOptions(await prove());
     } catch (err: unknown) {
       // The browser and server texts are technical and not translated.
       logger.error('Passkey registration error:', err);
-      setProofError(registerErrorOf(err));
+      setProofError(refusal(err));
       setLoading(false);
       return;
     }
@@ -167,39 +170,39 @@ export const PasskeySettings: React.FC = () => {
   };
 
   const onPassword = (currentPassword: string) => {
+    const prove = async () => ({ currentPassword });
     if (change === 'add') {
-      void register(currentPassword);
+      void register(prove, registerErrorOf);
     } else if (change) {
-      void remove(
-        change,
-        async () => ({ currentPassword }),
-        (err) =>
-          apiErrorMessage(err, t, 'settings.passkey_settings.remove_failed'),
+      void remove(change, prove, (err) =>
+        apiErrorMessage(err, t, 'settings.passkey_settings.remove_failed'),
       );
     }
   };
 
+  const provePasskey = async (): Promise<SignInProof> => {
+    const options = await passkeyApi.getStepUpOptions();
+    const assertion = await startAuthentication({ optionsJSON: options.data });
+    return {
+      passkeyAssertion: assertion as unknown as Record<string, unknown>,
+    };
+  };
+
+  // The device and the server refuse a passkey for reasons that are all
+  // answered the same way: trying again. But for these two.
+  const passkeyErrorOf = (err: unknown) => {
+    const code = apiErrorCode(err);
+    return code === 'SESSION_NOT_KNOWN' || code === 'PASSKEY_LIMIT_REACHED'
+      ? registerErrorOf(err)
+      : t('settings.passkey_settings.proof.passkey_error');
+  };
+
   const onPasskey = () => {
-    // Only a removal is confirmed so: adding one takes the password.
-    if (change && change !== 'add')
-      void remove(
-        change,
-        async () => {
-          const options = await passkeyApi.getStepUpOptions();
-          const assertion = await startAuthentication({
-            optionsJSON: options.data,
-          });
-          return {
-            passkeyAssertion: assertion as unknown as Record<string, unknown>,
-          };
-        },
-        (err) =>
-          t(
-            apiErrorCode(err) === 'SESSION_NOT_KNOWN'
-              ? 'errors.codes.SESSION_NOT_KNOWN'
-              : 'settings.passkey_settings.remove_error',
-          ),
-      );
+    if (change === 'add') {
+      void register(provePasskey, passkeyErrorOf);
+    } else if (change) {
+      void remove(change, provePasskey, passkeyErrorOf);
+    }
   };
 
   return (
@@ -336,7 +339,7 @@ export const PasskeySettings: React.FC = () => {
         isPending={loading}
         error={proofError}
         onPassword={onPassword}
-        onPasskey={onPasskey}
+        onPasskey={passkeys.length > 0 ? onPasskey : undefined}
         onClose={closeProof}
       />
     </div>
