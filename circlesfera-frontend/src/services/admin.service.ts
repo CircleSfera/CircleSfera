@@ -1011,13 +1011,15 @@ export interface BroadcastAudience {
   plan?: 'paying' | 'free';
 }
 
-// One broadcast that was sent. The counts are unknown for an entry written
-// before they were kept.
+// One broadcast: they leave in the background, some each day.
 export interface BroadcastSend {
   id: string;
   subject: string;
-  sent: number | null;
-  failed: number | null;
+  status: 'SENDING' | 'SENT' | 'STOPPED';
+  // How many people it was for when it was started, and how many it has gone
+  // out to.
+  recipients: number;
+  sent: number;
   // What narrowed it; empty when it went to everyone.
   audience: string[];
   sentBy: string | null;
@@ -1618,21 +1620,29 @@ export const adminApi = {
       reason,
     }),
 
-  // Communications
-  sendBroadcast: (data: BroadcastMessage & BroadcastAudience) =>
-    apiClient.post('admin/broadcast', data),
+  // Communications. Sent again with the same id, it is not started twice. The
+  // answer has another id when one that says the same is still being sent.
+  sendBroadcast: (
+    data: BroadcastMessage & BroadcastAudience & { id: string },
+  ) =>
+    apiClient.post<{ id: string; recipients: number }>('admin/broadcast', data),
 
-  // How many people a broadcast reaches, for the audience chosen.
+  // Sends it to nobody else.
+  stopBroadcast: (id: string) => apiClient.post(`admin/broadcast/${id}/stop`),
+
+  // How many people a broadcast reaches, for the audience chosen, and how many
+  // of them it goes out to in a day.
   getBroadcastRecipients: (audience: BroadcastAudience = {}) =>
-    apiClient.get<{ count: number }>('admin/broadcast/recipients', {
-      params: audience,
-    }),
+    apiClient.get<{ count: number; aDay: number }>(
+      'admin/broadcast/recipients',
+      { params: audience },
+    ),
 
   // The message as written, only to the staff member who is signed in.
   sendBroadcastTest: (data: BroadcastMessage) =>
     apiClient.post<{ sentTo: string }>('admin/broadcast/test', data),
 
-  // The broadcasts sent so far, newest first.
+  // The broadcasts started so far, newest first.
   getBroadcastHistory: (page = 1, limit = 10) =>
     apiClient.get<PaginatedResponse<BroadcastSend>>('admin/broadcast/history', {
       params: { page, limit },

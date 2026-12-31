@@ -926,9 +926,21 @@ const cases: Case[] = [
   ],
   [
     'sendBroadcast',
-    () => adminApi.sendBroadcast({ subject: 's', title: 't', content: 'c' }),
+    () =>
+      adminApi.sendBroadcast({
+        id: 'n1',
+        subject: 's',
+        title: 't',
+        content: 'c',
+      }),
     'post',
-    ['admin/broadcast', { subject: 's', title: 't', content: 'c' }],
+    ['admin/broadcast', { id: 'n1', subject: 's', title: 't', content: 'c' }],
+  ],
+  [
+    'stopBroadcast',
+    () => adminApi.stopBroadcast('n1'),
+    'post',
+    ['admin/broadcast/n1/stop'],
   ],
   [
     'getBroadcastRecipients',

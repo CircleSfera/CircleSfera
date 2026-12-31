@@ -24,15 +24,11 @@ describe('AdminUsersController', () => {
   let app: INestApplication;
 
   const mockService = {
-    sendBroadcastEmail: vi.fn(),
     getStaffNotes: vi.fn(),
     getStaffNotesPage: vi.fn(),
     addStaffNote: vi.fn(),
     countOpenSessions: vi.fn(),
     closeUserSessions: vi.fn(),
-    countBroadcastRecipients: vi.fn(),
-    sendBroadcastTest: vi.fn(),
-    getBroadcastHistory: vi.fn(),
     exportUsersCSV: vi.fn(),
     getUsers: vi.fn(),
     getKycStats: vi.fn(),
@@ -90,21 +86,6 @@ describe('AdminUsersController', () => {
       .expect(401);
 
     expect(mockService.getUsers).not.toHaveBeenCalled();
-  });
-
-  it('rejects broadcast with a non-whitelisted body field', async () => {
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast')
-      .set(ADMIN_BEARER)
-      .send({
-        subject: 'Hello',
-        title: 'Hi',
-        content: 'Body',
-        extra: 'nope',
-      })
-      .expect(400);
-
-    expect(mockService.sendBroadcastEmail).not.toHaveBeenCalled();
   });
 
   it('rejects status update with a non-whitelisted body field', async () => {
@@ -210,102 +191,6 @@ describe('AdminUsersController', () => {
     expect(res.headers['content-type']).toMatch(/text\/csv/);
     expect(res.text).toBe('id,email\n');
     expect(mockService.exportUsersCSV).toHaveBeenCalledWith();
-  });
-
-  it('broadcasts as adminId', async () => {
-    const dto = { subject: 'Hello', title: 'Hi', content: 'Body' };
-    mockService.sendBroadcastEmail.mockResolvedValue({ ok: true });
-
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast')
-      .set(ADMIN_BEARER)
-      .send(dto)
-      .expect(201);
-
-    expect(res.body).toEqual({ ok: true });
-    expect(mockService.sendBroadcastEmail).toHaveBeenCalledWith(
-      TEST_ADMIN.adminId,
-      dto,
-    );
-  });
-
-  it('says how many people a broadcast reaches, sends a test as adminId and lists the sends', async () => {
-    const dto = { subject: 'Hello', title: 'Hi', content: 'Body' };
-    mockService.countBroadcastRecipients.mockResolvedValue({ count: 42 });
-    mockService.sendBroadcastTest.mockResolvedValue({ sentTo: 'a@b.test' });
-    mockService.getBroadcastHistory.mockResolvedValue({ data: [] });
-
-    const count = await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/recipients')
-      .set(ADMIN_BEARER)
-      .expect(200);
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast/test')
-      .set(ADMIN_BEARER)
-      .send(dto)
-      .expect(201);
-    await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/history')
-      .query({ page: 2, limit: 5 })
-      .set(ADMIN_BEARER)
-      .expect(200);
-
-    expect(count.body).toEqual({ count: 42 });
-    expect(mockService.sendBroadcastTest).toHaveBeenCalledWith(
-      TEST_ADMIN.adminId,
-      dto,
-    );
-    expect(mockService.getBroadcastHistory).toHaveBeenCalledWith(2, 5);
-    expect(mockService.sendBroadcastEmail).not.toHaveBeenCalled();
-  });
-
-  it('counts the people of an audience, and refuses one that does not exist', async () => {
-    mockService.countBroadcastRecipients.mockResolvedValue({ count: 3 });
-
-    await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/recipients')
-      .query({ locale: 'es', plan: 'paying' })
-      .set(ADMIN_BEARER)
-      .expect(200);
-    await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/recipients')
-      .query({ locale: 'fr' })
-      .set(ADMIN_BEARER)
-      .expect(400);
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast')
-      .set(ADMIN_BEARER)
-      .send({ subject: 'Hello', title: 'Hi', content: 'Body', plan: 'vip' })
-      .expect(400);
-
-    expect(mockService.countBroadcastRecipients).toHaveBeenCalledTimes(1);
-    expect(mockService.countBroadcastRecipients).toHaveBeenCalledWith({
-      locale: 'es',
-      plan: 'paying',
-    });
-    expect(mockService.sendBroadcastEmail).not.toHaveBeenCalled();
-  });
-
-  it('refuses a test with no message, and every broadcast call without credentials', async () => {
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast/test')
-      .set(ADMIN_BEARER)
-      .send({ subject: 'Hello' })
-      .expect(400);
-    await request(app.getHttpServer())
-      .post('/api/v1/admin/broadcast/test')
-      .send({ subject: 'Hello', title: 'Hi', content: 'Body' })
-      .expect(401);
-    await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/recipients')
-      .expect(401);
-    await request(app.getHttpServer())
-      .get('/api/v1/admin/broadcast/history')
-      .expect(401);
-
-    expect(mockService.sendBroadcastTest).not.toHaveBeenCalled();
-    expect(mockService.countBroadcastRecipients).not.toHaveBeenCalled();
-    expect(mockService.getBroadcastHistory).not.toHaveBeenCalled();
   });
 
   it('counts the open sessions of an account and closes them as adminId', async () => {

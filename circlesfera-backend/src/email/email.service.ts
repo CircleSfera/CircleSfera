@@ -24,6 +24,7 @@ import {
   type RenderedEmail,
   type SignInChange,
 } from './email-templates.js';
+import { TAKES_NEWSLETTERS } from './newsletter-readers.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
 import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
@@ -55,6 +56,14 @@ export interface SendMailOptions {
   // Something is done only to whoever got this one: where emails cannot leave
   // it fails, instead of being skipped as if it had gone. Not sent on either.
   mustLeave?: boolean;
+  // The newsletter this is a copy of, and whose copy: looked at again when it
+  // leaves, which may be long after it was queued. Not sent on either.
+  newsletter?: NewsletterCopy;
+}
+
+export interface NewsletterCopy {
+  newsletterId: string;
+  userId: string;
 }
 
 // How a reset of the second step ended, as its person is told.
@@ -396,6 +405,17 @@ export class EmailService {
     };
   }
 
+  /** How many emails are still to leave, those that leave right now and those
+   * that wait to be tried again included. */
+  async waitingEmails(): Promise<number> {
+    const counts = await this.emailQueue.getJobCounts(
+      'wait',
+      'active',
+      'delayed',
+    );
+    return counts.wait + counts.active + counts.delayed;
+  }
+
   /** Where the email of a job is, by the name its caller gave it. */
   async queuedEmailState(jobId: string): Promise<QueuedEmailState> {
     const job = await this.emailQueue.getJob(jobId);
@@ -449,7 +469,8 @@ export class EmailService {
   // A newsletter. Sent to an account, it carries a link in its footer and
   // the List-Unsubscribe headers (one click, RFC 8058) that leave the
   // newsletter without signing in. A staff test copy has no account and
-  // carries neither.
+  // carries neither. Each copy has a name in the queue: queued again, when the
+  // answer of the queue was lost, it is still one.
   async sendBroadcastEmail(
     email: string,
     subject: string,
@@ -457,30 +478,53 @@ export class EmailService {
     content: string,
     buttonText?: string,
     buttonUrl?: string,
-    recipientUserId?: string,
+    copy?: NewsletterCopy,
   ) {
     const ctx = await this.contextFor(email);
-    const token = recipientUserId
-      ? encodeURIComponent(this.newsletterUnsubscribe.tokenFor(recipientUserId))
+    const token = copy
+      ? encodeURIComponent(this.newsletterUnsubscribe.tokenFor(copy.userId))
       : undefined;
-    await this.send(
-      email,
-      EmailTemplates.broadcast(
-        ctx,
-        subject,
-        title,
-        content,
-        buttonText,
-        buttonUrl,
-        token && `${ctx.frontendUrl}/newsletter/unsubscribe?token=${token}`,
-      ),
-      undefined,
-      token
-        ? this.oneClick(
-            `${ctx.frontendUrl}/api/v1/newsletter/unsubscribe?token=${token}`,
-          )
-        : undefined,
+    const written = EmailTemplates.broadcast(
+      ctx,
+      subject,
+      title,
+      content,
+      buttonText,
+      buttonUrl,
+      token && `${ctx.frontendUrl}/newsletter/unsubscribe?token=${token}`,
     );
+    if (!copy) return this.send(email, written);
+    await this.queueMail(
+      {
+        to: email,
+        subject: written.subject,
+        html: written.html,
+        headers: this.oneClick(
+          `${ctx.frontendUrl}/api/v1/newsletter/unsubscribe?token=${token}`,
+        ),
+        newsletter: copy,
+      },
+      { jobId: `newsletter-${copy.newsletterId}-${copy.userId}` },
+    );
+  }
+
+  /** Whether a copy is still to be sent: its person takes newsletters, and staff
+   * did not stop that one. */
+  async isStillWanted({
+    newsletterId,
+    userId,
+  }: NewsletterCopy): Promise<boolean> {
+    const [reader, going] = await Promise.all([
+      this.prisma.user.findFirst({
+        where: { id: userId, ...TAKES_NEWSLETTERS },
+        select: { id: true },
+      }),
+      this.prisma.newsletter.findFirst({
+        where: { id: newsletterId, status: { not: 'STOPPED' } },
+        select: { id: true },
+      }),
+    ]);
+    return reader !== null && going !== null;
   }
 
   // A notice of illegal content: the receipt, in the notifier's language.
@@ -847,7 +891,7 @@ export class EmailService {
   // silently dropped. See deliverMail for the actual send.
   private async queueMail(
     options: SendMailOptions,
-    job?: { jobId: string; lifo: boolean },
+    job?: { jobId: string; lifo?: boolean },
   ): Promise<void> {
     if (!this.brevo) {
       this.logger.warn(
@@ -890,6 +934,10 @@ export class EmailService {
       this.logger.warn(
         `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
       );
+      return;
+    }
+
+    if (options.newsletter && !(await this.isStillWanted(options.newsletter))) {
       return;
     }
 

@@ -16,7 +16,6 @@ import { computeTrustScore } from '../abuse/trust-score.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { FIRST_SIGN_IN_ORDER } from '../common/auth/sign-in-lookup.js';
-import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   decodeKeysetCursor,
@@ -37,10 +36,6 @@ import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UsersService } from '../users/users.service.js';
-import type {
-  BroadcastAudienceDto,
-  BroadcastEmailDto,
-} from './dto/broadcast-email.dto.js';
 import type { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import {
   STAFF_LIST_PAGE_DEFAULT,
@@ -78,57 +73,6 @@ export interface UserWithVerification {
   verificationLevel: VLevel;
   accountType: AType;
   isTestAccount: boolean;
-}
-
-// Who a broadcast is sent to: active accounts whose newsletter preference is
-// on (an account with no settings row has the default, on).
-// The count and the send build it here, so the send goes to exactly who the
-// count counted. "With a plan" is a subscription that still gives what it
-// includes: active, in trial, or a renewal being tried again.
-export function broadcastAudienceWhere(
-  audience?: BroadcastAudienceDto,
-): Prisma.UserWhereInput {
-  const withPlan: Prisma.UserWhereInput = {
-    platformSubscriptions: {
-      some: { status: { in: [...ENTITLED_STATUSES] } },
-    },
-  };
-  return {
-    isActive: true,
-    OR: [{ settings: { is: null } }, { settings: { newsletter: true } }],
-    ...(audience?.locale && { locale: audience.locale }),
-    ...(audience?.plan === 'paying' && withPlan),
-    ...(audience?.plan === 'free' && { NOT: withPlan }),
-  };
-}
-const BROADCAST_LOG_TARGET = 'NEWSLETTER';
-
-// What a send writes in its audit log entry, and what the list reads back.
-export function broadcastLog(
-  subject: string,
-  sent: number,
-  failed: number,
-  audience?: BroadcastAudienceDto,
-) {
-  const who = [audience?.locale, audience?.plan].filter(Boolean).join(', ');
-  return `Subject: ${subject} | Success: ${sent} | Failed: ${failed}${who ? ` | Audience: ${who}` : ''}`;
-}
-
-/** The subject, the counts and the audience a send wrote in its log entry. */
-export function parseBroadcastLog(details: string | null) {
-  const found =
-    /^Subject: (.*) \| Success: (\d+) \| Failed: (\d+)(?: \| Audience: (.+))?$/s.exec(
-      details ?? '',
-    );
-  if (!found) {
-    return { subject: details ?? '', sent: null, failed: null, audience: [] };
-  }
-  return {
-    subject: found[1],
-    sent: Number(found[2]),
-    failed: Number(found[3]),
-    audience: found[4] ? found[4].split(', ') : [],
-  };
 }
 
 // What a staff note shows: who wrote it, or null once that staff identity
@@ -1253,153 +1197,5 @@ export class AdminUsersService {
     );
 
     return [header, ...rows].join('\n');
-  }
-
-  // How many people a broadcast reaches: the rule the send itself uses.
-  async countBroadcastRecipients(audience?: BroadcastAudienceDto) {
-    return {
-      count: await this.prisma.user.count({
-        where: broadcastAudienceWhere(audience),
-      }),
-    };
-  }
-
-  // The message as written, only to the staff member who is signed in.
-  async sendBroadcastTest(adminId: string, dto: BroadcastEmailDto) {
-    const admin = await this.prisma.adminIdentity.findUnique({
-      where: { id: adminId },
-      select: { email: true },
-    });
-    if (!admin) {
-      throw AppException.NotFound(
-        ErrorCode.OPERATOR_NOT_FOUND,
-        'Staff member not found',
-      );
-    }
-    await this.emailService.sendBroadcastEmail(
-      admin.email,
-      dto.subject,
-      dto.title,
-      dto.content,
-      dto.buttonText,
-      dto.buttonUrl,
-    );
-    return { sentTo: admin.email };
-  }
-
-  // The broadcasts sent so far, newest first, read from the audit log entry
-  // each send writes.
-  async getBroadcastHistory(page: number, limit: number) {
-    const where = { targetType: BROADCAST_LOG_TARGET };
-    const [rows, total] = await Promise.all([
-      this.prisma.adminAuditLog.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-        select: {
-          id: true,
-          details: true,
-          createdAt: true,
-          admin: { select: { displayName: true } },
-        },
-      }),
-      this.prisma.adminAuditLog.count({ where }),
-    ]);
-    return {
-      data: rows.map((row) => ({
-        id: row.id,
-        ...parseBroadcastLog(row.details),
-        sentBy: row.admin?.displayName ?? null,
-        createdAt: row.createdAt,
-      })),
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-      },
-    };
-  }
-
-  // Resolved OOM vulnerability by processing active users in chunks using keyset (cursor) pagination.
-  async sendBroadcastEmail(adminId: string, dto: BroadcastEmailDto) {
-    let cursor: string | undefined;
-    const batchSize = 100;
-
-    let successfulSent = 0;
-    let failedSent = 0;
-    let totalRecipients = 0;
-
-    let hasMore = true;
-
-    while (hasMore) {
-      const queryArgs: Prisma.UserFindManyArgs = {
-        where: broadcastAudienceWhere(dto),
-        select: { email: true, id: true },
-        take: batchSize,
-        skip: cursor ? 1 : 0,
-        orderBy: { id: 'asc' },
-      };
-      if (cursor) {
-        queryArgs.cursor = { id: cursor };
-      }
-
-      const activeUsers = (await this.prisma.user.findMany(queryArgs)) as {
-        email: string;
-        id: string;
-      }[];
-
-      if (activeUsers.length === 0) {
-        hasMore = false;
-        break;
-      }
-
-      totalRecipients += activeUsers.length;
-      cursor = activeUsers[activeUsers.length - 1].id;
-
-      // Brevo sending within batch
-      const innerBatchSize = 25;
-      for (let i = 0; i < activeUsers.length; i += innerBatchSize) {
-        const batch = activeUsers.slice(i, i + innerBatchSize);
-
-        const results = await Promise.allSettled(
-          batch.map((user) =>
-            this.emailService.sendBroadcastEmail(
-              user.email,
-              dto.subject,
-              dto.title,
-              dto.content,
-              dto.buttonText,
-              dto.buttonUrl,
-              user.id,
-            ),
-          ),
-        );
-
-        for (const result of results) {
-          if (result.status === 'fulfilled') {
-            successfulSent++;
-          } else {
-            failedSent++;
-          }
-        }
-      }
-    }
-
-    await this.logAction(
-      adminId,
-      AdminAction.NEWSLETTER_SENT,
-      BROADCAST_LOG_TARGET,
-      'GLOBAL',
-      broadcastLog(dto.subject, successfulSent, failedSent, dto),
-    );
-
-    return {
-      success: true,
-      recipients: totalRecipients,
-      sent: successfulSent,
-      failed: failedSent,
-    };
   }
 }

@@ -25,6 +25,8 @@ const NOT_STORED_FILES = new Set([
   'IllegalContentNotice.contentUrl',
   // The advertiser's web page an ad leads to.
   'Ad.destinationUrl',
+  // The page the button of a newsletter leads to.
+  'Newsletter.buttonUrl',
 ]);
 const ADDRESS_NAME = /(url|Url|avatar|cover)$/;
 

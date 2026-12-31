@@ -2,7 +2,7 @@ import { BrevoError } from '@getbrevo/brevo';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Job } from 'bullmq';
 import { DelayedError, UnrecoverableError } from 'bullmq';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailService } from '../email.service.js';
 import { EmailProcessor } from './email.processor.js';
 
@@ -49,6 +49,55 @@ describe('EmailProcessor', () => {
 
     await processor.process(job);
     expect(mockEmailService.deliverMail).toHaveBeenCalledWith(job.data);
+  });
+
+  describe('at night', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const queued = (newsletter?: object) => ({
+      name: 'send-transactional-email',
+      data: { to: 'x@example.com', subject: 's', html: 'h', newsletter },
+      timestamp: Date.now(),
+      moveToDelayed: vi.fn(),
+    });
+    const copy = { newsletterId: 'n', userId: 'u' };
+
+    // One hour ahead in winter, two in summer.
+    it.each([
+      ['2027-01-10T07:59:00Z', false],
+      ['2027-01-10T08:00:00Z', true],
+      ['2027-01-10T20:59:00Z', true],
+      ['2027-01-10T21:00:00Z', false],
+      ['2027-01-10T23:30:00Z', false],
+      ['2027-07-10T07:00:00Z', true],
+      ['2027-07-10T20:00:00Z', false],
+    ])('at %s a copy of a newsletter leaves: %s', async (at, leaves) => {
+      vi.useFakeTimers({ now: new Date(at), toFake: ['Date'] });
+      mockEmailService.deliverMail.mockResolvedValue(undefined);
+      const job = queued(copy);
+      const sent = processor.process(job as never, 'lock');
+      if (leaves) {
+        await sent;
+        expect(mockEmailService.deliverMail).toHaveBeenCalledOnce();
+        return;
+      }
+      await expect(sent).rejects.toBeInstanceOf(DelayedError);
+      expect(mockEmailService.deliverMail).not.toHaveBeenCalled();
+      expect(job.moveToDelayed).toHaveBeenCalledWith(
+        Date.now() + 60 * 60 * 1000,
+        'lock',
+      );
+    });
+
+    it('any other email leaves', async () => {
+      vi.useFakeTimers({
+        now: new Date('2027-01-10T02:00:00Z'),
+        toFake: ['Date'],
+      });
+      mockEmailService.deliverMail.mockResolvedValue(undefined);
+      await processor.process(queued() as never, 'lock');
+      expect(mockEmailService.deliverMail).toHaveBeenCalledOnce();
+    });
   });
 
   describe('refused because no sends are left', () => {

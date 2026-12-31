@@ -5159,7 +5159,9 @@
       "REPORT_ASSIGNEE_NOT_ACTIVE": "That member of the team has no access now. Choose somebody else.",
       "REPORTED_MESSAGE_GONE": "The reported message no longer exists, so its sender can't be penalised from this report.",
       "EMAIL_ALREADY_ON_WAITLIST": "That email is already on the Waitlist.",
-      "EMAIL_SENDING_OFF": "Emails are not being sent now, so nobody was told."
+      "EMAIL_SENDING_OFF": "Emails are not being sent now, so nobody was told.",
+      "NEWSLETTER_NOT_FOUND": "There is no such newsletter. Reload the list.",
+      "NEWSLETTER_NOT_SENDING": "That newsletter is no longer going out."
     },
     "generic": {
       "network": "You're offline or the connection failed. Check it and try again.",

@@ -578,4 +578,7 @@ export enum ErrorCode {
   EMAIL_ALREADY_ON_WAITLIST = 'EMAIL_ALREADY_ON_WAITLIST',
   // The server sends no emails, so nobody can be told by one.
   EMAIL_SENDING_OFF = 'EMAIL_SENDING_OFF',
+  // A newsletter: there is none with this id, or it is not being sent any more.
+  NEWSLETTER_NOT_FOUND = 'NEWSLETTER_NOT_FOUND',
+  NEWSLETTER_NOT_SENDING = 'NEWSLETTER_NOT_SENDING',
 }
