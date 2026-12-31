@@ -1,7 +1,8 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FollowsService } from '../../follows/follows.service.js';
-import { PaymentsService } from '../../payments/payments.service.js';
+import { PaymentNoticesService } from '../../payments/payment-notices.service.js';
+import { paymentServices } from '../../payments/testing/payment-services.js';
 
 // Whoever pays here is 18 or older, unless a test says otherwise; the rule is
 // tested on its own (payer-age.policy.spec.ts).
@@ -12,11 +13,9 @@ vi.mock('../policies/payer-age.policy.js', () => payerAge);
 
 describe('Transaction Boundaries and Concurrency Invariants', () => {
   describe('Stripe Webhook Concurrency & Idempotency Invariants', () => {
-    let paymentsService: PaymentsService;
+    let notices: PaymentNoticesService;
     let mockPrisma: any;
-    let mockConfigService: any;
     let mockEmailService: any;
-    let mockSlackService: any;
     let mockStripeService: any;
     let mockPaymentEvents: any;
 
@@ -35,19 +34,8 @@ describe('Transaction Boundaries and Concurrency Invariants', () => {
         },
       };
 
-      mockConfigService = {
-        get: vi.fn((key: string) => {
-          if (key === 'STRIPE_SECRET_KEY') return 'sk_test_mock';
-          return null;
-        }),
-      };
-
       mockEmailService = {
         sendSubscriptionReceipt: vi.fn(),
-      };
-
-      mockSlackService = {
-        sendPaymentAlert: vi.fn(),
       };
 
       mockPaymentEvents = {
@@ -57,15 +45,12 @@ describe('Transaction Boundaries and Concurrency Invariants', () => {
         applyDisputeToPayment: vi.fn(),
       };
 
-      paymentsService = new PaymentsService(
-        mockPrisma,
-        mockStripeService,
-        mockSlackService,
-        mockEmailService,
-        {} as any,
-        mockPaymentEvents,
-        mockConfigService as any,
-      );
+      notices = paymentServices({
+        prisma: mockPrisma,
+        stripe: mockStripeService,
+        email: mockEmailService,
+        paymentEvents: mockPaymentEvents,
+      }).notices;
     });
 
     it('guarantees idempotency: duplicate PROCESSED event is discarded immediately without reprocessing', async () => {
@@ -79,7 +64,7 @@ describe('Transaction Boundaries and Concurrency Invariants', () => {
         status: 'PROCESSED',
       });
 
-      await paymentsService.processWebhookEvent(duplicateEvent);
+      await notices.processWebhookEvent(duplicateEvent);
 
       expect(mockPrisma.webhookEvent.create).not.toHaveBeenCalled();
       expect(mockEmailService.sendSubscriptionReceipt).not.toHaveBeenCalled();
@@ -92,8 +77,8 @@ describe('Transaction Boundaries and Concurrency Invariants', () => {
       } as any;
       mockPrisma.webhookEvent.findUnique.mockResolvedValue(null);
 
-      await paymentsService.processWebhookEvent(racingEvent);
-      await paymentsService.processWebhookEvent(racingEvent);
+      await notices.processWebhookEvent(racingEvent);
+      await notices.processWebhookEvent(racingEvent);
 
       // An upsert on the unique id: the second delivery finds the row.
       expect(mockPrisma.webhookEvent.create).not.toHaveBeenCalled();
