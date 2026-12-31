@@ -149,7 +149,11 @@ export class AdminNewslettersService {
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.newsletter.updateMany({
         where: { id, status: NewsletterStatus.SENDING },
-        data: { status: NewsletterStatus.STOPPED, endedAt: new Date() },
+        data: {
+          status: NewsletterStatus.STOPPED,
+          endedAt: new Date(),
+          lastUserId: null,
+        },
       });
       const newsletter = await tx.newsletter.findUnique({ where: { id } });
       if (!newsletter) throw notFound();

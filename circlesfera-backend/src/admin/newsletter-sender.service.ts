@@ -36,6 +36,7 @@ type Next = {
 @Injectable()
 export class NewsletterSender {
   private readonly logger = new Logger(NewsletterSender.name);
+  private isRunning = false;
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
@@ -46,6 +47,11 @@ export class NewsletterSender {
   async sendSome(): Promise<void> {
     // Counted as sent by an email that is skipped, they would never get it.
     if (!this.emails.sends) return;
+    // The queue may keep an email for minutes before it refuses it. Another run
+    // would meanwhile take the next ones, and only the last of all could be
+    // put back.
+    if (this.isRunning) return;
+    this.isRunning = true;
     try {
       for (let count = 0; count < NEWSLETTERS_AT_ONCE; count += 1) {
         const next = await this.takeNext();
@@ -54,6 +60,8 @@ export class NewsletterSender {
       }
     } catch (error) {
       this.logger.error('The newsletter stopped until the next run', error);
+    } finally {
+      this.isRunning = false;
     }
   }
 
@@ -96,7 +104,12 @@ export class NewsletterSender {
         if (!person) {
           await tx.newsletter.update({
             where: { id: newsletter.id },
-            data: { status: NewsletterStatus.SENT, endedAt: new Date() },
+            // Who was last says nothing any more, and is a person.
+            data: {
+              status: NewsletterStatus.SENT,
+              endedAt: new Date(),
+              lastUserId: null,
+            },
           });
           continue;
         }
@@ -126,7 +139,7 @@ export class NewsletterSender {
           newsletter.content,
           newsletter.buttonText ?? undefined,
           newsletter.buttonUrl ?? undefined,
-          person.id,
+          { newsletterId: newsletter.id, userId: person.id },
         ),
       );
     } catch (error) {

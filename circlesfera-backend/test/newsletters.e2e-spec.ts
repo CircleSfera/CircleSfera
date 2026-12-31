@@ -12,6 +12,7 @@ import {
   newsletterDay,
 } from '../src/admin/newsletter-sender.service.js';
 import { AppModule } from '../src/app.module.js';
+import { EmailService } from '../src/email/email.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -45,6 +46,9 @@ describe('Newsletters (e2e)', () => {
     },
   };
   const send = () => new NewsletterSender(prisma, emails as never).sendSome();
+  // A copy as the queue gives it to be sent, and whether it leaves.
+  const leaves = (newsletterId: string, userId: string) =>
+    app.get(EmailService).isStillWanted({ newsletterId, userId });
 
   const people = (
     count: number,
@@ -176,7 +180,75 @@ describe('Newsletters (e2e)', () => {
     await send();
     expect(new Set(queued).size).toBe(3);
     expect(queued).toHaveLength(3);
-    expect(await read(id)).toMatchObject({ status: 'SENT', sent: 3 });
+    expect(await read(id)).toMatchObject({
+      status: 'SENT',
+      sent: 3,
+      lastUserId: null,
+    });
+  });
+
+  it('loses nobody while the queue takes long to refuse', async () => {
+    await people(4);
+    const { id } = await write({ recipients: 4 });
+    refuses = () => true;
+    const sender = new NewsletterSender(prisma, emails as never);
+    // The runs of the next minutes, while the first still waits.
+    await Promise.all([1, 2, 3].map(() => sender.sendSome()));
+    expect(await read(id)).toMatchObject({ sent: 0, lastUserId: null });
+
+    refuses = () => false;
+    await sender.sendSome();
+    expect(new Set(queued).size).toBe(4);
+    expect(queued).toHaveLength(4);
+  });
+
+  it('goes to nobody twice when another server went on past who was refused', async () => {
+    await people(4);
+    const { id } = await write({ recipients: 4 });
+    let tries = 0;
+    refuses = () => ++tries === 1;
+    const refused = send();
+    await send();
+    await refused;
+    await send();
+
+    // The refused one is left without it, rather than the rest with two.
+    expect(new Set(queued).size).toBe(queued.length);
+    expect(queued.length).toBeGreaterThanOrEqual(3);
+    expect(await read(id)).toMatchObject({ status: 'SENT' });
+  });
+
+  it('does not leave for who left it, nor once stopped, when it waited to', async () => {
+    await people(1);
+    const { id } = await write({ status: 'SENT' });
+    const { id: userId } = await prisma.user.findUniqueOrThrow({
+      where: { email: mail('p0') },
+      select: { id: true },
+    });
+    expect(await leaves(id, userId)).toBe(true);
+
+    await prisma.newsletter.update({
+      where: { id },
+      data: { status: 'STOPPED' },
+    });
+    expect(await leaves(id, userId)).toBe(false);
+
+    await prisma.newsletter.update({ where: { id }, data: { status: 'SENT' } });
+    await prisma.userSettings.create({ data: { userId, newsletter: false } });
+    expect(await leaves(id, userId)).toBe(false);
+  });
+
+  it('is tried on who asks, and on nobody else', async () => {
+    const dto = { subject: mark, title: 'Hello', content: 'Body' };
+    expect(await service.sendTest(adminId, dto)).toEqual({
+      sentTo: mail('staff'),
+    });
+    expect(queued).toEqual([mail('staff')]);
+    await expect(service.sendTest('nobody', dto)).rejects.toMatchObject({
+      errorCode: ErrorCode.OPERATOR_NOT_FOUND,
+    });
+    expect(queued).toHaveLength(1);
+    expect(await prisma.newsletter.count({ where: { subject: mark } })).toBe(0);
   });
 
   it('sends so many a day, all newsletters together, and goes on the next', async () => {

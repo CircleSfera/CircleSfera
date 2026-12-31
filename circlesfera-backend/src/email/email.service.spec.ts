@@ -23,7 +23,13 @@ import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
 import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 // No account owns these addresses, so emails use the default language.
-const mockPrisma = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
+const mockPrisma = {
+  user: {
+    findUnique: vi.fn().mockResolvedValue(null),
+    findFirst: vi.fn(),
+  },
+  newsletter: { findFirst: vi.fn() },
+};
 
 const mockSendTransacEmail = vi.fn();
 const invitationTokens = { tokenForEmail: () => 'invitation.token' };
@@ -562,9 +568,13 @@ describe('EmailService', () => {
         'Body',
         undefined,
         undefined,
-        'user-1',
+        { newsletterId: 'news-1', userId: 'user-1' },
       );
 
+      // Named, so that queued again it is still one.
+      expect(mockEmailQueue.add.mock.calls[0][2]).toEqual({
+        jobId: 'newsletter-news-1-user-1',
+      });
       const mail = mockEmailQueue.add.mock.calls[0][1];
       expect(mail.html).toContain(
         'http://localhost:5173/newsletter/unsubscribe?token=tok.user-1',
@@ -579,7 +589,8 @@ describe('EmailService', () => {
     it('a staff test copy has no account, no unsubscribe link and no headers', async () => {
       await service.sendBroadcastEmail('staff@example.com', 'S', 'T', 'B');
 
-      const mail = mockEmailQueue.add.mock.calls[0][1];
+      const [, mail, job] = mockEmailQueue.add.mock.calls[0];
+      expect(job).toBeUndefined();
       expect(mail.html).not.toContain('/newsletter/unsubscribe');
       expect(mail.headers).toBeUndefined();
     });
@@ -968,6 +979,28 @@ describe('EmailService', () => {
   });
 
   describe('deliverMail (the actual Brevo call, invoked by EmailProcessor)', () => {
+    it.each([
+      ['its person takes newsletters and it was not stopped', true, true, 1],
+      ['its person left meanwhile', false, true, 0],
+      ['it was stopped meanwhile', true, false, 0],
+    ])(
+      'looks again before a newsletter leaves: %s',
+      async (_, takes, goes, times) => {
+        const row = (is: boolean) => (is ? { id: 'x' } : null);
+        mockPrisma.user.findFirst.mockResolvedValueOnce(row(takes));
+        mockPrisma.newsletter.findFirst.mockResolvedValueOnce(row(goes));
+
+        await service.deliverMail({
+          to: 'reader@example.com',
+          subject: 'News',
+          html: '<p>News</p>',
+          newsletter: { newsletterId: 'news-1', userId: 'user-1' },
+        });
+
+        expect(mockSendTransacEmail).toHaveBeenCalledTimes(times);
+      },
+    );
+
     it('sends the address to answer to with the email, and none when there is none', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
 
