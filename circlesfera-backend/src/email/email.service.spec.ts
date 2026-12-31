@@ -61,7 +61,7 @@ vi.mock('@getbrevo/brevo', () => {
 describe('EmailService', () => {
   let service: EmailService;
   let mockConfigService: { get: Mock };
-  let mockEmailQueue: { add: Mock; getJob: Mock };
+  let mockEmailQueue: { add: Mock; getJob: Mock; getJobCounts: Mock };
   let mBrevoInstance: {
     transactionalEmails: { sendTransacEmail: Mock };
   };
@@ -80,7 +80,11 @@ describe('EmailService', () => {
       return null;
     });
 
-    mockEmailQueue = { add: vi.fn().mockResolvedValue({}), getJob: vi.fn() };
+    mockEmailQueue = {
+      add: vi.fn().mockResolvedValue({}),
+      getJob: vi.fn(),
+      getJobCounts: vi.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -584,6 +588,15 @@ describe('EmailService', () => {
           '<http://localhost:5173/api/v1/newsletter/unsubscribe?token=tok.user-1>',
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       });
+    });
+
+    it('counts the emails still to leave, those to be tried again included', async () => {
+      mockEmailQueue.getJobCounts.mockResolvedValue({ wait: 2, delayed: 5 });
+      expect(await service.waitingEmails()).toBe(7);
+      expect(mockEmailQueue.getJobCounts).toHaveBeenCalledWith(
+        'wait',
+        'delayed',
+      );
     });
 
     it('a staff test copy has no account, no unsubscribe link and no headers', async () => {

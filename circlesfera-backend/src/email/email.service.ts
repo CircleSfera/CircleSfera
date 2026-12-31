@@ -405,6 +405,13 @@ export class EmailService {
     };
   }
 
+  /** How many emails are still to leave, those that wait to be tried again
+   * included. */
+  async waitingEmails(): Promise<number> {
+    const counts = await this.emailQueue.getJobCounts('wait', 'delayed');
+    return counts.wait + counts.delayed;
+  }
+
   /** Where the email of a job is, by the name its caller gave it. */
   async queuedEmailState(jobId: string): Promise<QueuedEmailState> {
     const job = await this.emailQueue.getJob(jobId);

@@ -53,6 +53,9 @@ export class NewsletterSender {
     if (this.isRunning) return;
     this.isRunning = true;
     try {
+      // The provider may have no sends left: those that wait would leave
+      // together with the ones of the day after, and take its whole allowance.
+      if ((await this.emails.waitingEmails()) >= NEWSLETTERS_AT_ONCE) return;
       for (let count = 0; count < NEWSLETTERS_AT_ONCE; count += 1) {
         const next = await this.takeNext();
         if (!next) return;

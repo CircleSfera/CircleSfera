@@ -35,8 +35,10 @@ describe('Newsletters (e2e)', () => {
   // The queue, as far as this goes: who it was given an email for.
   let queued: string[] = [];
   let refuses: (to: string) => boolean = () => false;
+  let waiting = 0;
   const emails = {
     sends: true,
+    waitingEmails: async () => waiting,
     failingWhenUnqueued: (act: () => Promise<void>) => act(),
     sendBroadcastEmail: async (to: string) => {
       // Another server has time to run meanwhile.
@@ -101,6 +103,7 @@ describe('Newsletters (e2e)', () => {
     await clean();
     queued = [];
     refuses = () => false;
+    waiting = 0;
   });
 
   afterAll(async () => {
@@ -282,6 +285,17 @@ describe('Newsletters (e2e)', () => {
     });
     await send();
     expect(new Set(queued).size).toBe(5);
+  });
+
+  it('takes nobody while many emails still wait to leave', async () => {
+    await people(2);
+    await write();
+    waiting = NEWSLETTERS_AT_ONCE;
+    await send();
+    expect(queued).toEqual([]);
+    waiting -= 1;
+    await send();
+    expect(queued).toHaveLength(2);
   });
 
   it('leaves some for the next run', async () => {
