@@ -132,22 +132,36 @@ function slowdownNow() {
   return Math.max(1, (slowdown * median(speeds.slice(-5))) / benchmarkIndex);
 }
 
+// The browser now and then does not start on a shared runner. Nothing was
+// measured then, so it is started again; any other failure is told at once.
+const BROWSER_STARTS = 3;
+
+async function lighthouse(args) {
+  for (let start = 1; ; start++) {
+    try {
+      return await run(process.execPath, args, { maxBuffer: 64 * 1024 * 1024 });
+    } catch (error) {
+      const notStarted = /waiting for dynamic debugging port/.test(
+        `${error.message}\n${error.stderr ?? ''}`,
+      );
+      if (!notStarted || start === BROWSER_STARTS) throw error;
+      console.warn(`The browser did not start (${start}); starting it again.`);
+    }
+  }
+}
+
 async function measureOnce(url, outputPath) {
   const slowdown = slowdownNow();
-  await run(
-    process.execPath,
-    [
-      LIGHTHOUSE,
-      url,
-      '--only-categories=performance',
-      '--output=json',
-      `--output-path=${outputPath}`,
-      '--chrome-flags=--headless=new --no-sandbox',
-      '--quiet',
-      `--throttling.cpuSlowdownMultiplier=${slowdown.toFixed(2)}`,
-    ],
-    { maxBuffer: 64 * 1024 * 1024 },
-  );
+  await lighthouse([
+    LIGHTHOUSE,
+    url,
+    '--only-categories=performance',
+    '--output=json',
+    `--output-path=${outputPath}`,
+    '--chrome-flags=--headless=new --no-sandbox',
+    '--quiet',
+    `--throttling.cpuSlowdownMultiplier=${slowdown.toFixed(2)}`,
+  ]);
   const report = JSON.parse(readFileSync(outputPath, 'utf8'));
   if (report.runtimeError) {
     throw new Error(`${url}: ${report.runtimeError.message}`);
