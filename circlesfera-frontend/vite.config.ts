@@ -192,7 +192,9 @@ export default defineConfig({
           statements: 88,
           lines: 90,
         },
-        'src/components/chat/ChatWindow.tsx': { statements: 94, lines: 98 },
+        // The open chat: its window, its parts and what they share.
+        'src/components/chat/{ChatWindow,ChatHeader,MessageList,MessageComposer,MessageRequest,chatHeading,useOpenChat,useMessageSender,useMessageDraft,useGroupChanges}.{ts,tsx}':
+          { statements: 95, lines: 98 },
         // Sign-in, sessions and the second factor.
         'src/services/auth.service.ts': { statements: 100, lines: 100 },
         'src/services/admin-auth.service.ts': { statements: 100, lines: 100 },

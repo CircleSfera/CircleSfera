@@ -657,6 +657,19 @@ describe('ChatWindow', () => {
 
       expect(socketState.stopTyping).toHaveBeenCalledWith('c1', 'p2');
     });
+
+    it('says that I stopped after a single key, once', async () => {
+      const i18n = await renderLoadedChat();
+      await screen.findByText('Ana Ruiz');
+      vi.useFakeTimers();
+
+      typeMessage(i18n, 'h');
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+
+      expect(socketState.stopTyping).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('sending a text message', () => {
@@ -729,7 +742,121 @@ describe('ChatWindow', () => {
     });
   });
 
+  describe('going from one chat to another', () => {
+    const box = (i18n: I18nInstance) =>
+      screen.getByPlaceholderText(i18n.t('chat.type_message'));
+
+    async function renderTwoChats() {
+      vi.mocked(chatApi.getMessages).mockImplementation(((id: string) =>
+        Promise.resolve({
+          data:
+            id === 'c1'
+              ? HISTORY
+              : [{ ...message('m9', 'p2', 'otro chat'), conversationId: id }],
+        })) as never);
+      const view = renderWithProviders(
+        <>
+          <Link to="/direct/t/c2">next chat</Link>
+          <Routes>
+            <Route path="/direct/t/:id" element={<ChatWindow />} />
+          </Routes>
+        </>,
+        { routerProps: { initialEntries: ['/direct/t/c1'] } },
+      );
+      await screen.findByText('hola');
+      return view.i18n as I18nInstance;
+    }
+
+    async function openNextChat() {
+      fireEvent.click(screen.getByText('next chat'));
+      await screen.findByText('otro chat');
+    }
+
+    it('leaves in its chat what was being written and answered', async () => {
+      const i18n = await renderTwoChats();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      typeMessage(i18n, 'solo para este');
+
+      await openNextChat();
+
+      expect(box(i18n)).toHaveValue('');
+      typeMessage(i18n, 'buenas');
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            conversationId: 'c2',
+            content: 'buenas',
+            replyToId: undefined,
+          }),
+        ),
+      );
+    });
+
+    it('a change refused once another chat is open does not go to that one', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.editMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
+      typeMessage(i18n, 'cambiado');
+      send(i18n);
+
+      await openNextChat();
+      await act(async () => refuse(new Error('down')));
+
+      expect(toast.error).toHaveBeenCalledWith(i18n.t('chat.send_error'));
+      expect(box(i18n)).toHaveValue('');
+      expect(screen.queryByText(i18n.t('chat.editing_message'))).toBeNull();
+    });
+
+    it('a message sent once another chat is open does not show in that one', async () => {
+      let answer: (value: unknown) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'del primero');
+      send(i18n);
+
+      await openNextChat();
+      await act(async () =>
+        answer({ data: message('m3', 'me', 'del primero') }),
+      );
+
+      expect(screen.queryByText('del primero')).toBeNull();
+    });
+  });
+
   describe('replying, editing and deleting', () => {
+    it('keeps the answer chosen while the message before it failed', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderLoadedChat();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      typeMessage(i18n, 'primera');
+      send(i18n);
+      fireEvent.click(screen.getByRole('button', { name: 'reply m2' }));
+      await act(async () => refuse(new Error('down')));
+
+      typeMessage(i18n, 'segunda');
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ content: 'segunda', replyToId: 'm2' }),
+        ),
+      );
+    });
+
     it('sends a reply to the chosen message, or cancels it', async () => {
       const i18n = await renderLoadedChat();
 
@@ -797,8 +924,8 @@ describe('ChatWindow', () => {
       expect(screen.getAllByTestId(/^message-/)).toHaveLength(2);
     });
 
-    it('keeps the old text when the edit is refused', async () => {
-      vi.mocked(chatApi.editMessage).mockRejectedValue(new Error('down'));
+    it('keeps the old text when the edit is refused, and goes on changing that message', async () => {
+      vi.mocked(chatApi.editMessage).mockRejectedValueOnce(new Error('down'));
       const i18n = await renderLoadedChat();
 
       fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
@@ -808,7 +935,21 @@ describe('ChatWindow', () => {
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(i18n.t('chat.send_error')),
       );
-      expect(screen.getByText('qué tal')).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('message-m2')).getByText('qué tal'),
+      ).toBeInTheDocument();
+
+      // Sent again as it is, it is still that change and not a new message.
+      expect(
+        screen.getByText(i18n.t('chat.editing_message')),
+      ).toBeInTheDocument();
+      vi.mocked(chatApi.editMessage).mockResolvedValueOnce({
+        data: message('m2', 'me', 'no se guarda'),
+      } as never);
+      send(i18n);
+      expect(await screen.findByText('no se guarda')).toBeInTheDocument();
+      expect(chatApi.editMessage).toHaveBeenCalledTimes(2);
+      expect(chatApi.sendMessage).not.toHaveBeenCalled();
     });
 
     it('shows a message edited by the other person as it arrives', async () => {
