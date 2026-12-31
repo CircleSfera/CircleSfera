@@ -35,12 +35,14 @@ import {
   maskConversationFor,
   maskMessage,
 } from '../chat/blocked-participants.js';
+import { isMature, withPostBlur } from '../chat/shared-post.js';
 
 import {
   isOriginAllowed,
   parseAllowedOrigins,
 } from '../common/config/origin.config.js';
 import { isEliteLiveReaction } from '../common/constants/live-reactions.constants.js';
+import type { ViewerContent } from '../common/content/viewer-content.js';
 import { CorrelationContext } from '../common/correlation/correlation.context.js';
 import {
   type CallAuthorizationResult,
@@ -1374,6 +1376,24 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  // What each member asked to see of sensitive content, read only for a post
+  // rated mature; null when it cannot be read, and then it goes blurred.
+  private async memberContent(
+    event: ChatMessageSentEvent['payload'],
+  ): Promise<((profileId: string) => ViewerContent) | null> {
+    if (!isMature(event.payload)) return null;
+    try {
+      return await this.chatRealtimeService.contentOf(
+        event.participants?.map((p) => p.profileId) ?? [],
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not read who blurs sensitive content; sending the post blurred: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    }
+  }
+
   private static blockedOf(
     blocks: Map<string, Set<string>> | null,
     profileId: string,
@@ -1385,11 +1405,15 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleChatMessageSent(event: ChatMessageSentEvent['payload']) {
     return this.inOrder(event.payload?.conversationId, async () => {
       // Each member gets the sender, and the sender a reply quotes, as they
-      // see them: unavailable across a block, either way.
-      const blocks = await this.memberBlocks(event.participants);
+      // see them: unavailable across a block, either way. And a post it
+      // shares, blurred for who sees it so.
+      const [blocks, contentOf] = await Promise.all([
+        this.memberBlocks(event.participants),
+        this.memberContent(event),
+      ]);
       const asSeenBy = (profileId: string) =>
         maskMessage(
-          event.payload,
+          withPostBlur(event.payload, contentOf?.(profileId), profileId),
           AppGateway.blockedOf(blocks, profileId),
           profileId,
         );

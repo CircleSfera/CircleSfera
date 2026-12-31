@@ -18,6 +18,16 @@ export interface ViewerContent {
 
 const GUEST: ViewerContent = { allowMature: false, blurSensitiveContent: true };
 
+const contentOf = (
+  settings?: {
+    contentPreference: string;
+    blurSensitiveContent: boolean;
+  } | null,
+): ViewerContent => ({
+  allowMature: settings?.contentPreference === 'MATURE',
+  blurSensitiveContent: settings?.blurSensitiveContent ?? true,
+});
+
 export async function loadViewerContent(
   db: SettingsReader,
   profileId?: string | null,
@@ -33,10 +43,31 @@ export async function loadViewerContent(
     where: { userId: profile.userId },
     select: { contentPreference: true, blurSensitiveContent: true },
   });
-  return {
-    allowMature: settings?.contentPreference === 'MATURE',
-    blurSensitiveContent: settings?.blurSensitiveContent ?? true,
-  };
+  return contentOf(settings);
+}
+
+/** The same for several Profiles at once. One not found is a guest. */
+export async function loadViewersContent(
+  db: Pick<Prisma.TransactionClient, 'profile'>,
+  profileIds: string[],
+): Promise<(profileId: string) => ViewerContent> {
+  const profiles = await db.profile.findMany({
+    where: { id: { in: profileIds } },
+    select: {
+      id: true,
+      user: {
+        select: {
+          settings: {
+            select: { contentPreference: true, blurSensitiveContent: true },
+          },
+        },
+      },
+    },
+  });
+  const contents = new Map(
+    profiles.map((p) => [p.id, contentOf(p.user?.settings)]),
+  );
+  return (profileId) => contents.get(profileId) ?? GUEST;
 }
 
 /** The posts a list may show: mature ones only to who allows them. */

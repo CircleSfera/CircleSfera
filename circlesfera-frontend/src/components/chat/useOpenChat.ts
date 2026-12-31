@@ -20,10 +20,18 @@ import {
 // The server's page of messages: a full one means there may be more before.
 const MESSAGE_PAGE = 50;
 
+/** A deleted message, with nothing left of what it said or carried. */
 const asDeleted = (message: Message): Message => ({
   ...message,
   isDeleted: true,
   content: '',
+  url: undefined,
+  standardUrl: undefined,
+  thumbnailUrl: undefined,
+  mediaType: undefined,
+  voiceUrl: undefined,
+  gif: undefined,
+  post: undefined,
 });
 
 /**

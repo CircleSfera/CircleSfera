@@ -203,6 +203,7 @@ describe('GetConversationsQuery', () => {
     expect(result[1].messages[0].post).toEqual({
       id: 'post-2',
       moderationStatus: 'VISIBLE',
+      shouldBlurSensitive: false,
     });
   });
 

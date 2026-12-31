@@ -199,7 +199,7 @@ export default memo(function MessageBubble({
             )}
 
             {/* Shared Post Content */}
-            {msg.post && (
+            {msg.post && !msg.isDeleted && (
               <div className="mb-2 -mx-1">
                 <SharedPost post={msg.post} />
               </div>

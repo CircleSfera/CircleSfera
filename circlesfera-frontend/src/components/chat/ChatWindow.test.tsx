@@ -120,6 +120,7 @@ vi.mock('./MessageBubble', () => ({
   }) => (
     <div data-testid={`message-${msg.id}`} data-mine={isMe} data-read={isRead}>
       <span>{msg.isDeleted ? 'deleted message' : msg.content}</span>
+      {msg.url && <img src={msg.url} alt={`of ${msg.id}`} />}
       {msg.replyTo && <q>{msg.replyTo.content}</q>}
       <span data-testid={`reactions-${msg.id}`}>
         {(msg.reactions ?? [])
@@ -997,6 +998,20 @@ describe('ChatWindow', () => {
 
       expect(screen.getByText('deleted message')).toBeInTheDocument();
       expect(screen.queryByText('hola')).not.toBeInTheDocument();
+    });
+
+    it('takes the photo of a deleted message off the screen at once', async () => {
+      await renderLoadedChat();
+      emit('receiveMessage', {
+        ...message('m9', 'p2', ''),
+        url: 'https://cdn.example.com/photo.jpg',
+        mediaType: 'image',
+      });
+      expect(screen.getByAltText('of m9')).toBeInTheDocument();
+
+      emit('message_deleted', { messageId: 'm9' });
+
+      expect(screen.queryByAltText('of m9')).not.toBeInTheDocument();
     });
   });
 
