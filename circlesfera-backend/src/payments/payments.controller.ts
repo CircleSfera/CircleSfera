@@ -27,7 +27,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ChangePlanDto, PlanChangeQueryDto } from './dto/change-plan.dto.js';
 import { CheckoutDto } from './dto/checkout.dto.js';
 import { SwitchToYearlyDto } from './dto/switch-to-yearly.dto.js';
+import { PaymentNoticesService } from './payment-notices.service.js';
 import { PaymentsService } from './payments.service.js';
+import { PlanChangeService } from './plan-change.service.js';
+import { PlanStatusService } from './plan-status.service.js';
+import { PlanWithdrawalService } from './plan-withdrawal.service.js';
 
 interface RequestWithUser extends Request {
   user: { userId: string; email: string; role: string; profileId: string };
@@ -40,6 +44,12 @@ export class PaymentsController {
   constructor(
     @Inject(PaymentsService)
     private readonly paymentsService: PaymentsService,
+    @Inject(PlanStatusService) private readonly planStatus: PlanStatusService,
+    @Inject(PlanChangeService) private readonly changes: PlanChangeService,
+    @Inject(PlanWithdrawalService)
+    private readonly withdrawals: PlanWithdrawalService,
+    @Inject(PaymentNoticesService)
+    private readonly notices: PaymentNoticesService,
   ) {}
 
   @Get('plans')
@@ -104,10 +114,7 @@ export class PaymentsController {
     // Validated only: the consent is required to reach here.
     @Body() _body: SwitchToYearlyDto,
   ) {
-    return this.paymentsService.switchPlanToYearly(
-      req.user.userId,
-      req.user.profileId,
-    );
+    return this.changes.switchPlanToYearly(req.user.userId, req.user.profileId);
   }
 
   // What changing the plan of the Profile in use for another one means: when
@@ -119,7 +126,7 @@ export class PaymentsController {
     @Req() req: RequestWithUser,
     @Query() query: PlanChangeQueryDto,
   ) {
-    return this.paymentsService.previewPlanChange(
+    return this.changes.previewPlanChange(
       req.user.userId,
       req.user.profileId,
       query.planId,
@@ -133,11 +140,7 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: HttpStatus.OK })
   async changePlan(@Req() req: RequestWithUser, @Body() body: ChangePlanDto) {
-    return this.paymentsService.changePlan(
-      req.user.userId,
-      req.user.profileId,
-      body,
-    );
+    return this.changes.changePlan(req.user.userId, req.user.profileId, body);
   }
 
   // Takes back a change that waits for the next renewal.
@@ -146,7 +149,7 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: HttpStatus.OK })
   async keepPlan(@Req() req: RequestWithUser) {
-    return this.paymentsService.keepPlan(req.user.userId, req.user.profileId);
+    return this.changes.keepPlan(req.user.userId, req.user.profileId);
   }
 
   // The same for the Profile's Edits Studio Pro add-on, which is kept
@@ -182,10 +185,7 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: HttpStatus.OK })
   async withdrawPlan(@Req() req: RequestWithUser) {
-    return this.paymentsService.withdrawPlan(
-      req.user.userId,
-      req.user.profileId,
-    );
+    return this.withdrawals.withdrawPlan(req.user.userId, req.user.profileId);
   }
 
   @Post('plan/studio-pro/withdraw')
@@ -193,7 +193,7 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: HttpStatus.OK })
   async withdrawStudioPro(@Req() req: RequestWithUser) {
-    return this.paymentsService.withdrawPlan(
+    return this.withdrawals.withdrawPlan(
       req.user.userId,
       req.user.profileId,
       true,
@@ -204,7 +204,7 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getBillingStatus(@Req() req: RequestWithUser) {
-    return this.paymentsService.getBillingStatus(
+    return this.planStatus.getBillingStatus(
       req.user.userId,
       req.user.profileId,
     );
@@ -245,8 +245,8 @@ export class PaymentsController {
     }
 
     try {
-      const event = this.paymentsService.constructEvent(rawBody, sig);
-      await this.paymentsService.processWebhookEvent(event);
+      const event = this.notices.constructEvent(rawBody, sig);
+      await this.notices.processWebhookEvent(event);
       return { received: true };
     } catch (err: unknown) {
       if (
