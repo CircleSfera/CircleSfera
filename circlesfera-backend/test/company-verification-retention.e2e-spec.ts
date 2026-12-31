@@ -11,7 +11,7 @@ import {
 import { CompanyVerificationReviewService } from '../src/company-verification/company-verification-review.service.js';
 import { KeptCompanyService } from '../src/company-verification/kept-company.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { ProfilesService } from '../src/profiles/profiles.service.js';
+import { ProfileEditingService } from '../src/profiles/profile-editing.service.js';
 import { AccountErasureService } from '../src/users/account-erasure.service.js';
 import { createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -205,7 +205,7 @@ describe('Retention of company verifications (e2e)', () => {
 
     // By the person, and by staff.
     await app
-      .get(ProfilesService)
+      .get(ProfileEditingService)
       .updateProfile(profileId, { accountType: 'BUSINESS' });
     expect((await kept([approved]))[0].endedAt).toBeNull();
     await app

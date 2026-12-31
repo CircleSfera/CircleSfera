@@ -18,7 +18,7 @@ import {
 
 export class CreateProfileDto {
   // The same rule as signing up (usernames.ts, shared). A reserved name is
-  // refused in ProfilesService, with its own code.
+  // refused in ProfileNamesService, with its own code.
   @ApiProperty({
     required: true,
     type: () => String,
