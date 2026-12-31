@@ -5149,7 +5149,7 @@
       "TICKET_NOT_OPEN": "Solo un ticket abierto se puede pasar a moderación.",
       "TICKET_CLOSED": "Este ticket está cerrado y no se puede responder.",
       "TICKET_WITH_MODERATION": "Este ticket está en moderación hasta que se decida su denuncia.",
-      "TICKET_WITHOUT_ACCOUNT": "Este ticket se envió sin cuenta, así que no se puede pasar a moderación.",
+      "TICKET_WITHOUT_ACCOUNT": "Este ticket no tiene una cuenta vinculada, así que no se puede pasar a moderación.",
       "TICKET_ACCOUNT_GONE": "La cuenta que envió este ticket ya no existe, así que no se puede pasar a moderación.",
       "TICKET_ASSIGNED_BY_LEAD": "Solo quien lleva el equipo puede asignar un ticket a otra persona.",
       "TICKET_ALREADY_TAKEN": "Otra persona ya lleva este ticket.",

@@ -876,8 +876,8 @@ export class HelpdeskTicketsService {
       message: ticket.message,
     });
     if (!opened) {
-      // A case is filed by an account: say whether the ticket never had one
-      // (sent without signing in) or the one it had is gone.
+      // A case is filed by an account. A ticket names none when it was sent
+      // without signing in, or once its account was erased.
       throw ticket.userId
         ? AppException.Conflict(
             ErrorCode.TICKET_ACCOUNT_GONE,
