@@ -27,3 +27,37 @@ export function updateConversationCache(
   });
   return { ...data, pages };
 }
+
+/**
+ * A group as the server tells it after a change, over what the app has of it.
+ * The change says who is in it and how it is called; the messages, the
+ * viewer's own mute and pin, and up to when each member read stay as they are
+ * here, since it does not carry them.
+ */
+export function withGroupChange(
+  shown: Conversation,
+  changed: Conversation,
+): Conversation {
+  const before = new Map(shown.participants.map((p) => [p.profileId, p]));
+  return {
+    ...shown,
+    ...changed,
+    messages: shown.messages,
+    mutedUntil: shown.mutedUntil,
+    pinnedAt: shown.pinnedAt,
+    participants: changed.participants.map((p) => ({
+      ...p,
+      lastReadAt: before.get(p.profileId)?.lastReadAt ?? p.lastReadAt,
+    })),
+  };
+}
+
+/** Whether the person is still in the conversation. */
+export function isStillIn(
+  conversation: Pick<Conversation, 'participants'>,
+  profileId: string,
+): boolean {
+  return conversation.participants.some(
+    (p) => p.profileId === profileId && !p.deletedAt,
+  );
+}

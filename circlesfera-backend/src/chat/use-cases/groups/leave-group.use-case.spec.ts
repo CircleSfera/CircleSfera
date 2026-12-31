@@ -61,8 +61,24 @@ describe('LeaveGroupUseCase', () => {
     );
   });
 
+  it('refuses to leave a chat of two, and tells the other nothing', async () => {
+    mockPrisma.participant.findFirst.mockResolvedValue({
+      id: 'part-1',
+      conversation: { isGroup: false },
+    });
+
+    await expect(useCase.execute('prof-1', 'conv-1')).rejects.toMatchObject({
+      errorCode: ErrorCode.BAD_REQUEST,
+    });
+    expect(mockPrisma.participant.delete).not.toHaveBeenCalled();
+    expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+  });
+
   it('deletes participant, notifies remaining members and leaver, and returns success', async () => {
-    mockPrisma.participant.findFirst.mockResolvedValue({ id: 'part-1' });
+    mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
+      id: 'part-1',
+    });
     mockPrisma.participant.delete.mockResolvedValue({ id: 'part-1' });
 
     const remainingParticipants = [{ profileId: 'prof-2' }];
@@ -95,7 +111,10 @@ describe('LeaveGroupUseCase', () => {
   });
 
   it('handles case where conversation is no longer found after leaving', async () => {
-    mockPrisma.participant.findFirst.mockResolvedValue({ id: 'part-1' });
+    mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
+      id: 'part-1',
+    });
     mockPrisma.participant.delete.mockResolvedValue({ id: 'part-1' });
     mockPrisma.conversation.findUnique.mockResolvedValue(null);
 
@@ -113,7 +132,10 @@ describe('LeaveGroupUseCase', () => {
   });
 
   it('names the next admin in the same transaction, when the group would have none, and tells the group after', async () => {
-    mockPrisma.participant.findFirst.mockResolvedValue({ id: 'part-1' });
+    mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
+      id: 'part-1',
+    });
     mockPrisma.conversation.findUnique.mockResolvedValue(null);
     mockSuccession.ensureAdmin.mockResolvedValue({ id: 'notice-3' });
 
@@ -143,6 +165,7 @@ describe('LeaveGroupUseCase', () => {
 
   it('an admin who names the next admin makes them admin and leaves, in one transaction', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
       id: 'part-1',
       isAdmin: true,
     });
@@ -171,6 +194,7 @@ describe('LeaveGroupUseCase', () => {
 
   it('does not leave when the member named may not be admin: both or neither', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
       id: 'part-1',
       isAdmin: true,
     });
@@ -188,6 +212,7 @@ describe('LeaveGroupUseCase', () => {
 
   it('refuses naming oneself, and a member who is not admin naming anyone', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
       id: 'part-1',
       isAdmin: true,
     });
@@ -199,6 +224,7 @@ describe('LeaveGroupUseCase', () => {
     });
 
     mockPrisma.participant.findFirst.mockResolvedValue({
+      conversation: { isGroup: true },
       id: 'part-1',
       isAdmin: false,
     });
