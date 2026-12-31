@@ -4,12 +4,13 @@ import SEO from '../components/common/SEO';
 import PostDetailView from '../components/post/PostDetailView';
 import { commentsApi, postsApi } from '../services';
 import { postPreviewImage } from '../utils/previewImage';
+import { queryKeys } from '../utils/queryKeys';
 
 export default function PostDetail() {
   const { id } = useParams<{ id: string }>();
 
   const { data: post, isLoading } = useQuery({
-    queryKey: ['post', id],
+    queryKey: queryKeys.post(id),
     queryFn: () => postsApi.getById(id!),
     enabled: !!id,
   });

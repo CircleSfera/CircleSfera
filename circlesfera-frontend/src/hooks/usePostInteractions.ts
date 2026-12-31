@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { bookmarksApi, postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
+import { queryKeys, refreshPostLists } from '../utils/queryKeys';
 import { telemetry } from '../utils/telemetry';
 import { useAdEvents } from './useAdEvents';
 import {
@@ -103,7 +104,7 @@ export function usePostInteractions(post: Post) {
   }, [post.id, recordShown]);
 
   const { data: bookmarkData } = useQuery({
-    queryKey: ['bookmark', post.id],
+    queryKey: queryKeys.bookmark(post.id),
     queryFn: () => bookmarksApi.check(post.id),
   });
   const isBookmarked = bookmarkData?.data?.bookmarked ?? false;
@@ -114,11 +115,15 @@ export function usePostInteractions(post: Post) {
   const toggleBookmarkMutation = useMutation({
     mutationFn: (id: string) => bookmarksApi.toggle(id),
     onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ['bookmark', post.id] });
-      const previousBookmark = queryClient.getQueryData(['bookmark', post.id]);
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.bookmark(post.id),
+      });
+      const previousBookmark = queryClient.getQueryData(
+        queryKeys.bookmark(post.id),
+      );
 
       const newBookmarked = !isBookmarked;
-      queryClient.setQueryData(['bookmark', post.id], {
+      queryClient.setQueryData(queryKeys.bookmark(post.id), {
         data: { bookmarked: newBookmarked },
       });
 
@@ -136,14 +141,14 @@ export function usePostInteractions(post: Post) {
       console.error('Failed to toggle bookmark:', err, 'for post:', variables);
       if (context?.previousBookmark) {
         queryClient.setQueryData(
-          ['bookmark', post.id],
+          queryKeys.bookmark(post.id),
           context.previousBookmark,
         );
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookmark', post.id] });
-      queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.bookmark(post.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.savedPosts() });
     },
   });
 
@@ -177,14 +182,7 @@ export function usePostInteractions(post: Post) {
     onSuccess: () => {
       setShowDeleteModal(false);
       setIsDeleted(true);
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['userPosts'] });
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
-      queryClient.invalidateQueries({ queryKey: ['userFrames'] });
-      queryClient.invalidateQueries({ queryKey: ['userTagged'] });
-      // Its profile counts one post less.
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      refreshPostLists(queryClient);
     },
   });
 
@@ -192,9 +190,9 @@ export function usePostInteractions(post: Post) {
     mutationFn: (caption: string) => postsApi.update(post.id, caption),
     onSuccess: () => {
       setShowEditModal(false);
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['post', post.id] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.feed() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(post.id) });
     },
   });
 

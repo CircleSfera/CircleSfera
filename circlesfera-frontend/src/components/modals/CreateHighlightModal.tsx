@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { highlightsApi, storiesApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
 import type { Story } from '../../types';
+import { queryKeys, refreshHighlights } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { Dialog } from '../ui/Dialog';
 
@@ -49,7 +50,7 @@ export default function CreateHighlightModal({
   }, [isOpen, highlightId, initialTitle, initialCoverUrl, initialStoryKey]);
 
   const { data: storiesResponse, isLoading } = useQuery({
-    queryKey: ['my-archive'],
+    queryKey: queryKeys.myArchive(),
     queryFn: () => storiesApi.getArchive().then((res) => res.data),
     enabled: isOpen && !!profile,
   });
@@ -65,20 +66,10 @@ export default function CreateHighlightModal({
     onClose();
   };
 
-  const invalidateHighlightQueries = () => {
-    queryClient.invalidateQueries({
-      queryKey: ['userHighlights', profile?.username],
-    });
-    if (highlightId) {
-      queryClient.invalidateQueries({ queryKey: ['highlight', highlightId] });
-    }
-    queryClient.invalidateQueries({ queryKey: ['highlights'] });
-  };
-
   const createHighlightMutation = useMutation({
     mutationFn: highlightsApi.create,
     onSuccess: () => {
-      invalidateHighlightQueries();
+      refreshHighlights(queryClient);
       resetAndClose();
     },
   });
@@ -90,7 +81,7 @@ export default function CreateHighlightModal({
       storyIds: string[];
     }) => highlightsApi.update(highlightId!, data),
     onSuccess: () => {
-      invalidateHighlightQueries();
+      refreshHighlights(queryClient);
       resetAndClose();
     },
   });

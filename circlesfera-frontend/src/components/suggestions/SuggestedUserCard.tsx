@@ -7,6 +7,7 @@ import { followsApi } from '../../services';
 import type { SuggestedUser } from '../../types';
 import { tellFollowError } from '../../utils/followError';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import VerificationBadge, {
   type VerificationLevel,
@@ -34,7 +35,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
       // Offers only to follow: one already followed stays so.
       const result = await followsApi.follow(user.username);
       // The other screens that show whether they are followed learn it too.
-      queryClient.setQueryData(['follow', user.username], result);
+      queryClient.setQueryData(queryKeys.follow(user.username), result);
       setIsFollowing(true);
       if (onFollow) {
         onFollow(user.id);

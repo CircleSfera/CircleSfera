@@ -5,14 +5,15 @@ import { collaborationsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
+import { queryKeys } from '../utils/queryKeys';
 
 // What changes when a collaborator comes or goes: the lists and profiles
 // the post shows on.
 export const COLLABORATION_QUERY_KEYS = [
-  ['feed'],
-  ['userPosts'],
-  ['userFrames'],
-  ['frames'],
+  queryKeys.feed(),
+  queryKeys.userPosts(),
+  queryKeys.userFrames(),
+  queryKeys.frames(),
 ] as const;
 
 // Only a public post that is shown can have a collaborator. The server
@@ -37,7 +38,7 @@ export function useCollaboration(post: Post | undefined) {
     mutationFn: (postId: string) => collaborationsApi.leave(postId),
     onSuccess: (_data, postId) => {
       toast.success(t('post.collab.left'));
-      void queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
       for (const key of COLLABORATION_QUERY_KEYS) {
         void queryClient.invalidateQueries({ queryKey: [...key] });
       }

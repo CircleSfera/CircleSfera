@@ -15,6 +15,7 @@ import { useProfilePin } from '../../hooks/useProfilePin';
 import { useSetAside } from '../../hooks/useSetAside';
 import { archiveApi } from '../../services';
 import type { Post } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import { canOfferStoryShare, postStoryCard } from '../../utils/storyShare';
 import AddToCollectionModal from '../modals/AddToCollectionModal';
 import MuteDurationModal from '../modals/MuteDurationModal';
@@ -89,14 +90,14 @@ export default function PostOverlays({
           : t('settings.archive.archived'),
       );
       for (const queryKey of [
-        ['feed'],
-        ['posts'],
-        ['userPosts'],
-        ['frames'],
-        ['userFrames'],
-        ['profile'],
-        ['archive'],
-        ['post', post.id],
+        queryKeys.feed(),
+        queryKeys.posts(),
+        queryKeys.userPosts(),
+        queryKeys.frames(),
+        queryKeys.userFrames(),
+        queryKeys.profile(),
+        queryKeys.archive(),
+        queryKeys.post(post.id),
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }

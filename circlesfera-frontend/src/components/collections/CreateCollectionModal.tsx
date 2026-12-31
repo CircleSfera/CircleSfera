@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { collectionsApi } from '../../services';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
@@ -31,7 +32,7 @@ export default function CreateCollectionModal({
     mutationFn: (payload: { name: string; description?: string }) =>
       collectionsApi.create(payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['collections'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.collections() });
       setName('');
       setDescription('');
       onClose();

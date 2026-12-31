@@ -63,7 +63,7 @@ describe('FollowButton', () => {
     ).toBeInTheDocument();
     expect(followsApi.toggle).toHaveBeenCalledWith('ana');
     await waitFor(() =>
-      expect(refreshed(invalidate)).toEqual(['follow', 'profile', 'followers']),
+      expect(refreshed(invalidate)).toEqual(['follow', 'profile']),
     );
   });
 
@@ -88,7 +88,7 @@ describe('FollowButton', () => {
       await screen.findByRole('button', { name: 'Follow' }),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(refreshed(following.invalidate)).toContain('followers'),
+      expect(refreshed(following.invalidate)).toContain('profile'),
     );
     following.unmount();
 

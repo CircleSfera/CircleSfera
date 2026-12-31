@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../services';
 import { tellFollowError } from '../utils/followError';
+import { queryKeys } from '../utils/queryKeys';
 import { Button } from './ui';
 
 interface FollowButtonProps {
@@ -19,7 +20,7 @@ export default function FollowButton({
   const queryClient = useQueryClient();
 
   const { data } = useQuery({
-    queryKey: ['follow', username],
+    queryKey: queryKeys.follow(username),
     queryFn: () => followsApi.check(username),
   });
 
@@ -31,19 +32,21 @@ export default function FollowButton({
 
   const followMutation = useMutation({
     // Says that what is kept is about to change, until the server answers.
-    mutationKey: ['follow', username],
+    mutationKey: queryKeys.follow(username),
     // Across a block the server does not know the account for a follow:
     // the button reads "Unblock" there, and unblocking is what it does.
     mutationFn: (user: string) =>
       status === 'BLOCKED' ? followsApi.unblock(user) : followsApi.toggle(user),
     onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ['follow', username] });
-      const previousFollow = queryClient.getQueryData(['follow', username]);
+      await queryClient.cancelQueries({ queryKey: queryKeys.follow(username) });
+      const previousFollow = queryClient.getQueryData(
+        queryKeys.follow(username),
+      );
 
       // Optimistically assume accepted if currently NONE, otherwise NONE.
       // The server response will correct this to PENDING if the account is private.
       const newStatus = status === 'NONE' ? 'ACCEPTED' : 'NONE';
-      queryClient.setQueryData(['follow', username], {
+      queryClient.setQueryData(queryKeys.follow(username), {
         data: { status: newStatus, following: newStatus === 'ACCEPTED' },
       });
 
@@ -52,7 +55,7 @@ export default function FollowButton({
     onSuccess: (response) => {
       // From now on this is the newest there is, not what was expected.
       if (response.data?.status) {
-        queryClient.setQueryData(['follow', username], response);
+        queryClient.setQueryData(queryKeys.follow(username), response);
       }
     },
     onError: (err, variables, context) => {
@@ -63,14 +66,17 @@ export default function FollowButton({
         context?.following ? undefined : 'errors.generic.unknown',
       );
       if (context?.previousFollow) {
-        queryClient.setQueryData(['follow', username], context.previousFollow);
+        queryClient.setQueryData(
+          queryKeys.follow(username),
+          context.previousFollow,
+        );
       }
     },
     onSettled: (response) => {
-      queryClient.invalidateQueries({ queryKey: ['follow', username] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.follow(username) });
       if (response?.data?.following || status !== 'NONE') {
-        queryClient.invalidateQueries({ queryKey: ['profile', username] });
-        queryClient.invalidateQueries({ queryKey: ['followers', username] });
+        // Theirs counts the follow, and so does that of whoever follows.
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile() });
       }
     },
   });

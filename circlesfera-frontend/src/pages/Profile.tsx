@@ -7,7 +7,6 @@ import { Bookmark, Clapperboard, Plus, UserSquare2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
-
 import CollectionCard from '../components/collections/CollectionCard';
 import SEO from '../components/common/SEO';
 import { EmptyState } from '../components/ErrorEmptyStates';
@@ -35,6 +34,7 @@ import type { Collection, ProfileWithUser } from '../types';
 import { asList } from '../utils/asList';
 import { profilePreviewImage } from '../utils/previewImage';
 import { profileColor, profileColorStyle } from '../utils/profileColors';
+import { queryKeys } from '../utils/queryKeys';
 import { firstToSee, inPlayOrder } from '../utils/storyOrder';
 
 const CreateCollectionModal = lazy(
@@ -79,7 +79,7 @@ export default function Profile() {
   const isSignedIn = useAuthStore((state) => state.isAuthenticated);
 
   const { data: profile, isLoading: isLoadingProfile } = useQuery({
-    queryKey: ['profile', username],
+    queryKey: queryKeys.profile(username),
     queryFn: () =>
       profileApi.getProfile(username!) as Promise<{ data: ProfileWithUser }>,
     enabled: !!username,
@@ -126,7 +126,7 @@ export default function Profile() {
   }, [isMe, searchParams, setSearchParams]);
 
   const { data: followStatus, isFetched: isFollowStatusFetched } = useQuery({
-    queryKey: ['follow', username],
+    queryKey: queryKeys.follow(username),
     queryFn: () => followsApi.check(username!),
     // Wait to know whose profile this is: never check following oneself.
     enabled: !!username && isMyProfileFetched && !isMe,
@@ -156,7 +156,7 @@ export default function Profile() {
     hasNextPage: hasNextPosts,
     isFetchingNextPage: isFetchingNextPosts,
   } = useInfiniteQuery({
-    queryKey: ['userPosts', username],
+    queryKey: queryKeys.userPosts(username),
     queryFn: async ({ pageParam }) => {
       const res = await postsApi.getByUser(
         username!,
@@ -181,7 +181,7 @@ export default function Profile() {
     hasNextPage: hasNextFrames,
     isFetchingNextPage: isFetchingNextFrames,
   } = useInfiniteQuery({
-    queryKey: ['userFrames', username],
+    queryKey: queryKeys.userFrames(username),
     queryFn: async ({ pageParam }) => {
       const res = await postsApi.getByUser(
         username!,
@@ -206,7 +206,7 @@ export default function Profile() {
     hasNextPage: hasNextTagged,
     isFetchingNextPage: isFetchingNextTagged,
   } = useInfiniteQuery({
-    queryKey: ['userTagged', username],
+    queryKey: queryKeys.userTagged(username),
     queryFn: async ({ pageParam }) => {
       const res = await postsApi.getTagged(
         username!,
@@ -225,14 +225,14 @@ export default function Profile() {
   const taggedPosts = taggedPages?.pages.flatMap((page) => page.data) ?? [];
 
   const { data: activeStories } = useQuery({
-    queryKey: ['userStories', username],
+    queryKey: queryKeys.userStories(username),
     queryFn: () => storiesApi.getByUser(username!).then((res) => res.data),
     enabled: !!username && !!canView && !isBlocked,
   });
   const hasActiveStories = activeStories && activeStories.length > 0;
 
   const { data: highlights } = useQuery({
-    queryKey: ['userHighlights', profile?.data.id],
+    queryKey: queryKeys.userHighlights(profile?.data.id),
     queryFn: () => highlightsApi.getProfileHighlights(profile!.data.id),
     // The server also hides them; this only skips a request that would
     // come back empty.
@@ -245,7 +245,7 @@ export default function Profile() {
     hasNextPage: hasNextFollowPage,
     isFetchingNextPage: isFetchingNextFollowPage,
   } = useInfiniteQuery({
-    queryKey: ['follows', username, showFollowsModal],
+    queryKey: queryKeys.follows(username, showFollowsModal),
     queryFn: async ({ pageParam }: { pageParam?: string }) => {
       const res =
         showFollowsModal === 'followers'
@@ -279,7 +279,7 @@ export default function Profile() {
     hasNextPage: hasNextSaved,
     isFetchingNextPage: isFetchingNextSaved,
   } = useInfiniteQuery({
-    queryKey: ['savedPosts', selectedCollection?.id],
+    queryKey: queryKeys.savedPosts(selectedCollection?.id),
     queryFn: async ({ pageParam }) => {
       const res = await bookmarksApi.getAll(
         pageParam as number,
@@ -299,7 +299,7 @@ export default function Profile() {
 
   // Collections Query
   const { data: collections } = useQuery({
-    queryKey: ['collections'],
+    queryKey: queryKeys.collections(),
     queryFn: () => import('../services').then((m) => m.collectionsApi.getAll()),
     enabled: !!isMe && activeTab === 'saved',
   });
@@ -455,12 +455,16 @@ export default function Profile() {
                     name: payload.name,
                     description: payload.description ?? '',
                   });
-                  queryClient.invalidateQueries({ queryKey: ['collections'] });
+                  queryClient.invalidateQueries({
+                    queryKey: queryKeys.collections(),
+                  });
                 }}
                 onDelete={async (id) => {
                   const { collectionsApi } = await import('../services');
                   await collectionsApi.delete(id);
-                  queryClient.invalidateQueries({ queryKey: ['collections'] });
+                  queryClient.invalidateQueries({
+                    queryKey: queryKeys.collections(),
+                  });
                 }}
               />
             ))}

@@ -1232,7 +1232,8 @@ describe('StoryViewer', () => {
       expect(storiesApi.delete).toHaveBeenCalledWith('s1');
       await waitFor(() => expect(onClose).toHaveBeenCalled());
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stories'] });
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['my-stories'] });
+      // Its Profile may be what is under the viewer.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['userStories'] });
     });
 
     it('keeps it when the question is cancelled', async () => {

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { likesApi } from '../services';
+import { queryKeys } from '../utils/queryKeys';
 import { HeartIcon } from './HeartIcon';
 
 interface LikeButtonProps {
@@ -23,7 +24,7 @@ export default function LikeButton({
   const queryClient = useQueryClient();
   // The like lives in the shared query, not in this button: a like given
   // elsewhere on the screen (two taps on a frame) shows here too.
-  const likeKey = ['like', postId];
+  const likeKey = queryKeys.like(postId);
   type LikeCheck = Awaited<ReturnType<typeof likesApi.check>>;
 
   const { data } = useQuery({
@@ -57,9 +58,8 @@ export default function LikeButton({
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: likeKey });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['explore'] });
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.feed() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
   });
 

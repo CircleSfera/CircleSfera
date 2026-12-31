@@ -327,7 +327,7 @@ describe('usePostInteractions', () => {
       });
       await act(async () => answer({}));
       await waitFor(() =>
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookmarks'] }),
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['savedPosts'] }),
       );
     });
 

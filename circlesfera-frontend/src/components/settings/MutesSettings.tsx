@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { followsApi, type MutedUserEntry } from '../../services';
 import type { ProfileWithUser } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import { EmptyState } from '../ErrorEmptyStates';
 import MuteDurationModal from '../modals/MuteDurationModal';
@@ -57,7 +58,9 @@ export default function MutesSettings() {
       followsApi.unrestrict(targetUsername),
     onSuccess: (_res, targetUsername) => {
       void refetchRestricted();
-      queryClient.removeQueries({ queryKey: ['restriction', targetUsername] });
+      queryClient.removeQueries({
+        queryKey: queryKeys.restriction(targetUsername),
+      });
     },
     onError: () => toast.error(t('settings.mutes.unrestrict_error')),
   });

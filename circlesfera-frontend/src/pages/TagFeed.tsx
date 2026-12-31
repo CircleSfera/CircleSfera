@@ -8,6 +8,7 @@ import PostCard from '../components/PostCard';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { postsApi } from '../services';
 import type { PaginatedResponse, Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 export default function TagFeed() {
   const { t } = useTranslation();
@@ -22,7 +23,7 @@ export default function TagFeed() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['posts', 'tag', tag],
+    queryKey: queryKeys.posts('tag', tag),
     queryFn: async ({ pageParam }) => {
       const res = await postsApi.getByTag(tag!, pageParam as number);
       return res.data;

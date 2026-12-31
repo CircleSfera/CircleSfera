@@ -9,6 +9,7 @@ import { highlightsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
 import type { Story } from '../types';
+import { queryKeys, refreshHighlights } from '../utils/queryKeys';
 import { inPlayOrder } from '../utils/storyOrder';
 
 const CreateHighlightModal = lazy(
@@ -30,7 +31,7 @@ export default function HighlightViewerPage() {
   const sawViewerOpen = useRef(false);
 
   const { data: highlight, isLoading } = useQuery({
-    queryKey: ['highlight', id],
+    queryKey: queryKeys.highlight(id),
     queryFn: () => highlightsApi.getOne(id!).then((res) => res.data),
     enabled: !!id,
   });
@@ -77,8 +78,7 @@ export default function HighlightViewerPage() {
   const updateMutation = useMutation({
     mutationFn: (data: { title?: string }) => highlightsApi.update(id!, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['highlight', id] });
-      queryClient.invalidateQueries({ queryKey: ['highlights'] });
+      refreshHighlights(queryClient);
       toast.success(t('story.highlight_updated'));
       setEditingTitle(false);
     },
@@ -88,7 +88,7 @@ export default function HighlightViewerPage() {
   const deleteMutation = useMutation({
     mutationFn: () => highlightsApi.delete(id!),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['highlights'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.userHighlights() });
       toast.success(t('story.highlight_deleted'));
       navigate(-1);
     },

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { COLLABORATION_QUERY_KEYS } from '../../hooks/useCollaboration';
 import { collaborationsApi } from '../../services';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import UserAvatar from '../UserAvatar';
 import { Button, Input } from '../ui';
 import { Dialog } from '../ui/Dialog';
@@ -39,7 +40,7 @@ export default function CollaboratorDialog({
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey });
-    void queryClient.invalidateQueries({ queryKey: ['post', postId] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     for (const key of COLLABORATION_QUERY_KEYS) {
       void queryClient.invalidateQueries({ queryKey: [...key] });
     }

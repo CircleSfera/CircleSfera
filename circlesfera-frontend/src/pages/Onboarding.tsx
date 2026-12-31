@@ -21,6 +21,7 @@ import type { SuggestedUser } from '../types';
 import { isEmailNotVerified } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
 import { pickNativeImage } from '../utils/nativeFilePicker';
+import { queryKeys } from '../utils/queryKeys';
 import { OnboardingEmptyCircle } from './OnboardingEmptyCircle';
 
 export default function Onboarding() {
@@ -83,7 +84,7 @@ export default function Onboarding() {
       try {
         const { data } = await profileApi.getMyProfile();
         setProfile(data);
-        queryClient.invalidateQueries({ queryKey: ['profile'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile() });
         navigate('/');
         toast.success(t('onboarding.success', 'Welcome to CircleSfera!'));
       } catch {
@@ -124,7 +125,7 @@ export default function Onboarding() {
       );
     },
     onSuccess: (_data, username) => {
-      queryClient.invalidateQueries({ queryKey: ['follow', username] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.follow(username) });
     },
   });
 

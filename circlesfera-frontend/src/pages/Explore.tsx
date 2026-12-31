@@ -33,6 +33,7 @@ import type {
   SearchHistoryItem,
   SearchResult,
 } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 function ExploreGridSkeleton({ count = 18 }: { count?: number }) {
   return (
@@ -102,7 +103,7 @@ export default function Explore() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['posts', 'explore', activeTab],
+    queryKey: queryKeys.posts('explore', activeTab),
     queryFn: async ({ pageParam }) => {
       const page = pageParam as number;
       const res =

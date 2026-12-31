@@ -25,6 +25,7 @@ import {
 import { useAuthStore } from '../../stores/authStore';
 import type { Story } from '../../types';
 import { LIVES_RECORDED } from '../../utils/livesRecorded';
+import { queryKeys, refreshStories } from '../../utils/queryKeys';
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import LiveReplayPlayer from '../live/LiveReplayPlayer';
@@ -41,13 +42,13 @@ type Tab = 'STORY' | 'POST' | 'FRAME' | 'LIVE';
 // What shows a post again once it is back on the profile or deleted: the
 // author's grids, the feeds and Recently deleted.
 const CONTENT_KEYS = [
-  ['feed'],
-  ['posts'],
-  ['userPosts'],
-  ['frames'],
-  ['userFrames'],
-  ['profile'],
-  ['recentlyDeleted'],
+  queryKeys.feed(),
+  queryKeys.posts(),
+  queryKeys.userPosts(),
+  queryKeys.frames(),
+  queryKeys.userFrames(),
+  queryKeys.profile(),
+  queryKeys.recentlyDeleted(),
 ];
 
 // How often the list asks whether a recording being prepared is ready.
@@ -191,7 +192,7 @@ function StoriesTab() {
 
   // The same list the highlight picker reads.
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['my-archive'],
+    queryKey: queryKeys.myArchive(),
     enabled: Boolean(profileId),
     queryFn: () => storiesApi.getArchive().then((res) => res.data),
   });
@@ -200,14 +201,10 @@ function StoriesTab() {
   const deleteMutation = useMutation({
     mutationFn: (story: Story) => storiesApi.delete(story.id),
     onSuccess: () => {
-      for (const queryKey of [
-        ['my-archive'],
-        ['stories'],
-        ['my-stories'],
-        ['recentlyDeleted'],
-      ]) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+      refreshStories(queryClient);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.recentlyDeleted(),
+      });
       setSelected(null);
       setConfirming(false);
       toast.success(t('settings.archive.deleted'));
@@ -319,7 +316,7 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
 
   // Each Profile has its own archive: another account signing in on this
   // device never sees the previous one's.
-  const listKey = ['archive', kind, profileId];
+  const listKey = queryKeys.archive(kind, profileId);
   const query = useInfiniteQuery({
     queryKey: listKey,
     enabled: Boolean(profileId),

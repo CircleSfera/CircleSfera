@@ -8,6 +8,7 @@ import {
   type PostTagStatus,
   postTagsApi,
 } from '../../services';
+import { queryKeys } from '../../utils/queryKeys';
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
@@ -37,7 +38,7 @@ export default function TagsSettings() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['postTags'] });
     // The Tagged tab of the profile changes with them.
-    void queryClient.invalidateQueries({ queryKey: ['userTagged'] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.userTagged() });
   };
 
   const approve = useMutation({
