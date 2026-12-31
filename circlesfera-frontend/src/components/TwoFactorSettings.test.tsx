@@ -430,6 +430,36 @@ describe('TwoFactorSettings', () => {
       expect(screen.getByAltText('Authenticator QR code')).toBeInTheDocument();
     });
 
+    it('begins again when the set-up was ended from elsewhere', async () => {
+      vi.mocked(authApi.enable2fa).mockRejectedValue({
+        status: 409,
+        data: { errorCode: 'TWO_FACTOR_SETUP_ENDED' },
+      });
+      await showQr();
+      fireEvent.change(code(), { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      expect(
+        await screen.findByRole('button', { name: 'Set Up Authenticator App' }),
+      ).toBeInTheDocument();
+      expect(toast.error).toHaveBeenCalledWith(
+        en.errors.codes.TWO_FACTOR_SETUP_ENDED,
+      );
+    });
+
+    it('can be left before it is turned on', async () => {
+      await showQr();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(
+        screen.queryByAltText('Authenticator QR code'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
+      ).toBeInTheDocument();
+    });
+
     it('says it is on already when it was turned on elsewhere, and shows it as on', async () => {
       vi.mocked(authApi.generate2fa).mockRejectedValue({
         status: 409,

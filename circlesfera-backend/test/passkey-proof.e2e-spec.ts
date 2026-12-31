@@ -66,6 +66,16 @@ describe('Proof to change passkeys (e2e)', () => {
   };
   const passkeysOf = (signInId: string) =>
     prisma.passkey.count({ where: { signInId } });
+  // Waits until as many challenges of the sign-in are there: what a request in
+  // progress has done so far.
+  const challengesAre = async (expected: number) => {
+    const count = () =>
+      prisma.passkeyChallenge.count({ where: { signInId: owner.signInId } });
+    for (let i = 0; i < 400 && (await count()) !== expected; i++) {
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    expect(await count()).toBe(expected);
+  };
   const signIn = async (password: string) => {
     const login = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -126,6 +136,9 @@ describe('Proof to change passkeys (e2e)', () => {
   // whatever another did to them.
   beforeEach(async () => {
     await prisma.passkey.deleteMany({ where: { userId: owner.userId } });
+    await prisma.passkeyChallenge.deleteMany({
+      where: { userId: owner.userId },
+    });
     await app.get(PasswordChangeLimit).clear(owner.signInId);
     await prisma.signIn.update({
       where: { id: owner.signInId },
@@ -311,8 +324,8 @@ describe('Proof to change passkeys (e2e)', () => {
           ),
         })
         .then((res) => res);
-      // Long enough for the answer to get as far as it can.
-      await new Promise((done) => setTimeout(done, 1000));
+      // It is past everything but storing the passkey.
+      await challengesAre(0);
       await tx.refreshToken.deleteMany({ where: { userId: owner.userId } });
     });
 
@@ -360,7 +373,8 @@ describe('Proof to change passkeys (e2e)', () => {
               : proof,
           )
           .then((res) => res);
-        await new Promise((done) => setTimeout(done, 1000));
+        // Begun or taken, with the old password in both cases.
+        await challengesAre(isBeginning ? 1 : 0);
       });
       const res = await answer;
 

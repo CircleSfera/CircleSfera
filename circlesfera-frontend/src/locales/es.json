@@ -4891,6 +4891,7 @@
       "PASSKEY_NOT_FOUND": "Esa passkey ya no está entre las tuyas.",
       "TWO_FACTOR_NOT_CHECKED": "No hemos podido comprobar tu verificación en dos pasos. Prueba con el siguiente código. Si sigue fallando, escribe a soporte.",
       "TWO_FACTOR_ALREADY_ON": "La verificación en dos pasos ya está activada. Para configurar otra aplicación, desactívala antes.",
+      "TWO_FACTOR_SETUP_ENDED": "Este código QR ya no vale. Vuelve a empezar y escanea el nuevo.",
       "TWO_FACTOR_TRIES_SPENT": "Demasiados códigos equivocados. Espera 15 minutos y vuelve a intentarlo.",
       "ACCOUNT_NOT_ACTIVE": "Tu cuenta está suspendida o inactiva. Vuelve a iniciar sesión para ver qué puedes hacer.",
       "EMAIL_ALREADY_REGISTERED": "Ese email ya tiene una cuenta. Inicia sesión, o restablece tu contraseña si no la recuerdas.",

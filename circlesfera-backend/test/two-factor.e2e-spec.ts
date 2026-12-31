@@ -271,8 +271,8 @@ describe('Two-step verification of a sign-in (e2e)', () => {
         .expect(200);
     await change(account.password, 'Second-Password-7');
 
-    const res = await post('turn-on', codeOf(secret)).expect(400);
-    expect(res.body.errorCode).toBe('TWO_FACTOR_CODE_INVALID');
+    const res = await post('turn-on', codeOf(secret)).expect(409);
+    expect(res.body.errorCode).toBe('TWO_FACTOR_SETUP_ENDED');
     await expect(held(signInId)).resolves.toMatchObject({
       isTwoFactorEnabled: false,
       twoFactorSecret: null,
@@ -285,6 +285,30 @@ describe('Two-step verification of a sign-in (e2e)', () => {
     await expect(held(signInId)).resolves.toMatchObject({
       isTwoFactorEnabled: true,
       twoFactorSecret: stored,
+    });
+  });
+
+  it('begins nothing with a password that is being changed, and leaves what was begun with the new one', async () => {
+    const { password } = await prisma.signIn.findUniqueOrThrow({
+      where: { id: signInId },
+      select: { password: true },
+    });
+    const newer = crypto.encrypt(generateSecret());
+
+    const res = await whileAnotherWrites(
+      'UPDATE sign_ins SET password = $1, "twoFactorSecret" = $2 WHERE id = $3',
+      ['another-hash', newer, signInId],
+      () => post('generate', me),
+    );
+    await prisma.signIn.update({
+      where: { id: signInId },
+      data: { password },
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorCode).toBe('SIGN_IN_PROOF_INVALID');
+    await expect(held(signInId)).resolves.toMatchObject({
+      twoFactorSecret: newer,
     });
   });
 

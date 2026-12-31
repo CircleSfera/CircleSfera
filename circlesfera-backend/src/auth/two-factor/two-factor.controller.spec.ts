@@ -41,11 +41,10 @@ describe('TwoFactorController', () => {
     status: vi.fn(),
   };
 
+  const proven = { id: 'sign-in-1', password: 'hash' };
   const proofs = {
-    whileProven: vi.fn(
-      async (_session: unknown, _proof: unknown, begin: () => unknown) =>
-        begin(),
-    ),
+    assert: vi.fn(async () => proven),
+    assertStill: vi.fn(async () => undefined),
   };
 
   beforeAll(async () => {
@@ -75,7 +74,7 @@ describe('TwoFactorController', () => {
   });
 
   it('makes no secret for someone who does not prove who they are', async () => {
-    proofs.whileProven.mockRejectedValueOnce(
+    proofs.assert.mockRejectedValueOnce(
       AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
     );
 
@@ -110,12 +109,15 @@ describe('TwoFactorController', () => {
     });
     expect(
       mockService.generateTwoFactorAuthenticationSecret,
-    ).toHaveBeenCalledWith(caller, TEST_USER.email);
-    expect(proofs.whileProven).toHaveBeenCalledWith(
-      caller,
-      { currentPassword: 'right' },
-      expect.any(Function),
-    );
+    ).toHaveBeenCalledWith(caller, TEST_USER.email, expect.any(Function));
+    expect(proofs.assert).toHaveBeenCalledWith(caller, {
+      currentPassword: 'right',
+    });
+    // Where it is written, it is looked at again.
+    const [, , assertProven] =
+      mockService.generateTwoFactorAuthenticationSecret.mock.calls[0];
+    await assertProven('tx');
+    expect(proofs.assertStill).toHaveBeenCalledWith('tx', proven);
     expect(mockService.generateQrCodeDataURL).toHaveBeenCalledWith(
       'otpauth://test',
     );

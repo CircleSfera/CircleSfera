@@ -62,12 +62,13 @@ export class TwoFactorController {
   @ApiOperation({ summary: 'Generate a new 2FA secret and QR code URL' })
   @ApiResponse({ status: 201 })
   async generate(@Req() req: AuthRequest, @Body() proof: SignInProofDto) {
-    const { otpauthUrl } = await this.proofs.whileProven(req.user, proof, () =>
-      this.twoFactorService.generateTwoFactorAuthenticationSecret(
+    const proven = await this.proofs.assert(req.user, proof);
+    const { otpauthUrl } =
+      await this.twoFactorService.generateTwoFactorAuthenticationSecret(
         req.user,
         req.user.email,
-      ),
-    );
+        (tx) => this.proofs.assertStill(tx, proven),
+      );
 
     const qrCodeDataUrl =
       await this.twoFactorService.generateQrCodeDataURL(otpauthUrl);

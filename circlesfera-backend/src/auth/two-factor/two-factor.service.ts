@@ -88,10 +88,13 @@ export class TwoFactorService {
 
   // A new secret is made only while the second step is off: the write itself
   // checks it, so a request that arrives while it is being turned on changes
-  // nothing either. Nor does one whose session was closed meanwhile.
+  // nothing either. Nor does one whose session was closed meanwhile, or whose
+  // person is no longer proven, which `assertProven` says: it would take the
+  // place of a newer one.
   public async generateTwoFactorAuthenticationSecret(
     session: SignInSession,
     email: string,
+    assertProven: (tx: Prisma.TransactionClient) => Promise<void>,
   ) {
     const secret = generateSecret();
     const appName = this.configService.get('APP_NAME') || 'CircleSfera';
@@ -110,6 +113,7 @@ export class TwoFactorService {
     }
     const kept = await this.prisma.$transaction(async (tx) => {
       await lockOpenSession(tx, session, signIn.id);
+      await assertProven(tx);
       return tx.signIn.updateMany({
         where: { id: signIn.id, isTwoFactorEnabled: false },
         // A step belongs to the secret it was taken with.
@@ -142,6 +146,7 @@ export class TwoFactorService {
       signInId: session.signInId,
     });
     if (signIn?.isTwoFactorEnabled) throw this.alreadyOn();
+    if (signIn && !signIn.twoFactorSecret) throw this.setupEnded();
     const codes = await this.withAppCode(
       signIn,
       code,
@@ -290,6 +295,14 @@ export class TwoFactorService {
     return AppException.Conflict(
       ErrorCode.TWO_FACTOR_ALREADY_ON,
       'Two-factor authentication is already on',
+    );
+  }
+
+  // A new password ended it: no code of that app would be right.
+  private setupEnded() {
+    return AppException.Conflict(
+      ErrorCode.TWO_FACTOR_SETUP_ENDED,
+      'The two-factor set-up is over',
     );
   }
 

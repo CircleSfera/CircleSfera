@@ -139,6 +139,8 @@ function ProofForm({
           setIsEmpty(false);
           setPastError(error);
         }}
+        // What is refused is always what is written.
+        readOnly={isPending}
         autoComplete="current-password"
         maxLength={128}
         required

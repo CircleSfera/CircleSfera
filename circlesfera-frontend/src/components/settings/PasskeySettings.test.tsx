@@ -511,6 +511,11 @@ describe('PasskeySettings', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // Nor is another password written: the refusal is of this one.
+    const password = screen.getByLabelText(
+      i18n!.t('settings.signIns.current_password'),
+    );
+    expect(password).toHaveAttribute('readonly');
 
     refuse(
       Object.assign(new Error('refused'), {
@@ -519,6 +524,7 @@ describe('PasskeySettings', () => {
       }),
     );
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(password).not.toHaveAttribute('readonly');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),

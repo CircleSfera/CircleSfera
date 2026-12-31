@@ -146,6 +146,10 @@ export function TwoFactorSettings({
     setSetUp(null);
     showAs(true);
   };
+  // Its password was changed from another tab or device: it begins again.
+  const closeIfEnded = (error: unknown) => {
+    if (apiErrorCode(error) === 'TWO_FACTOR_SETUP_ENDED') setSetUp(null);
+  };
 
   const generateMutation = useMutation({
     mutationFn: async (given: { currentPassword: string } | 'passkey') => {
@@ -197,6 +201,7 @@ export function TwoFactorSettings({
         apiErrorMessage(error, t, 'settings.security.2fa.invalid_code'),
       );
       showIfAlreadyOn(error);
+      closeIfEnded(error);
     },
   });
 
@@ -372,6 +377,7 @@ export function TwoFactorSettings({
             submitLabel={t('settings.security.2fa.verify_btn')}
             isPending={enableMutation.isPending}
             onCode={(code) => enableMutation.mutate(code)}
+            onCancel={() => setSetUp(null)}
           />
         </div>
       ) : (

@@ -165,10 +165,14 @@ describe('TwoFactorService', () => {
   });
 
   describe('generateTwoFactorAuthenticationSecret', () => {
+    const assertProven = vi.fn(async (_tx: unknown) => {
+      expect(inTransaction).toBe(true);
+    });
     const generate = (signInId?: string) =>
       service.generateTwoFactorAuthenticationSecret(
         sessionOf(signInId),
         'user@example.com',
+        assertProven,
       );
 
     it('keeps a new secret, encrypted, on the sign-in only while its second step is off', async () => {
@@ -230,6 +234,14 @@ describe('TwoFactorService', () => {
       await expect(generate()).rejects.toMatchObject({
         errorCode: 'SESSION_NOT_KNOWN',
       });
+      expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves the one there is when the person is no longer proven', async () => {
+      signInHolds(null);
+      assertProven.mockRejectedValueOnce(new Error('not proven'));
+
+      await expect(generate()).rejects.toThrow('not proven');
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
 
@@ -392,10 +404,15 @@ describe('TwoFactorService', () => {
     it.each([
       ['no sign-in', () => undefined],
       ['no secret', () => signInHolds(null, 'sign-in-1', isOn)],
-    ])('takes no code with %s', async (_case, given) => {
+    ])('takes no code with %s', async (what, given) => {
       given();
 
-      await expect(turn()).rejects.toMatchObject(wrongCode);
+      // Off and with a secret no more: the set-up that was begun is over.
+      await expect(turn()).rejects.toMatchObject(
+        what === 'no secret' && !isOn
+          ? { status: 409, errorCode: 'TWO_FACTOR_SETUP_ENDED' }
+          : wrongCode,
+      );
       expect(verifySync).not.toHaveBeenCalled();
       expect(mockPrismaService.signIn.updateMany).not.toHaveBeenCalled();
     });
