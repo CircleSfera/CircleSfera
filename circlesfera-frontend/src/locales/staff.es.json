@@ -2058,7 +2058,7 @@
       "start_confirm": "Enviar",
       "started_toast": "Enlace enviado",
       "start_error": "No se pudo enviar el enlace",
-      "stopped_toast": "Detenido: no ha cambiado nada",
+      "stopped_toast": "Detenido: no se ha quitado ni desactivado nada",
       "stop_error": "No se pudo detener",
       "started": "Lo pidió {{who}} el {{when}}",
       "state": {

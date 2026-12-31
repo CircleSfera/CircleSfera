@@ -423,7 +423,7 @@ const en: EmailCopy = {
     waitingPasskeys: {
       subject: 'Your passkeys will be removed on {when}',
       title: 'We will turn off two-step verification and remove the passkeys',
-      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes, and that you do not recognise the passkeys of this email. We will turn off two-step verification and remove them all on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only.',
+      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes, and that you do not recognise the passkeys of this email. We will turn off two-step verification and remove them all on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only. If you had asked us to delete your account, it will no longer be deleted: you can ask again in Settings.',
       button: 'Stop it',
       footer:
         'If it was not you, stop it now with the button above. Then reset your password, because someone knows it, and write to support@circlesfera.com. Signing in with a passkey does not stop it.',
@@ -439,7 +439,7 @@ const en: EmailCopy = {
     notDonePasskeys: {
       subject: 'We did not remove your passkeys',
       title: 'We have not made the change you asked for',
-      body: 'You asked us to turn off two-step verification and remove the passkeys of this email, and it was not done. We changed nothing.<br><br>If you can sign in, remove the passkeys you do not recognise in Settings → Security. If you cannot, write to support and we will help you.',
+      body: 'You asked us to turn off two-step verification and remove the passkeys of this email, and it was not done. We have not removed or turned off anything.<br><br>If you can sign in, remove the passkeys you do not recognise in Settings → Security. If you cannot, write to support and we will help you.',
       button: 'Write to support',
       footer:
         'If you did not ask for this, reset your password: someone may know it.',
@@ -447,7 +447,7 @@ const en: EmailCopy = {
     objected: {
       subject: 'We have not removed your passkeys',
       title: 'Someone in your account stopped it',
-      body: 'You asked us to turn off two-step verification and remove the passkeys of this email. Someone who is signed in to the account stopped it, so nothing has changed.<br><br>If it was not you, write to support: another member of the team will look at your case.',
+      body: 'You asked us to turn off two-step verification and remove the passkeys of this email. Someone who is signed in to the account stopped it, so we have not removed or turned off anything.<br><br>If it was not you, write to support: another member of the team will look at your case.',
       button: 'Write to support',
       footer:
         'If you did not ask for this, reset your password: someone may know it.',
@@ -769,7 +769,7 @@ const es: EmailCopy = {
       subject: 'Quitaremos tus passkeys el {when}',
       title:
         'Vamos a desactivar la verificación en dos pasos y a quitar las passkeys',
-      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación, y que no reconoces las passkeys de este correo. Desactivaremos la verificación en dos pasos y las quitaremos todas el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña.',
+      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación, y que no reconoces las passkeys de este correo. Desactivaremos la verificación en dos pasos y las quitaremos todas el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña. Si habías pedido borrar tu cuenta, ya no se borrará: puedes volver a pedirlo en Ajustes.',
       button: 'Detenerlo',
       footer:
         'Si no has sido tú, detenlo ahora con el botón de arriba. Después restablece tu contraseña, porque alguien la sabe, y escribe a support@circlesfera.com. Entrar con una passkey no lo detiene.',
@@ -786,7 +786,7 @@ const es: EmailCopy = {
     notDonePasskeys: {
       subject: 'No se han quitado tus passkeys',
       title: 'No hemos hecho el cambio que pediste',
-      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo, y no se ha hecho. No hemos cambiado nada.<br><br>Si puedes entrar, quita en Ajustes → Seguridad las passkeys que no reconozcas. Si no puedes, escribe a soporte y te ayudaremos.',
+      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo, y no se ha hecho. No hemos quitado ni desactivado nada.<br><br>Si puedes entrar, quita en Ajustes → Seguridad las passkeys que no reconozcas. Si no puedes, escribe a soporte y te ayudaremos.',
       button: 'Escribir a soporte',
       footer:
         'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',
@@ -794,7 +794,7 @@ const es: EmailCopy = {
     objected: {
       subject: 'No hemos quitado tus passkeys',
       title: 'Alguien que está en tu cuenta lo ha detenido',
-      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo. Alguien con la sesión abierta en la cuenta lo ha detenido, así que no ha cambiado nada.<br><br>Si no has sido tú, escribe a soporte: otra persona del equipo revisará tu caso.',
+      body: 'Nos pediste desactivar la verificación en dos pasos y quitar las passkeys de este correo. Alguien con la sesión abierta en la cuenta lo ha detenido, así que no hemos quitado ni desactivado nada.<br><br>Si no has sido tú, escribe a soporte: otra persona del equipo revisará tu caso.',
       button: 'Escribir a soporte',
       footer:
         'Si no lo pediste tú, restablece tu contraseña: puede que alguien la sepa.',

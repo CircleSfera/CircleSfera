@@ -766,7 +766,8 @@ describe('SecondStepResetService', () => {
 
       await expect(confirm()).resolves.toMatchObject({ state: 'WAITING' });
       expect(tx.user.updateMany).toHaveBeenLastCalledWith({
-        where: { id: 'u-1', scheduledDeletionAt: { not: null } },
+        // Not one that staff erase at this moment.
+        where: { id: 'u-1', scheduledDeletionAt: { gt: NOW } },
         data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
       });
       expect(cache.del).toHaveBeenCalled();

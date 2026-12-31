@@ -568,7 +568,7 @@
           "decided": "Alguien lo detuvo antes y soporte ha revisado el caso, así que ya no se puede detener desde aquí. Si la cuenta es tuya, cambia tu contraseña para detenerlo o escribe a soporte.",
           "stop": "Detenerlo",
           "stopped": "Lo hemos detenido. La verificación en dos pasos sigue activada.",
-          "stopped_passkeys": "Lo hemos detenido. No ha cambiado nada.",
+          "stopped_passkeys": "Lo hemos detenido. No se ha quitado ni desactivado nada.",
           "stop_error": "No hemos podido detenerlo. Inténtalo de nuevo."
         }
       },
@@ -1330,7 +1330,7 @@
       "waiting_stop": "Si no lo has pedido tú, o ya has encontrado la app o un código, detenlo.",
       "stopped_title": "Lo hemos detenido",
       "stopped_text": "La verificación en dos pasos sigue activada. Si no lo pediste tú, cambia tu contraseña: puede que alguien la sepa.",
-      "stopped_text_passkeys": "No ha cambiado nada. Si no lo pediste tú, cambia tu contraseña: puede que alguien la sepa.",
+      "stopped_text_passkeys": "No se ha quitado ni desactivado nada. Si no lo pediste tú, cambia tu contraseña: puede que alguien la sepa.",
       "invalid_title": "Este enlace ya no sirve",
       "load_failed_title": "No hemos podido abrir el enlace",
       "retry": "Volver a intentarlo",

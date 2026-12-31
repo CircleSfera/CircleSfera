@@ -469,7 +469,7 @@ export class SecondStepResetService {
         // With the password, as when they sign in: an account that was to be
         // deleted comes back, or it could be gone before the wait is over.
         const { count: cameBack } = await tx.user.updateMany({
-          where: { id: signIn.userId, scheduledDeletionAt: { not: null } },
+          where: { id: signIn.userId, scheduledDeletionAt: { gt: now } },
           data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
         });
         backUserId = cameBack > 0 ? signIn.userId : null;
