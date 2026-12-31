@@ -13,6 +13,8 @@ interface PasskeyProofDialogProps {
   onPassword: (currentPassword: string) => void;
   /** To confirm with a passkey in the place of the password, if there is one. */
   onPasskey?: () => void;
+  /** To create the new passkey, once it is known who the person is. */
+  onCreate?: () => void;
   onClose: () => void;
 }
 
@@ -22,6 +24,7 @@ interface PasskeyProofDialogProps {
  */
 export function PasskeyProofDialog({
   change,
+  onCreate,
   onClose,
   ...form
 }: PasskeyProofDialogProps) {
@@ -34,8 +37,36 @@ export function PasskeyProofDialog({
       maxWidth="sm"
     >
       {/* Mounted for each change: a password typed is not kept for the next. */}
-      {change && <ProofForm change={change} onClose={onClose} {...form} />}
+      {change && !onCreate && (
+        <ProofForm change={change} onClose={onClose} {...form} />
+      )}
+      {onCreate && <CreateStep onCreate={onCreate} onClose={onClose} />}
     </Dialog>
+  );
+}
+
+function CreateStep({
+  onCreate,
+  onClose,
+}: {
+  onCreate: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={`py-4 ${FIELD_COLUMN}`}>
+      <p role="status" className="text-sm leading-relaxed text-white/80">
+        {t('settings.passkey_settings.proof.create_text')}
+      </p>
+      <div className={BUTTON_PAIR}>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="button" variant="primary" onClick={onCreate}>
+          {t('settings.passkey_settings.proof.create_confirm')}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -46,7 +77,9 @@ function ProofForm({
   onPassword,
   onPasskey,
   onClose,
-}: PasskeyProofDialogProps & { change: 'add' | 'remove' }) {
+}: Omit<PasskeyProofDialogProps, 'change' | 'onCreate'> & {
+  change: 'add' | 'remove';
+}) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const [isEmpty, setIsEmpty] = useState(false);

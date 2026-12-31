@@ -330,12 +330,39 @@ describe('PasskeySettings', () => {
     press(i18n!, 'settings.passkey_settings.add_new');
     press(i18n!, 'settings.passkey_settings.proof.use_passkey');
 
+    // The browser may refuse a second passkey prompt for the same press.
+    await screen.findByText(
+      i18n!.t('settings.passkey_settings.proof.create_text'),
+    );
+    expect(startRegistration).not.toHaveBeenCalled();
+    press(i18n!, 'settings.passkey_settings.proof.create_confirm');
+
     await waitFor(() =>
       expect(passkeyApi.verifyRegistration).toHaveBeenCalledWith({ id: 'new' }),
     );
     expect(passkeyApi.getRegistrationOptions).toHaveBeenCalledWith({
       passkeyAssertion: { id: 'cred' },
     });
+  });
+
+  it.each([
+    ['there is no connection', { isNetworkError: true }, 'network'],
+    ['there were too many tries', { status: 429 }, 'rate_limited'],
+    ['the server fails', { status: 503 }, 'server'],
+  ])('does not blame the passkey when %s', async (_case, shape, text) => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      Object.assign(new Error('failed'), shape),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t(`errors.generic.${text}`),
+    );
   });
 
   it('says why a passkey did not confirm it, also after a try with no password', async () => {

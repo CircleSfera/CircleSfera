@@ -178,6 +178,19 @@ describe('Proof to change passkeys (e2e)', () => {
     await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
   });
 
+  it('begins to add one with a passkey of that sign-in, once', async () => {
+    const mine = await keep(owner.signInId);
+    const options = await send('post', 'passkey/step-up-options').expect(201);
+    const passkeyAssertion = mine.answer(options.body.challenge, rp);
+    const begin = () =>
+      send('post', 'passkey/register-options').send({ passkeyAssertion });
+
+    const begun = await begin();
+    expect(begun.status).toBe(201);
+    expect(begun.body.challenge).toEqual(expect.any(String));
+    expect((await begin()).body.errorCode).toBe('SIGN_IN_PROOF_INVALID');
+  });
+
   it('checks only a few passwords, then none, right or wrong', async () => {
     for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
       await send('post', 'passkey/register-options')

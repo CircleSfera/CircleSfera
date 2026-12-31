@@ -738,6 +738,8 @@
         "remove_text": "Nobody will be able to sign in with it again. Enter your password to confirm it is you.",
         "remove_confirm": "Remove",
         "use_passkey": "Confirm with a passkey",
+        "create_text": "We have confirmed it is you. Now create the new passkey on this device or on a security key.",
+        "create_confirm": "Create passkey",
         "passkey_error": "We could not confirm it is you. Use your fingerprint, face or PIN and try again."
       },
       "load_error": "Your passkeys could not be loaded. Reload the page and try again.",

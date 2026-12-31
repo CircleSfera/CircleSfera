@@ -738,6 +738,8 @@
         "remove_text": "Nadie podrá volver a entrar con ella. Escribe tu contraseña para confirmar que eres tú.",
         "remove_confirm": "Eliminar",
         "use_passkey": "Confirmar con una passkey",
+        "create_text": "Ya hemos confirmado que eres tú. Ahora crea la passkey nueva en este dispositivo o en una llave de seguridad.",
+        "create_confirm": "Crear passkey",
         "passkey_error": "No hemos podido confirmar que eres tú. Usa tu huella, cara o PIN e inténtalo de nuevo."
       },
       "load_error": "No se han podido cargar tus passkeys. Recarga la página e inténtalo de nuevo.",
