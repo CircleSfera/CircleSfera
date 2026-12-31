@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { untilBlockedBy } from './utils/until-blocked-by.js';
 
 // The second step of a sign-in against the real server and database: a new
 // secret is made only while it is off, and it is turned on or off only on
@@ -77,14 +78,7 @@ describe('Two-step verification of a sign-in (e2e)', () => {
       await other.query('BEGIN');
       await other.query(sql, values);
       const answered = answer().then((res) => res);
-      let waiting = false;
-      for (let i = 0; i < 400 && !waiting; i++) {
-        const blocked = await prisma.$queryRaw<unknown[]>`
-          SELECT 1 FROM pg_stat_activity
-          WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-        waiting = blocked.length > 0;
-        if (!waiting) await new Promise((r) => setTimeout(r, 25));
-      }
+      const waiting = await untilBlockedBy(prisma, pid);
       await other.query(waiting ? 'COMMIT' : 'ROLLBACK');
       const res = await answered;
       expect(waiting, 'no write waited for the other').toBe(true);

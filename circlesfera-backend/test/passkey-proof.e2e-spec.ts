@@ -20,6 +20,7 @@ import { softwarePasskey } from '../src/common/testing/software-passkey.js';
 import { EmailService } from '../src/email/email.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { untilBlockedBy } from './utils/until-blocked-by.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
@@ -75,6 +76,16 @@ describe('Proof to change passkeys (e2e)', () => {
       await new Promise((done) => setTimeout(done, 25));
     }
     expect(await count()).toBe(expected);
+  };
+  // Waits until a request waits for what a transaction has written: whatever
+  // it reads after that, it reads once the transaction has ended.
+  const isWaitedFor = async (
+    tx: Pick<PrismaService, '$queryRaw'>,
+  ): Promise<void> => {
+    const [{ pid }] = await tx.$queryRaw<
+      { pid: number }[]
+    >`SELECT pg_backend_pid() AS pid`;
+    expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
   };
   const signIn = async (password: string) => {
     const login = await request(app.getHttpServer())
@@ -326,6 +337,7 @@ describe('Proof to change passkeys (e2e)', () => {
         .then((res) => res);
       // It is past everything but storing the passkey.
       await challengesAre(0);
+      await isWaitedFor(tx);
       await tx.refreshToken.deleteMany({ where: { userId: owner.userId } });
     });
 
@@ -375,6 +387,7 @@ describe('Proof to change passkeys (e2e)', () => {
           .then((res) => res);
         // Begun or taken, with the old password in both cases.
         await challengesAre(isBeginning ? 1 : 0);
+        await isWaitedFor(tx);
       });
       const res = await answer;
 
