@@ -27,6 +27,8 @@ describe('AdminUsersService: the sessions of an account', () => {
       {} as never,
       {} as never,
       events as never,
+      {} as never,
+      {} as never,
     );
   });
 

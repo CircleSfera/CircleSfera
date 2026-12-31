@@ -36,6 +36,8 @@ describe('AdminUsersService: account role', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 

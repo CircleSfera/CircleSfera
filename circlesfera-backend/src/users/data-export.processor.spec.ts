@@ -6,9 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccountDataService } from './account-data.service.js';
 import { DataExportProcessor } from './data-export.processor.js';
 import { DataExportService } from './data-export.service.js';
-import { UsersService } from './users.service.js';
 
 let mockExistsSync = vi.fn().mockReturnValue(true);
 let mockUnlinkSync = vi.fn();
@@ -51,7 +51,7 @@ describe('DataExportProcessor', () => {
   let processor: DataExportProcessor;
   let prisma: any;
   let configService: any;
-  let usersService: any;
+  let accountData: any;
   let emailService: any;
   let dataExportService: any;
   let helpdeskData: { exportForRequester: ReturnType<typeof vi.fn> };
@@ -90,7 +90,7 @@ describe('DataExportProcessor', () => {
       get: vi.fn().mockReturnValue('http://localhost:3000'),
     };
 
-    usersService = {
+    accountData = {
       exportUserData: vi.fn().mockResolvedValue({ user: { id: 'u1' } }),
     };
 
@@ -111,7 +111,7 @@ describe('DataExportProcessor', () => {
         DataExportProcessor,
         { provide: PrismaService, useValue: prisma },
         { provide: ConfigService, useValue: configService },
-        { provide: UsersService, useValue: usersService },
+        { provide: AccountDataService, useValue: accountData },
         { provide: EmailService, useValue: emailService },
         { provide: DataExportService, useValue: dataExportService },
         { provide: HelpdeskDataPort, useValue: helpdeskData },
@@ -228,7 +228,7 @@ describe('DataExportProcessor', () => {
         data: { status: 'PROCESSING' },
       });
 
-      expect(usersService.exportUserData).toHaveBeenCalledWith('u1');
+      expect(accountData.exportUserData).toHaveBeenCalledWith('u1');
       // What they wrote to support comes from the Help Desk, not from a
       // query of this job.
       expect(helpdeskData.exportForRequester).toHaveBeenCalledWith('u1');
@@ -290,7 +290,7 @@ describe('DataExportProcessor', () => {
     });
 
     it('marks FAILED on terminal error when max attempts reached', async () => {
-      usersService.exportUserData.mockRejectedValue(
+      accountData.exportUserData.mockRejectedValue(
         new Error('Export data fail'),
       );
       const mockJob = { attemptsMade: 2, opts: { attempts: 3 } } as any;

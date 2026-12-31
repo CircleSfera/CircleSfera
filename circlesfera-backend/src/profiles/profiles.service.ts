@@ -38,8 +38,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
+import { AccountErasureService } from '../users/account-erasure.service.js';
 import { legalNoticeSeenFields } from '../users/legal-notice-seen.js';
-import { UsersService } from '../users/users.service.js';
 import { CreateProfileDto } from './dto/create-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import {
@@ -189,7 +189,8 @@ export class ProfilesService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
     @InjectQueue('ai-processing') private readonly aiQueue: Queue,
-    @Inject(UsersService) private readonly usersService: UsersService,
+    @Inject(AccountErasureService)
+    private readonly accountErasure: AccountErasureService,
     @Inject(StoredFilesService)
     private readonly storedFiles: StoredFilesService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
@@ -827,12 +828,12 @@ export class ProfilesService {
   }
 
   // Schedule account deletion with 30-day grace window (canonical GDPR flow).
-  // Delegates to UsersService so BullMQ hard-delete job is always enqueued.
+  // Delegates to AccountErasureService so BullMQ hard-delete job is always enqueued.
   // Prefer DELETE /users/me from new clients; this keeps DELETE /profiles/me compatible.
   // scheduleDeletion drops the cached view of every Profile of the account.
   async deleteAccount(userId: string, _profileId: string) {
     const scheduledDeletionAt =
-      await this.usersService.scheduleDeletion(userId);
+      await this.accountErasure.scheduleDeletion(userId);
     return {
       success: true,
       message: 'Account scheduled for deletion',

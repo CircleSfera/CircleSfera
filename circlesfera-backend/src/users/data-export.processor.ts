@@ -9,9 +9,9 @@ import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js'
 import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccountDataService } from './account-data.service.js';
 import { EXPORTS_DIR, LEGACY_EXPORTS_DIR } from './data-export.constants.js';
 import { DataExportService } from './data-export.service.js';
-import { UsersService } from './users.service.js';
 
 @Injectable()
 export class DataExportProcessor extends WorkerHost {
@@ -20,7 +20,7 @@ export class DataExportProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    private readonly usersService: UsersService,
+    private readonly accountData: AccountDataService,
     private readonly emailService: EmailService,
     private readonly dataExportService: DataExportService,
     private readonly helpdeskData: HelpdeskDataPort,
@@ -155,7 +155,7 @@ export class DataExportProcessor extends WorkerHost {
 
     try {
       const userData = {
-        ...(await this.usersService.exportUserData(userId)),
+        ...(await this.accountData.exportUserData(userId)),
         // What they wrote to support and what they were answered; the Help
         // Desk leaves the team's internal notes out.
         supportTickets: await this.helpdeskData.exportForRequester(userId),

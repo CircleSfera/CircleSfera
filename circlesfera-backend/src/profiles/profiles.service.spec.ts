@@ -9,7 +9,7 @@ import { CryptoService } from '../common/services/crypto.service.js';
 import { sealNumbers } from '../company-verification/company-numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
-import { UsersService } from '../users/users.service.js';
+import { AccountErasureService } from '../users/account-erasure.service.js';
 import { ProfilesService } from './profiles.service.js';
 
 // What Prisma throws, through the Postgres adapter, when a unique index
@@ -97,7 +97,7 @@ describe('ProfilesService', () => {
     add: vi.fn().mockResolvedValue(undefined),
   };
 
-  const mockUsersService = {
+  const mockAccountErasure = {
     scheduleDeletion: vi.fn(),
   };
 
@@ -109,7 +109,7 @@ describe('ProfilesService', () => {
         { provide: StoredFilesService, useValue: mockStoredFiles },
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
         { provide: getQueueToken('ai-processing'), useValue: mockAiQueue },
-        { provide: UsersService, useValue: mockUsersService },
+        { provide: AccountErasureService, useValue: mockAccountErasure },
         { provide: CryptoService, useValue: crypto },
       ],
     }).compile();
@@ -1887,14 +1887,14 @@ describe('ProfilesService', () => {
       );
     });
 
-    // UsersService.scheduleDeletion drops the cached view of every Profile.
-    it('schedules account deletion through UsersService', async () => {
+    // AccountErasureService.scheduleDeletion drops the cached view of every Profile.
+    it('schedules account deletion through AccountErasureService', async () => {
       const scheduledDate = new Date('2026-10-15T00:00:00.000Z');
-      mockUsersService.scheduleDeletion.mockResolvedValue(scheduledDate);
+      mockAccountErasure.scheduleDeletion.mockResolvedValue(scheduledDate);
 
       const res = await service.deleteAccount('u-del', 'p-del');
       expect(res.success).toBe(true);
-      expect(mockUsersService.scheduleDeletion).toHaveBeenCalledWith('u-del');
+      expect(mockAccountErasure.scheduleDeletion).toHaveBeenCalledWith('u-del');
       expect(res.scheduled_deletion_at).toBe(scheduledDate.toISOString());
     });
   });

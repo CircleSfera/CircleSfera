@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { StripeService } from '../stripe/stripe.service.js';
 import { AccountDeletionProcessor } from './account-deletion.processor.js';
-import type { UsersService } from './users.service.js';
+import type { AccountErasureService } from './account-erasure.service.js';
 
 describe('AccountDeletionProcessor', () => {
   let processor: AccountDeletionProcessor;
   let mockPrisma: any;
-  let mockUsersService: any;
+  let mockAccountErasure: any;
   let mockStripeService: any;
   let mockEventEmitter: any;
   let mockQueue: any;
@@ -24,7 +24,7 @@ describe('AccountDeletionProcessor', () => {
       },
     };
 
-    mockUsersService = {
+    mockAccountErasure = {
       deleteUser: vi.fn(),
       deleteScheduledUser: vi.fn().mockResolvedValue(true),
     };
@@ -46,7 +46,7 @@ describe('AccountDeletionProcessor', () => {
 
     processor = new AccountDeletionProcessor(
       mockPrisma as unknown as PrismaService,
-      mockUsersService as unknown as UsersService,
+      mockAccountErasure as unknown as AccountErasureService,
       mockStripeService as unknown as StripeService,
       mockEventEmitter,
       mockQueue as unknown as Queue,
@@ -76,8 +76,8 @@ describe('AccountDeletionProcessor', () => {
       expect(mockEventEmitter.emit).not.toHaveBeenCalled();
 
       // Must NOT delete from database
-      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
-      expect(mockUsersService.deleteUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteScheduledUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteUser).not.toHaveBeenCalled();
     });
 
     it('leaves an account whose date is still to come: it came back, and was to be deleted again', async () => {
@@ -94,7 +94,7 @@ describe('AccountDeletionProcessor', () => {
       expect(
         mockStripeService.listSubscriptionsForCustomer,
       ).not.toHaveBeenCalled();
-      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteScheduledUser).not.toHaveBeenCalled();
     });
 
     it('executes hard delete when account is legitimately scheduled for deletion', async () => {
@@ -136,7 +136,7 @@ describe('AccountDeletionProcessor', () => {
       );
 
       // Calls atomic deleteScheduledUser
-      expect(mockUsersService.deleteScheduledUser).toHaveBeenCalledWith(
+      expect(mockAccountErasure.deleteScheduledUser).toHaveBeenCalledWith(
         'user-scheduled',
       );
     });
@@ -152,12 +152,12 @@ describe('AccountDeletionProcessor', () => {
       });
 
       // deleteScheduledUser returns false because user was restored in DB concurrently
-      mockUsersService.deleteScheduledUser.mockResolvedValue(false);
+      mockAccountErasure.deleteScheduledUser.mockResolvedValue(false);
 
       await expect(
         processor.hardDeleteUser('user-raced'),
       ).resolves.toBeUndefined();
-      expect(mockUsersService.deleteScheduledUser).toHaveBeenCalledWith(
+      expect(mockAccountErasure.deleteScheduledUser).toHaveBeenCalledWith(
         'user-raced',
       );
     });
@@ -171,7 +171,7 @@ describe('AccountDeletionProcessor', () => {
         mockStripeService.listSubscriptionsForCustomer,
       ).not.toHaveBeenCalled();
       expect(mockEventEmitter.emitAsync).not.toHaveBeenCalled();
-      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteScheduledUser).not.toHaveBeenCalled();
     });
   });
 
@@ -192,7 +192,7 @@ describe('AccountDeletionProcessor', () => {
         executionOrder.push('emitAsync');
       });
 
-      mockUsersService.deleteScheduledUser.mockImplementation(async () => {
+      mockAccountErasure.deleteScheduledUser.mockImplementation(async () => {
         executionOrder.push('deleteScheduledUser');
         return true;
       });
@@ -222,7 +222,7 @@ describe('AccountDeletionProcessor', () => {
         ],
       });
 
-      mockUsersService.deleteScheduledUser.mockResolvedValue(true);
+      mockAccountErasure.deleteScheduledUser.mockResolvedValue(true);
 
       await processor.hardDeleteUser('user-media');
 
@@ -260,14 +260,14 @@ describe('AccountDeletionProcessor', () => {
         new Error('Listener failed: records already cascaded'),
       );
 
-      mockUsersService.deleteScheduledUser.mockResolvedValue(true);
+      mockAccountErasure.deleteScheduledUser.mockResolvedValue(true);
 
       // Deletion must NOT reject; it must catch the error and still execute deleteScheduledUser
       await expect(
         processor.hardDeleteUser('user-resilient'),
       ).resolves.toBeUndefined();
 
-      expect(mockUsersService.deleteScheduledUser).toHaveBeenCalledWith(
+      expect(mockAccountErasure.deleteScheduledUser).toHaveBeenCalledWith(
         'user-resilient',
       );
     });
@@ -290,12 +290,12 @@ describe('AccountDeletionProcessor', () => {
       mockStripeService.listSubscriptionsForCustomer.mockRejectedValue(
         new Error('Stripe API unreachable'),
       );
-      mockUsersService.deleteScheduledUser.mockResolvedValue(true);
+      mockAccountErasure.deleteScheduledUser.mockResolvedValue(true);
 
       await expect(
         processor.hardDeleteUser('user-stripe-err'),
       ).resolves.toBeUndefined();
-      expect(mockUsersService.deleteScheduledUser).toHaveBeenCalledWith(
+      expect(mockAccountErasure.deleteScheduledUser).toHaveBeenCalledWith(
         'user-stripe-err',
       );
     });

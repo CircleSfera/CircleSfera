@@ -20,7 +20,10 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
+import { AccountErasureService } from './account-erasure.service.js';
 import { DataExportService } from './data-export.service.js';
+import { IdentityVerificationService } from './identity-verification.service.js';
+import { UserSettingsService } from './user-settings.service.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
 
@@ -50,6 +53,9 @@ describe('UsersController', () => {
       controllers: [UsersController],
       providers: [
         { provide: UsersService, useValue: mockUsersService },
+        { provide: AccountErasureService, useValue: mockUsersService },
+        { provide: UserSettingsService, useValue: mockUsersService },
+        { provide: IdentityVerificationService, useValue: mockUsersService },
         { provide: DataExportService, useValue: mockExportService },
       ],
       guards: [
