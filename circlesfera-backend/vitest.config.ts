@@ -200,6 +200,19 @@ export default defineConfig({
           statements: 100,
           lines: 100,
         },
+        'src/helpdesk/helpdesk-requests.service.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/helpdesk/helpdesk-ticket-changes.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/helpdesk/helpdesk-ticket-upkeep.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/helpdesk/helpdesk-refusals.ts': { statements: 100, lines: 100 },
         'src/system-settings/system-settings.service.ts': {
           statements: 100,
           lines: 100,

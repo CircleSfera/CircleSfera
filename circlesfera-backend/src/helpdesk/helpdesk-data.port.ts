@@ -5,8 +5,9 @@ import type { InboundEmail } from './helpdesk-inbound.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
 import {
   type GuestTicketRequest,
-  HelpdeskTicketsService,
-} from './helpdesk-tickets.service.js';
+  HelpdeskRequestsService,
+} from './helpdesk-requests.service.js';
+import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 
 /**
  * What the rest of the product may ask the Help Desk: the export of a
@@ -90,7 +91,7 @@ export class HelpdeskDataPort {
     request: GuestTicketRequest,
   ): Promise<{ success: boolean; reference: number }> {
     return this.moduleRef
-      .get(HelpdeskTicketsService, { strict: false })
+      .get(HelpdeskRequestsService, { strict: false })
       .createGuestTicket(request);
   }
 }
