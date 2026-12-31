@@ -152,6 +152,15 @@ describe('TwoStepResets', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['SETTINGS', TEXT.ended_by.SETTINGS],
+    ['ACCOUNT_DELETION', TEXT.ended_by.ACCOUNT_DELETION],
+  ])('says what stopped it: %s', async (endedBy, said) => {
+    signIns({ reset: reset({ state: 'STOPPED', endedBy }) });
+    open();
+    expect(await screen.findByText(new RegExp(said))).toBeVisible();
+  });
+
   it('says that somebody in the account objected, until another one goes on', async () => {
     const stopped = { state: 'STOPPED', endedBy: 'SETTINGS' };
     signIns(

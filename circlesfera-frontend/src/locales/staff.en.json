@@ -2087,7 +2087,8 @@
         "PASSWORD": "They changed the password.",
         "SECOND_STEP": "They used their app, a code or a passkey.",
         "NOT_ALLOWED": "It could no longer be done for this account.",
-        "NOT_TOLD": "We don't know that our email reached them in time. Check the address before you ask again."
+        "NOT_TOLD": "We don't know that our email reached them in time. Check the address before you ask again.",
+        "ACCOUNT_DELETION": "Deleting the account was asked for."
       }
     },
     "profile_suspension": {

@@ -57,6 +57,7 @@ export interface AdminTwoStepReset {
     | 'SECOND_STEP'
     | 'NOT_ALLOWED'
     | 'NOT_TOLD'
+    | 'ACCOUNT_DELETION'
     | null;
   startedBy: string | null;
 }

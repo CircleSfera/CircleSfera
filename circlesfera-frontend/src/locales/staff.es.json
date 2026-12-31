@@ -2087,7 +2087,8 @@
         "PASSWORD": "Cambió la contraseña.",
         "SECOND_STEP": "Usó su app, un código o una passkey.",
         "NOT_ALLOWED": "Ya no se podía hacer en esta cuenta.",
-        "NOT_TOLD": "No nos consta que nuestro correo le llegara a tiempo. Comprueba la dirección antes de volver a pedirlo."
+        "NOT_TOLD": "No nos consta que nuestro correo le llegara a tiempo. Comprueba la dirección antes de volver a pedirlo.",
+        "ACCOUNT_DELETION": "Se pidió eliminar la cuenta."
       }
     },
     "profile_suspension": {
