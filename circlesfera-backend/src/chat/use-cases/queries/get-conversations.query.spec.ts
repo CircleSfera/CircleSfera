@@ -137,6 +137,7 @@ describe('GetConversationsQuery', () => {
             thumbnailUrl: '/uploads/v/thumb.jpg',
             mediaType: 'video',
             voiceUrl: '/uploads/voice.webm',
+            post: { id: 'post-1', moderationStatus: 'VISIBLE' },
           },
         ],
       },
@@ -145,6 +146,7 @@ describe('GetConversationsQuery', () => {
     const result = await query.execute('prof-1');
 
     expect(result[0].messages[0]).toMatchObject({
+      post: null,
       standardUrl: null,
       thumbnailUrl: null,
       mediaType: null,

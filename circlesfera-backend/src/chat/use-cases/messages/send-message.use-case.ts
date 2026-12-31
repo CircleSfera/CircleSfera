@@ -25,6 +25,7 @@ import { PushService } from '../../../push/push.service.js';
 import { ActionLimitsService } from '../../../trust/action-limits.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
 import { isNotice } from '../../message-kind.js';
+import { withPostBlur } from '../../shared-post.js';
 import { SHARED_STORY } from '../../shared-story.js';
 
 // A conversation with who takes part in it.
@@ -501,7 +502,9 @@ export class SendMessageUseCase {
       );
     }
 
-    return payload;
+    // What the sender asked for is not read here: a mature post that is not
+    // their own is answered blurred.
+    return withPostBlur(payload, null, senderId);
   }
 
   // A GIF is sent alone: no photo, video, voice note, post or story with it.
