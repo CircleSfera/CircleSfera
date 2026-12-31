@@ -21,8 +21,8 @@ import {
 } from './live-audience.js';
 import { LiveGuestsService } from './live-guests.service.js';
 
-// What whoever may watch is answered of the lives on air: the list of them, and
-// one by its id.
+// What whoever may watch is answered: the list of the lives on air, and a live
+// by its id, also once it ended.
 @Injectable()
 export class LiveViewingService {
   constructor(

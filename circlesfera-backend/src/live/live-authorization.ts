@@ -1,7 +1,7 @@
 import type { LiveGuestStatus } from '@prisma/client';
 
 // Single source of truth for "is this profile the host, or a guest on air,
-// of this stream" — used by both the REST live-stream flows (LiveService)
+// of this stream" — used by both the REST live-stream flows (LiveGuestsService)
 // and the Socket.IO realtime flows (LiveRealtimeService, app.gateway.ts) so
 // the two never drift into independently-maintained copies of the same rule.
 export function isStreamHost(
