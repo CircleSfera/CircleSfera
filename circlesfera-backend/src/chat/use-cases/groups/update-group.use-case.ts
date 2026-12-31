@@ -8,7 +8,7 @@ import type { Prisma } from '@prisma/client';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
-import { maskedForViewer } from '../../blocked-participants.js';
+import { conversationFor, SHOWN_MEMBERS } from '../../conversation-members.js';
 import { ChatAuthorizationService } from '../../services/chat-authorization.service.js';
 
 @Injectable()
@@ -62,18 +62,7 @@ export class UpdateGroupUseCase {
       where: { id: conversationId },
       data,
       include: {
-        participants: {
-          include: {
-            profile: {
-              select: {
-                id: true,
-                username: true,
-                avatar: true,
-                fullName: true,
-              },
-            },
-          },
-        },
+        participants: SHOWN_MEMBERS,
       },
     });
 
@@ -83,7 +72,7 @@ export class UpdateGroupUseCase {
     };
     this.eventEmitter.emit('chat.conversation.updated', event);
 
-    // The caller sees anyone in a block with them as unavailable.
-    return updated ? maskedForViewer(this.prisma, profileId, updated) : updated;
+    // As the caller may see its members.
+    return updated ? conversationFor(this.prisma, profileId, updated) : updated;
   }
 }

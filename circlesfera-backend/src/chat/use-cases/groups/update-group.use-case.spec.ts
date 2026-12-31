@@ -14,6 +14,7 @@ describe('UpdateGroupUseCase', () => {
       findUnique: ReturnType<typeof vi.fn>;
     };
     block: { findMany: ReturnType<typeof vi.fn> };
+    restriction: { findMany: ReturnType<typeof vi.fn> };
   };
   let mockEventEmitter: { emit: ReturnType<typeof vi.fn> };
   let storedFiles: {
@@ -31,6 +32,7 @@ describe('UpdateGroupUseCase', () => {
           .mockResolvedValue({ avatarUrl: '/uploads/old.jpg' }),
       },
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      restriction: { findMany: vi.fn().mockResolvedValue([]) },
     };
     storedFiles = {
       assertOwnedBy: vi.fn().mockResolvedValue(undefined),
