@@ -9,6 +9,11 @@ import {
   loadFeedFilters,
 } from '../common/content/feed-filters.js';
 import {
+  loadViewerContent,
+  shouldBlur,
+  type ViewerContent,
+} from '../common/content/viewer-content.js';
+import {
   decodeKeysetCursor,
   encodeKeysetCursor,
   type KeysetCursor,
@@ -30,6 +35,7 @@ const HIDDEN_POST_SELECT = {
     select: {
       id: true,
       profileId: true,
+      contentRating: true,
       caption: true,
       media: {
         take: 1,
@@ -64,18 +70,23 @@ type HiddenPostRow = Prisma.FeedHiddenPostGetPayload<{
   select: typeof HIDDEN_POST_SELECT;
 }>;
 
-const toHiddenPost = (h: HiddenPostRow) => ({
-  postId: h.postId,
-  createdAt: h.createdAt,
-  caption: h.post?.caption ?? null,
-  thumbnailUrl:
-    h.post?.media?.[0]?.thumbnailUrl ||
-    h.post?.media?.[0]?.standardUrl ||
-    h.post?.media?.[0]?.url ||
-    null,
-  authorUsername: h.post?.profile?.username ?? null,
-  authorAvatar: h.post?.profile?.avatar ?? null,
-});
+// Without its picture when the viewer sees such a post blurred.
+const toHiddenPost =
+  (content: ViewerContent, viewerId: string) => (h: HiddenPostRow) => {
+    const picture =
+      h.post && !shouldBlur(h.post, content, viewerId)
+        ? h.post.media[0]
+        : undefined;
+    return {
+      postId: h.postId,
+      createdAt: h.createdAt,
+      caption: h.post?.caption ?? null,
+      thumbnailUrl:
+        picture?.thumbnailUrl || picture?.standardUrl || picture?.url || null,
+      authorUsername: h.post?.profile?.username ?? null,
+      authorAvatar: h.post?.profile?.avatar ?? null,
+    };
+  };
 
 const toHiddenAuthor = (
   h: Prisma.FeedHiddenAuthorGetPayload<{
@@ -174,6 +185,7 @@ export class FeedPreferencesService {
   }
 
   async listPreferences(profileId: string) {
+    const content = await loadViewerContent(this.prisma, profileId);
     const [hiddenPosts, hiddenAuthors, mutedKeywords] = await Promise.all([
       this.prisma.feedHiddenPost.findMany({
         where: { profileId, post: LISTED_POST },
@@ -195,7 +207,7 @@ export class FeedPreferencesService {
     ]);
 
     return {
-      hiddenPosts: hiddenPosts.map(toHiddenPost),
+      hiddenPosts: hiddenPosts.map(toHiddenPost(content, profileId)),
       hiddenAuthors: hiddenAuthors.map(toHiddenAuthor),
       mutedKeywords: mutedKeywords.map(toMutedKeyword),
     };
@@ -224,7 +236,8 @@ export class FeedPreferencesService {
         orderBy: [...orderBy],
         take,
       });
-      return this.page(rows, take, toHiddenPost);
+      const content = await loadViewerContent(this.prisma, profileId);
+      return this.page(rows, take, toHiddenPost(content, profileId));
     }
     if (list === 'hidden-authors') {
       const rows = await this.prisma.feedHiddenAuthor.findMany({

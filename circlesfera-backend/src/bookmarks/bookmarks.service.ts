@@ -251,7 +251,8 @@ export class BookmarksService {
     }
 
     return {
-      data: bookmarks.map(({ post: { likes, ...post } }) =>
+      // The template a post was made with shows only as its credit.
+      data: bookmarks.map(({ post: { likes, templateId: _, ...post } }) =>
         withBlur(
           withLikeCountAsSeenBy(
             {

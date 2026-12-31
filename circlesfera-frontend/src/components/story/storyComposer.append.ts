@@ -1,4 +1,5 @@
 import type { StoryElement } from '../../types';
+import type { SharedPostCard } from '../interactive/SharedPostSticker';
 import {
   POLL_MAX_OPTIONS,
   POLL_MIN_OPTIONS,
@@ -174,13 +175,7 @@ export function buildMentionElement(profile: {
  * A post or Frame shared to the story, as a card of the original that
  * viewers open. It sits a little above the middle, at its own size.
  */
-export function buildPostElement(card: {
-  id: string;
-  type: string;
-  image: string | null;
-  username: string;
-  avatar: string | null;
-}): StoryElement {
+export function buildPostElement(card: SharedPostCard): StoryElement {
   return { ...pillElement('post', card), scale: 1, y: -40 };
 }
 

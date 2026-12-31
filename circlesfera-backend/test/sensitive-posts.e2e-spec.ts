@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AudioService } from '../src/audio/audio.service.js';
 import { BookmarksService } from '../src/bookmarks/bookmarks.service.js';
 import { CollectionsService } from '../src/collections/collections.service.js';
+import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
 import { PlacesService } from '../src/places/places.service.js';
+import { PostCollaboratorsService } from '../src/posts/post-collaborators.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SearchService } from '../src/search/search.service.js';
 import { StoryStickersService } from '../src/story-stickers/story-stickers.service.js';
@@ -177,6 +179,38 @@ describe('Posts rated mature (e2e)', () => {
     expect(await blurred(people.blurs)).toBe(true);
     expect(await blurred(people.sees)).toBe(false);
     expect(await blurred(people.author)).toBe(false);
+  });
+
+  it('come without their picture in an invitation and among the hidden, for who sees them blurred', async () => {
+    const collaborators = Object.assign(
+      Object.create(PostCollaboratorsService.prototype),
+      { prisma },
+    ) as PostCollaboratorsService;
+    const preferences = new FeedPreferencesService(prisma);
+    const picture = `/uploads/mature${id}.jpg`;
+    const pictures = async (who: string) => {
+      await prisma.feedHiddenPost.create({
+        data: { profileId: who, postId: posts.mature },
+      });
+      await prisma.postCollaborator.deleteMany({
+        where: { postId: posts.mature },
+      });
+      await prisma.postCollaborator.create({
+        data: { profileId: who, postId: posts.mature },
+      });
+      const [{ post }] = await collaborators.invitations(who);
+      const page = await preferences.listPage(who, 'hidden-posts');
+      const all = await preferences.listPreferences(who);
+      return [
+        post.media[0]?.url ?? null,
+        (page.items[0] as { thumbnailUrl: string | null }).thumbnailUrl,
+        all.hiddenPosts[0].thumbnailUrl,
+      ];
+    };
+
+    expect(await pictures(people.general)).toEqual([null, null, null]);
+    expect(await pictures(people.blurs)).toEqual([null, null, null]);
+    expect(await pictures(people.sees)).toEqual([picture, picture, picture]);
   });
 
   it('show blurred among the saved, and are no cover of a collection', async () => {
