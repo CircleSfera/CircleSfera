@@ -45,6 +45,27 @@ export async function lockOpenSession(
   await assertSessionOpen(tx, session);
 }
 
+/** A sign-in, with the hash of the password it had at some moment. */
+export interface SignInThen {
+  id: string;
+  password: string;
+}
+
+/**
+ * Whether a sign-in still has the password it had. It waits for a new one that
+ * is being written: read without waiting, the old one would seem to be there
+ * still while what was begun with it has already been ended.
+ */
+export async function hasSamePassword(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  { id, password }: SignInThen,
+): Promise<boolean> {
+  const same = await tx.$queryRaw<
+    unknown[]
+  >`SELECT id FROM sign_ins WHERE id = ${id} AND password = ${password} FOR SHARE`;
+  return same.length > 0;
+}
+
 export function sessionNotKnown(): AppException {
   return AppException.Conflict(
     ErrorCode.SESSION_NOT_KNOWN,

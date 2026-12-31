@@ -311,5 +311,64 @@ describe('Proof to change passkeys (e2e)', () => {
 
     expect((await answer)?.status).toBe(409);
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
+    await signIn('Third-Password-8');
   });
+
+  // The session that changes the password stays open, so its being open does
+  // not stop a passkey begun with the old one.
+  it.each([
+    ['begins none', 'passkey/register-options', 'SIGN_IN_PROOF_INVALID'],
+    ['stores none', 'passkey/register-verify', 'PASSKEY_NOT_ADDED'],
+  ])(
+    '%s while that same session changes the password',
+    async (_, path, code) => {
+      const { password } = await prisma.signIn.findUniqueOrThrow({
+        where: { id: owner.signInId },
+        select: { password: true },
+      });
+      const isBeginning = path === 'passkey/register-options';
+      const proof = { currentPassword: 'Third-Password-8' };
+      const begun = isBeginning
+        ? null
+        : await send('post', 'passkey/register-options')
+            .send(proof)
+            .expect(201);
+      let answer: Promise<request.Response> | undefined;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.signIn.update({
+          where: { id: owner.signInId },
+          data: { password: 'another-hash' },
+        });
+        // The one already begun is taken by its answer before it can be ended.
+        if (isBeginning) {
+          await tx.passkeyChallenge.deleteMany({
+            where: { signInId: owner.signInId },
+          });
+        }
+        answer = send('post', path)
+          .send(
+            begun
+              ? {
+                  registrationResponse: softwarePasskey().register(
+                    begun.body.challenge,
+                    rp,
+                  ),
+                }
+              : proof,
+          )
+          .then((res) => res);
+        await new Promise((done) => setTimeout(done, 1000));
+      });
+      const res = await answer;
+      await prisma.signIn.update({
+        where: { id: owner.signInId },
+        data: { password },
+      });
+
+      expect(res?.status).toBe(400);
+      expect(res?.body.errorCode).toBe(code);
+      await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
+    },
+  );
 });

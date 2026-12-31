@@ -4,7 +4,12 @@ import type { Prisma } from '@prisma/client';
 import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { assertSessionOpen, type SignInSession } from '../open-session.js';
+import {
+  assertSessionOpen,
+  hasSamePassword,
+  type SignInSession,
+  type SignInThen,
+} from '../open-session.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
@@ -13,12 +18,6 @@ import { PasswordChangeLimit } from '../password-change-limit.js';
 export interface SignInProof {
   currentPassword?: string;
   passkeyAssertion?: Record<string, unknown>;
-}
-
-/** The sign-in a proof was good for, with the hash of its password then. */
-export interface ProvenSignIn {
-  id: string;
-  password: string;
 }
 
 /**
@@ -35,11 +34,14 @@ export class SignInProofs {
     private readonly passwordTries: PasswordChangeLimit,
   ) {}
 
-  /** Refuses unless the proof is good. With both, only the password is read. */
+  /**
+   * Refuses unless the proof is good. With both, only the password is read.
+   * Answers the sign-in it was good for.
+   */
   async assert(
     session: SignInSession,
     proof: SignInProof,
-  ): Promise<ProvenSignIn> {
+  ): Promise<SignInThen> {
     if (!proof.currentPassword && !proof.passkeyAssertion) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
     }
@@ -82,10 +84,10 @@ export class SignInProofs {
    * say that a proof given before still counts.
    */
   async assertStill(
-    db: Pick<Prisma.TransactionClient, 'signIn'>,
-    { id, password }: ProvenSignIn,
+    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    proven: SignInThen,
   ): Promise<void> {
-    if ((await db.signIn.count({ where: { id, password } })) === 0) {
+    if (!(await hasSamePassword(db, proven))) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
   }
