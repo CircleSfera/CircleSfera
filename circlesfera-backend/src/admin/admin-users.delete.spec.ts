@@ -11,15 +11,17 @@ describe('AdminUsersService: deleting an account', () => {
       user: { delete: vi.fn() },
       adminAuditLog: { create: vi.fn().mockResolvedValue({}) },
     };
-    const usersService = { eraseNow: vi.fn().mockResolvedValue(at) };
+    const accountErasure = { eraseNow: vi.fn().mockResolvedValue(at) };
     const service = new AdminUsersService(
       prisma as never,
       {} as never,
       {} as never,
       {} as never,
-      usersService as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
+      accountErasure as never,
     );
     const logAction = vi
       .spyOn(service, 'logAction')
@@ -30,7 +32,7 @@ describe('AdminUsersService: deleting an account', () => {
       scheduledDeletionAt: at,
     });
 
-    expect(usersService.eraseNow).toHaveBeenCalledWith('user-1');
+    expect(accountErasure.eraseNow).toHaveBeenCalledWith('user-1');
     expect(prisma.user.delete).not.toHaveBeenCalled();
     expect(logAction).toHaveBeenCalledWith(
       'admin-1',

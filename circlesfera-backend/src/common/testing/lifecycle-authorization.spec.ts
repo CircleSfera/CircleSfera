@@ -5,16 +5,15 @@ import { REQUIRE_OWNERSHIP_KEY } from '../../auth/decorators/require-ownership.d
 import { OwnershipGuard } from '../../auth/guards/ownership.guard.js';
 import { CommentsService } from '../../comments/comments.service.js';
 import { AccountDeletionProcessor } from '../../users/account-deletion.processor.js';
-import { UsersService } from '../../users/users.service.js';
+import { AccountErasureService } from '../../users/account-erasure.service.js';
 
 describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
   // =========================================================================
   // 1. Account Deletion Scheduling & Grace Period Lifecycle
   // =========================================================================
   describe('Account Deletion Scheduling & Grace Period Lifecycle', () => {
-    let usersService: UsersService;
+    let accountErasure: AccountErasureService;
     let mockPrisma: any;
-    let mockStripeService: any;
     let mockQueue: any;
     let mockOutbox: any;
 
@@ -35,10 +34,6 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
         },
       };
 
-      mockStripeService = {
-        stripe: {},
-      };
-
       mockQueue = {
         add: vi.fn().mockResolvedValue({ id: 'job-1' }),
         getJob: vi.fn(),
@@ -49,15 +44,13 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
         triggerImmediatePublish: vi.fn(),
       };
 
-      usersService = new UsersService(
+      accountErasure = new AccountErasureService(
         mockPrisma,
-        mockStripeService as any,
         mockQueue,
         mockOutbox as any,
         { emit: vi.fn() } as any,
         { del: vi.fn() } as any,
         { decrypt: (text: string) => text } as any,
-        {} as any,
         { scheduleMediaDeletion: vi.fn() } as any,
       );
     });
@@ -72,7 +65,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       });
 
       const scheduledDate =
-        await usersService.scheduleDeletion('user-to-schedule');
+        await accountErasure.scheduleDeletion('user-to-schedule');
 
       // Verify scheduled date is roughly 30 days in future
       const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -113,7 +106,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       );
 
       await expect(
-        usersService.scheduleDeletion('non-existent-user'),
+        accountErasure.scheduleDeletion('non-existent-user'),
       ).rejects.toThrow('Record to update not found.');
     });
 
@@ -133,7 +126,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       mockQueue.getJob.mockResolvedValue(mockJob);
 
       const result =
-        await usersService.cancelScheduledDeletion('user-restoring');
+        await accountErasure.cancelScheduledDeletion('user-restoring');
 
       expect(result.success).toBe(true);
 
@@ -163,7 +156,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       });
 
       await expect(
-        usersService.cancelScheduledDeletion('user-expired'),
+        accountErasure.cancelScheduledDeletion('user-expired'),
       ).rejects.toThrow('Deletion grace window has expired');
 
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
@@ -176,7 +169,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
   describe('Hard-Delete Worker Race Protection', () => {
     let processor: AccountDeletionProcessor;
     let mockPrisma: any;
-    let mockUsersService: any;
+    let mockAccountErasure: any;
     let mockStripeService: any;
     let mockEventEmitter: any;
     let mockQueue: any;
@@ -192,7 +185,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
         },
       };
 
-      mockUsersService = {
+      mockAccountErasure = {
         deleteUser: vi.fn().mockResolvedValue(undefined),
         deleteScheduledUser: vi.fn().mockResolvedValue(true),
       };
@@ -217,7 +210,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
 
       processor = new AccountDeletionProcessor(
         mockPrisma,
-        mockUsersService,
+        mockAccountErasure,
         mockStripeService,
         mockEventEmitter,
         mockQueue,
@@ -235,8 +228,8 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       await processor.hardDeleteUser('user-restored');
 
       // Must abort without destructive operations
-      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
-      expect(mockUsersService.deleteUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteScheduledUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteUser).not.toHaveBeenCalled();
       expect(
         mockStripeService.stripe.subscriptions.list,
       ).not.toHaveBeenCalled();
@@ -252,8 +245,8 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
 
       await processor.hardDeleteUser('user-cancelled');
 
-      expect(mockUsersService.deleteScheduledUser).not.toHaveBeenCalled();
-      expect(mockUsersService.deleteUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteScheduledUser).not.toHaveBeenCalled();
+      expect(mockAccountErasure.deleteUser).not.toHaveBeenCalled();
     });
 
     it('executes atomic deletion when account is legitimately due for hard purge', async () => {
@@ -270,7 +263,7 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
       await processor.hardDeleteUser('user-legit-due');
 
       // Must execute destructive cascade
-      expect(mockUsersService.deleteScheduledUser).toHaveBeenCalledWith(
+      expect(mockAccountErasure.deleteScheduledUser).toHaveBeenCalledWith(
         'user-legit-due',
       );
       expect(mockEventEmitter.emitAsync).toHaveBeenCalledWith(

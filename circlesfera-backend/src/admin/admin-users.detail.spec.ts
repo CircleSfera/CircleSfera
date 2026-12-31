@@ -78,6 +78,8 @@ describe('AdminUsersService: the detail of an account', () => {
       none,
       none,
       none,
+      none,
+      none,
     );
 
     const detail = await service.getUserDetail('user-1');

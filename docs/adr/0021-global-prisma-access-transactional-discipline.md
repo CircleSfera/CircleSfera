@@ -23,7 +23,7 @@ Verified current state (this ADR's originating audit):
   write that touches more than one table where partial completion would leave visibly inconsistent state.
   Examples: `PaymentEventsService` (`src/payments/payment-events.service.ts`) wraps the promotion's
   activation and its `Transaction.create` in one transaction when a promotion checkout completes;
-  `PostsService.createPost` wraps
+  `PostPublishingService.create` wraps
   `Post.create` + `PostMedia.createMany` so a crash mid-creation cannot leave an orphaned post with partial
   media.
 - Counters that could otherwise race (viewer counts, for example) never use a read-compute-write pattern — they

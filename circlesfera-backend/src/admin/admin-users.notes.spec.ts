@@ -21,6 +21,8 @@ describe('AdminUsersService: staff notes on an account', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 

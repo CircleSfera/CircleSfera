@@ -16,7 +16,7 @@ describe('PostCollaboratorsService', () => {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     post: { findFirst: vi.fn() },
-    profile: { findFirst: vi.fn() },
+    profile: { findFirst: vi.fn(), findUnique: vi.fn() },
     postCollaborator: {
       findUnique: vi.fn(),
       findMany: vi.fn(),

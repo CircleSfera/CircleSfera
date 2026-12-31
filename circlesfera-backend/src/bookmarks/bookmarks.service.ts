@@ -6,14 +6,24 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  loadViewerContent,
+  withBlur,
+} from '../common/content/viewer-content.js';
+import {
   accessiblePostsWhere,
   assertCanAccessPost,
 } from '../common/policies/post-access.policy.js';
+import { withLikeCountAsSeenBy } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
+import {
+  ACCEPTED_COLLABORATOR_INCLUDE,
+  shownCollaborator,
+} from '../posts/post-collaborators.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // Service for bookmarking posts. Supports toggle, collection assignment, and paginated retrieval.
@@ -165,7 +175,8 @@ export class BookmarksService {
     return { bookmarked: !!bookmark };
   }
 
-  // Get the user's bookmarked posts with pagination. Optionally filtered by collection.
+  // Get the user's bookmarked posts with pagination, each with what its card
+  // shows anywhere else. Optionally filtered by collection.
   // Param profileId: The user's ID
   // Param page: Page number (default 1)
   // Param limit: Items per page (default 10)
@@ -189,6 +200,7 @@ export class BookmarksService {
       where.collectionId = collectionId;
     }
 
+    const content = await loadViewerContent(this.prisma, profileId);
     const [bookmarks, total] = await Promise.all([
       this.prisma.bookmark.findMany({
         where,
@@ -200,15 +212,12 @@ export class BookmarksService {
         include: {
           post: {
             include: {
-              profile: {
-                select: {
-                  id: true,
-                  username: true,
-                  avatar: true,
-                  verificationLevel: true,
-                  accountType: true,
-                },
-              },
+              profile: { select: PUBLIC_PROFILE_SELECT },
+              media: { orderBy: { order: 'asc' }, include: { media: true } },
+              audio: true,
+              place: true,
+              collaborator: ACCEPTED_COLLABORATOR_INCLUDE,
+              likes: { where: { profileId }, take: 1 },
               _count: {
                 select: {
                   likes: true,
@@ -242,7 +251,22 @@ export class BookmarksService {
     }
 
     return {
-      data: bookmarks.map((b) => b.post),
+      // The template a post was made with shows only as its credit.
+      data: bookmarks.map(({ post: { likes, templateId: _, ...post } }) =>
+        withBlur(
+          withLikeCountAsSeenBy(
+            {
+              ...post,
+              media: post.media.map(resolveMediaFields),
+              collaborator: shownCollaborator(post.collaborator),
+              isLiked: likes.length > 0,
+            },
+            profileId,
+          ),
+          content,
+          profileId,
+        ),
+      ),
       meta: {
         total,
         page,
@@ -250,62 +274,6 @@ export class BookmarksService {
         totalPages: Math.ceil(total / limit),
         collectionName,
       },
-    };
-  }
-
-  // Get bookmarked posts within a specific collection, with ownership validation.
-  // Param profileId: The user's ID
-  // Param collectionId: The collection to retrieve from
-  // Param page: Page number (default 1)
-  // Param limit: Items per page (default 10)
-  // Throws NotFoundException if collection not found
-  // Throws ForbiddenException if user does not own the collection
-  async getByCollection(
-    profileId: string,
-    collectionId: string,
-    page = 1,
-    limit = 10,
-  ) {
-    const skip = (page - 1) * limit;
-
-    const collection = await this.verifyCollectionOwnership(
-      profileId,
-      collectionId,
-    );
-
-    const post = await this.savedPostWhere(profileId);
-    const [bookmarks, total] = await Promise.all([
-      this.prisma.bookmark.findMany({
-        where: { profileId, collectionId, post },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          post: {
-            include: {
-              profile: { select: PUBLIC_PROFILE_SELECT },
-              media: {
-                orderBy: { order: 'asc' },
-              },
-              _count: {
-                select: { likes: true, comments: SHOWN_COMMENTS_COUNT },
-              },
-            },
-          },
-        },
-      }),
-      this.prisma.bookmark.count({
-        where: { profileId, collectionId, post },
-      }),
-    ]);
-
-    return {
-      data: bookmarks.map((b) => b.post),
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-      collectionName: collection.name,
     };
   }
 }

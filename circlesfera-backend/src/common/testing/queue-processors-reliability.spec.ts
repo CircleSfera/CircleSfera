@@ -78,14 +78,14 @@ describe('Queue Processors Reliability & Error Handling', () => {
           findUnique: vi.fn().mockResolvedValue(null),
         },
       } as any;
-      const mockUsersService = {
+      const mockAccountData = {
         exportUserData: vi.fn().mockResolvedValue({}),
       } as any;
 
       const proc = new DataExportProcessor(
         mockPrisma,
         {} as any,
-        mockUsersService,
+        mockAccountData,
         {} as any,
         {} as any,
         { exportForRequester: vi.fn().mockResolvedValue([]) } as any,
@@ -112,7 +112,7 @@ describe('Queue Processors Reliability & Error Handling', () => {
             .mockResolvedValue({ email: 'test@example.com', profiles: [] }),
         },
       } as any;
-      const mockUsersService = {
+      const mockAccountData = {
         exportUserData: vi
           .fn()
           .mockRejectedValue(new Error('Disk I/O timeout')),
@@ -121,7 +121,7 @@ describe('Queue Processors Reliability & Error Handling', () => {
       const proc = new DataExportProcessor(
         mockPrisma,
         {} as any,
-        mockUsersService,
+        mockAccountData,
         {} as any,
         {} as any,
         { exportForRequester: vi.fn().mockResolvedValue([]) } as any,

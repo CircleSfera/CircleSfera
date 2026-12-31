@@ -32,6 +32,8 @@ describe('AdminUsersService: the kind of a Profile', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 

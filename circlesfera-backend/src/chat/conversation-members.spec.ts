@@ -32,6 +32,7 @@ const conversation = (isGroup: boolean) => ({
       createdAt: joined,
       lastReadAt: read,
       deletedAt: removed,
+      hasAccepted: false,
       profile: { id: 'me', username: 'me' },
     },
     {
@@ -39,6 +40,7 @@ const conversation = (isGroup: boolean) => ({
       createdAt: joined,
       lastReadAt: read,
       deletedAt: removed,
+      hasAccepted: false,
       profile: { id: 'bob', username: 'bob' },
     },
   ],
@@ -89,6 +91,18 @@ describe('what a conversation says of its members', () => {
       removed,
     ]);
     expect(two.participants.map((p) => p.deletedAt)).toEqual([removed, null]);
+  });
+
+  it('says in a group who has yet to accept, and in a chat of two only of the viewer', async () => {
+    const [group, two] = await conversationsFor(database(), 'me', [
+      conversation(true),
+      conversation(false),
+    ]);
+    expect(group.participants.map((p) => p.hasAccepted)).toEqual([
+      false,
+      false,
+    ]);
+    expect(two.participants.map((p) => p.hasAccepted)).toEqual([false, true]);
   });
 
   it('leaves as it is a conversation with nothing to hide, or with no members', async () => {

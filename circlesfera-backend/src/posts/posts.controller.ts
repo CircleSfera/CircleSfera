@@ -37,6 +37,8 @@ import { InviteCollaboratorDto } from './dto/invite-collaborator.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
 import { WhyPostDto } from './dto/why-post.dto.js';
 import { PostCollaboratorsService } from './post-collaborators.service.js';
+import { PostEditingService } from './post-editing.service.js';
+import { PostPublishingService } from './post-publishing.service.js';
 import { PostWhyService } from './post-why.service.js';
 import { PostsService } from './posts.service.js';
 
@@ -46,6 +48,9 @@ import { PostsService } from './posts.service.js';
 export class PostsController {
   constructor(
     @Inject(PostsService) private readonly postsService: PostsService,
+    @Inject(PostPublishingService)
+    private readonly publishing: PostPublishingService,
+    @Inject(PostEditingService) private readonly editing: PostEditingService,
     @Inject(PostWhyService) private readonly postWhyService: PostWhyService,
     @Inject(PostCollaboratorsService)
     private readonly collaborators: PostCollaboratorsService,
@@ -61,7 +66,7 @@ export class PostsController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: CreatePostDto,
   ) {
-    return this.postsService.create(user.profileId, dto);
+    return this.publishing.create(user.profileId, dto);
   }
 
   // List all posts with optional sort (latest/trending). Every read of
@@ -184,7 +189,7 @@ export class PostsController {
   @RecordsActivity('POST_EDITED')
   @ApiResponse({ status: 200 })
   async update(@Param('id') id: string, @Body() dto: UpdatePostDto) {
-    return this.postsService.update(id, dto);
+    return this.editing.update(id, dto);
   }
 
   // Delete a post (author only).
@@ -196,7 +201,7 @@ export class PostsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
   async remove(@Param('id') id: string) {
-    await this.postsService.remove(id);
+    await this.editing.remove(id);
   }
   // Pin a post or Frame to the top of one's profile (author only).
   @Post(':id/profile-pin')
@@ -206,7 +211,7 @@ export class PostsController {
   @RecordsActivity('POST_EDITED')
   @ApiResponse({ status: 201 })
   async pinToProfile(@Param('id') id: string) {
-    return this.postsService.pinToProfile(id);
+    return this.editing.pinToProfile(id);
   }
 
   // Unpin it (author only).
@@ -217,7 +222,7 @@ export class PostsController {
   @RecordsActivity('POST_EDITED')
   @ApiResponse({ status: 200 })
   async unpinFromProfile(@Param('id') id: string) {
-    return this.postsService.unpinFromProfile(id);
+    return this.editing.unpinFromProfile(id);
   }
 
   // The author's view of its collaborator, invited or accepted.
@@ -262,6 +267,6 @@ export class PostsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
   async adminRemove(@Param('id') id: string) {
-    await this.postsService.adminRemove(id);
+    await this.editing.adminRemove(id);
   }
 }

@@ -393,7 +393,13 @@ describe('a post shared to a story', () => {
     image: 'https://media.example/f.jpg',
     username: 'ana',
     avatar: null,
+    blurred: false,
   };
+
+  it('keeps a sensitive picture blurred while the story is made', () => {
+    const el = buildPostElement({ ...card, blurred: true });
+    expect(parsePostPayload(el)?.blurred).toBe(true);
+  });
 
   it('is a piece on the story, sent once as a card naming the post', () => {
     const el = buildPostElement(card);

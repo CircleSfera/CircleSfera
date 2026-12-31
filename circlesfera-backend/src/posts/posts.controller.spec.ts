@@ -21,6 +21,8 @@ import {
   TEST_USER,
 } from '../common/testing/http-controller.js';
 import { PostCollaboratorsService } from './post-collaborators.service.js';
+import { PostEditingService } from './post-editing.service.js';
+import { PostPublishingService } from './post-publishing.service.js';
 import { PostWhyService } from './post-why.service.js';
 import { PostsController } from './posts.controller.js';
 import { PostsService } from './posts.service.js';
@@ -54,6 +56,8 @@ describe('PostsController', () => {
       controllers: [PostsController],
       providers: [
         { provide: PostsService, useValue: mockService },
+        { provide: PostPublishingService, useValue: mockService },
+        { provide: PostEditingService, useValue: mockService },
         { provide: PostWhyService, useValue: mockWhy },
         { provide: PostCollaboratorsService, useValue: mockCollaborators },
       ],

@@ -22,6 +22,8 @@ describe('The first Profile of an account (e2e)', () => {
     {} as never,
     {} as never,
     { emit: vi.fn() } as never,
+    {} as never,
+    {} as never,
   );
   // Empty until they are known: with no value at all, the clean-up of a set-up
   // that failed would delete every row.

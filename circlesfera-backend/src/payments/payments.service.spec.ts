@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
+import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentNoticesService } from './payment-notices.service.js';
@@ -75,6 +76,7 @@ describe('PaymentsService', () => {
   let emailService: any;
   let stripeService: any;
   let usersService: any;
+  let identity: { handleIdentityWebhook: ReturnType<typeof vi.fn> };
   let paymentEvents: {
     handleCheckoutSessionCompleted: ReturnType<typeof vi.fn>;
     handleCheckoutSessionExpired: ReturnType<typeof vi.fn>;
@@ -183,10 +185,11 @@ describe('PaymentsService', () => {
         },
         {
           provide: UsersService,
-          useValue: {
-            handleIdentityWebhook: vi.fn(),
-            syncUserTier: vi.fn(),
-          },
+          useValue: { syncUserTier: vi.fn() },
+        },
+        {
+          provide: IdentityVerificationService,
+          useValue: { handleIdentityWebhook: vi.fn() },
         },
         {
           provide: ConfigService,
@@ -222,6 +225,7 @@ describe('PaymentsService', () => {
     emailService = module.get<EmailService>(EmailService);
     stripeService = module.get<StripeService>(StripeService);
     usersService = module.get<UsersService>(UsersService);
+    identity = module.get(IdentityVerificationService);
     paymentEvents = module.get(PaymentEventsService);
   });
 
@@ -5271,7 +5275,7 @@ describe('PaymentsService', () => {
 
       await notices.processWebhookEvent(asEvent(event));
 
-      expect(usersService.handleIdentityWebhook).toHaveBeenCalledWith(
+      expect(identity.handleIdentityWebhook).toHaveBeenCalledWith(
         event.data.object,
       );
     });

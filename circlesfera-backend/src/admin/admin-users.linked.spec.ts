@@ -38,6 +38,8 @@ describe('AdminUsersService: linked accounts', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 

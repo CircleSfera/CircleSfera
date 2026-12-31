@@ -36,6 +36,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
+import { AccountErasureService } from '../users/account-erasure.service.js';
+import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import {
@@ -116,6 +118,10 @@ export class AdminUsersService {
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(TurnstileService) private readonly turnstile: TurnstileService,
     @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
+    @Inject(IdentityVerificationService)
+    private readonly identity: IdentityVerificationService,
+    @Inject(AccountErasureService)
+    private readonly accountErasure: AccountErasureService,
   ) {}
 
   // Log every admin action for accountability.
@@ -487,7 +493,7 @@ export class AdminUsersService {
   }
 
   async syncUserKYC(adminId: string, userId: string) {
-    const result = await this.usersService.syncIdentitySession(userId);
+    const result = await this.identity.syncIdentitySession(userId);
     await this.logAction(
       adminId,
       AdminAction.UPDATE_USER_STATUS,
@@ -518,7 +524,7 @@ export class AdminUsersService {
     // Through the account erasure, never a direct delete of the row: that
     // left the account's files public, its Stripe subscriptions running and
     // its groups without an admin.
-    const scheduledDeletionAt = await this.usersService.eraseNow(userId);
+    const scheduledDeletionAt = await this.accountErasure.eraseNow(userId);
     return { success: true, scheduledDeletionAt };
   }
 

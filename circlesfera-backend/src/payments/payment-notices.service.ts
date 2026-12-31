@@ -14,6 +14,7 @@ import {
   type SubscriptionWithItems,
   subscriptionPeriod,
 } from '../stripe/subscription-period.js';
+import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
 import {
   isOneTimeCheckoutType,
@@ -54,6 +55,8 @@ export class PaymentNoticesService {
     @Inject(StripeService) private readonly stripeService: StripeService,
     @Inject(EmailService) private readonly emailService: EmailService,
     @Inject(UsersService) private readonly usersService: UsersService,
+    @Inject(IdentityVerificationService)
+    private readonly identity: IdentityVerificationService,
     @Inject(PaymentEventsService)
     private readonly paymentEvents: PaymentEventsService,
     @Inject(StudioAddOnService)
@@ -300,7 +303,7 @@ export class PaymentNoticesService {
       case 'identity.verification_session.canceled':
       case 'identity.verification_session.requires_input': {
         const session = data.object as Stripe.Identity.VerificationSession;
-        await this.usersService.handleIdentityWebhook(session);
+        await this.identity.handleIdentityWebhook(session);
         break;
       }
 

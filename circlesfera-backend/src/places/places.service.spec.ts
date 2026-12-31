@@ -17,6 +17,9 @@ describe('PlacesService', () => {
       findMany: vi.fn(),
     },
     feedMutedKeyword: { findMany: vi.fn() },
+    // Who prefers general content, blurred, unless a test says otherwise.
+    profile: { findUnique: vi.fn().mockResolvedValue({ userId: 'u-1' }) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
   };
 
   let service: PlacesService;

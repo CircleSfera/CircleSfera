@@ -89,3 +89,17 @@ export function shouldBlur(
   if (viewerProfileId && post.profileId === viewerProfileId) return false;
   return content.blurSensitiveContent || !content.allowMature;
 }
+
+/** The post, saying whether it shows blurred to this viewer. */
+export function withBlur<
+  T extends { contentRating?: string | null; profileId?: string },
+>(
+  post: T,
+  content: ViewerContent,
+  viewerProfileId?: string | null,
+): T & { shouldBlurSensitive: boolean } {
+  return {
+    ...post,
+    shouldBlurSensitive: shouldBlur(post, content, viewerProfileId),
+  };
+}

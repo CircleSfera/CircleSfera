@@ -20,6 +20,15 @@ describe('a post shared to a story', () => {
     expect(screen.getByText('ana')).toBeInTheDocument();
   });
 
+  it('blurs a sensitive picture, and still opens the post', () => {
+    const { container } = renderWithProviders(
+      <SharedPostSticker card={{ ...card, blurred: true }} />,
+    );
+
+    expect(container.querySelector('img[src*="p.jpg"]')).toHaveClass('blur-xl');
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/p/post-1');
+  });
+
   it('opens a Frame in the Frames viewer', () => {
     expect(sharedPostPath({ id: 'f-1', type: 'FRAME' })).toBe(
       '/frames?post=f-1',

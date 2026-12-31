@@ -3,8 +3,8 @@ import type { LiveGuestStatus, LiveStatus } from '@prisma/client';
 
 /**
  * The rules of a live's guests, in one place and with no reads of its own:
- * the live service reads the live and its guests, asks here, and acts on the
- * answer. Every id is a Profile's.
+ * LiveGuestsService reads the live and its guests, asks here, and acts on
+ * the answer. Every id is a Profile's.
  *
  * A guest invited or on air has a place: a live has at most LIVE_GUESTS_MAX
  * of them at once. A guest who declined, left or was removed has none, and

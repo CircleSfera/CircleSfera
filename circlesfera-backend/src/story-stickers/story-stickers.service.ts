@@ -14,6 +14,10 @@ import {
   type StoryStickerKind,
 } from '@prisma/client';
 import {
+  loadViewerContent,
+  shouldBlur,
+} from '../common/content/viewer-content.js';
+import {
   isBlockedEitherWay,
   visibleToViewerWhere,
 } from '../common/policies/block.policy.js';
@@ -61,6 +65,8 @@ export interface SharedPostCard {
   image: string | null;
   username: string;
   avatar: string | null;
+  /** The viewer sees its picture blurred, as on the post itself. */
+  blurred: boolean;
 }
 
 export const FEED_STICKER_SELECT = {
@@ -267,6 +273,7 @@ export class StoryStickersService {
   ): Promise<Map<string, SharedPostCard>> {
     const ids = sharedPostIds(stickers);
     if (ids.length === 0) return new Map();
+    const content = await loadViewerContent(this.prisma, viewerProfileId);
     const posts = await this.prisma.post.findMany({
       where: {
         id: { in: ids },
@@ -279,6 +286,8 @@ export class StoryStickersService {
       select: {
         id: true,
         type: true,
+        profileId: true,
+        contentRating: true,
         profile: { select: { username: true, avatar: true } },
         media: {
           orderBy: { order: 'asc' },
@@ -307,6 +316,7 @@ export class StoryStickersService {
                 : (first?.standardUrl ?? first?.url ?? null),
             username: post.profile.username,
             avatar: post.profile.avatar,
+            blurred: shouldBlur(post, content, viewerProfileId),
           },
         ];
       }),

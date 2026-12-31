@@ -14,12 +14,13 @@ import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
 import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
 import { PaymentNoticesService } from '../src/payments/payment-notices.service.js';
-import { PostsService } from '../src/posts/posts.service.js';
+import { PostEditingService } from '../src/posts/post-editing.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { StripeService } from '../src/stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../src/system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
-import { UsersService } from '../src/users/users.service.js';
+import { AccountDataService } from '../src/users/account-data.service.js';
+import { AccountErasureService } from '../src/users/account-erasure.service.js';
 import { createPost } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -805,7 +806,9 @@ describe('Ad campaigns (e2e)', () => {
     expect(await status()).toBe('ACTIVE');
 
     // What the post says changes: both are reviewed again.
-    await app.get(PostsService).update(postId, { caption: 'Something else' });
+    await app
+      .get(PostEditingService)
+      .update(postId, { caption: 'Something else' });
     expect(await status()).toBe('IN_REVIEW');
     await prisma.post.update({
       where: { id: postId },
@@ -1056,8 +1059,9 @@ describe('Ad campaigns (e2e)', () => {
   });
 
   it('is in the data export and erased with the account', async () => {
-    const users = app.get(UsersService);
-    const exported = (await users.exportUserData(userIdOf.shop)) as {
+    const exported = (await app
+      .get(AccountDataService)
+      .exportUserData(userIdOf.shop)) as {
       adCampaigns: Array<{
         adSets: Array<{ ads: Array<{ political: boolean }> }>;
       }>;
@@ -1092,7 +1096,9 @@ describe('Ad campaigns (e2e)', () => {
       where: { id: userIdOf.shop },
       data: { isActive: false, scheduledDeletionAt: new Date() },
     });
-    await expect(users.deleteScheduledUser(userIdOf.shop)).resolves.toBe(true);
+    await expect(
+      app.get(AccountErasureService).deleteScheduledUser(userIdOf.shop),
+    ).resolves.toBe(true);
     // The promotion with budget left stays, over, for it to be given back.
     expect(
       await prisma.promotion.findMany({

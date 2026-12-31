@@ -14,9 +14,13 @@ import { OutboxModule } from '../outbox/outbox.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { StripeModule } from '../stripe/stripe.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
+import { AccountDataService } from './account-data.service.js';
 import { AccountDeletionProcessor } from './account-deletion.processor.js';
+import { AccountErasureService } from './account-erasure.service.js';
 import { DataExportProcessor } from './data-export.processor.js';
 import { DataExportService } from './data-export.service.js';
+import { IdentityVerificationService } from './identity-verification.service.js';
+import { UserSettingsService } from './user-settings.service.js';
 import { UsersController } from './users.controller.js';
 import { UsersProcessor } from './users.processor.js';
 import { UsersService } from './users.service.js';
@@ -35,12 +39,16 @@ import { UsersService } from './users.service.js';
   controllers: [UsersController],
   providers: [
     UsersService,
+    AccountDataService,
+    AccountErasureService,
+    UserSettingsService,
+    IdentityVerificationService,
     DataExportService,
     DataExportProcessor,
     AccountDeletionProcessor,
     UsersProcessor,
   ],
-  exports: [UsersService],
+  exports: [UsersService, AccountErasureService, IdentityVerificationService],
 })
 export class UsersModule implements OnApplicationBootstrap {
   private readonly logger = new Logger(UsersModule.name);

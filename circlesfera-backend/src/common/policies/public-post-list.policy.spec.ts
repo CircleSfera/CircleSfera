@@ -9,6 +9,8 @@ const prisma = (blocks: Array<{ blockerId: string; blockedId: string }>) => ({
 });
 
 describe('the posts a viewer may find in a public list', () => {
+  const MATURE = { allowMature: true, blurSensitiveContent: true };
+  const GENERAL = { ...MATURE, allowMature: false };
   const PUBLIC = {
     visibility: 'PUBLIC',
     moderationStatus: 'VISIBLE',
@@ -20,7 +22,9 @@ describe('the posts a viewer may find in a public list', () => {
 
   it('are public posts of public Profiles for someone signed out', async () => {
     const db = prisma([]);
-    await expect(publicPostListWhere(db as never)).resolves.toEqual(PUBLIC);
+    await expect(
+      publicPostListWhere(db as never, null, MATURE),
+    ).resolves.toEqual(PUBLIC);
     expect(db.block.findMany).not.toHaveBeenCalled();
   });
 
@@ -31,6 +35,7 @@ describe('the posts a viewer may find in a public list', () => {
         { blockerId: 'b', blockedId: 'me' },
       ]) as never,
       'me',
+      MATURE,
     );
     const [others, own] = where.OR as Array<Record<string, unknown>>;
     expect(others).toEqual({ ...PUBLIC, profileId: { notIn: ['a', 'b'] } });
@@ -38,8 +43,15 @@ describe('the posts a viewer may find in a public list', () => {
   });
 
   it('name no block filter when there is none', async () => {
-    const where = await publicPostListWhere(prisma([]) as never, 'me');
+    const where = await publicPostListWhere(prisma([]) as never, 'me', MATURE);
     expect((where.OR as Array<Record<string, unknown>>)[0]).toEqual(PUBLIC);
+  });
+
+  it('are none rated mature for who does not allow them, but their own', async () => {
+    const where = await publicPostListWhere(prisma([]) as never, 'me', GENERAL);
+    const [others, own] = where.OR as Array<Record<string, unknown>>;
+    expect(others).toEqual({ ...PUBLIC, contentRating: 'GENERAL' });
+    expect(own).not.toHaveProperty('contentRating');
   });
 });
 
