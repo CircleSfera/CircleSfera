@@ -16,6 +16,7 @@ import {
   PASSWORD_CHANGE_TRIES_PER_WINDOW,
   PasswordChangeLimit,
 } from '../src/auth/password-change-limit.js';
+import { holdSignIn } from '../src/auth/two-factor/second-step-reset-rules.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
 import { EmailService } from '../src/email/email.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -149,6 +150,9 @@ describe('Proof to change passkeys (e2e)', () => {
     await prisma.passkey.deleteMany({ where: { userId: owner.userId } });
     await prisma.passkeyChallenge.deleteMany({
       where: { userId: owner.userId },
+    });
+    await prisma.secondStepReset.deleteMany({
+      where: { signInId: owner.signInId },
     });
     await app.get(PasswordChangeLimit).clear(owner.signInId);
     await prisma.signIn.update({
@@ -343,6 +347,69 @@ describe('Proof to change passkeys (e2e)', () => {
 
     expect((await answer)?.status).toBe(409);
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
+  });
+
+  // As staff write it, with the sign-in held.
+  const askToRemove = (
+    tx: Pick<PrismaService, 'secondStepReset'>,
+    state: 'UNCONFIRMED' | 'STOPPED' = 'UNCONFIRMED',
+  ) =>
+    tx.secondStepReset.create({
+      data: {
+        signInId: owner.signInId,
+        checks: ['DATE_OF_BIRTH'],
+        note: 'x',
+        removesPasskeys: true,
+        confirmBy: new Date(Date.now() + 60_000),
+        state,
+        ...(state === 'STOPPED'
+          ? { endedAt: new Date(), endedBy: 'SETTINGS' }
+          : { tokenHash: uniqueSuffix() }),
+      },
+    });
+
+  it('adds none while support has a request open to remove them, not even one begun before', async () => {
+    const begun = await send('post', 'passkey/register-options')
+      .send({ currentPassword: account.password })
+      .expect(201);
+    let answer: Promise<request.Response> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, owner.signInId);
+      answer = send('post', 'passkey/register-verify')
+        .send({
+          registrationResponse: softwarePasskey().register(
+            begun.body.challenge,
+            rp,
+          ),
+        })
+        .then((res) => res);
+      await challengesAre(0);
+      await isWaitedFor(tx);
+      await askToRemove(tx);
+    });
+
+    const answered = await answer;
+    expect(answered?.status).toBe(409);
+    expect(answered?.body.errorCode).toBe('PASSKEYS_IN_QUESTION');
+    const again = await send('post', 'passkey/register-options').send({
+      currentPassword: account.password,
+    });
+    expect(again.body.errorCode).toBe('PASSKEYS_IN_QUESTION');
+    await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
+  });
+
+  it('takes the password and no passkey once somebody objected to removing them', async () => {
+    const mine = await keep(owner.signInId);
+    await askToRemove(prisma, 'STOPPED');
+    const options = await send('post', 'passkey/step-up-options').expect(201);
+
+    const refused = await send('post', 'passkey/register-options').send({
+      passkeyAssertion: mine.answer(options.body.challenge, rp),
+    });
+    expect(refused.body.errorCode).toBe('PASSKEYS_PROVE_NOTHING');
+    await send('post', 'passkey/register-options')
+      .send({ currentPassword: account.password })
+      .expect(201);
   });
 
   // The session that changes the password stays open, so its being open does

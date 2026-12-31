@@ -126,6 +126,15 @@ export class AccountDeletionProcessor extends WorkerHost {
         return;
       }
 
+      // Asked for again after it came back: this job is of the first time, and
+      // the daily purge queues the erasure once its new date is over.
+      if (user.scheduledDeletionAt && user.scheduledDeletionAt > new Date()) {
+        this.logger.warn(
+          `User ${userId} is to be deleted later. Aborting stale hard delete job.`,
+        );
+        return;
+      }
+
       // Phase 2: Stripe Cleanup (only after confirming user is still scheduled for deletion)
       if (user.stripeCustomerId) {
         try {

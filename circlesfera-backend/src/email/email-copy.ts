@@ -415,7 +415,7 @@ const en: EmailCopy = {
     askedPasskeys: {
       subject: 'Confirm that you want to secure your account',
       title: 'Turn off two-step verification and remove the passkeys?',
-      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email, and that you do not recognise its passkeys.<br><br>If it was you, open the link and confirm with your password. {wait} hours later we will turn off two-step verification and remove every passkey of this email.',
+      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email, and that you do not recognise its passkeys.<br><br>If it was you, open the link and confirm with your password. {wait} hours later we will turn off two-step verification and remove every passkey of this email. If you had asked us to delete your account, confirming this cancels it.',
       button: 'Confirm or stop it',
       footer:
         'If it was not you, open the link and choose to stop it: no password is needed. If you do nothing, nothing changes: the link expires in {confirm} hours.',
@@ -431,7 +431,7 @@ const en: EmailCopy = {
     donePasskeys: {
       subject: 'We removed the passkeys of your CircleSfera account',
       title: 'We turned off two-step verification and removed the passkeys',
-      body: 'We turned off two-step verification and removed the passkeys this email had when you asked us, as you confirmed. Your old recovery codes no longer work, and we signed out every device that was using this email.<br><br>Sign in with your password and turn two-step verification on again in Settings → Security: you will get new codes. You can also add a new passkey there.',
+      body: 'We turned off two-step verification and removed every passkey of this email, as you confirmed. Your old recovery codes no longer work, and we signed out every device that was using this email.<br><br>Sign in with your password and turn two-step verification on again in Settings → Security: you will get new codes. You can also add a new passkey there.',
       button: 'Sign in',
       footer:
         'If it was not you, reset your password now from the sign-in page: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
@@ -760,7 +760,7 @@ const es: EmailCopy = {
     askedPasskeys: {
       subject: 'Confirma que quieres proteger tu cuenta',
       title: '¿Desactivar la verificación en dos pasos y quitar las passkeys?',
-      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo, y que no reconoces sus passkeys.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. {wait} horas después desactivaremos la verificación en dos pasos y quitaremos todas las passkeys de este correo.',
+      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo, y que no reconoces sus passkeys.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. {wait} horas después desactivaremos la verificación en dos pasos y quitaremos todas las passkeys de este correo. Si habías pedido borrar tu cuenta, al confirmarlo ya no se borrará.',
       button: 'Confirmar o detenerlo',
       footer:
         'Si no has sido tú, abre el enlace y elige detenerlo: no hace falta la contraseña. Si no haces nada, no cambia nada: el enlace caduca en {confirm} horas.',
@@ -778,7 +778,7 @@ const es: EmailCopy = {
       subject: 'Hemos quitado las passkeys de tu cuenta de CircleSfera',
       title:
         'Hemos desactivado la verificación en dos pasos y quitado las passkeys',
-      body: 'Hemos desactivado la verificación en dos pasos y quitado las passkeys que tenía este correo cuando nos lo pediste, como confirmaste. Tus códigos de recuperación ya no sirven y hemos cerrado la sesión en todos los dispositivos que usaban este correo.<br><br>Entra con tu contraseña y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad: recibirás códigos nuevos. Ahí también puedes añadir una passkey nueva.',
+      body: 'Hemos desactivado la verificación en dos pasos y quitado todas las passkeys de este correo, como confirmaste. Tus códigos de recuperación ya no sirven y hemos cerrado la sesión en todos los dispositivos que usaban este correo.<br><br>Entra con tu contraseña y vuelve a activar la verificación en dos pasos en Ajustes → Seguridad: recibirás códigos nuevos. Ahí también puedes añadir una passkey nueva.',
       button: 'Entrar',
       footer:
         'Si no has sido tú, restablece tu contraseña ahora desde la página para entrar: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',

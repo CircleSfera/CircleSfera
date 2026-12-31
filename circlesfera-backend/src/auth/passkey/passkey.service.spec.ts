@@ -123,7 +123,10 @@ describe('PasskeyService', () => {
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
-    secondStepReset: { updateMany: vi.fn(async () => ({ count: 0 })) },
+    secondStepReset: {
+      count: vi.fn(async () => 0),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
     // The live tokens of the session that asks: one, so it is open.
     refreshToken: { count: vi.fn(async () => 1) },
     passkeyChallenge: {
@@ -340,6 +343,20 @@ describe('PasskeyService', () => {
       });
       expect(mockGenerateRegistrationOptions).not.toHaveBeenCalled();
       expect(mockPrismaService.passkeyChallenge.create).not.toHaveBeenCalled();
+    });
+
+    it('offers none while support has a request open to remove those of the sign-in', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'test@example.com',
+        passkeys: [],
+      });
+      mockPrismaService.secondStepReset.count.mockResolvedValueOnce(1);
+
+      await expect(
+        service.generateRegistrationOptions('user-1'),
+      ).rejects.toMatchObject({ errorCode: 'PASSKEYS_IN_QUESTION' });
+      expect(mockGenerateRegistrationOptions).not.toHaveBeenCalled();
     });
 
     it('still offers a passkey to an account one below the limit', async () => {

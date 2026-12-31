@@ -42,7 +42,7 @@ describe('SecondStepResetService', () => {
     },
     adminIdentity: { count: vi.fn() },
     adminAuditLog: { create: vi.fn(), findMany: vi.fn() },
-    passkeyChallenge: { deleteMany: vi.fn() },
+    user: { updateMany: vi.fn() },
     secondStepReset: {
       count: vi.fn(),
       findFirst: vi.fn(),
@@ -53,6 +53,7 @@ describe('SecondStepResetService', () => {
   const prisma = {
     $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)),
     signIn: { findMany: vi.fn(), findFirst: vi.fn() },
+    profile: { findMany: vi.fn() },
     secondStepReset: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -68,6 +69,7 @@ describe('SecondStepResetService', () => {
   };
   const outbox = { enqueue: vi.fn(), triggerImmediatePublish: vi.fn() };
   const notifications = { create: vi.fn() };
+  const cache = { del: vi.fn() };
   let logged: ReturnType<typeof vi.spyOn>;
 
   const usable = { id: 'p-1', isAccountBanned: false, suspendedUntil: null };
@@ -106,6 +108,8 @@ describe('SecondStepResetService', () => {
     tx.adminIdentity.count.mockResolvedValue(0);
     tx.adminAuditLog.findMany.mockResolvedValue([]);
     tx.signIn.findUniqueOrThrow.mockResolvedValue(signIn());
+    tx.user.updateMany.mockResolvedValue({ count: 0 });
+    prisma.profile.findMany.mockResolvedValue([{ username: 'ana' }]);
     tx.secondStepReset.count.mockResolvedValue(0);
     tx.secondStepReset.findFirst.mockResolvedValue(null);
     prisma.secondStepReset.findMany.mockResolvedValue([]);
@@ -120,6 +124,7 @@ describe('SecondStepResetService', () => {
       notifications as never,
       new PasswordChangeLimit(redis as never),
       outbox as never,
+      cache as never,
     );
     return () => {
       vi.useRealTimers();
@@ -218,10 +223,6 @@ describe('SecondStepResetService', () => {
           orderBy: { createdAt: 'desc' },
         }),
       );
-      // What was begun to add one ends with it.
-      expect(tx.passkeyChallenge.deleteMany.mock.calls).toEqual([
-        [{ where: { signInId: 'sign-in-1' } }],
-      ]);
     });
 
     it('is started for an account that is to be deleted and can still come back, only to remove its passkeys', async () => {
@@ -742,6 +743,33 @@ describe('SecondStepResetService', () => {
         removesPasskeys: true,
         afterObjection: true,
       });
+    });
+
+    it('brings back an account that was to be deleted, before its passkeys are removed', async () => {
+      await confirm();
+      expect(cache.del).not.toHaveBeenCalled();
+
+      prisma.secondStepReset.findFirst.mockResolvedValue({
+        ...(await prisma.secondStepReset.findFirst()),
+        removesPasskeys: true,
+      });
+      tx.signIn.findUnique.mockResolvedValue(
+        signIn({
+          user: {
+            isActive: false,
+            deletedAt: NOW,
+            scheduledDeletionAt: DAY_LATER,
+          },
+        }),
+      );
+      tx.user.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(confirm()).resolves.toMatchObject({ state: 'WAITING' });
+      expect(tx.user.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 'u-1', scheduledDeletionAt: { not: null } },
+        data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+      });
+      expect(cache.del).toHaveBeenCalled();
     });
 
     it('has tries of its own, whatever wrong passwords a session gives', async () => {

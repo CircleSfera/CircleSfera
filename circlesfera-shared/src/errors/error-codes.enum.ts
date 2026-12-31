@@ -214,8 +214,11 @@ export enum ErrorCode {
   // after looking at it. The settings do not stop it.
   SECOND_STEP_RESET_DECIDED = 'SECOND_STEP_RESET_DECIDED',
   // Support has a request open to remove the passkeys of the sign-in: until it
-  // ends they prove nothing, and no Profile leaves that sign-in.
+  // ends none is added, and no Profile leaves that sign-in.
   PASSKEYS_IN_QUESTION = 'PASSKEYS_IN_QUESTION',
+  // Nor do they prove who somebody is, and not for a time after an objection
+  // to removing them: the password does.
+  PASSKEYS_PROVE_NOTHING = 'PASSKEYS_PROVE_NOTHING',
   // To staff, why it cannot be started: the second step is off, one is open
   // already, the person has staff access, the account is not in use, it has no
   // date of birth to compare, or its password has to be reset first.

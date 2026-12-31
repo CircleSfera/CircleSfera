@@ -17,6 +17,7 @@ import { emailIn } from '../../common/utils/like-filter.util.js';
 import {
   isProfileUsable,
   SESSION_PROFILE_SELECT,
+  type SessionProfileCandidate,
 } from '../services/session-profile.util.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -119,9 +120,9 @@ export function isObjected(
 
 /**
  * Refuses while a reset that removes the passkeys of a sign-in is open: until
- * it ends they prove nothing, and no Profile leaves that sign-in. Otherwise
- * whoever holds one its person does not recognise could take the Profiles
- * elsewhere, or set things up anew, before it is removed.
+ * it ends no passkey is added, and no Profile leaves that sign-in. Otherwise
+ * whoever its person does not recognise could take the Profiles elsewhere, or
+ * be left with a passkey of their own.
  */
 export async function assertPasskeysNotInQuestion(
   db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
@@ -131,6 +132,41 @@ export async function assertPasskeysNotInQuestion(
     where: { signInId, removesPasskeys: true, ...openResetWhere(new Date()) },
   });
   if (open > 0) throw AppException.Conflict(ErrorCode.PASSKEYS_IN_QUESTION);
+}
+
+/**
+ * Refuses a passkey as the proof of who somebody is while a reset that removes
+ * those of the sign-in is open, or was objected to: there are two sides, and
+ * the passkeys are what they disagree on. The password still proves it.
+ */
+export async function assertPasskeysProve(
+  db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
+  signInId: string,
+): Promise<void> {
+  const now = new Date();
+  const ofPasskeys = { signInId, removesPasskeys: true };
+  const [open, last] = await Promise.all([
+    db.secondStepReset.count({
+      where: { ...ofPasskeys, ...openResetWhere(now) },
+    }),
+    db.secondStepReset.findFirst({
+      where: ofPasskeys,
+      orderBy: { createdAt: 'desc' },
+      select: OBJECTION_SELECT,
+    }),
+  ]);
+  if (open > 0 || isObjected(last, now)) {
+    throw AppException.Conflict(ErrorCode.PASSKEYS_PROVE_NOTHING);
+  }
+}
+
+// A Profile that staff paused because somebody else got into it is not
+// sanctioned: its person is who this is for.
+function isNotSanctioned(profile: SessionProfileCandidate, now: Date): boolean {
+  return (
+    isProfileUsable(profile, now) ||
+    (!profile.isAccountBanned && profile.suspensionCause === 'COMPROMISED')
+  );
 }
 
 /** What says whether the second step of a sign-in may be taken off. */
@@ -224,7 +260,7 @@ export async function whyNoReset(
       (user.deletedAt ||
         user.scheduledDeletionAt ||
         (!user.isActive && !user.deactivatedAt))) ||
-    !profiles.some((profile) => isProfileUsable(profile, now))
+    !profiles.some((profile) => isNotSanctioned(profile, now))
   ) {
     return { code: ErrorCode.SECOND_STEP_RESET_ACCOUNT };
   }

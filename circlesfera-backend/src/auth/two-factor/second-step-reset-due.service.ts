@@ -50,7 +50,6 @@ const OPEN_SELECT = {
   emailLeftAt: true,
   endsAt: true,
   removesPasskeys: true,
-  createdAt: true,
 } satisfies Prisma.SecondStepResetSelect;
 type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
 
@@ -240,7 +239,7 @@ export class SecondStepResetDueService {
   }
 
   private async carryOut(
-    { id, signInId, removesPasskeys, createdAt }: OpenRow,
+    { id, signInId, removesPasskeys }: OpenRow,
     now: Date,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
@@ -288,11 +287,8 @@ export class SecondStepResetDueService {
       await tx.signIn.update({ where: { id: signInId }, data: SWITCHED_OFF });
       await tx.recoveryCode.deleteMany({ where: { signInId } });
       if (removesPasskeys) {
-        // Before the sessions: none is opened with one of them after this. One
-        // added since took the password, so it is its person's.
-        await tx.passkey.deleteMany({
-          where: { signInId, createdAt: { lte: createdAt } },
-        });
+        // Before the sessions: none is opened with one of them after this.
+        await tx.passkey.deleteMany({ where: { signInId } });
       }
       // As for a new password: a stored token that names no sign-in too.
       await deleteRefreshTokens(

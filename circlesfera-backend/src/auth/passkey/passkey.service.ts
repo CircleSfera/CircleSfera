@@ -29,7 +29,10 @@ import {
 } from '../open-session.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
-import { stopResetInSession } from '../two-factor/second-step-reset-rules.js';
+import {
+  assertPasskeysNotInQuestion,
+  stopResetInSession,
+} from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
 import {
   getAssurancePolicy,
@@ -314,6 +317,7 @@ export class PasskeyService {
     if (!user || !signIn) {
       throw new NotFoundException('User not found');
     }
+    await assertPasskeysNotInQuestion(this.prisma, signIn.id);
     if (user.passkeys.length >= MAX_PASSKEYS_PER_SIGN_IN) {
       throw passkeyLimitReached();
     }
@@ -474,6 +478,9 @@ export class PasskeyService {
       if (!(await hasSamePassword(tx, signIn))) {
         throw passkeyNotAdded('The password was changed meanwhile');
       }
+      // Asked with the sign-in held: a request to remove them comes either
+      // before this, and is seen, or after, and removes this one too.
+      await assertPasskeysNotInQuestion(tx, signIn.id);
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });

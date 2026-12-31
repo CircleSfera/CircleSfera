@@ -6,6 +6,7 @@ import {
   type SecondStepResetCheck,
   type SecondStepResetStaffCheck,
 } from '@circlesfera/shared';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   Inject,
   Injectable,
@@ -18,6 +19,7 @@ import {
   type Prisma,
   type SecondStepResetState,
 } from '@prisma/client';
+import type { Cache } from 'cache-manager';
 import {
   FIRST_SIGN_IN_ORDER,
   type SessionOwner,
@@ -29,6 +31,7 @@ import { EmailService } from '../../email/email.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { passwordMatches } from '../password.util.js';
 import { PasswordChangeLimit } from '../password-change-limit.js';
 import {
@@ -132,6 +135,7 @@ export class SecondStepResetService {
     @Inject(PasswordChangeLimit)
     private readonly passwordTries: PasswordChangeLimit,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
   /** The sign-ins of an account, each with the last reset it had, for staff. */
@@ -297,10 +301,6 @@ export class SecondStepResetService {
         },
         select: { id: true },
       });
-      // None is added with a proof given before this.
-      if (removesPasskeys) {
-        await tx.passkeyChallenge.deleteMany({ where: { signInId } });
-      }
       await tx.adminAuditLog.create(
         audit(AdminAction.SECOND_STEP_RESET_STARTED, {
           ...(removesPasskeys && { removesPasskeys }),
@@ -445,6 +445,7 @@ export class SecondStepResetService {
     signInId: string,
     removesPasskeys: boolean,
   ): Promise<Date | null> {
+    let backUserId: string | null = null;
     const taken = await this.prisma.$transaction(async (tx) => {
       await holdSignIn(tx, signInId);
       const now = new Date();
@@ -464,7 +465,16 @@ export class SecondStepResetService {
           : { state: 'WAITING', confirmedAt: now },
       });
       if (count === 0) return null;
-      if (!refused) return now;
+      if (!refused) {
+        // With the password, as when they sign in: an account that was to be
+        // deleted comes back, or it could be gone before the wait is over.
+        const { count: cameBack } = await tx.user.updateMany({
+          where: { id: signIn.userId, scheduledDeletionAt: { not: null } },
+          data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+        });
+        backUserId = cameBack > 0 ? signIn.userId : null;
+        return now;
+      }
       await writeOutcomeEmail(
         tx,
         { outbox: this.outbox, emailService: this.emailService },
@@ -475,6 +485,12 @@ export class SecondStepResetService {
       return null;
     });
     if (!taken) this.outbox.triggerImmediatePublish();
+    if (backUserId) {
+      // Its Profiles show the account active again.
+      await forgetCachedProfilesOf(this.prisma, this.cache, {
+        userId: backUserId,
+      });
+    }
     return taken;
   }
 

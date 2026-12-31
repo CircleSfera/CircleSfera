@@ -81,6 +81,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     sendPasswordChangedEmail: vi.fn().mockResolvedValue(undefined),
   };
   const notifications = { create: vi.fn().mockResolvedValue(undefined) };
+  const cache = { get: vi.fn(), set: vi.fn(), del: vi.fn() };
   const redis = new FakeRedis();
   const tries = new TwoFactorTries(redis as never);
   const passwordTries = new PasswordChangeLimit(redis as never);
@@ -96,6 +97,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     notifications as never,
     passwordTries,
     outboxOf(prisma),
+    cache as never,
   );
   const serverOf = (db: PrismaService) =>
     new SecondStepResetDueService(db, sent as never, outboxOf(db));
@@ -137,7 +139,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     prisma,
     sent as never,
     proofs,
-    { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
+    cache as never,
     { tellChanged: vi.fn() } as never,
   );
 
@@ -936,6 +938,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       notifications as never,
       passwordTries,
       outboxOf(otherPrisma),
+      cache as never,
     );
     for (let round = 0; round < ROUNDS; round += 1) {
       await prisma.adminAuditLog.deleteMany({ where: { targetId: userId } });
@@ -1079,21 +1082,32 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
 
   it('goes on when a session asks to delete the account, which comes back without them', async () => {
     await givePasskeys();
-    await removing();
+    const leaves = (days: number) =>
+      prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          deletedAt: new Date(),
+          scheduledDeletionAt: new Date(Date.now() + days * 24 * HOUR),
+        },
+      });
     onTestFinished(async () => {
       await prisma.user.update({
         where: { id: userId },
         data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
       });
     });
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        isActive: false,
-        deletedAt: new Date(),
-        scheduledDeletionAt: new Date(Date.now() + 30 * 24 * HOUR),
-      },
-    });
+    // It would be gone before the wait is over: confirmed, it comes back.
+    await leaves(1);
+    await removing();
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { isActive: true, deletedAt: true, scheduledDeletionAt: true },
+      }),
+    ).toEqual({ isActive: true, deletedAt: null, scheduledDeletionAt: null });
+    // Asked for again while it waits.
+    await leaves(30);
 
     await due.run(over());
 
@@ -1122,7 +1136,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
 
     await expect(
       proofs.assert(session, { passkeyAssertion: { id: 'any' } }),
-    ).rejects.toMatchObject({ errorCode: 'PASSKEYS_IN_QUESTION' });
+    ).rejects.toMatchObject({ errorCode: 'PASSKEYS_PROVE_NOTHING' });
     await expect(share()).rejects.toMatchObject({
       errorCode: 'PASSKEYS_IN_QUESTION',
     });
@@ -1163,18 +1177,6 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect((await resets.ofAccount(userId))[0]).toMatchObject({
       isObjected: false,
     });
-  });
-
-  it('leaves a passkey added since it was asked for', async () => {
-    await givePasskeys();
-    await removing();
-    await prisma.passkey.updateMany({
-      where: { signInId: otherSignInId },
-      data: { signInId, createdAt: new Date(Date.now() + HOUR) },
-    });
-    await due.run(over());
-    expect(await last()).toMatchObject({ state: 'DONE' });
-    expect(await passkeysOf(signInId)).toBe(1);
   });
 
   it('leaves the passkeys when it was not asked to remove them', async () => {
