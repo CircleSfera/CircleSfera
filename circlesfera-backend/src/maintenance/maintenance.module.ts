@@ -4,7 +4,10 @@ import { PostsModule } from '../posts/posts.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { StoriesModule } from '../stories/stories.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
-import { MaintenanceService } from './maintenance.service.js';
+import { DueChangesService } from './due-changes.service.js';
+import { EndedPromotionsService } from './ended-promotions.service.js';
+import { MediaRecoveryService } from './media-recovery.service.js';
+import { RecordRetentionService } from './record-retention.service.js';
 import { RemovedContentErasureService } from './removed-content-erasure.service.js';
 
 @Module({
@@ -16,6 +19,12 @@ import { RemovedContentErasureService } from './removed-content-erasure.service.
     PostsModule,
     CreatorModule,
   ],
-  providers: [MaintenanceService, RemovedContentErasureService],
+  providers: [
+    EndedPromotionsService,
+    MediaRecoveryService,
+    DueChangesService,
+    RecordRetentionService,
+    RemovedContentErasureService,
+  ],
 })
 export class MaintenanceModule {}

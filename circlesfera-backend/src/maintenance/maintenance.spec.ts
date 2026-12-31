@@ -14,7 +14,10 @@ import {
   StripeService,
 } from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { MaintenanceService } from './maintenance.service.js';
+import { DueChangesService } from './due-changes.service.js';
+import { EndedPromotionsService } from './ended-promotions.service.js';
+import { MediaRecoveryService } from './media-recovery.service.js';
+import { RecordRetentionService } from './record-retention.service.js';
 
 const mockSentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
 vi.mock('@sentry/nestjs', async (importOriginal) => ({
@@ -22,8 +25,11 @@ vi.mock('@sentry/nestjs', async (importOriginal) => ({
   captureMessage: mockSentry.captureMessage,
 }));
 
-describe('MaintenanceService', () => {
-  let service: MaintenanceService;
+describe('the jobs of maintenance', () => {
+  let promotions: EndedPromotionsService;
+  let media: MediaRecoveryService;
+  let due: DueChangesService;
+  let retention: RecordRetentionService;
   const mockStories = {
     announcePublished: vi.fn().mockResolvedValue(undefined),
   };
@@ -133,7 +139,10 @@ describe('MaintenanceService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        MaintenanceService,
+        EndedPromotionsService,
+        MediaRecoveryService,
+        DueChangesService,
+        RecordRetentionService,
         // The real refund, with the provider mocked: what is refunded and
         // recorded is the one cancel and reject use.
         RefundPromotionUseCase,
@@ -147,27 +156,26 @@ describe('MaintenanceService', () => {
       ],
     }).compile();
 
-    service = module.get<MaintenanceService>(MaintenanceService);
+    promotions = module.get(EndedPromotionsService);
+    media = module.get(MediaRecoveryService);
+    due = module.get(DueChangesService);
+    retention = module.get(RecordRetentionService);
     vi.clearAllMocks();
     mockPrismaService.promotion.findMany.mockResolvedValue([]);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
   });
 
   describe('checkExpiredPromotions', () => {
     it('should update status for expired promotions and log when count > 0', async () => {
       mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 2 });
 
-      await service.checkExpiredPromotions();
+      await promotions.checkExpiredPromotions();
       expect(mockPrismaService.promotion.updateMany).toHaveBeenCalled();
     });
 
     it('should handle 0 count updated promotions', async () => {
       mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 0 });
 
-      await service.checkExpiredPromotions();
+      await promotions.checkExpiredPromotions();
       expect(mockPrismaService.promotion.updateMany).toHaveBeenCalled();
     });
 
@@ -175,7 +183,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.promotion.updateMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.checkExpiredPromotions()).resolves.not.toThrow();
+      await expect(promotions.checkExpiredPromotions()).resolves.not.toThrow();
     });
 
     describe('the unspent budget of a promotion ended by date', () => {
@@ -331,7 +339,7 @@ describe('MaintenanceService', () => {
       it('waits for the bank to settle a dispute of the payment before refunding what is left', async () => {
         rows = [promo({ id: 'held', budgetCents: 750, disputedAt: hourAgo() })];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
         expect(rows[0].status).toBe('COMPLETED');
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -339,7 +347,7 @@ describe('MaintenanceService', () => {
         expect(mockSentry.captureMessage).not.toHaveBeenCalled();
 
         rows[0].disputedAt = null;
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
         expect(
           mockStripe.createRefundFromCheckoutSession,
         ).toHaveBeenCalledTimes(1);
@@ -349,7 +357,7 @@ describe('MaintenanceService', () => {
         // 2000 paid, 1250 spent, 750 left.
         rows = [promo({ id: 'partial', budgetCents: 750 })];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0].status).toBe('COMPLETED');
         expect(
@@ -385,8 +393,8 @@ describe('MaintenanceService', () => {
         });
 
         // The next runs refund nothing more.
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
         expect(
           mockStripe.createRefundFromCheckoutSession,
         ).toHaveBeenCalledTimes(1);
@@ -419,7 +427,7 @@ describe('MaintenanceService', () => {
         expect(rows[0].chargedAt).toEqual(expect.any(Date));
         expect(rows[0].endDate).toEqual(hourAgo());
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0].status).toBe('COMPLETED');
         expect(rows[0].refundedAt).toEqual(expect.any(Date));
@@ -447,7 +455,7 @@ describe('MaintenanceService', () => {
           promo({ id: 'spent-early', status: 'COMPLETED', budgetCents: 0 }),
         ];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0].status).toBe('COMPLETED');
         expect(
@@ -461,7 +469,7 @@ describe('MaintenanceService', () => {
         const refundedAt = new Date('2026-12-04T00:00:00Z');
         rows = [promo({ id: 'refunded', budgetCents: 750, refundedAt })];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -478,7 +486,7 @@ describe('MaintenanceService', () => {
           refundedAt: new Date(),
         });
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -500,7 +508,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0].status).toBe('ACTIVE');
         expect(
@@ -518,7 +526,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -555,7 +563,9 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+        await expect(
+          promotions.checkExpiredPromotions(),
+        ).resolves.toBeUndefined();
 
         const fails = rows.find((r) => r.id === 'fails')!;
         expect(fails).toMatchObject({
@@ -569,7 +579,7 @@ describe('MaintenanceService', () => {
           expect.any(Date),
         );
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(fails.refundedAt).toEqual(expect.any(Date));
         const keys = mockStripe.createRefundFromCheckoutSession.mock.calls.map(
@@ -590,8 +600,8 @@ describe('MaintenanceService', () => {
         // The checkout has no payment to refund.
         mockStripe.createRefundFromCheckoutSession.mockResolvedValue(null);
 
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -622,8 +632,8 @@ describe('MaintenanceService', () => {
           new RefundedOutsideError('pi_1', 're_by_hand'),
         );
 
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -656,8 +666,8 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -681,7 +691,7 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0]).toMatchObject({
           refundSkippedAt: null,
@@ -706,7 +716,7 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
         expect(mockSentry.captureMessage).toHaveBeenCalledWith(
@@ -730,8 +740,8 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0]).toMatchObject({
           refundAttempts: 48,
@@ -760,7 +770,7 @@ describe('MaintenanceService', () => {
           },
         );
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows[0].refundSkippedReason).toBe('refunded_outside');
         expect(mockSentry.captureMessage).not.toHaveBeenCalled();
@@ -772,7 +782,9 @@ describe('MaintenanceService', () => {
           new Error('DB down'),
         );
 
-        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+        await expect(
+          promotions.checkExpiredPromotions(),
+        ).resolves.toBeUndefined();
 
         expect(
           mockStripe.createRefundFromCheckoutSession,
@@ -807,7 +819,9 @@ describe('MaintenanceService', () => {
           },
         );
 
-        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+        await expect(
+          promotions.checkExpiredPromotions(),
+        ).resolves.toBeUndefined();
 
         expect(rows[0]).toMatchObject({
           refundAttempts: null,
@@ -822,7 +836,7 @@ describe('MaintenanceService', () => {
         expect(mockSentry.captureMessage).not.toHaveBeenCalled();
 
         // Next run: both tried again.
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
         expect(
           mockStripe.createRefundFromCheckoutSession,
         ).toHaveBeenCalledTimes(4);
@@ -860,8 +874,8 @@ describe('MaintenanceService', () => {
           },
         );
 
-        await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(rows.find((r) => r.id === 'fresh')!.refundedAt).toEqual(
           expect.any(Date),
@@ -904,7 +918,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         // The held one is left to the try that holds it.
         expect(
@@ -925,7 +939,7 @@ describe('MaintenanceService', () => {
 
         // That try failed and let go of it: the next run refunds it.
         rows[1].refundClaimedAt = null;
-        await service.checkExpiredPromotions();
+        await promotions.checkExpiredPromotions();
 
         expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -953,7 +967,7 @@ describe('MaintenanceService', () => {
         count: 5,
       });
 
-      await service.cleanupOldSearchHistory();
+      await retention.cleanupOldSearchHistory();
       expect(mockPrismaService.searchHistory.deleteMany).toHaveBeenCalledWith({
         where: {
           OR: [
@@ -968,7 +982,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.searchHistory.deleteMany.mockResolvedValue({
         count: 0,
       });
-      await service.cleanupOldSearchHistory();
+      await retention.cleanupOldSearchHistory();
       expect(mockPrismaService.searchHistory.deleteMany).toHaveBeenCalled();
     });
 
@@ -976,7 +990,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.searchHistory.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.cleanupOldSearchHistory()).resolves.not.toThrow();
+      await expect(retention.cleanupOldSearchHistory()).resolves.not.toThrow();
     });
   });
 
@@ -984,7 +998,7 @@ describe('MaintenanceService', () => {
     it('should delete old resolved and rejected reports', async () => {
       mockPrismaService.report.deleteMany.mockResolvedValue({ count: 3 });
 
-      await service.purgeOldResolvedReports();
+      await retention.purgeOldResolvedReports();
       expect(mockPrismaService.report.deleteMany).toHaveBeenCalledWith({
         where: {
           status: { in: ['RESOLVED', 'REJECTED'] },
@@ -998,7 +1012,7 @@ describe('MaintenanceService', () => {
 
     it('should handle count = 0', async () => {
       mockPrismaService.report.deleteMany.mockResolvedValue({ count: 0 });
-      await service.purgeOldResolvedReports();
+      await retention.purgeOldResolvedReports();
       expect(mockPrismaService.report.deleteMany).toHaveBeenCalled();
     });
 
@@ -1006,7 +1020,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.report.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeOldResolvedReports()).resolves.not.toThrow();
+      await expect(retention.purgeOldResolvedReports()).resolves.not.toThrow();
     });
   });
 
@@ -1016,7 +1030,7 @@ describe('MaintenanceService', () => {
         count: 10,
       });
 
-      await service.purgeOldWebhookEvents();
+      await retention.purgeOldWebhookEvents();
       expect(mockPrismaService.webhookEvent.deleteMany).toHaveBeenCalledWith({
         where: {
           createdAt: { lt: expect.any(Date) },
@@ -1026,7 +1040,7 @@ describe('MaintenanceService', () => {
 
     it('should handle count = 0', async () => {
       mockPrismaService.webhookEvent.deleteMany.mockResolvedValue({ count: 0 });
-      await service.purgeOldWebhookEvents();
+      await retention.purgeOldWebhookEvents();
       expect(mockPrismaService.webhookEvent.deleteMany).toHaveBeenCalled();
     });
 
@@ -1034,7 +1048,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.webhookEvent.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeOldWebhookEvents()).resolves.not.toThrow();
+      await expect(retention.purgeOldWebhookEvents()).resolves.not.toThrow();
     });
   });
 
@@ -1042,7 +1056,7 @@ describe('MaintenanceService', () => {
     it('should return early when no expired suspensions found', async () => {
       mockPrismaService.profile.findMany.mockResolvedValue([]);
 
-      await service.liftExpiredSuspensions();
+      await due.liftExpiredSuspensions();
       expect(mockPrismaService.profile.findMany).toHaveBeenCalled();
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
     });
@@ -1057,7 +1071,7 @@ describe('MaintenanceService', () => {
       );
       mockPrismaService.user.updateMany.mockReturnValue('updateUsersQuery');
 
-      await service.liftExpiredSuspensions();
+      await due.liftExpiredSuspensions();
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
     });
 
@@ -1068,7 +1082,7 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce([{ id: 'prof-1', userId: 'user-1' }])
         .mockResolvedValueOnce([{ username: 'Ana' }, { username: 'ana.shop' }]);
 
-      await service.liftExpiredSuspensions();
+      await due.liftExpiredSuspensions();
 
       expect(mockPrismaService.profile.findMany).toHaveBeenLastCalledWith({
         where: { userId: 'user-1' },
@@ -1086,7 +1100,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.profile.findMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.liftExpiredSuspensions()).resolves.not.toThrow();
+      await expect(due.liftExpiredSuspensions()).resolves.not.toThrow();
     });
   });
 
@@ -1106,7 +1120,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.post.findMany.mockResolvedValue([]);
       mockPrismaService.story.findMany.mockResolvedValue([]);
 
-      await service.publishScheduledPosts();
+      await due.publishScheduledPosts();
       expect(mockPrismaService.post.updateMany).not.toHaveBeenCalled();
       expect(mockPrismaService.story.updateMany).not.toHaveBeenCalled();
     });
@@ -1119,7 +1133,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.post.updateMany.mockResolvedValue({ count: 1 });
       mockPrismaService.story.updateMany.mockResolvedValue({ count: 1 });
 
-      await service.publishScheduledPosts();
+      await due.publishScheduledPosts();
 
       // The story lasts what it was scheduled with, from its publication.
       const { createdAt, expiresAt } =
@@ -1176,7 +1190,7 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce({ count: 1 });
       mockStories.announcePublished.mockRejectedValueOnce(new Error('queue'));
 
-      await expect(service.publishScheduledPosts()).resolves.toBeUndefined();
+      await expect(due.publishScheduledPosts()).resolves.toBeUndefined();
 
       expect(mockStories.announcePublished).toHaveBeenCalledTimes(1);
       expect(mockStories.announcePublished).toHaveBeenCalledWith('mine');
@@ -1197,7 +1211,7 @@ describe('MaintenanceService', () => {
         new Error('database'),
       );
 
-      await expect(service.publishScheduledPosts()).resolves.toBeUndefined();
+      await expect(due.publishScheduledPosts()).resolves.toBeUndefined();
 
       expect(
         mockPostDistribution.recordPublished.mock.calls.map(([, id]) => id),
@@ -1208,7 +1222,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.post.findMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.publishScheduledPosts()).resolves.not.toThrow();
+      await expect(due.publishScheduledPosts()).resolves.not.toThrow();
     });
   });
 
@@ -1246,7 +1260,7 @@ describe('MaintenanceService', () => {
     it('applies each retention period', async () => {
       const twoYears = new Date(now.getTime() - 730 * DAY);
 
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
 
       expect(mockPrismaService.notification.deleteMany).toHaveBeenCalledWith({
         where: {
@@ -1341,7 +1355,7 @@ describe('MaintenanceService', () => {
         { promotionId: 'taken-back' },
       ]);
 
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
 
       expect(mockPrismaService.promotion.findMany).toHaveBeenCalledWith({
         where: {
@@ -1369,7 +1383,7 @@ describe('MaintenanceService', () => {
     });
 
     it('never deletes unread notifications, open tickets or pending appeals', async () => {
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
 
       expect(
         mockPrismaService.notification.deleteMany.mock.calls[0][0].where.read,
@@ -1384,7 +1398,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.serverTaskRun.findMany.mockResolvedValue([
         { task: 'DATABASE_BACKUP' },
       ]);
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
 
       const cutoff = new Date(now.getTime() - 90 * DAY);
       expect(mockPrismaService.serverTaskRun.findMany).toHaveBeenCalledWith(
@@ -1402,7 +1416,7 @@ describe('MaintenanceService', () => {
 
     it('deletes an email on the Waitlist 12 months after it was left', async () => {
       vi.setSystemTime(new Date('2027-05-10T03:00:00Z'));
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
       expect(mockPrismaService.waitlist.deleteMany).toHaveBeenCalledWith({
         where: { createdAt: { lt: new Date('2026-05-10T03:00:00Z') } },
       });
@@ -1413,7 +1427,7 @@ describe('MaintenanceService', () => {
         new Error('db'),
       );
 
-      await service.purgeExpiredRecords();
+      await retention.purgeExpiredRecords();
 
       expect(mockPrismaService.adminAuditLog.deleteMany).toHaveBeenCalled();
       expect(mockPrismaService.dataExportRequest.deleteMany).toHaveBeenCalled();
@@ -1518,7 +1532,7 @@ describe('MaintenanceService', () => {
           row('recent-draft', 'DRAFT', { updatedAt: daysBefore(29) }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-draft']);
       });
@@ -1535,7 +1549,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-rejected']);
       });
@@ -1552,7 +1566,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-withdrawn']);
       });
@@ -1570,7 +1584,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-undated-withdrawn']);
       });
@@ -1589,7 +1603,7 @@ describe('MaintenanceService', () => {
           row('withdrawn-after', 'WITHDRAWN', { withdrawnAt: afterCutoff }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['rejected-after', 'withdrawn-after']);
       });
@@ -1603,7 +1617,7 @@ describe('MaintenanceService', () => {
           }),
         );
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['APPROVED', 'PENDING']);
         expect(table.map((r) => r.endedAt)).toEqual([null, null]);
@@ -1628,7 +1642,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual([
           'recent-personal',
@@ -1648,7 +1662,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(table.map((r) => r.endedAt)).toEqual([now, now, before]);
       });
@@ -1660,7 +1674,7 @@ describe('MaintenanceService', () => {
           row('replaced', 'REPLACED', { endedAt: monthsBefore(11, 0) }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['back', 'replaced']);
         expect(table[0].endedAt).toBeNull();
@@ -1676,7 +1690,7 @@ describe('MaintenanceService', () => {
           row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['back']);
       });
@@ -1689,7 +1703,7 @@ describe('MaintenanceService', () => {
           }),
         ];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-undated']);
       });
@@ -1705,7 +1719,7 @@ describe('MaintenanceService', () => {
             }),
         );
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(kept()).toEqual(['APPROVED']);
       });
@@ -1722,7 +1736,7 @@ describe('MaintenanceService', () => {
           new Error('db'),
         );
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         // The drafts' delete failed; the rejected and withdrawn ones went.
         expect(kept()).toEqual(['old-draft']);
@@ -1730,12 +1744,12 @@ describe('MaintenanceService', () => {
 
       it('logs only how many it deleted, never an application', async () => {
         const log = vi.spyOn(
-          (service as unknown as { logger: Logger }).logger,
+          (retention as unknown as { logger: Logger }).logger,
           'log',
         );
         table = [row('app-secret-id', 'DRAFT', { updatedAt: daysBefore(31) })];
 
-        await service.purgeExpiredRecords();
+        await retention.purgeExpiredRecords();
 
         expect(log).toHaveBeenCalledWith(
           'Purged 1 company verification drafts.',
@@ -1757,7 +1771,7 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce({ count: 2 })
         .mockResolvedValueOnce({ count: 3 });
 
-      await service.erasePlaintextIps();
+      await retention.erasePlaintextIps();
 
       expect(mockPrismaService.user.updateMany).toHaveBeenNthCalledWith(1, {
         where: { signupIp: { not: null }, createdAt: { lt: cutoff } },
@@ -1775,7 +1789,7 @@ describe('MaintenanceService', () => {
 
     it('logs and continues when the update fails', async () => {
       mockPrismaService.user.updateMany.mockRejectedValueOnce(new Error('db'));
-      await expect(service.erasePlaintextIps()).resolves.toBeUndefined();
+      await expect(retention.erasePlaintextIps()).resolves.toBeUndefined();
     });
   });
 
@@ -1792,7 +1806,7 @@ describe('MaintenanceService', () => {
         count: 4,
       });
 
-      await service.purgeExpiredStrikeRecords();
+      await retention.purgeExpiredStrikeRecords();
 
       expect(mockPrismaService.profileStrike.deleteMany).toHaveBeenCalledWith({
         where: {
@@ -1811,7 +1825,7 @@ describe('MaintenanceService', () => {
         count: 0,
       });
 
-      await service.purgeExpiredStrikeRecords();
+      await retention.purgeExpiredStrikeRecords();
 
       expect(
         mockPrismaService.profileStrike.deleteMany.mock.calls[0][0].where,
@@ -1821,7 +1835,7 @@ describe('MaintenanceService', () => {
     it('logs and continues when the delete fails', async () => {
       mockPrismaService.profile.findMany.mockRejectedValueOnce(new Error('db'));
       await expect(
-        service.purgeExpiredStrikeRecords(),
+        retention.purgeExpiredStrikeRecords(),
       ).resolves.toBeUndefined();
     });
   });
@@ -1830,7 +1844,7 @@ describe('MaintenanceService', () => {
     it('should purge device signals older than 180 days and log when count > 0', async () => {
       mockPrismaService.deviceSignal.deleteMany.mockResolvedValue({ count: 8 });
 
-      await service.purgeStaleDeviceSignals();
+      await retention.purgeStaleDeviceSignals();
       expect(mockPrismaService.deviceSignal.deleteMany).toHaveBeenCalledWith({
         where: {
           lastSeenAt: { lt: expect.any(Date) },
@@ -1840,7 +1854,7 @@ describe('MaintenanceService', () => {
 
     it('should handle count = 0', async () => {
       mockPrismaService.deviceSignal.deleteMany.mockResolvedValue({ count: 0 });
-      await service.purgeStaleDeviceSignals();
+      await retention.purgeStaleDeviceSignals();
       expect(mockPrismaService.deviceSignal.deleteMany).toHaveBeenCalled();
     });
 
@@ -1848,7 +1862,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.deviceSignal.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeStaleDeviceSignals()).resolves.not.toThrow();
+      await expect(retention.purgeStaleDeviceSignals()).resolves.not.toThrow();
     });
   });
 
@@ -1858,7 +1872,7 @@ describe('MaintenanceService', () => {
         count: 150,
       });
 
-      await service.purgeOldInteractionEvents();
+      await retention.purgeOldInteractionEvents();
       expect(
         mockPrismaService.interactionEvent.deleteMany,
       ).toHaveBeenCalledWith({
@@ -1872,7 +1886,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.interactionEvent.deleteMany.mockResolvedValue({
         count: 0,
       });
-      await service.purgeOldInteractionEvents();
+      await retention.purgeOldInteractionEvents();
       expect(mockPrismaService.interactionEvent.deleteMany).toHaveBeenCalled();
     });
 
@@ -1880,7 +1894,9 @@ describe('MaintenanceService', () => {
       mockPrismaService.interactionEvent.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeOldInteractionEvents()).resolves.not.toThrow();
+      await expect(
+        retention.purgeOldInteractionEvents(),
+      ).resolves.not.toThrow();
     });
   });
 
@@ -1888,7 +1904,7 @@ describe('MaintenanceService', () => {
     it('should purge post views older than 90 days and log when count > 0', async () => {
       mockPrismaService.postView.deleteMany.mockResolvedValue({ count: 75 });
 
-      await service.purgeOldPostViews();
+      await retention.purgeOldPostViews();
       expect(mockPrismaService.postView.deleteMany).toHaveBeenCalledWith({
         where: {
           createdAt: { lt: expect.any(Date) },
@@ -1898,7 +1914,7 @@ describe('MaintenanceService', () => {
 
     it('should handle count = 0', async () => {
       mockPrismaService.postView.deleteMany.mockResolvedValue({ count: 0 });
-      await service.purgeOldPostViews();
+      await retention.purgeOldPostViews();
       expect(mockPrismaService.postView.deleteMany).toHaveBeenCalled();
     });
 
@@ -1906,7 +1922,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.postView.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeOldPostViews()).resolves.not.toThrow();
+      await expect(retention.purgeOldPostViews()).resolves.not.toThrow();
     });
   });
 
@@ -1917,7 +1933,7 @@ describe('MaintenanceService', () => {
       });
       const before = Date.now();
 
-      await service.purgeOldPromotionViews();
+      await retention.purgeOldPromotionViews();
 
       const where =
         mockPrismaService.promotionView.deleteMany.mock.calls[0][0].where;
@@ -1931,7 +1947,7 @@ describe('MaintenanceService', () => {
       mockPrismaService.promotionView.deleteMany.mockRejectedValueOnce(
         new Error('DB error'),
       );
-      await expect(service.purgeOldPromotionViews()).resolves.not.toThrow();
+      await expect(retention.purgeOldPromotionViews()).resolves.not.toThrow();
     });
   });
 
@@ -1958,7 +1974,7 @@ describe('MaintenanceService', () => {
       mockUploadsService.recoverTranscode.mockResolvedValue(true);
       const before = Date.now();
 
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
 
       const [query] = mockPrismaService.media.findMany.mock.calls[0];
       expect(query).toMatchObject({
@@ -1994,7 +2010,7 @@ describe('MaintenanceService', () => {
         { id: 'theirs' },
       ]);
 
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
 
       const { where } = mockPrismaService.media.findMany.mock.calls[0][0];
       const [claim] = mockPrismaService.media.updateManyAndReturn.mock.calls[0];
@@ -2012,13 +2028,13 @@ describe('MaintenanceService', () => {
 
     it('adds nothing while a video waits in the queue', async () => {
       mockUploadsService.isVideoQueueClear.mockResolvedValueOnce(false);
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
       expect(mockPrismaService.media.findMany).not.toHaveBeenCalled();
     });
 
     it('does nothing more when no video waits', async () => {
       mockPrismaService.media.findMany.mockResolvedValueOnce([]);
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
       expect(
         mockPrismaService.media.updateManyAndReturn,
       ).not.toHaveBeenCalled();
@@ -2027,7 +2043,7 @@ describe('MaintenanceService', () => {
     it('gives up on a video that is gone, and leaves that of deleted content', async () => {
       videos({ deleted: new Date() }, ['gone', 'deleted']);
 
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
 
       expect(mockUploadsService.recoverTranscode).not.toHaveBeenCalled();
       expect(mockPrismaService.media.updateMany.mock.calls).toEqual([
@@ -2050,7 +2066,7 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce('ffmpeg exited with code 1')
         .mockResolvedValueOnce(null);
 
-      await service.recoverVideoStreams();
+      await media.recoverVideoStreams();
 
       expect(mockPrismaService.media.updateMany.mock.calls).toEqual([
         [
@@ -2070,7 +2086,7 @@ describe('MaintenanceService', () => {
       mockUploadsService.isVideoQueueClear.mockRejectedValueOnce(
         new Error('redis down'),
       );
-      await expect(service.recoverVideoStreams()).resolves.toBeUndefined();
+      await expect(media.recoverVideoStreams()).resolves.toBeUndefined();
     });
   });
 
@@ -2082,7 +2098,7 @@ describe('MaintenanceService', () => {
       ]);
       const before = Date.now();
 
-      await service.recoverStoryOverlays();
+      await media.recoverStoryOverlays();
 
       const [[{ where }]] = mockPrismaService.story.findMany.mock.calls.slice(
         0,
@@ -2103,7 +2119,7 @@ describe('MaintenanceService', () => {
 
     it('keeps going when the queue cannot be read', async () => {
       mockPrismaService.story.findMany.mockRejectedValueOnce(new Error('db'));
-      await expect(service.recoverStoryOverlays()).resolves.toBeUndefined();
+      await expect(media.recoverStoryOverlays()).resolves.toBeUndefined();
     });
   });
 
@@ -2112,11 +2128,11 @@ describe('MaintenanceService', () => {
       mockPrismaService.story.findMany.mockResolvedValueOnce([{ id: 's-9' }]);
       mockUploadsService.recoverStoryOverlay.mockResolvedValueOnce('retried');
       const log = vi.spyOn(
-        (service as unknown as { logger: Logger }).logger,
+        (media as unknown as { logger: Logger }).logger,
         'log',
       );
 
-      await service.recoverStoryOverlays();
+      await media.recoverStoryOverlays();
 
       expect(log).toHaveBeenCalledWith('Join of story s-9 retried again');
     });
@@ -2129,11 +2145,11 @@ describe('MaintenanceService', () => {
         .mockResolvedValueOnce([{ id: 's-v', url: '/uploads/v.mp4' }]);
       mockUploadsService.recoverTranscode.mockResolvedValueOnce(true);
       const log = vi.spyOn(
-        (service as unknown as { logger: Logger }).logger,
+        (media as unknown as { logger: Logger }).logger,
         'log',
       );
 
-      await service.recoverStoryOverlays();
+      await media.recoverStoryOverlays();
 
       const [[{ where }]] =
         mockPrismaService.story.findMany.mock.calls.slice(-1);

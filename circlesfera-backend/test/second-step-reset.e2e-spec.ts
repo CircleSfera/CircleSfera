@@ -29,7 +29,7 @@ import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
 import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
 import { CryptoService } from '../src/common/services/crypto.service.js';
 import { FakeRedis } from '../src/common/testing/fake-redis.js';
-import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
+import { RecordRetentionService } from '../src/maintenance/record-retention.service.js';
 import { OutboxService } from '../src/outbox/outbox.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -1485,14 +1485,14 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
           ? prisma.outboxEvent
           : new Proxy({}, { get: () => async () => ({ count: 0 }) }),
     });
-    const maintenance = Object.create(
-      MaintenanceService.prototype,
-    ) as MaintenanceService;
-    Object.assign(maintenance, {
+    const retention = Object.create(
+      RecordRetentionService.prototype,
+    ) as RecordRetentionService;
+    Object.assign(retention, {
       prisma: only,
       logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() },
     });
-    await maintenance.purgeExpiredRecords();
+    await retention.purgeExpiredRecords();
 
     const left = await prisma.outboxEvent.findMany({
       where: { payload: { path: ['to'], equals: email } },
