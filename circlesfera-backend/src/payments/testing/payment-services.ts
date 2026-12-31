@@ -19,6 +19,7 @@ export function paymentServices(fakes: {
   email?: unknown;
   users?: unknown;
   paymentEvents?: unknown;
+  events?: unknown;
 }) {
   const prisma = fakes.prisma as PrismaService;
   const stripe = fakes.stripe as StripeService;
@@ -54,7 +55,7 @@ export function paymentServices(fakes: {
       fakes.paymentEvents as PaymentEventsService,
       studioAddOn,
       sync,
-      { emit: () => true } as unknown as EventEmitter2,
+      fakes.events as EventEmitter2,
     ),
     payments: new PaymentsService(
       prisma,

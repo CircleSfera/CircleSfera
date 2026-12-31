@@ -170,7 +170,7 @@ type PartlyLost = { kind: 'promotion' | 'ad-payment'; id: string };
  * Owns what the payment provider's notices do to CircleSfera's own one-time
  * sales and to the ledger: the checkout of a promotion or of an advertising
  * campaign (ad-campaign-checkout.ts) paid or expired, a refund of a payment, and a dispute of one, a plan invoice's included. Plan
- * subscriptions themselves stay in PaymentNoticesService; both share the one
+ * subscriptions are recorded by PaymentNoticesService; both share the one
  * webhook endpoint, its signature check and its idempotency bookkeeping.
  */
 @Injectable()
