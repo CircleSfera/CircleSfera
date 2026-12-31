@@ -828,7 +828,7 @@ export class ProfilesService {
   }
 
   // Schedule account deletion with 30-day grace window (canonical GDPR flow).
-  // Delegates to UsersService so BullMQ hard-delete job is always enqueued.
+  // Delegates to AccountErasureService so BullMQ hard-delete job is always enqueued.
   // Prefer DELETE /users/me from new clients; this keeps DELETE /profiles/me compatible.
   // scheduleDeletion drops the cached view of every Profile of the account.
   async deleteAccount(userId: string, _profileId: string) {
