@@ -47,7 +47,6 @@ export default function NotificationsSettings() {
     pushMessages: true,
     pushLive: true,
   });
-  const [emailNotifications, setEmailNotifications] = useState(true);
   const [newsletter, setNewsletter] = useState(true);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const togglingNativeRef = useRef(false);
@@ -67,9 +66,6 @@ export default function NotificationsSettings() {
           }
           return next;
         });
-        if (settings.emailNotifications !== undefined) {
-          setEmailNotifications(settings.emailNotifications);
-        }
         if (settings.newsletter !== undefined) {
           setNewsletter(settings.newsletter);
         }
@@ -247,20 +243,6 @@ export default function NotificationsSettings() {
 
           {settingsLoaded && (
             <div className="rounded-xl border border-white/5 bg-white/[0.02] divide-y divide-white/5">
-              <SettingsRow
-                label={t('settings.notifications.email_notifications')}
-                description={t('settings.notifications.email_desc')}
-                control={
-                  <Switch
-                    checked={emailNotifications}
-                    onChange={(e) => {
-                      setEmailNotifications(e.target.checked);
-                      updateSetting('emailNotifications', e.target.checked);
-                    }}
-                    aria-label={t('settings.notifications.email_notifications')}
-                  />
-                }
-              />
               <SettingsRow
                 label={t('settings.notifications.newsletter')}
                 description={t('settings.notifications.newsletter_desc')}

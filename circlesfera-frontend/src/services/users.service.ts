@@ -54,7 +54,6 @@ export const usersApi = {
     manualTagApproval?: boolean;
     // Off: only Profiles it follows can start a chat with it.
     messageRequests?: boolean;
-    emailNotifications?: boolean;
     newsletter?: boolean;
     contentPreference?: 'GENERAL' | 'MATURE';
     blurSensitiveContent?: boolean;

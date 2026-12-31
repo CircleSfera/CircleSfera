@@ -760,12 +760,10 @@
       "limit_reached": "You have the maximum of {{max}} passkeys. Remove one to add another."
     },
     "notifications": {
-      "email_desc": "Receive email updates and alerts",
-      "email_notifications": "Email notifications",
       "update_error": "Failed to update settings",
       "updated": "Settings updated",
       "newsletter": "CircleSfera newsletter",
-      "newsletter_desc": "News about CircleSfera by email, now and then. Separate from your notifications.",
+      "newsletter_desc": "News about CircleSfera by email, now and then. Emails about your account, your security and your payments always arrive.",
       "pause_all": "Pause all push",
       "pause_all_desc": "Stops every push notification of this profile. Your notifications still arrive in the app.",
       "push_group": {

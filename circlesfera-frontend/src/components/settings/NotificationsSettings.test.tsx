@@ -31,7 +31,7 @@ describe('NotificationsSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(usersApi.getSettings).mockResolvedValue({
-      data: { pushNotifications: true, emailNotifications: true },
+      data: { pushNotifications: true },
     } as never);
     vi.mocked(usePushNotifications).mockReturnValue({
       isSupported: true,
@@ -150,11 +150,10 @@ describe('NotificationsSettings', () => {
     ).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('shows the newsletter apart from the email notices and saves it on its own', async () => {
+  it('has one switch for email, the newsletter, and says which emails always arrive', async () => {
     vi.mocked(usersApi.getSettings).mockResolvedValue({
       data: {
-        pushNotifications: true,
-        emailNotifications: true,
+        pushNotifications: false,
         newsletter: true,
       },
     } as never);
@@ -175,10 +174,10 @@ describe('NotificationsSettings', () => {
     );
     expect(newsletter).not.toBeChecked();
     expect(
-      screen.getByRole('checkbox', {
-        name: i18n!.t('settings.notifications.email_notifications'),
-      }),
-    ).toBeChecked();
+      screen.getByText(i18n!.t('settings.notifications.newsletter_desc')),
+    ).toBeVisible();
+    // The pause and the five push groups are all the others.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(7);
   });
 
   it('shows the pause and the five push groups of the profile, as saved', async () => {
