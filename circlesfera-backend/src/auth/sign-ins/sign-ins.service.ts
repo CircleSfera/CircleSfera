@@ -133,10 +133,7 @@ export class SignInsService {
             },
             select: { id: true },
           });
-          await tx.profile.update({
-            where: { id: profile.id },
-            data: { signInId: created.id },
-          });
+          await this.move(tx, profile.id, { from: left, to: created.id });
         }),
       );
     } catch (error) {
@@ -206,10 +203,7 @@ export class SignInsService {
         await lockOpenSession(tx, session);
         await this.proofs.assertStill(tx, proven);
         if (left) await this.assertMayLeave(tx, left);
-        await tx.profile.update({
-          where: { id: profile.id },
-          data: { signInId: target.id },
-        });
+        await this.move(tx, profile.id, { from: left, to: target.id });
         // A sign-in left with no Profile goes, with its sessions, its passkeys
         // and its second step. The one just chosen always stays.
         if (left) {
@@ -248,6 +242,20 @@ export class SignInsService {
   ): Promise<void> {
     await holdSignIn(tx, signInId);
     await assertPasskeysNotInQuestion(tx, signInId);
+  }
+
+  // Only from the sign-in that was asked about: another request may have moved
+  // the Profile since it was read, to one it may not leave.
+  private async move(
+    tx: Prisma.TransactionClient,
+    profileId: string,
+    { from, to }: { from: string | null; to: string },
+  ): Promise<void> {
+    const { count } = await tx.profile.updateMany({
+      where: { id: profileId, signInId: from },
+      data: { signInId: to },
+    });
+    if (count === 0) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
   }
 
   // The answer never says whose the address is. Held in any case is held:

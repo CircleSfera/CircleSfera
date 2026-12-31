@@ -167,6 +167,22 @@ describe('SignInProofs', () => {
     },
   );
 
+  it('no longer takes a passkey for proven once support has a request to remove them, and still the password', async () => {
+    passkeys.provesSignIn.mockResolvedValue(true);
+    prisma.$queryRaw.mockResolvedValue([{ id: 's-1' }]);
+    const still = async (proof: object) => {
+      prisma.secondStepReset.count.mockResolvedValue(0);
+      const proven = await proofs.assert(session, proof);
+      prisma.secondStepReset.count.mockResolvedValue(1);
+      return proofs.assertStill(prisma as never, proven);
+    };
+
+    await expect(
+      still({ passkeyAssertion: { id: 'cred-1' } }),
+    ).rejects.toMatchObject({ errorCode: 'PASSKEYS_PROVE_NOTHING' });
+    await expect(still({ currentPassword: PASSWORD })).resolves.toBeUndefined();
+  });
+
   it('gives the tries back with the right password', async () => {
     await outcome({ currentPassword: 'wrong' });
     await outcome({ currentPassword: PASSWORD });

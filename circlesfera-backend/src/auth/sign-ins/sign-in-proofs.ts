@@ -21,6 +21,11 @@ export interface SignInProof {
   passkeyAssertion?: Record<string, unknown>;
 }
 
+/** The sign-in a proof was good for, and what proved it. */
+export interface ProvenSignIn extends SignInThen {
+  byPasskey: boolean;
+}
+
 /**
  * Checks that whoever holds a session is the person of its sign-in. A session
  * alone is not enough to create or remove a way to sign in: it takes the
@@ -42,7 +47,7 @@ export class SignInProofs {
   async assert(
     session: SignInSession,
     proof: SignInProof,
-  ): Promise<SignInThen> {
+  ): Promise<ProvenSignIn> {
     if (!proof.currentPassword && !proof.passkeyAssertion) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
     }
@@ -79,21 +84,28 @@ export class SignInProofs {
       // sending the request again, which would try the wrong proof twice.
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
-    return { id: signIn.id, password: signIn.password };
+    return {
+      id: signIn.id,
+      password: signIn.password,
+      byPasskey: !proof.currentPassword,
+    };
   }
 
   /**
    * Refuses once the password is another than when the person was proven. The
    * session that changes a password stays open, so its being open does not
-   * say that a proof given before still counts.
+   * say that a proof given before still counts. Nor does a passkey once
+   * support has a request to remove those of the sign-in: the sign-in is held
+   * here, so one being started is waited for.
    */
   async assertStill(
-    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
-    proven: SignInThen,
+    db: Pick<Prisma.TransactionClient, '$queryRaw' | 'secondStepReset'>,
+    proven: ProvenSignIn,
   ): Promise<void> {
     if (!(await hasSamePassword(db, proven))) {
       throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
     }
+    if (proven.byPasskey) await assertPasskeysProve(db, proven.id);
   }
 
   /**

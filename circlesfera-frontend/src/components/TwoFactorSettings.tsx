@@ -215,9 +215,11 @@ export function TwoFactorSettings({
 
   const makeCodesMutation = useMutation({
     mutationFn: (code: string) => authApi.makeRecoveryCodes({ code }),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setOpen(null);
-      return showCodes(res.data.recoveryCodes);
+      await showCodes(res.data.recoveryCodes);
+      // A request to take it off goes on: it is shown again with the codes.
+      void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     },
     onError: (error) => {
       toast.error(

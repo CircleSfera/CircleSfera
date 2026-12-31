@@ -11,7 +11,7 @@ import {
 describe('SignInsService', () => {
   const tx = {
     signIn: { create: vi.fn(), deleteMany: vi.fn() },
-    profile: { update: vi.fn() },
+    profile: { updateMany: vi.fn() },
     // The sign-in of the session is locked, and its live tokens counted.
     $queryRaw: vi.fn(),
     refreshToken: { count: vi.fn() },
@@ -69,6 +69,7 @@ describe('SignInsService', () => {
     vi.clearAllMocks();
     tx.refreshToken.count.mockResolvedValue(1);
     tx.secondStepReset.count.mockResolvedValue(0);
+    tx.profile.updateMany.mockResolvedValue({ count: 1 });
     counters.clear();
     sessionSignIn = {
       id: 's-shared',
@@ -113,11 +114,20 @@ describe('SignInsService', () => {
         signInId: 's-shared',
         removesPasskeys: true,
       });
-      expect(tx.profile.update).not.toHaveBeenCalled();
+      expect(tx.profile.updateMany).not.toHaveBeenCalled();
       expect(tx.signIn.create).not.toHaveBeenCalled();
       expect(tx.signIn.deleteMany).not.toHaveBeenCalled();
     },
   );
+
+  it('moves no Profile that another request moved meanwhile', async () => {
+    tx.profile.updateMany.mockResolvedValue({ count: 0 });
+
+    expect(await codeOf(service.giveOwn(session, own, proof))).toBe(
+      '404 SIGN_IN_NOT_FOUND',
+    );
+    expect(notices.tellChanged).not.toHaveBeenCalled();
+  });
 
   describe('list', () => {
     it('says, for each Profile of the person, how it signs in', async () => {
@@ -202,7 +212,7 @@ describe('SignInsService', () => {
         [tx, proven],
       ]);
       expect(tx.signIn.create).not.toHaveBeenCalled();
-      expect(tx.profile.update).not.toHaveBeenCalled();
+      expect(tx.profile.updateMany).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -241,7 +251,7 @@ describe('SignInsService', () => {
     expect(await codeOf(change())).toBe(`409 ${ErrorCode.SESSION_NOT_KNOWN}`);
     expect(tx.$queryRaw.mock.calls[0][1]).toBe('s-shared');
     expect(tx.signIn.create).not.toHaveBeenCalled();
-    expect(tx.profile.update).not.toHaveBeenCalled();
+    expect(tx.profile.updateMany).not.toHaveBeenCalled();
   };
 
   it.each([
@@ -272,7 +282,7 @@ describe('SignInsService', () => {
 
       expect(await codeOf(change())).toBe('no error');
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-      expect(tx.profile.update).toHaveBeenCalledTimes(1);
+      expect(tx.profile.updateMany).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -297,8 +307,8 @@ describe('SignInsService', () => {
       expect(created).not.toHaveProperty('isTwoFactorEnabled');
       expect(created).not.toHaveProperty('emailVerified');
 
-      expect(tx.profile.update).toHaveBeenCalledWith({
-        where: { id: 'p-2' },
+      expect(tx.profile.updateMany).toHaveBeenCalledWith({
+        where: { id: 'p-2', signInId: 's-shared' },
         data: { signInId: 's-new' },
       });
       expect(email.sendVerificationEmail).toHaveBeenCalledWith(
@@ -490,8 +500,8 @@ describe('SignInsService', () => {
     it('points the Profile to the sign-in chosen and removes the one left with no Profile', async () => {
       await service.share(session, back, proof);
 
-      expect(tx.profile.update).toHaveBeenCalledWith({
-        where: { id: 'p-2' },
+      expect(tx.profile.updateMany).toHaveBeenCalledWith({
+        where: { id: 'p-2', signInId: 's-own' },
         data: { signInId: 's-shared' },
       });
       // Removed only inside the account, and only if no Profile uses it.
@@ -521,7 +531,7 @@ describe('SignInsService', () => {
         id: 's-of-another',
         userId: 'u-1',
       });
-      expect(tx.profile.update).not.toHaveBeenCalled();
+      expect(tx.profile.updateMany).not.toHaveBeenCalled();
     });
 
     it('answers not found for a Profile of someone else', async () => {
@@ -530,7 +540,7 @@ describe('SignInsService', () => {
       expect(await codeOf(service.share(session, back, proof))).toBe(
         `404 ${ErrorCode.SIGN_IN_NOT_FOUND}`,
       );
-      expect(tx.profile.update).not.toHaveBeenCalled();
+      expect(tx.profile.updateMany).not.toHaveBeenCalled();
     });
 
     it('changes nothing when the Profile already uses that sign-in', async () => {

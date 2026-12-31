@@ -657,9 +657,36 @@ describe('TwoFactorSettings', () => {
       fireEvent.click(button('Make codes'));
     };
 
+    it('do not hide a request that goes on to remove the passkeys', async () => {
+      vi.mocked(authApi.get2faStatus).mockResolvedValue({
+        data: {
+          isTwoFactorEnabled: true,
+          recoveryCodesLeft: 2,
+          reset: {
+            state: 'WAITING',
+            until: '2027-03-04T10:00:00.000Z',
+            removesPasskeys: true,
+            canStop: true,
+          },
+        },
+      } as never);
+      vi.mocked(authApi.makeRecoveryCodes).mockResolvedValue({
+        data: { recoveryCodes: CODES },
+      } as never);
+      renderWithProviders(<TwoFactorSettings />);
+      const title = en.settings.security['2fa'].reset.title_passkeys;
+      await screen.findByText(title);
+      makeThem();
+      await screen.findByText('abcde-23456');
+      fireEvent.click(button("I've saved them"));
+
+      expect(await screen.findByText(title)).toBeInTheDocument();
+    });
+
     it('keep their count when one asked for before arrives late', async () => {
       let answer: (value: unknown) => void = () => {};
-      vi.mocked(authApi.get2faStatus).mockReturnValue(
+      left(2);
+      vi.mocked(authApi.get2faStatus).mockReturnValueOnce(
         new Promise((resolve) => {
           answer = resolve;
         }) as never,

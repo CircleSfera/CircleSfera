@@ -1146,6 +1146,53 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect(await last()).toMatchObject({ state: 'WAITING' });
   });
 
+  it('moves a Profile only from the sign-in that was asked about', async () => {
+    const { id: profileId } = await prisma.profile.findFirstOrThrow({
+      where: { signInId },
+      select: { id: true },
+    });
+    const { familyId } = await prisma.refreshToken.findFirstOrThrow({
+      where: { signInId },
+      select: { familyId: true },
+    });
+    const { id: third } = await prisma.signIn.create({
+      data: { userId, email: `third_${uniqueSuffix()}@example.com`, password },
+      select: { id: true },
+    });
+    onTestFinished(async () => {
+      await prisma.profile.update({
+        where: { id: profileId },
+        data: { signInId },
+      });
+      await prisma.signIn.deleteMany({ where: { id: third } });
+    });
+    let moved: Promise<unknown> | undefined;
+    // Another request moves it once this one has read where it is.
+    await otherPrisma.$transaction(async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid() AS pid`;
+      await holdSignIn(tx, signInId);
+      moved = signIns
+        .share(
+          { userId, signInId, sessionId: familyId ?? undefined },
+          { profileId, signInId: otherSignInId },
+          { currentPassword: PASSWORD },
+        )
+        .catch((error) => error);
+      expect(await untilBlockedBy(prisma, pid), 'nothing waited').toBe(true);
+      await tx.profile.update({
+        where: { id: profileId },
+        data: { signInId: third },
+      });
+    });
+
+    expect(await moved).toMatchObject({ errorCode: 'SIGN_IN_NOT_FOUND' });
+    expect(
+      await prisma.profile.count({ where: { id: profileId, signInId: third } }),
+    ).toBe(1);
+  });
+
   it('ends when its person, back in, turns the second step on again, and what they set up stays', async () => {
     await givePasskeys();
     await removing();

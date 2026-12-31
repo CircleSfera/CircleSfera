@@ -2421,6 +2421,21 @@ describe('AuthService', () => {
       });
     });
 
+    it('signs in all the same when the deletion job cannot be reached', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'u-restored',
+        email: 'restored@example.com',
+        isActive: false,
+        scheduledDeletionAt: new Date(Date.now() + 100000),
+      });
+      for (const reason of [new Error('queue down'), 'down']) {
+        mockUsersQueue.getJob.mockRejectedValueOnce(reason);
+        await expect(service.loginById('u-restored')).resolves.toHaveProperty(
+          'accessToken',
+        );
+      }
+    });
+
     it('throws UnauthorizedException with ACCOUNT_BANNED when inactive user is root banned', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: 'u-banned-inactive',
@@ -2537,6 +2552,18 @@ describe('AuthService', () => {
       expect(mockPrismaService.passkey.count).toHaveBeenCalledWith({
         where: { id: 'passkey-1', signInId: 'sign-in-good' },
       });
+
+      // Refused, it does not call off the deletion that was asked for.
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: 'u-good',
+        email: 'good@example.com',
+        isActive: false,
+        scheduledDeletionAt: new Date(Date.now() + 100000),
+      });
+      mockPrismaService.passkey.count.mockResolvedValueOnce(0);
+      await expect(signIn()).rejects.toMatchObject({ status: 401 });
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      expect(mockUsersQueue.getJob).not.toHaveBeenCalled();
 
       mockPrismaService.passkey.count.mockResolvedValueOnce(1);
       await expect(signIn()).resolves.toHaveProperty('refreshToken');

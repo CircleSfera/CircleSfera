@@ -251,6 +251,13 @@ describe('SecondStepResetService', () => {
     it.each([
       ['it was stopped in a session', {}],
       [
+        'it was stopped less than ninety days ago, though asked for before',
+        {
+          createdAt: new Date('2026-11-29T10:00:00.000Z'),
+          endedAt: new Date('2026-12-02T10:00:00.000Z'),
+        },
+      ],
+      [
         'it was asked for after an objection, and nobody confirmed it',
         { state: 'EXPIRED', endedBy: null, afterObjection: true },
       ],
@@ -279,7 +286,13 @@ describe('SecondStepResetService', () => {
       ['its person stopped it from the email', { endedBy: 'LINK' }],
       ['nobody confirmed it', { state: 'EXPIRED', endedBy: null }],
       ['its person came in with the second step', { endedBy: 'SECOND_STEP' }],
-      ['it was long ago', { createdAt: new Date('2026-12-01T10:00:00.000Z') }],
+      [
+        'it was long ago',
+        {
+          createdAt: new Date('2026-11-29T10:00:00.000Z'),
+          endedAt: new Date('2026-12-01T10:00:00.000Z'),
+        },
+      ],
     ])('is no objection that %s', async (_, last) => {
       removal(last);
       await start({ removesPasskeys: true });

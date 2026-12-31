@@ -398,6 +398,24 @@ describe('Proof to change passkeys (e2e)', () => {
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
   });
 
+  it('removes none with a passkey while a request to remove them is being started', async () => {
+    const mine = await keep(owner.signInId);
+    const options = await send('post', 'passkey/step-up-options').expect(201);
+    let answer: Promise<request.Response> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, owner.signInId);
+      answer = send('delete', `passkey/${mine.row}`)
+        .send({ passkeyAssertion: mine.answer(options.body.challenge, rp) })
+        .then((res) => res);
+      await challengesAre(0);
+      await isWaitedFor(tx);
+      await askToRemove(tx);
+    });
+
+    expect((await answer)?.body.errorCode).toBe('PASSKEYS_PROVE_NOTHING');
+    await expect(passkeysOf(owner.signInId)).resolves.toBe(1);
+  });
+
   it('takes the password and no passkey once somebody objected to removing them', async () => {
     const mine = await keep(owner.signInId);
     await askToRemove(prisma, 'STOPPED');

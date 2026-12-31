@@ -97,6 +97,7 @@ export const OBJECTION_SELECT = {
   afterObjection: true,
   startedById: true,
   createdAt: true,
+  endedAt: true,
 } satisfies Prisma.SecondStepResetSelect;
 
 /**
@@ -107,14 +108,15 @@ export const OBJECTION_SELECT = {
 export function isObjected(
   last: Pick<
     SecondStepReset,
-    'state' | 'endedBy' | 'afterObjection' | 'createdAt'
+    'state' | 'endedBy' | 'afterObjection' | 'createdAt' | 'endedAt'
   > | null,
   now: Date,
 ): boolean {
   if (!last || last.state === 'DONE') return false;
+  // From when it was stopped, not from when it was asked for.
+  const since = last.endedAt ?? last.createdAt;
   const counts =
-    now.getTime() - last.createdAt.getTime() <
-    SECOND_STEP_RESET_OBJECTION_DAYS * DAY_MS;
+    now.getTime() - since.getTime() < SECOND_STEP_RESET_OBJECTION_DAYS * DAY_MS;
   return counts && (last.afterObjection || last.endedBy === 'SETTINGS');
 }
 

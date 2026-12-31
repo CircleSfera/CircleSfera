@@ -732,7 +732,14 @@ export class PasskeyService {
 
   // Delete a passkey by its ID, only one of the sign-in of the session. Who
   // is at that session was proven before, with its password or a passkey.
-  async deletePasskey(userId: string, passkeyId: string, signInId?: string) {
+  // `assertProven` asks again, as it is removed, whether what proved who the
+  // person is still does.
+  async deletePasskey(
+    userId: string,
+    passkeyId: string,
+    signInId: string | undefined,
+    assertProven: (tx: Prisma.TransactionClient) => Promise<void>,
+  ) {
     const owned = await this.prisma.passkey.findUnique({
       where: { id: passkeyId },
     });
@@ -747,14 +754,11 @@ export class PasskeyService {
       throw passkeyNotFound();
     }
 
-    return this.removePasskey(userId, passkeyId);
-  }
-
-  private async removePasskey(userId: string, passkeyId: string) {
     // deleteMany scoped to the owner: a concurrent change cannot make this
     // remove someone else's credential.
-    const { count } = await this.prisma.passkey.deleteMany({
-      where: { id: passkeyId, userId },
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      await assertProven(tx);
+      return tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
     });
     if (count === 0) {
       throw passkeyNotFound();

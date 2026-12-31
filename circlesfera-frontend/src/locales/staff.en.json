@@ -2050,7 +2050,7 @@
       "remove_passkeys_one": "They do not recognise the passkey of this email: remove it too",
       "remove_passkeys_other": "They do not recognise the {{count}} passkeys of this email: remove them all too",
       "remove_passkeys_hint": "Signing in with a passkey does not stop it, but whoever is in the account can object.",
-      "removes_passkeys": "It also removes the passkeys.",
+      "removes_passkeys": "Removing the passkeys was asked for too.",
       "objected": "Someone in the account objected to removing the passkeys. There are two sides: only another member of the team can ask again, and then it can no longer be stopped from the settings.",
       "note": "How you checked it",
       "note_placeholder": "For example: they said who they follow, and it matches",

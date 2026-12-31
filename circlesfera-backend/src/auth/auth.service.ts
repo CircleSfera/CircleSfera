@@ -1123,27 +1123,17 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
+    // What brings the account back, written with the session it is opened
+    // with: one that is refused leaves the account as it was.
+    let comesBack: Prisma.UserUpdateInput | null = null;
     if (!user.isActive) {
       if (user.scheduledDeletionAt && user.scheduledDeletionAt > new Date()) {
-        // Auto-restore account if logged in during GDPR grace period
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            isActive: true,
-            deletedAt: null,
-            scheduledDeletionAt: null,
-          },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
-
-        // Cancel the scheduled hard delete job
-        const job = await this.usersQueue.getJob(`delete-${user.id}`);
-        if (job) {
-          await job.remove();
-        }
+        // Signing in while the deletion waits calls it off.
+        comesBack = {
+          isActive: true,
+          deletedAt: null,
+          scheduledDeletionAt: null,
+        };
       } else if (user.isRootBanned) {
         throw new UnauthorizedException({
           message: ApiErrorCode.ACCOUNT_BANNED,
@@ -1157,14 +1147,7 @@ export class AuthService {
         // Self-deactivated accounts come back on login. Moderation never
         // sets deactivatedAt, so staff deactivations still fall through to
         // the banned response below.
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { isActive: true, deactivatedAt: null },
-        });
-        // Its Profiles show the account active again.
-        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
-          userId: user.id,
-        });
+        comesBack = { isActive: true, deactivatedAt: null };
       } else {
         const secret = this.configService.getOrThrow<string>('JWT_SECRET');
         const appealToken = this.jwtService.sign(
@@ -1215,8 +1198,11 @@ export class AuthService {
       select: { id: true, email: true },
     });
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
-    const openSession = (db?: Prisma.TransactionClient) =>
-      this.generateTokens(
+    const openSession = async (db: Prisma.TransactionClient) => {
+      if (comesBack) {
+        await db.user.update({ where: { id: user.id }, data: comesBack });
+      }
+      return this.generateTokens(
         user.id,
         user.email,
         meta.userAgent || undefined,
@@ -1226,25 +1212,37 @@ export class AuthService {
         signInId,
         db,
       );
+    };
     // Whatever removes every passkey of a sign-in holds it and closes its
     // sessions: this one is opened wholly before that, and closed by it, or
     // finds that its passkey is gone.
-    const tokens =
-      signInId && passkeyId
-        ? await this.prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
-            if (
-              !(await tx.passkey.count({ where: { id: passkeyId, signInId } }))
-            ) {
-              throw new UnauthorizedException('Invalid credentials');
-            }
-            return openSession(tx);
-          })
-        : await openSession();
+    const tokens = await this.prisma.$transaction(async (tx) => {
+      if (signInId && passkeyId) {
+        await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
+        if (!(await tx.passkey.count({ where: { id: passkeyId, signInId } }))) {
+          throw new UnauthorizedException('Invalid credentials');
+        }
+      }
+      return openSession(tx);
+    });
+    if (comesBack) await this.afterComingBack(user.id);
     if (isNewDevice && signIn) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }
     return tokens;
+  }
+
+  // Its Profiles show the account active again, and the job that was to erase
+  // it goes. Left in the queue it would erase nothing: it looks at the account.
+  private async afterComingBack(userId: string): Promise<void> {
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
+    try {
+      await (await this.usersQueue.getJob(`delete-${userId}`))?.remove();
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Deletion job of a returned account not removed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   // Rotate a refresh token: validates the old one, deletes it, and issues a new pair.

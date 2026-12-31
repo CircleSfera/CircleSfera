@@ -1729,13 +1729,32 @@ describe('PasskeyService', () => {
     });
   });
 
+  const stillProven = vi.fn();
+  const remove = (passkeyId: string, signInId?: string) =>
+    service.deletePasskey('user-1', passkeyId, signInId, stillProven);
+
   describe('deletePasskey', () => {
+    it('removes nothing once what proved who the person is no longer does', async () => {
+      mockPrismaService.passkey.findUnique.mockResolvedValue({
+        id: 'pk-1',
+        userId: 'user-1',
+        signInId: 'sign-in-1',
+      });
+      mockPrismaService.signIn.findFirst.mockResolvedValueOnce({
+        id: 'sign-in-1',
+        email: 'me@example.com',
+      });
+      const refusal = new Error('no longer proven');
+      stillProven.mockRejectedValueOnce(refusal);
+
+      await expect(remove('pk-1')).rejects.toBe(refusal);
+      expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
+    });
+
     it('says a passkey that does not exist is not found', async () => {
       mockPrismaService.passkey.findUnique.mockResolvedValue(null);
 
-      await expect(service.deletePasskey('user-1', 'pk-999')).rejects.toThrow(
-        passkeyNotFound,
-      );
+      await expect(remove('pk-999')).rejects.toThrow(passkeyNotFound);
     });
 
     it('answers the passkey of another account as one that does not exist', async () => {
@@ -1744,9 +1763,7 @@ describe('PasskeyService', () => {
         userId: 'user-other',
       });
 
-      await expect(service.deletePasskey('user-1', 'pk-1')).rejects.toThrow(
-        passkeyNotFound,
-      );
+      await expect(remove('pk-1')).rejects.toThrow(passkeyNotFound);
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -1761,9 +1778,9 @@ describe('PasskeyService', () => {
         email: 'me@example.com',
       });
 
-      await expect(
-        service.deletePasskey('user-1', 'pk-1', 'sign-in-1'),
-      ).rejects.toThrow(passkeyNotFound);
+      await expect(remove('pk-1', 'sign-in-1')).rejects.toThrow(
+        passkeyNotFound,
+      );
       expect(mockPrismaService.passkey.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -1779,7 +1796,7 @@ describe('PasskeyService', () => {
       });
       mockPrismaService.passkey.deleteMany.mockResolvedValue({ count: 1 });
 
-      const result = await service.deletePasskey('user-1', 'pk-1');
+      const result = await remove('pk-1');
 
       expect(result).toEqual({ deleted: true, rpId: 'localhost' });
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalledWith({
@@ -1801,9 +1818,7 @@ describe('PasskeyService', () => {
       });
       mockPrismaService.passkey.deleteMany.mockResolvedValue({ count: 0 });
 
-      await expect(service.deletePasskey('user-1', 'pk-1')).rejects.toThrow(
-        passkeyNotFound,
-      );
+      await expect(remove('pk-1')).rejects.toThrow(passkeyNotFound);
       // It got as far as the removal, which found nothing.
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalled();
     });
