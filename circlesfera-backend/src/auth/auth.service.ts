@@ -701,8 +701,9 @@ export class AuthService {
 
     // Profile-level bans and suspensions: sign in with a usable Profile,
     // among those this sign-in serves.
-    const loginProfile = await this.resolveLoginProfileOrThrow(
+    const { loginProfile, refusal } = await this.profileToEnter(
       user.id,
+      comesBack,
       signIn.id,
       namedProfileId,
     );
@@ -734,6 +735,11 @@ export class AuthService {
       } else {
         throw new UnauthorizedException(ApiErrorCode.TWO_FA_REQUIRED); // Custom error message so frontend knows
       }
+    }
+
+    if (refusal) {
+      await this.openSession(user.id, comesBack, async () => null);
+      throw refusal;
     }
 
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, {
@@ -1049,10 +1055,25 @@ export class AuthService {
 
     const comesBack = this.whatBringsBack(user);
 
-    const loginProfile = await this.resolveLoginProfileOrThrow(
+    const { loginProfile, refusal } = await this.profileToEnter(
       user.id,
+      comesBack,
       signInId,
     );
+    // Whatever removes every passkey of a sign-in holds it and closes its
+    // sessions: this one is opened wholly before that, and closed by it, or
+    // finds that its passkey is gone.
+    const assertPasskeyKept = async (db: Prisma.TransactionClient) => {
+      if (!signInId || !passkeyId) return;
+      await db.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
+      if (!(await db.passkey.count({ where: { id: passkeyId, signInId } }))) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
+    };
+    if (refusal) {
+      await this.openSession(user.id, comesBack, assertPasskeyKept);
+      throw refusal;
+    }
 
     // Whoever comes in with a passkey does not need the second step off. A
     // stored passkey always names its sign-in.
@@ -1066,16 +1087,8 @@ export class AuthService {
       select: { id: true, email: true },
     });
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
-    // Whatever removes every passkey of a sign-in holds it and closes its
-    // sessions: this one is opened wholly before that, and closed by it, or
-    // finds that its passkey is gone.
     const tokens = await this.openSession(user.id, comesBack, async (db) => {
-      if (signInId && passkeyId) {
-        await db.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
-        if (!(await db.passkey.count({ where: { id: passkeyId, signInId } }))) {
-          throw new UnauthorizedException('Invalid credentials');
-        }
-      }
+      await assertPasskeyKept(db);
       return this.generateTokens(
         user.id,
         user.email,
@@ -1139,8 +1152,32 @@ export class AuthService {
     });
   }
 
-  // Opens the session and, with it, brings the account back: a sign-in that is
-  // refused leaves the account as it was. Run again if PostgreSQL ends it to
+  // The Profile a sign-in enters with, or why there is none. Somebody whose
+  // Profiles are all suspended can still call off the deletion of the account:
+  // they are refused only once they have proved who they are and it is back.
+  private async profileToEnter(
+    userId: string,
+    comesBack: Prisma.UserUpdateManyArgs | null,
+    signInId?: string,
+    namedProfileId?: string,
+  ) {
+    try {
+      const loginProfile = await this.resolveLoginProfileOrThrow(
+        userId,
+        signInId,
+        namedProfileId,
+      );
+      return { loginProfile, refusal: null };
+    } catch (refusal) {
+      if (!comesBack || !(refusal instanceof UnauthorizedException)) {
+        throw refusal;
+      }
+      return { loginProfile: null, refusal };
+    }
+  }
+
+  // Opens the session and, with it, brings the account back: whoever does not
+  // prove who they are leaves the account as it was. Run again if PostgreSQL ends it to
   // break a deadlock with another change of the account.
   private async openSession<T>(
     userId: string,

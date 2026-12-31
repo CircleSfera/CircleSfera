@@ -316,7 +316,7 @@ describe('SecondStepResetDueService', () => {
       },
     });
 
-  it('removes the passkeys of an account that is to be deleted and can still come back, and takes only the second step off no such account', async () => {
+  it('is done for an account that is to be deleted and can still come back', async () => {
     tx.signIn.findUnique.mockResolvedValue(leaving(LATER));
     reads([{ ...DUE, removesPasskeys: true }]);
     await service.run(NOW);
@@ -324,9 +324,13 @@ describe('SecondStepResetDueService', () => {
     outcomeWritten('donePasskeys');
 
     vi.clearAllMocks();
+    tx.signIn.findUnique.mockResolvedValue({
+      ...leaving(LATER),
+      isTwoFactorEnabled: true,
+    });
     reads([DUE]);
     await service.run(NOW);
-    endedNotAllowed();
+    outcomeWritten('done');
   });
 
   it('tells its person that the passkeys are still there when it is not done, with the second step off as well', async () => {

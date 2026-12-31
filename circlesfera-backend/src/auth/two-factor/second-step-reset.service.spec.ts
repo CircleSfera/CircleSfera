@@ -225,26 +225,26 @@ describe('SecondStepResetService', () => {
       );
     });
 
-    it('is started for an account that is to be deleted and can still come back, only to remove its passkeys', async () => {
+    it('is started for an account that is to be deleted only while it can still come back', async () => {
       const user = {
         isActive: false,
         deletedAt: NOW,
         scheduledDeletionAt: DAY_LATER,
       };
       tx.signIn.findFirst.mockResolvedValue(signIn({ user }));
+      await start();
       await start({ removesPasskeys: true });
-      expect(kept()).toMatchObject({ removesPasskeys: true });
+      expect(tx.secondStepReset.create).toHaveBeenCalledTimes(2);
 
       tx.secondStepReset.create.mockClear();
-      await expect(start()).rejects.toMatchObject({
-        errorCode: 'SECOND_STEP_RESET_ACCOUNT',
-      });
       tx.signIn.findFirst.mockResolvedValue(
         signIn({ user: { ...user, scheduledDeletionAt: NOW } }),
       );
-      await expect(start({ removesPasskeys: true })).rejects.toMatchObject({
-        errorCode: 'SECOND_STEP_RESET_ACCOUNT',
-      });
+      for (const removesPasskeys of [true, false]) {
+        await expect(start({ removesPasskeys })).rejects.toMatchObject({
+          errorCode: 'SECOND_STEP_RESET_ACCOUNT',
+        });
+      }
       expect(tx.secondStepReset.create).not.toHaveBeenCalled();
     });
 
@@ -454,7 +454,7 @@ describe('SecondStepResetService', () => {
     it.each([
       { user: { isRootBanned: true } },
       { user: { deletedAt: NOW } },
-      { user: { scheduledDeletionAt: DAY_LATER } },
+      { user: { scheduledDeletionAt: NOW } },
       { user: { isActive: false } },
       { profiles: [] },
       { profiles: [{ ...usable, isAccountBanned: true }] },

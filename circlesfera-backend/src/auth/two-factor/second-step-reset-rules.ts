@@ -233,29 +233,24 @@ export function whyNoPassword(
 /**
  * Why the second step of a sign-in cannot be taken off for its person, or
  * null. Looked at when it is started, when it is confirmed and when its time
- * comes. An account its own person put aside comes back when they sign in, so
- * it may. For one that removes the passkeys, two things that whoever is in a
- * session can do are no reason, or they would stop it with them: with
- * `evenIfOff`, a second step that is off already; with `evenIfLeaving`, an
- * account its person asked to delete, which can still come back.
+ * comes. An account its own person put aside, or asked to delete and can still
+ * come back, comes back when they sign in, so it may: without their second step
+ * they could not call it off. With `evenIfOff`, a second step that is off
+ * already is no reason either: whoever is in a session can turn it off, and
+ * would stop with it one that removes the passkeys.
  */
 export async function whyNoReset(
   db: Pick<Prisma.TransactionClient, 'adminIdentity'>,
   signIn: ResetSignIn,
   now: Date,
-  {
-    evenIfOff = false,
-    evenIfLeaving = false,
-  }: { evenIfOff?: boolean; evenIfLeaving?: boolean } = {},
+  { evenIfOff = false }: { evenIfOff?: boolean } = {},
 ): Promise<NoReset | null> {
   const { user, profiles } = signIn;
   if (!signIn.isTwoFactorEnabled && !evenIfOff) {
     return { code: ErrorCode.SECOND_STEP_RESET_NOT_ON };
   }
   const canComeBack =
-    evenIfLeaving &&
-    user.scheduledDeletionAt !== null &&
-    user.scheduledDeletionAt > now;
+    user.scheduledDeletionAt !== null && user.scheduledDeletionAt > now;
   if (
     user.isRootBanned ||
     (!canComeBack &&

@@ -2468,6 +2468,56 @@ describe('AuthService', () => {
       );
     });
 
+    it.each(['a password', 'a passkey'])(
+      'calls off the deletion of an account with no usable Profile, and still refuses to sign in, with %s',
+      async (way) => {
+        const user = {
+          id: 'u-leaving',
+          email: 'leaving@example.com',
+          password: await argon2.hash('Password123!'),
+          isActive: false,
+          scheduledDeletionAt: new Date(Date.now() + 100000),
+        };
+        mockPrismaService.user.findUnique.mockResolvedValue(user);
+        const paused = [
+          { id: 'p-1', suspendedUntil: new Date(Date.now() + 100000) },
+        ];
+        mockPrismaService.profile.findMany.mockResolvedValueOnce(paused);
+        mockPrismaService.passkey.count.mockResolvedValue(1);
+        const enter = () =>
+          way === 'a passkey'
+            ? service.loginById(user.id, {}, 'sign-in-1', 'passkey-1')
+            : service.login({
+                identifier: user.email,
+                password: 'Password123!',
+              });
+
+        await expect(enter()).rejects.toMatchObject({
+          response: { message: ApiErrorCode.ACCOUNT_SUSPENDED },
+        });
+        expect(mockPrismaService.user.updateMany).toHaveBeenCalledOnce();
+        expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
+
+        // One that is not leaving is only refused, and so is a failed read.
+        mockPrismaService.user.updateMany.mockClear();
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          ...user,
+          isActive: true,
+          scheduledDeletionAt: null,
+        });
+        mockPrismaService.profile.findMany.mockResolvedValueOnce(paused);
+        await expect(enter()).rejects.toMatchObject({
+          response: { message: ApiErrorCode.ACCOUNT_SUSPENDED },
+        });
+        mockPrismaService.user.findUnique.mockResolvedValue(user);
+        mockPrismaService.profile.findMany.mockRejectedValueOnce(
+          new Error('down'),
+        );
+        await expect(enter()).rejects.toThrow('down');
+        expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
     it('signs in all the same when the deletion job cannot be reached', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: 'u-restored',

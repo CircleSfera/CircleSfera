@@ -256,7 +256,6 @@ export class SecondStepResetDueService {
       // reset, or off already.
       const refused = await whyNoReset(tx, signIn, now, {
         evenIfOff: removesPasskeys,
-        evenIfLeaving: removesPasskeys,
       });
       const { count } = await tx.secondStepReset.updateMany({
         where: {

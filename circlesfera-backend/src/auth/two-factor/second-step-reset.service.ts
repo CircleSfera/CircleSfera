@@ -238,9 +238,7 @@ export class SecondStepResetService {
         select: RESET_SIGN_IN_SELECT,
       });
       if (!signIn) throw AppException.NotFound(ErrorCode.SIGN_IN_NOT_FOUND);
-      const refused = await whyNoReset(tx, signIn, now, {
-        evenIfLeaving: removesPasskeys,
-      });
+      const refused = await whyNoReset(tx, signIn, now);
       if (refused) throw this.refusal(refused);
       // Without it there is nothing to compare what the person says with.
       if (!signIn.user.dateOfBirth) {
@@ -456,7 +454,6 @@ export class SecondStepResetService {
       if (!signIn) return null;
       const refused = await whyNoReset(tx, signIn, now, {
         evenIfOff: removesPasskeys,
-        evenIfLeaving: removesPasskeys,
       });
       const { count } = await tx.secondStepReset.updateMany({
         where: { id, state: 'UNCONFIRMED', confirmBy: { gt: now } },

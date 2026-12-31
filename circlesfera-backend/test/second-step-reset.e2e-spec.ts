@@ -1110,6 +1110,66 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect(await isActive()).toBe(true);
   });
 
+  it.each(['the password and the second step', 'a passkey'])(
+    'calls off a deletion with %s even while its only Profile is paused, and opens no session',
+    async (way) => {
+      const [passkeyId] = await givePasskeys();
+      const paused = (until: Date | null) =>
+        prisma.profile.updateMany({
+          where: { signInId },
+          data: {
+            suspendedUntil: until,
+            suspensionCause: until ? 'COMPROMISED' : null,
+          },
+        });
+      const read = () =>
+        prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { isActive: true, scheduledDeletionAt: true },
+        });
+      onTestFinished(async () => {
+        await paused(null);
+        await prisma.user.update({
+          where: { id: userId },
+          data: { isActive: true, deletedAt: null, scheduledDeletionAt: null },
+        });
+      });
+      await paused(new Date(Date.now() + 30 * 24 * HOUR));
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          deletedAt: new Date(),
+          scheduledDeletionAt: new Date(Date.now() + 24 * HOUR),
+        },
+      });
+      const sessions = await prisma.refreshToken.count({ where: { userId } });
+      const given = { identifier: email, password: PASSWORD };
+      const withPasskey = way === 'a passkey';
+
+      // Nothing comes back for whoever proves only half of it.
+      await expect(
+        withPasskey
+          ? auth.loginById(userId, {}, signInId, 'gone')
+          : auth.login(given),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(await read()).toMatchObject({ isActive: false });
+      await expect(
+        withPasskey
+          ? auth.loginById(userId, {}, signInId, passkeyId)
+          : auth.login({ ...given, twoFactorCode: appCode() }),
+      ).rejects.toMatchObject({ response: { message: 'ACCOUNT_SUSPENDED' } });
+
+      expect(await read()).toEqual({
+        isActive: true,
+        scheduledDeletionAt: null,
+      });
+      expect(await prisma.refreshToken.count({ where: { userId } })).toBe(
+        sessions,
+      );
+    },
+  );
+
   it('goes on when a session asks to delete the account, which comes back without them', async () => {
     await givePasskeys();
     const leaves = (days: number) =>
