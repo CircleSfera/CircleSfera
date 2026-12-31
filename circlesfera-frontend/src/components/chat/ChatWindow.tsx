@@ -28,10 +28,19 @@ import { useOpenChat } from './useOpenChat';
 /** What is open over the chat, one at a time. */
 type Panel = 'details' | 'delete' | 'choose-admin' | null;
 
-/** A chat: its header, its messages and where to write, with what they open. */
+/**
+ * The chat of the address. Each has its own window: what is being written,
+ * answered or changed in one, and what is on its way from it, never reaches
+ * the next one opened.
+ */
 export default function ChatWindow() {
-  const { t } = useTranslation();
   const { id } = useParams();
+  return <OpenChat key={id} id={id} />;
+}
+
+/** A chat: its header, its messages and where to write, with what they open. */
+function OpenChat({ id }: { id: string | undefined }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const profile = useAuthStore((state) => state.profile);
