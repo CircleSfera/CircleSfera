@@ -40,6 +40,7 @@
   },
   "overrides": {
     "fast-uri": "4.2.4",
+    "ws": "8.23.4",
     "engine.io": "6.6.13",
     "socket.io-parser": "4.2.8",
     "qs": "6.17.2",
@@ -92,7 +93,7 @@
     "axios": "1.23.0",
     "bcrypt": "6.0.0",
     "buffer-to-stream": "1.0.0",
-    "bullmq": "6.9.10",
+    "bullmq": "6.9.11",
     "cache-manager": "7.2.12",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
