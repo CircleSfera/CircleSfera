@@ -4,6 +4,7 @@ import { type WebhookEvent, WebhookReceiver } from 'livekit-server-sdk';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { canWatchStream, type StreamAudienceFields } from './live-audience.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 import { LiveRecordingService } from './recording/live-recording.service.js';
 
 /**
@@ -41,6 +42,7 @@ export class LiveRoomWebhookService {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   // The live service signs each event with the same key and secret the
@@ -111,7 +113,7 @@ export class LiveRoomWebhookService {
     const onAir = stream.guests.some((guest) => guest.profileId === profileId);
     if (await this.mayNotBeIn(stream, profileId, onAir)) {
       this.logger.log(`Took a Profile out of the room of stream ${stream.id}`);
-      await this.recording.removeFromRoom(stream.id, profileId);
+      await this.rooms.removeFromRoom(stream.id, profileId);
       return;
     }
     if (onAir) {
@@ -122,7 +124,7 @@ export class LiveRoomWebhookService {
       this.logger.log(
         `Took the right to publish from a Profile in stream ${stream.id}`,
       );
-      await this.recording.stopPublishing(stream.id, profileId);
+      await this.rooms.stopPublishing(stream.id, profileId);
     }
   }
 

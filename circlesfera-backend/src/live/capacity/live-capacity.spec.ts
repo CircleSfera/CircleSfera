@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { JOIN_TOKEN_TTL_SECONDS } from '../live-kit-token.service.js';
+import type { LiveRoomsService } from '../live-rooms.service.js';
 import type { LiveRecordingService } from '../recording/live-recording.service.js';
 import {
   LiveCapacityService,
@@ -70,6 +71,7 @@ describe('LiveCapacityService', () => {
         },
       } as unknown as PrismaService,
       recorder as unknown as LiveRecordingService,
+      recorder as unknown as LiveRoomsService,
     );
   });
 

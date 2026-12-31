@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AppGateway } from '../socket/app.gateway.js';
 import { GUEST_PLACE_STATUSES } from './live-guest.policy.js';
 import { LiveGuestsService } from './live-guests.service.js';
-import { LiveRecordingService } from './recording/live-recording.service.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 
 // What a block just made does to the lives on air now.
 @Injectable()
@@ -14,7 +14,7 @@ export class LiveBlocksService {
     private readonly guests: LiveGuestsService,
     private readonly prisma: PrismaService,
     private readonly gateway: AppGateway,
-    private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   /**
@@ -63,7 +63,7 @@ export class LiveBlocksService {
             .to(`user:${profileId}`)
             .emit('live:unavailable', { streamId: id });
         }
-        await this.recording.removeFromRoom(id, profileId);
+        await this.rooms.removeFromRoom(id, profileId);
       }
     } catch (error: unknown) {
       this.logger.warn(
@@ -130,6 +130,6 @@ export class LiveBlocksService {
    */
   private async hideLiveFrom(streamId: string, profileId: string) {
     await this.gateway.leaveLiveRoom(profileId, streamId);
-    await this.recording.removeFromRoom(streamId, profileId);
+    await this.rooms.removeFromRoom(streamId, profileId);
   }
 }

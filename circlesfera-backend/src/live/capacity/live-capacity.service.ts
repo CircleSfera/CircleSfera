@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { JOIN_TOKEN_TTL_SECONDS } from '../live-kit-token.service.js';
+import { LiveRoomsService } from '../live-rooms.service.js';
 import { LiveRecordingService } from '../recording/live-recording.service.js';
 
 /**
@@ -63,12 +64,13 @@ export class LiveCapacityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   // The rooms read a moment ago.
   private recentRooms(now: number): Promise<Set<string> | null> {
     if (!this.roomsRead || now - this.roomsRead.at >= ROOMS_CACHE_MS) {
-      this.roomsRead = { at: now, rooms: this.recording.openRooms() };
+      this.roomsRead = { at: now, rooms: this.rooms.openRooms() };
     }
     return this.roomsRead.rooms;
   }
@@ -115,7 +117,7 @@ export class LiveCapacityService {
    */
   async load(): Promise<LiveLoad> {
     const [peopleSent, tracksRecorded] = await Promise.all([
-      this.recording.peopleSent(),
+      this.rooms.peopleSent(),
       this.recording.tracksRecorded(),
     ]);
     return { peopleSent, tracksRecorded };

@@ -2,34 +2,24 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import type {
-  LiveRecordingPartStatus,
-  LiveRecordingRole,
-  Prisma,
-} from '@prisma/client';
+import { type LiveRecordingRole } from '@prisma/client';
 import {
-  EgressClient,
   type EgressInfo,
-  EgressStatus,
   EncodingOptionsPreset,
   FileOutput,
   MediaSource,
   Output,
-  type Room,
-  RoomServiceClient,
-  ServerError,
   StartEgressRequest,
   TrackSource,
 } from 'livekit-server-sdk';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
 import {
-  canEnterStreamRoom,
-  HOST_SHOWN_SELECT,
-  hostShown,
-} from '../live-audience.js';
-import { liveKitApiUrl } from '../livekit-api-url.js';
+  alreadyStopped,
+  errorText,
+  inTime,
+  ROOMS_ANSWER_MS,
+} from '../live-media-answers.js';
+import { LiveMediaServer } from '../live-media-server.service.js';
 import {
   isTrackId,
   PART_EXTENSIONS,
@@ -39,33 +29,11 @@ import {
   RECORDING_FREE_DISK_SHARE,
   recordingsFolder,
   TRACK_TRIES_MAX,
-  UNRECORDED_TRIES,
 } from './live-recording.constants.js';
+import { type Part } from './live-recording-parts.js';
 
-// A part whose job the recorder never answered for after this long.
-const START_LOST_MS = 2 * 60 * 1000;
-// A part the recorder does not finish, or no longer knows, is given up this
-// long after the broadcast ended: a recorder that was stopped at once leaves
-// its jobs as if they went on.
-const GIVEN_UP_MS = 60 * 60 * 1000;
-const POLL_PAGE = 50;
-// How long the live service is given to list its rooms, or who is in one.
-const ROOMS_ANSWER_MS = 3000;
 // How long the count of what is being recorded may take.
 const COUNT_ANSWER_MS = 3000;
-// How long it is given to look for someone in a room. It asks their
-// connection three times, a second each, before it says that nobody answers.
-const PERSON_ANSWER_MS = 7000;
-// What a broadcast that ends has to stop its recording and close its room
-// itself, before the room counts as left open.
-const ROOM_CLOSING_MS = 30_000;
-// How long is waited before asking again, and once more, for someone the live
-// service did not take out of a room.
-export const REMOVAL_AGAIN_MS = [2_000, 10_000];
-// How far back a block is looked at to find someone it did not take out of a
-// room: long past the tries above, and as long as the tokens the live service
-// hands to those connected.
-export const RECENT_BLOCK_MS = 10 * 60 * 1000;
 // A broadcast being recorded: on air, its recording running.
 // One that ended is over for the recorder, even while the minute check has
 // not settled its files yet.
@@ -94,19 +62,6 @@ const RECORDED_KINDS = new Map<TrackSource, 'VIDEO' | 'AUDIO'>([
   [TrackSource.MICROPHONE, 'AUDIO'],
 ]);
 
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-// The recorder refuses to stop a job that is already ending or over; for a
-// stop, that is what was wanted.
-const alreadyStopped = (error: unknown): boolean =>
-  error instanceof ServerError &&
-  (error.code === 'failed_precondition' ||
-    error.code === 'not_found' ||
-    /EGRESS_(ENDING|COMPLETE|FAILED|ABORTED|LIMIT_REACHED)/.test(
-      error.message,
-    ));
-
 // The files a job writes, as it was asked for them and as it says, without
 // what the recorder adds to their names.
 const filesOf = ({ request, fileResults }: EgressInfo): string[] => {
@@ -121,65 +76,6 @@ const filesOf = ({ request, fileResults }: EgressInfo): string[] => {
   );
 };
 
-/** An answer of the live service, given up after a while. */
-async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      answer,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('no answer')), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-const nsToMs = (ns: bigint): number => Number(ns / 1_000_000n);
-
-// The longest time the database keeps for a recording, over 24 days. A longer
-// one is saved whole, as lasting this.
-const DURATION_MAX_MS = 2 ** 31 - 1;
-
-interface Part {
-  id: string;
-  role: LiveRecordingRole;
-  egressId: string | null;
-  trackId: string | null;
-  file: string;
-  status: LiveRecordingPartStatus;
-  startedAt: Date;
-}
-
-const PART_SELECT = {
-  id: true,
-  role: true,
-  egressId: true,
-  trackId: true,
-  file: true,
-  status: true,
-  startedAt: true,
-} as const;
-
-// A broadcast of whose host nothing is kept, nor being kept.
-const NOTHING_OF_HOST = {
-  recordingParts: { none: { role: 'HOST', status: { not: 'FAILED' } } },
-} satisfies Prisma.LiveStreamWhereInput;
-
-// How long what a part may have left behind is looked for once it ended.
-const LEFT_LOOKED_FOR_MS = 10 * 60 * 1000;
-
-// How many parts of broadcasts not recorded any more are let go a minute.
-const LET_GO_PAGE = 200;
-
-interface RunningStream {
-  id: string;
-  status: string;
-  endedAt: Date | null;
-  recordingParts: Part[];
-}
-
 /**
  * Records broadcasts with the environment's own recorder (LiveKit egress),
  * keeping what each person sends just as they send it: each picture and each
@@ -193,16 +89,11 @@ interface RunningStream {
 @Injectable()
 export class LiveRecordingService {
   private readonly logger = new Logger(LiveRecordingService.name);
-  private egressClient?: EgressClient;
-  private roomClient?: RoomServiceClient;
-  // One check at a time on this server: a slow recorder must not make the
-  // minute's checks overlap.
-  private checking = false;
 
   constructor(
+    private readonly server: LiveMediaServer,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-    private readonly replays: LiveReplaysService,
   ) {}
 
   /**
@@ -214,9 +105,10 @@ export class LiveRecordingService {
       return false;
     }
     const hosted = /\.livekit\.cloud(?::\d+)?(?:\/|$)/i;
-    return ![this.apiUrl(), this.config.get<string>('LIVEKIT_URL') ?? ''].some(
-      (url) => hosted.test(url),
-    );
+    return ![
+      this.server.apiUrl(),
+      this.config.get<string>('LIVEKIT_URL') ?? '',
+    ].some((url) => hosted.test(url));
   }
 
   /**
@@ -242,32 +134,6 @@ export class LiveRecordingService {
   }
 
   /**
-   * The names of the rooms open at the live service now (a broadcast's room
-   * is named by its id), or null when the live service is not set up or did
-   * not answer within ROOMS_ANSWER_MS. Never throws.
-   */
-  async openRooms(): Promise<Set<string> | null> {
-    const rooms = await this.readRooms();
-    return rooms && new Set(rooms.map((room) => room.name));
-  }
-
-  /**
-   * How many times someone on screen is sent to someone else in their room
-   * now, over every room: what fills the live service. Null when it could not
-   * be read. Never throws.
-   */
-  async peopleSent(): Promise<number | null> {
-    const rooms = await this.readRooms();
-    return (
-      rooms?.reduce(
-        (sent, { numParticipants, numPublishers }) =>
-          sent + numPublishers * Math.max(0, numParticipants - 1),
-        0,
-      ) ?? null
-    );
-  }
-
-  /**
    * The cameras and microphones being recorded now: what fills the recorder.
    * Null when they could not be counted within COUNT_ANSWER_MS. Never throws.
    */
@@ -287,80 +153,10 @@ export class LiveRecordingService {
     }
   }
 
-  private async readRooms(): Promise<Room[] | null> {
-    const [key, secret] = this.credentials();
-    if (!key || !secret || !this.apiUrl()) return null;
-    try {
-      return await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
-    } catch (error: unknown) {
-      this.logger.warn(
-        `The live service's rooms could not be read: ${errorText(error)}`,
-      );
-      return null;
-    }
-  }
-
-  /**
-   * Whether a Profile is connected to a broadcast's room now, or null when
-   * the live service did not answer within PERSON_ANSWER_MS. Never throws.
-   *
-   * Asked with a change of nothing, which their own connection answers. The
-   * list of those in the room is a copy the live service keeps: one it was
-   * stopped without clearing still names whoever was there.
-   */
-  async isInRoom(streamId: string, identity: string): Promise<boolean | null> {
-    try {
-      await inTime(
-        this.rooms().updateParticipant(streamId, identity, {}),
-        PERSON_ANSWER_MS,
-      );
-      return true;
-    } catch (error: unknown) {
-      // Not in the room, or in the copy only, with no connection to answer.
-      if (
-        error instanceof ServerError &&
-        (error.code === 'not_found' || error.code === 'unavailable')
-      ) {
-        return false;
-      }
-      this.logger.warn(
-        `Who is in the room of stream ${streamId} could not be read: ${errorText(error)}`,
-      );
-      return null;
-    }
-  }
-
-  private apiUrl(): string {
-    return liveKitApiUrl(this.config);
-  }
-
-  private credentials(): [string, string] {
-    return [
-      this.config.get<string>('LIVEKIT_API_KEY') ?? '',
-      this.config.get<string>('LIVEKIT_API_SECRET') ?? '',
-    ];
-  }
-
-  private egress(): EgressClient {
-    this.egressClient ??= new EgressClient(
-      this.apiUrl(),
-      ...this.credentials(),
-    );
-    return this.egressClient;
-  }
-
-  private rooms(): RoomServiceClient {
-    this.roomClient ??= new RoomServiceClient(
-      this.apiUrl(),
-      ...this.credentials(),
-    );
-    return this.roomClient;
-  }
-
   // Stops one job; one already ending or over counts as stopped.
-  private async stopJob(egressId: string): Promise<void> {
+  async stopJob(egressId: string): Promise<void> {
     try {
-      await this.egress().stopEgress(egressId);
+      await this.server.egress().stopEgress(egressId);
     } catch (error: unknown) {
       if (!alreadyStopped(error)) throw error;
     }
@@ -368,7 +164,7 @@ export class LiveRecordingService {
 
   // Deletes the files of some parts. One whose extension the recorder had not
   // said yet is looked for with each.
-  private async removeFiles(names: string[]): Promise<void> {
+  async removeFiles(names: string[]): Promise<void> {
     const files = names.flatMap((name) =>
       path.extname(name)
         ? [name]
@@ -390,14 +186,11 @@ export class LiveRecordingService {
    * one of the files are stopped. A file the recorder closes after this is
    * left to the nightly clean-up. Never throws.
    */
-  private async stopStrayJobs(
-    streamId: string,
-    files: string[],
-  ): Promise<void> {
+  async stopStrayJobs(streamId: string, files: string[]): Promise<void> {
     try {
       // The jobs first: a part is there before its job is, so one that starts
       // meanwhile is not taken for a stray one.
-      const jobs = await this.egress().listEgress({
+      const jobs = await this.server.egress().listEgress({
         roomName: streamId,
         active: true,
       });
@@ -433,7 +226,7 @@ export class LiveRecordingService {
     track: { sid: string; kind: 'VIDEO' | 'AUDIO' },
     part: { id: string; file: string },
   ): Promise<void> {
-    const info = await this.egress().startEgress(
+    const info = await this.server.egress().startEgress(
       new StartEgressRequest({
         roomName: streamId,
         source: {
@@ -612,7 +405,7 @@ export class LiveRecordingService {
    * live service may not have told of it, or the recorder have ended before
    * its time. Never throws.
    */
-  private async recordWhatIsMissed(
+  async recordWhatIsMissed(
     streamId: string,
     parts: Pick<Part, 'trackId' | 'status'>[],
   ): Promise<void> {
@@ -623,7 +416,7 @@ export class LiveRecordingService {
     );
     try {
       const people = await inTime(
-        this.rooms().listParticipants(streamId),
+        this.server.rooms().listParticipants(streamId),
         ROOMS_ANSWER_MS,
       );
       for (const { identity, tracks } of people) {
@@ -664,207 +457,6 @@ export class LiveRecordingService {
     await this.stopParts(streamId);
   }
 
-  /**
-   * Takes one participant out of a broadcast's room at the live service,
-   * the broadcast going on for the others. One already gone counts as taken
-   * out; any other failure is logged and asked again a little later, if they
-   * may still not be in it, while the caller goes on.
-   *
-   * It revokes no token. The live service we run ignores the option of its
-   * library to do so, and the default the library tells of: the token they
-   * hold, and the newer ones it hands to those connected, let them back in
-   * until they pass. One who comes back is taken out again as the live
-   * service tells of their arrival, and one allowed again comes in at once.
-   */
-  async removeFromRoom(streamId: string, identity: string): Promise<void> {
-    if (await this.tryRemoving(streamId, identity)) return;
-    void this.removeLater(streamId, identity);
-  }
-
-  private async tryRemoving(
-    streamId: string,
-    identity: string,
-  ): Promise<boolean> {
-    try {
-      await this.rooms().removeParticipant(streamId, identity);
-      return true;
-    } catch (error: unknown) {
-      if (alreadyStopped(error)) return true;
-      this.logger.warn(
-        `Could not take ${identity} out of the room of stream ${streamId}: ${errorText(error)}`,
-      );
-      return false;
-    }
-  }
-
-  private async removeLater(streamId: string, identity: string) {
-    for (const wait of REMOVAL_AGAIN_MS) {
-      await new Promise((done) => {
-        setTimeout(done, wait).unref();
-      });
-      if (!(await this.mustBeOut(streamId, identity))) return;
-      if (await this.tryRemoving(streamId, identity)) return;
-    }
-  }
-
-  // Whether a Profile may not be in a broadcast's room now: one that may not
-  // be seen any more (banned, suspended, its account closed), or that may not
-  // watch the broadcast. With no answer, `withNoAnswer`: true for one who was
-  // asked out a moment ago.
-  private async mustBeOut(
-    streamId: string,
-    profileId: string,
-    withNoAnswer = true,
-  ): Promise<boolean> {
-    try {
-      const profile = await this.prisma.profile.findUnique({
-        where: { id: profileId },
-        select: HOST_SHOWN_SELECT,
-      });
-      return (
-        !profile ||
-        !hostShown(profile) ||
-        !(await canEnterStreamRoom(this.prisma, streamId, profileId))
-      );
-    } catch {
-      return withNoAnswer;
-    }
-  }
-
-  /**
-   * Takes out of the open rooms whoever a recent block keeps out and is still
-   * in one: those no try took out. The blocks of the hosts and of the guests
-   * on air are read, almost always none that recent; only for one is its
-   * person asked out, whether in the room or not, so it costs the same
-   * however many are watching. Never throws.
-   */
-  private async takeOutBlocked(open: Set<string>, now: Date): Promise<void> {
-    try {
-      const streams = await this.prisma.liveStream.findMany({
-        where: { id: { in: [...open] }, status: 'LIVE' },
-        select: {
-          id: true,
-          hostId: true,
-          guests: { where: { status: 'ON_AIR' }, select: { profileId: true } },
-        },
-      });
-      const onAir = streams.map(({ id, hostId, guests }) => ({
-        id,
-        hostId,
-        people: new Set([hostId, ...guests.map(({ profileId }) => profileId)]),
-      }));
-      const everyone = [...new Set(onAir.flatMap(({ people }) => [...people]))];
-      if (everyone.length === 0) return;
-      const blocks = await this.prisma.block.findMany({
-        where: {
-          createdAt: { gte: new Date(now.getTime() - RECENT_BLOCK_MS) },
-          OR: [
-            { blockerId: { in: everyone } },
-            { blockedId: { in: everyone } },
-          ],
-        },
-        select: { blockerId: true, blockedId: true },
-      });
-      for (const { id, hostId, people } of onAir) {
-        const others = new Set(
-          blocks.flatMap(({ blockerId, blockedId }) => [
-            ...(people.has(blockerId) ? [blockedId] : []),
-            ...(people.has(blockedId) ? [blockerId] : []),
-          ]),
-        );
-        others.delete(hostId);
-        for (const identity of others) {
-          // Not one unblocked since, nor a guest of a block between guests.
-          // With no answer they are left for the next time.
-          if (await this.mustBeOut(id, identity, false)) {
-            await this.tryRemoving(id, identity);
-          }
-        }
-      }
-    } catch (error: unknown) {
-      this.logger.warn(
-        `Those a block keeps out could not be looked for: ${errorText(error)}`,
-      );
-    }
-  }
-
-  /**
-   * Takes away one participant's right to publish in a broadcast's room, so
-   * their camera and microphone stop for everyone while they may go on
-   * watching. One no longer there counts as done; any other failure is
-   * logged and the caller goes on.
-   */
-  async stopPublishing(streamId: string, identity: string): Promise<void> {
-    try {
-      await this.rooms().updateParticipant(streamId, identity, {
-        permission: {
-          canPublish: false,
-          canPublishData: true,
-          canSubscribe: true,
-        },
-      });
-    } catch (error: unknown) {
-      if (alreadyStopped(error)) return;
-      this.logger.warn(
-        `Could not stop ${identity} publishing in the room of stream ${streamId}: ${errorText(error)}`,
-      );
-    }
-  }
-
-  /**
-   * Closes a broadcast's room at the live service, so whoever is still in it,
-   * host and viewers, is taken out at once. A room already gone counts as
-   * closed; any other failure is logged and the caller goes on, as
-   * `closeRoomsLeftOpen` tries again.
-   */
-  async closeRoom(streamId: string): Promise<void> {
-    try {
-      await this.rooms().deleteRoom(streamId);
-    } catch (error: unknown) {
-      if (alreadyStopped(error)) return;
-      this.logger.warn(
-        `Could not close the room of stream ${streamId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-
-  /**
-   * Closes the rooms still open of broadcasts that are over, at most a minute
-   * after they ended: one the live service did not close when it was asked
-   * would leave whoever is in it on air. Then takes out of the others whoever
-   * a recent block keeps out. Read from the rooms themselves, so it needs no
-   * memory of what failed. A room of no known broadcast is left alone. Never
-   * throws.
-   */
-  @Cron(CronExpression.EVERY_30_SECONDS)
-  async closeRoomsLeftOpen(now: Date = new Date()): Promise<number> {
-    const open = await this.openRooms();
-    if (!open?.size) return 0;
-    const closed = await this.closeRoomsOver(open, now);
-    await this.takeOutBlocked(open, now);
-    return closed;
-  }
-
-  private async closeRoomsOver(open: Set<string>, now: Date): Promise<number> {
-    try {
-      const over = await this.prisma.liveStream.findMany({
-        where: {
-          id: { in: [...open] },
-          status: 'ENDED',
-          endedAt: { lt: new Date(now.getTime() - ROOM_CLOSING_MS) },
-        },
-        select: { id: true },
-      });
-      for (const { id } of over) await this.closeRoom(id);
-      return over.length;
-    } catch (error: unknown) {
-      this.logger.warn(
-        `The rooms left open could not be closed: ${errorText(error)}`,
-      );
-      return 0;
-    }
-  }
-
   private async stopParts(
     streamId: string,
     only: { role: LiveRecordingRole; profileId: string } | null = null,
@@ -890,397 +482,16 @@ export class LiveRecordingService {
     }
   }
 
-  private notStopped(streamId: string, error: unknown): void {
+  notStopped(streamId: string, error: unknown): void {
     this.logger.warn(
       `The recording of broadcast ${streamId} could not be stopped now: ${errorText(error)}`,
     );
   }
 
-  /**
-   * Every minute, asks the recorder about each part of each running
-   * recording: stops the parts of a broadcast that ended, or of every one
-   * when the disk is nearly full or recording is switched off, takes the file
-   * of a part that finished, and gives up a part that failed or was lost.
-   * While the broadcast goes on, what is sent to it and no part holds is
-   * recorded. Once it is over and so are its parts, it is made into its
-   * replay, when some part of the host's holds a file. A recording still
-   * waiting for its replay with no job kept for it is asked for again.
-   * Goes on where recording is switched off, for the recordings that had
-   * begun: left as they were, their files would never go.
-   * Safe on two servers: each change is made only from the state it was
-   * read in. Never throws.
-   */
-  @Cron(CronExpression.EVERY_MINUTE)
-  async check(now: Date = new Date()): Promise<number> {
-    if (this.checking) return 0;
-    this.checking = true;
-    let finished = 0;
-    try {
-      if (!this.isEnabled() && !(await this.someUnfinished())) return 0;
-      const diskNearlyFull = await this.diskNearlyFull();
-      if (diskNearlyFull) {
-        this.logger.error('The disk is nearly full: recordings are stopped');
-      }
-      for await (const stream of this.runningRecordings()) {
-        try {
-          if (await this.checkOne(stream, now, diskNearlyFull)) finished++;
-        } catch (error: unknown) {
-          this.logger.warn(
-            `The recording of broadcast ${stream.id} could not be checked: ${errorText(error)}`,
-          );
-        }
-      }
-      await this.letGo(now);
-      // A recording whose replay was never asked for, or whose job is gone.
-      for await (const stream of this.waitingReplays()) {
-        try {
-          if ((await this.replays.recover(stream.id)) !== 'failed') continue;
-          this.logger.error(`The replay of broadcast ${stream.id} was lost`);
-          await this.prisma.liveStream.updateMany({
-            where: { id: stream.id, recordingStatus: 'PROCESSING' },
-            data: { recordingStatus: 'FAILED' },
-          });
-        } catch (error: unknown) {
-          this.logger.warn(
-            `The replay of broadcast ${stream.id} could not be asked for: ${errorText(error)}`,
-          );
-        }
-      }
-    } catch (error: unknown) {
-      this.logger.error(`Checking the recordings stopped: ${errorText(error)}`);
-    } finally {
-      this.checking = false;
-    }
-    return finished;
-  }
-
-  /**
-   * Stops what is still recorded of a broadcast that counts as not recorded,
-   * a guest's for one, and deletes its files: its people were told that it is
-   * not recorded. What cannot be stopped now is tried again the next minute.
-   */
-  private async letGo(now: Date): Promise<void> {
-    const parts = await this.prisma.liveRecordingPart.findMany({
-      where: { status: 'RECORDING', stream: { recordingStatus: 'FAILED' } },
-      select: {
-        ...PART_SELECT,
-        stream: { select: { id: true, endedAt: true } },
-      },
-      orderBy: { startedAt: 'asc' },
-      take: LET_GO_PAGE,
-    });
-    for (const { stream, ...part } of parts) {
-      try {
-        const status = await this.checkPart(stream, part, true, now);
-        if (status !== 'RECORDING') await this.removeFiles([part.file]);
-      } catch (error: unknown) {
-        this.notStopped(stream.id, error);
-      }
-    }
-    await this.clearWhatWasLeft(now);
-  }
-
-  /**
-   * Of the parts that ended a moment ago, however their broadcast is by now:
-   * stops the job of one whose start was given up, which the recorder may
-   * have begun later all the same, and deletes the file of one that finished
-   * while its broadcast came to count as not recorded. A broadcast that only
-   * lost its replay, with something of its host's kept, is left as it is.
-   */
-  private async clearWhatWasLeft(now: Date): Promise<void> {
-    const parts = await this.prisma.liveRecordingPart.findMany({
-      where: {
-        endedAt: { gt: new Date(now.getTime() - LEFT_LOOKED_FOR_MS) },
-        OR: [
-          { status: 'FAILED', egressId: null },
-          {
-            status: 'DONE',
-            stream: { recordingStatus: 'FAILED', ...NOTHING_OF_HOST },
-          },
-        ],
-      },
-      select: { streamId: true, status: true, file: true },
-      orderBy: { endedAt: 'desc' },
-      take: LET_GO_PAGE,
-    });
-    const givenUp = new Map<string, string[]>();
-    for (const { streamId, status, file } of parts) {
-      if (status === 'DONE') await this.removeFiles([file]);
-      else givenUp.set(streamId, [...(givenUp.get(streamId) ?? []), file]);
-    }
-    for (const [streamId, files] of givenUp) {
-      await this.stopStrayJobs(streamId, files);
-    }
-  }
-
-  // Whether some recording is still running, or waits for its replay.
-  private async someUnfinished(): Promise<boolean> {
-    const one = await this.prisma.liveStream.findFirst({
-      where: {
-        OR: [
-          { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
-          {
-            recordingStatus: 'FAILED',
-            recordingParts: { some: { status: 'RECORDING' } },
-          },
-        ],
-      },
-      select: { id: true },
-    });
-    return one !== null;
-  }
-
-  // Every running recording, read a page at a time: however many there are,
-  // each is checked every minute.
-  private async *runningRecordings(): AsyncGenerator<RunningStream> {
-    let after: string | undefined;
-    for (;;) {
-      const page: RunningStream[] = await this.prisma.liveStream.findMany({
-        where: {
-          recordingStatus: 'RECORDING',
-          ...(after ? { id: { gt: after } } : {}),
-        },
-        select: {
-          id: true,
-          status: true,
-          endedAt: true,
-          recordingParts: {
-            select: PART_SELECT,
-            orderBy: { startedAt: 'asc' },
-          },
-        },
-        orderBy: { id: 'asc' },
-        take: POLL_PAGE,
-      });
-      yield* page;
-      if (page.length < POLL_PAGE) return;
-      after = page[page.length - 1]?.id;
-    }
-  }
-
-  // Every recording waiting for its replay, a page at a time: replays are
-  // made one by one, so many can wait.
-  private async *waitingReplays(): AsyncGenerator<{ id: string }> {
-    let after: string | undefined;
-    for (;;) {
-      const page: { id: string }[] = await this.prisma.liveStream.findMany({
-        where: {
-          recordingStatus: 'PROCESSING',
-          ...(after ? { id: { gt: after } } : {}),
-        },
-        select: { id: true },
-        orderBy: { id: 'asc' },
-        take: POLL_PAGE,
-      });
-      yield* page;
-      if (page.length < POLL_PAGE) return;
-      after = page[page.length - 1]?.id;
-    }
-  }
-
-  private async checkOne(
-    stream: RunningStream,
-    now: Date,
-    diskNearlyFull: boolean,
-  ): Promise<boolean> {
-    const over =
-      stream.status === 'ENDED' || diskNearlyFull || !this.isEnabled();
-    for (const part of stream.recordingParts) {
-      if (part.status !== 'RECORDING') continue;
-      part.status = await this.checkPart(stream, part, over, now);
-    }
-    if (over) return this.finish(stream.id);
-    if (this.nothingOfHost(stream.recordingParts)) {
-      // Unless something of theirs has begun to be kept since it was read.
-      const { count } = await this.markFailed(stream.id, NOTHING_OF_HOST);
-      if (count === 0) return false;
-      this.logger.error(
-        `Broadcast ${stream.id} is not being recorded: nothing of its host could be`,
-      );
-      await this.stop(stream.id);
-      await this.removeFiles(
-        stream.recordingParts
-          .filter((part) => part.status === 'DONE')
-          .map((part) => part.file),
-      );
-      return false;
-    }
-    await this.recordWhatIsMissed(stream.id, stream.recordingParts);
-    return false;
-  }
-
-  // Whether the recorder took nothing of the host's, asked again and again.
-  // The host is told that the broadcast is not recorded when it says so, and
-  // must not go on for hours believing that it is.
-  private nothingOfHost(parts: Part[]): boolean {
-    const ofHost = parts.filter((part) => part.role === 'HOST');
-    if (ofHost.some((part) => part.status !== 'FAILED')) return false;
-    const tries = new Map<string | null, number>();
-    for (const { trackId } of ofHost) {
-      tries.set(trackId, (tries.get(trackId) ?? 0) + 1);
-    }
-    return Math.max(0, ...tries.values()) >= UNRECORDED_TRIES;
-  }
-
-  private async checkPart(
-    stream: Pick<RunningStream, 'id' | 'endedAt'>,
-    part: Part,
-    stopNow: boolean,
-    now: Date,
-  ): Promise<LiveRecordingPartStatus> {
-    if (!part.egressId) {
-      // The server that started it stopped before the recorder answered.
-      if (now.getTime() - part.startedAt.getTime() > START_LOST_MS) {
-        const given = await this.failPart(part.id, { egressId: null });
-        if (given.count > 0) {
-          await this.stopStrayJobs(stream.id, [part.file]);
-          return 'FAILED';
-        }
-      }
-      return 'RECORDING';
-    }
-    const [info] = await this.egress().listEgress({ egressId: part.egressId });
-    const giveUp =
-      stream.endedAt !== null &&
-      now.getTime() - stream.endedAt.getTime() > GIVEN_UP_MS;
-    switch (info?.status) {
-      case EgressStatus.EGRESS_COMPLETE:
-      case EgressStatus.EGRESS_LIMIT_REACHED:
-        return this.takePart(part, part.egressId, info, now);
-      case EgressStatus.EGRESS_FAILED:
-      case EgressStatus.EGRESS_ABORTED:
-        this.logger.warn(`Recording ${part.file} failed: ${info.error}`);
-        await this.failPart(part.id, { egressId: part.egressId });
-        return 'FAILED';
-      default:
-        // Recording still, closing the file, or not known to the recorder.
-        if (giveUp) {
-          this.logger.warn(`Recording ${part.file} was never finished`);
-          await this.failPart(part.id, { egressId: part.egressId });
-          return 'FAILED';
-        }
-        if (
-          stopNow &&
-          (info?.status === EgressStatus.EGRESS_STARTING ||
-            info?.status === EgressStatus.EGRESS_ACTIVE)
-        ) {
-          await this.stopJob(part.egressId);
-        }
-        return 'RECORDING';
-    }
-  }
-
-  // The file the recorder wrote for a part, if it is the one asked for and
-  // holds something, with the moments it began and ended.
-  private async takePart(
-    part: Part,
-    egressId: string,
-    info: EgressInfo,
-    now: Date,
-  ): Promise<LiveRecordingPartStatus> {
-    const result = info.fileResults[0];
-    const file = result ? path.posix.basename(result.filename) : '';
-    // The name asked for, with what the recorder adds to it.
-    const asked = PART_EXTENSIONS.some(
-      (extension) => file === `${part.file}${extension}`,
-    );
-    if (!result || !asked || result.size <= 0n) {
-      this.logger.warn(`Recording ${part.file} ended with no usable file`);
-      await this.failPart(part.id, { egressId });
-      return 'FAILED';
-    }
-    await this.prisma.liveRecordingPart.updateMany({
-      where: { id: part.id, status: 'RECORDING', egressId },
-      data: {
-        status: 'DONE',
-        file,
-        durationMs: Math.min(nsToMs(result.duration), DURATION_MAX_MS),
-        sizeBytes: result.size,
-        ...(result.startedAt > 0n
-          ? { startedAt: new Date(nsToMs(result.startedAt)) }
-          : {}),
-        endedAt: result.endedAt > 0n ? new Date(nsToMs(result.endedAt)) : now,
-      },
-    });
-    return 'DONE';
-  }
-
-  /**
-   * A recording that is over, once all its parts are: made into its replay
-   * when some part of the host's holds a file, given up otherwise (its other
-   * files deleted). It lasts from the first of the host's to the last.
-   */
-  private async finish(streamId: string): Promise<boolean> {
-    const parts = await this.prisma.liveRecordingPart.findMany({
-      where: { streamId },
-      select: {
-        role: true,
-        file: true,
-        status: true,
-        startedAt: true,
-        endedAt: true,
-        sizeBytes: true,
-      },
-      orderBy: { startedAt: 'asc' },
-    });
-    if (parts.some((part) => part.status === 'RECORDING')) return false;
-    const done = parts.filter((part) => part.status === 'DONE');
-    const [first, ...others] = done.filter((part) => part.role === 'HOST');
-    if (!first) {
-      const given = await this.markFailed(streamId);
-      if (given.count > 0) {
-        this.logger.warn(
-          `The recording of broadcast ${streamId} has no file of its host`,
-        );
-        await this.removeFiles(done.map((part) => part.file));
-      }
-      return false;
-    }
-    const endsAt = Math.max(
-      ...[first, ...others].map((part) => part.endedAt?.getTime() ?? 0),
-    );
-    const taken = await this.prisma.liveStream.updateMany({
-      where: { id: streamId, recordingStatus: 'RECORDING' },
-      data: {
-        recordingStatus: 'PROCESSING',
-        recordingFile: first.file,
-        recordingDurationMs: Math.min(
-          Math.max(endsAt - first.startedAt.getTime(), 0),
-          DURATION_MAX_MS,
-        ),
-        recordingSizeBytes: done.reduce(
-          (sum, part) => sum + (part.sizeBytes ?? 0n),
-          0n,
-        ),
-      },
-    });
-    if (taken.count === 0) return false;
-    this.logger.log(`Recording of broadcast ${streamId} finished`);
-    // Not asked now, it is asked again by the next check.
-    await this.replays
-      .enqueue(streamId)
-      .catch((error: unknown) =>
-        this.logger.warn(
-          `The replay of broadcast ${streamId} could not be asked for now: ${errorText(error)}`,
-        ),
-      );
-    return true;
-  }
-
-  private failPart(partId: string, where: { egressId?: string | null } = {}) {
+  failPart(partId: string, where: { egressId?: string | null } = {}) {
     return this.prisma.liveRecordingPart.updateMany({
       where: { id: partId, status: 'RECORDING', ...where },
       data: { status: 'FAILED', endedAt: new Date() },
-    });
-  }
-
-  private markFailed(
-    streamId: string,
-    where: Prisma.LiveStreamWhereInput = {},
-  ) {
-    return this.prisma.liveStream.updateMany({
-      where: { id: streamId, recordingStatus: 'RECORDING', ...where },
-      data: { recordingStatus: 'FAILED' },
     });
   }
 }
