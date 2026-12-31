@@ -20,8 +20,10 @@ import {
 } from '../common/testing/http-controller.js';
 import { LiveController } from './live.controller.js';
 import { LiveService } from './live.service.js';
+import { LiveGuestsService } from './live-guests.service.js';
 import { LiveScheduleService } from './live-schedule.service.js';
 import { LiveStartNoticeService } from './live-start-notice.service.js';
+import { LiveViewingService } from './live-viewing.service.js';
 
 describe('LiveController', () => {
   let app: INestApplication;
@@ -46,7 +48,9 @@ describe('LiveController', () => {
     app = await createControllerApp({
       controllers: [LiveController],
       providers: [
-        { provide: LiveService, useValue: mockLiveService },
+        ...[LiveService, LiveViewingService, LiveGuestsService].map(
+          (provide) => ({ provide, useValue: mockLiveService }),
+        ),
         { provide: LiveStartNoticeService, useValue: mockStartNotice },
         { provide: LiveScheduleService, useValue: mockSchedule },
       ],

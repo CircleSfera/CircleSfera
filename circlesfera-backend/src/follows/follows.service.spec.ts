@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TurnstileService } from '../abuse/turnstile.service.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { encodeKeysetCursor } from '../common/pagination/keyset.util.js';
-import { LiveService } from '../live/live.service.js';
+import { LiveBlocksService } from '../live/live-blocks.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -78,7 +78,7 @@ describe('FollowsService', () => {
         },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: EventEmitter2, useValue: mockEventEmitter },
-        { provide: LiveService, useValue: mockLive },
+        { provide: LiveBlocksService, useValue: mockLive },
         {
           provide: SystemSettingsService,
           useValue: {

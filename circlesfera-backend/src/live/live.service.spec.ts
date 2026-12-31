@@ -7,7 +7,10 @@ import { AppGateway } from '../socket/app.gateway.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { LiveService } from './live.service.js';
 import { listedForViewer } from './live-audience.js';
+import { LiveBlocksService } from './live-blocks.service.js';
+import { LiveGuestsService } from './live-guests.service.js';
 import { LiveKitTokenService } from './live-kit-token.service.js';
+import { LiveViewingService } from './live-viewing.service.js';
 import { LiveRecordingService } from './recording/live-recording.service.js';
 
 // Loosely typed, as each test answers in its own shape.
@@ -103,6 +106,9 @@ const liveGuestFindUnique = async ({
 
 describe('LiveService', () => {
   let service: LiveService;
+  let viewing: LiveViewingService;
+  let guestsOf: LiveGuestsService;
+  let blocking: LiveBlocksService;
 
   const mockServer = {
     to: vi.fn().mockReturnThis(),
@@ -225,6 +231,9 @@ describe('LiveService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         LiveService,
+        LiveViewingService,
+        LiveGuestsService,
+        LiveBlocksService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: AppGateway, useValue: mockGateway },
         {
@@ -242,6 +251,9 @@ describe('LiveService', () => {
     }).compile();
 
     service = module.get<LiveService>(LiveService);
+    viewing = module.get(LiveViewingService);
+    guestsOf = module.get(LiveGuestsService);
+    blocking = module.get(LiveBlocksService);
     vi.clearAllMocks();
     mockServer.to.mockReturnThis();
     guests = [];
@@ -459,7 +471,7 @@ describe('LiveService', () => {
       await expect(
         service.getViewerToken('stream-1', 'outsider'),
       ).rejects.toThrow(AppException);
-      await expect(service.getStream('stream-1', 'outsider')).rejects.toThrow(
+      await expect(viewing.getStream('stream-1', 'outsider')).rejects.toThrow(
         AppException,
       );
 
@@ -472,7 +484,7 @@ describe('LiveService', () => {
     it('lists only lives that are for the viewer', async () => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([]);
 
-      await service.getActiveStreams('viewer-1');
+      await viewing.getActiveStreams('viewer-1');
 
       const [args] =
         mockPrismaService.liveStream.findMany.mock.calls.at(-1) ?? [];
@@ -694,7 +706,7 @@ describe('LiveService', () => {
         },
       ]);
 
-      const result = await service.getActiveStreams();
+      const result = await viewing.getActiveStreams();
       expect(result).toEqual([
         {
           id: 'stream-1',
@@ -725,7 +737,7 @@ describe('LiveService', () => {
     it('lists only streams of hosts that are not banned, suspended or closed', async () => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([]);
 
-      await service.getActiveStreams();
+      await viewing.getActiveStreams();
 
       const [args] =
         mockPrismaService.liveStream.findMany.mock.calls.at(-1) ?? [];
@@ -751,7 +763,7 @@ describe('LiveService', () => {
         guests: [],
       });
 
-      const stream = await service.getStream('stream-1', 'viewer-1');
+      const stream = await viewing.getStream('stream-1', 'viewer-1');
 
       expect(stream.host).toEqual({
         id: 'host-1',
@@ -772,7 +784,7 @@ describe('LiveService', () => {
       });
 
       await expect(
-        service.getStream('stream-1', 'viewer-1'),
+        viewing.getStream('stream-1', 'viewer-1'),
       ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND' });
     });
 
@@ -780,7 +792,7 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.getStream('stream-1', 'viewer-1'),
+        viewing.getStream('stream-1', 'viewer-1'),
       ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND' });
     });
   });
@@ -1052,11 +1064,11 @@ describe('LiveService', () => {
       settings.isEnabled.mockResolvedValue(false);
 
       await expect(
-        service.inviteGuest('stream-1', 'host-1', { profileId: 'p2' }),
+        guestsOf.inviteGuest('stream-1', 'host-1', { profileId: 'p2' }),
       ).rejects.toThrow('LIVE_STREAMS_DISABLED');
-      await expect(service.acceptGuestInvite('stream-1', 'p2')).rejects.toThrow(
-        'LIVE_STREAMS_DISABLED',
-      );
+      await expect(
+        guestsOf.acceptGuestInvite('stream-1', 'p2'),
+      ).rejects.toThrow('LIVE_STREAMS_DISABLED');
       expect(mockPrismaService.liveStream.findUnique).not.toHaveBeenCalled();
 
       settings.isEnabled.mockResolvedValue(true);
@@ -1106,7 +1118,7 @@ describe('LiveService', () => {
         profilesFound('ana');
 
         await expect(
-          service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+          guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
         ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND' });
         expect(statusOf('stream-1', 'ana')).toBeUndefined();
         expect(mockServer.emit).not.toHaveBeenCalled();
@@ -1116,7 +1128,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         expect(statusOf('stream-1', 'ana')).toBe('INVITED');
       });
@@ -1126,7 +1138,7 @@ describe('LiveService', () => {
       it('invites a Profile, tells them and the room, and answers the guests', async () => {
         profilesFound('ana');
 
-        const result = await service.inviteGuest('stream-1', HOST, {
+        const result = await guestsOf.inviteGuest('stream-1', HOST, {
           profileId: 'ana',
         });
 
@@ -1181,7 +1193,7 @@ describe('LiveService', () => {
       it('invites the first Profile of a person when the person is named', async () => {
         profilesFound('ana');
 
-        await service.inviteGuest('stream-1', HOST, { userId: 'user-2' });
+        await guestsOf.inviteGuest('stream-1', HOST, { userId: 'user-2' });
 
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -1201,7 +1213,7 @@ describe('LiveService', () => {
         profilesFound('dan');
 
         await expect(
-          service.inviteGuest('stream-1', HOST, { profileId: 'dan' }),
+          guestsOf.inviteGuest('stream-1', HOST, { profileId: 'dan' }),
         ).rejects.toMatchObject({ errorCode: 'LIVE_GUESTS_FULL' });
 
         expect(statusOf('stream-1', 'dan')).toBeUndefined();
@@ -1218,7 +1230,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'bea', 'ON_AIR');
         profilesFound('cai');
 
-        await service.inviteGuest('stream-1', HOST, { profileId: 'cai' });
+        await guestsOf.inviteGuest('stream-1', HOST, { profileId: 'cai' });
 
         expect(statusOf('stream-1', 'cai')).toBe('INVITED');
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
@@ -1232,7 +1244,7 @@ describe('LiveService', () => {
           seedGuest('stream-1', 'ana', status);
           profilesFound('ana');
           await expect(
-            service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+            guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
           ).rejects.toMatchObject({ errorCode: 'LIVE_GUEST_ALREADY_INVITED' });
           expect(statusOf('stream-1', 'ana')).toBe(status);
         }
@@ -1248,7 +1260,7 @@ describe('LiveService', () => {
           });
           profilesFound('ana');
 
-          await service.inviteGuest('stream-1', HOST, { profileId: 'ana' });
+          await guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' });
 
           expect(guests).toHaveLength(1);
           expect(guests[0]).toMatchObject({
@@ -1292,7 +1304,7 @@ describe('LiveService', () => {
           profilesFound(invitee);
 
           await expect(
-            service.inviteGuest('stream-1', caller, {
+            guestsOf.inviteGuest('stream-1', caller, {
               profileId: invitee ?? 'ghost',
             }),
           ).rejects.toMatchObject({ errorCode: code });
@@ -1314,7 +1326,7 @@ describe('LiveService', () => {
           profilesFound('ana');
 
           await expect(
-            service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+            guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
           ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND' });
           expect(statusOf('stream-1', 'ana')).toBeUndefined();
         },
@@ -1325,7 +1337,7 @@ describe('LiveService', () => {
         blocks = [['bea', 'ana']];
         profilesFound('ana');
 
-        await service.inviteGuest('stream-1', HOST, { profileId: 'ana' });
+        await guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' });
 
         expect(statusOf('stream-1', 'ana')).toBe('INVITED');
       });
@@ -1335,7 +1347,7 @@ describe('LiveService', () => {
         mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b-1' });
 
         await expect(
-          service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+          guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
         ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND' });
         expect(guests).toEqual([]);
       });
@@ -1347,7 +1359,7 @@ describe('LiveService', () => {
           .mockResolvedValueOnce(onAirLive({ status: 'ENDED' }));
 
         await expect(
-          service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+          guestsOf.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_ACTIVE' });
       });
     });
@@ -1357,7 +1369,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         expect(guests[0]).toMatchObject({
           status: 'ON_AIR',
@@ -1369,7 +1381,11 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana', true);
+        const result = await guestsOf.acceptGuestInvite(
+          'stream-1',
+          'ana',
+          true,
+        );
 
         expect(typeof result.token).toBe('string');
         expect(result.streamId).toBe('stream-1');
@@ -1412,7 +1428,7 @@ describe('LiveService', () => {
             toldRecorded: !told,
           });
 
-          const result = await service.acceptGuestInvite(
+          const result = await guestsOf.acceptGuestInvite(
             'stream-1',
             'ana',
             told,
@@ -1431,7 +1447,7 @@ describe('LiveService', () => {
       it('puts on air under the live lock', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(1);
         expect(mockPrismaService.$queryRaw.mock.calls[0][1]).toBe('stream-1');
@@ -1455,7 +1471,7 @@ describe('LiveService', () => {
         );
 
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
 
         expect(statusOf('stream-1', 'ana')).toBe('REMOVED');
@@ -1469,7 +1485,7 @@ describe('LiveService', () => {
           guests = [];
           if (status) seedGuest('stream-1', 'ana', status);
           await expect(
-            service.acceptGuestInvite('stream-1', 'ana'),
+            guestsOf.acceptGuestInvite('stream-1', 'ana'),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         }
       });
@@ -1491,7 +1507,7 @@ describe('LiveService', () => {
           );
 
           await expect(
-            service.acceptGuestInvite('stream-1', 'ana'),
+            guestsOf.acceptGuestInvite('stream-1', 'ana'),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
 
           expect(statusOf('stream-1', 'ana')).toBe('INVITED');
@@ -1507,7 +1523,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'LIVE_GUESTS_FULL' });
         expect(statusOf('stream-1', 'ana')).toBe('INVITED');
       });
@@ -1518,17 +1534,17 @@ describe('LiveService', () => {
           .mockResolvedValueOnce(onAirLive({ status: 'ENDED' }))
           .mockResolvedValueOnce(onAirLive({ status: 'ENDED' }));
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_ACTIVE' });
 
         mockPrismaService.liveStream.findUnique.mockResolvedValueOnce(null);
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND' });
 
         mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b-1' });
         await expect(
-          service.acceptGuestInvite('stream-1', 'ana'),
+          guestsOf.acceptGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         expect(statusOf('stream-1', 'ana')).toBe('INVITED');
       });
@@ -1539,7 +1555,7 @@ describe('LiveService', () => {
           .mockResolvedValueOnce(onAirLive())
           .mockResolvedValueOnce(null);
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
       });
@@ -1550,7 +1566,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
         await expect(
-          service.declineGuestInvite('stream-1', 'ana'),
+          guestsOf.declineGuestInvite('stream-1', 'ana'),
         ).resolves.toEqual({ success: true });
 
         expect(guests[0]).toMatchObject({
@@ -1566,7 +1582,7 @@ describe('LiveService', () => {
       it('declined on one device, the invite goes from the others of that person', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
-        await service.declineGuestInvite('stream-1', 'ana');
+        await guestsOf.declineGuestInvite('stream-1', 'ana');
 
         const told = mockServer.emit.mock.calls.findIndex(
           ([name]: unknown[]) => name === 'live:guest_invite_withdrawn',
@@ -1582,7 +1598,7 @@ describe('LiveService', () => {
           guests = [];
           if (status) seedGuest('stream-1', 'ana', status);
           await expect(
-            service.declineGuestInvite('stream-1', 'ana'),
+            guestsOf.declineGuestInvite('stream-1', 'ana'),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         }
       });
@@ -1594,7 +1610,7 @@ describe('LiveService', () => {
         });
 
         await expect(
-          service.declineGuestInvite('stream-1', 'ana'),
+          guestsOf.declineGuestInvite('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         expect(mockServer.emit).not.toHaveBeenCalled();
       });
@@ -1606,9 +1622,11 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'bea', 'ON_AIR');
         profilesFound(null);
 
-        await expect(service.leaveAsGuest('stream-1', 'ana')).resolves.toEqual({
-          success: true,
-        });
+        await expect(guestsOf.leaveAsGuest('stream-1', 'ana')).resolves.toEqual(
+          {
+            success: true,
+          },
+        );
 
         expect(statusOf('stream-1', 'ana')).toBe('LEFT');
         expect(statusOf('stream-1', 'bea')).toBe('ON_AIR');
@@ -1646,7 +1664,7 @@ describe('LiveService', () => {
           guests = [];
           if (status) seedGuest('stream-1', 'ana', status);
           await expect(
-            service.leaveAsGuest('stream-1', 'ana'),
+            guestsOf.leaveAsGuest('stream-1', 'ana'),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         }
         expect(mockRecording.stopCoHost).not.toHaveBeenCalled();
@@ -1659,7 +1677,7 @@ describe('LiveService', () => {
           .mockResolvedValueOnce({ status: 'REMOVED' });
 
         await expect(
-          service.leaveAsGuest('stream-1', 'ana'),
+          guestsOf.leaveAsGuest('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         expect(mockRecording.stopCoHost).not.toHaveBeenCalled();
       });
@@ -1672,7 +1690,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'cai', 'INVITED');
 
         await expect(
-          service.removeGuest('stream-1', HOST, 'bea'),
+          guestsOf.removeGuest('stream-1', HOST, 'bea'),
         ).resolves.toEqual({ success: true });
 
         expect(statusOf('stream-1', 'bea')).toBe('REMOVED');
@@ -1715,7 +1733,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'ON_AIR');
         seedGuest('stream-1', 'bea', 'INVITED');
 
-        await service.removeGuest('stream-1', HOST, 'ana');
+        await guestsOf.removeGuest('stream-1', HOST, 'ana');
 
         expect(emitted('live:cohost_left')).toEqual([
           ['live:cohost_left', { coHostId: 'ana' }],
@@ -1726,7 +1744,7 @@ describe('LiveService', () => {
       it('the host removes a guest only invited, with nothing to stop', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
-        await service.removeGuest('stream-1', HOST, 'ana');
+        await guestsOf.removeGuest('stream-1', HOST, 'ana');
 
         expect(statusOf('stream-1', 'ana')).toBe('REMOVED');
         expect(mockRecording.stopCoHost).not.toHaveBeenCalled();
@@ -1738,7 +1756,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         seedGuest('stream-1', 'bea', 'ON_AIR');
 
-        await service.removeGuest('stream-1', HOST, 'ana');
+        await guestsOf.removeGuest('stream-1', HOST, 'ana');
 
         const told = mockServer.emit.mock.calls.findIndex(
           ([name]: unknown[]) => name === 'live:guest_invite_withdrawn',
@@ -1749,7 +1767,7 @@ describe('LiveService', () => {
         // Each emit follows the room it is sent to.
         expect(mockServer.to.mock.calls[told]).toEqual(['user:ana']);
 
-        await service.removeGuest('stream-1', HOST, 'bea');
+        await guestsOf.removeGuest('stream-1', HOST, 'bea');
         expect(emitted('live:guest_invite_withdrawn')).toHaveLength(1);
       });
 
@@ -1758,16 +1776,16 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'bea', 'LEFT');
 
         await expect(
-          service.removeGuest('stream-1', 'ana', 'ana'),
+          guestsOf.removeGuest('stream-1', 'ana', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'ONLY_HOST_CAN_REMOVE' });
         for (const guest of ['bea', 'nobody']) {
           await expect(
-            service.removeGuest('stream-1', HOST, guest),
+            guestsOf.removeGuest('stream-1', HOST, guest),
           ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         }
         mockPrismaService.liveStream.findUnique.mockResolvedValueOnce(null);
         await expect(
-          service.removeGuest('stream-1', HOST, 'ana'),
+          guestsOf.removeGuest('stream-1', HOST, 'ana'),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND' });
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
       });
@@ -1779,7 +1797,7 @@ describe('LiveService', () => {
         });
 
         await expect(
-          service.removeGuest('stream-1', HOST, 'ana'),
+          guestsOf.removeGuest('stream-1', HOST, 'ana'),
         ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
         expect(mockRecording.removeFromRoom).not.toHaveBeenCalled();
         expect(mockRecording.stopPublishing).not.toHaveBeenCalled();
@@ -1791,7 +1809,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'cai', 'LEFT');
 
         await expect(
-          service.removeAllGuests('stream-1', HOST),
+          guestsOf.removeAllGuests('stream-1', HOST),
         ).resolves.toEqual({ success: true });
 
         expect(statusOf('stream-1', 'ana')).toBe('REMOVED');
@@ -1806,11 +1824,11 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'ON_AIR');
 
         await expect(
-          service.removeAllGuests('stream-1', 'ana'),
+          guestsOf.removeAllGuests('stream-1', 'ana'),
         ).rejects.toMatchObject({ errorCode: 'ONLY_HOST_CAN_REMOVE' });
         mockPrismaService.liveStream.findUnique.mockResolvedValueOnce(null);
         await expect(
-          service.removeAllGuests('stream-1', HOST),
+          guestsOf.removeAllGuests('stream-1', HOST),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND' });
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
       });
@@ -1876,7 +1894,7 @@ describe('LiveService', () => {
           service.getViewerToken('stream-1', viewer),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND', status: 404 });
         await expect(
-          service.getStream('stream-1', viewer),
+          viewing.getStream('stream-1', viewer),
         ).rejects.toMatchObject({ errorCode: 'STREAM_NOT_FOUND', status: 404 });
       };
       const allowed = async (viewer: string) => {
@@ -1884,7 +1902,7 @@ describe('LiveService', () => {
           service.getViewerToken('stream-1', viewer),
         ).resolves.toHaveProperty('token');
         await expect(
-          service.getStream('stream-1', viewer),
+          viewing.getStream('stream-1', viewer),
         ).resolves.toBeTruthy();
       };
 
@@ -1917,7 +1935,7 @@ describe('LiveService', () => {
         ];
         await allowed('bea');
         await allowed('someone');
-        await expect(service.getStream('stream-1', HOST)).resolves.toBeTruthy();
+        await expect(viewing.getStream('stream-1', HOST)).resolves.toBeTruthy();
       });
 
       it('leaves out of the list for the viewer the lives with such a guest on air', async () => {
@@ -1926,7 +1944,7 @@ describe('LiveService', () => {
           ['zed', 'cai'],
         ];
 
-        await service.getActiveStreams('zed');
+        await viewing.getActiveStreams('zed');
 
         const [args] =
           mockPrismaService.liveStream.findMany.mock.calls.at(-1) ?? [];
@@ -1974,7 +1992,7 @@ describe('LiveService', () => {
           ['someone', 'else'],
         ];
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await guestsOf.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
         expect(typeof result.token).toBe('string');
@@ -2004,7 +2022,7 @@ describe('LiveService', () => {
           new Promise(() => undefined),
         );
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         expect(typeof result.token).toBe('string');
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
@@ -2014,7 +2032,7 @@ describe('LiveService', () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         blocks = [['ana', 'zed']];
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         const [left] = mockGateway.leaveLiveRoom.mock.invocationCallOrder;
         const orderOf = (event: string) =>
@@ -2036,7 +2054,7 @@ describe('LiveService', () => {
         ];
         mockRecording.removeFromRoom.mockRejectedValueOnce(new Error('down'));
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
         expect(mockRecording.removeFromRoom.mock.calls).toEqual([
@@ -2059,7 +2077,7 @@ describe('LiveService', () => {
         );
         blocks = [['ana', 'zed']];
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
         expect(mockRecording.removeFromRoom.mock.calls).toEqual([
@@ -2073,7 +2091,7 @@ describe('LiveService', () => {
         blocks = [['ana', 'zed']];
         mockRecording.removeFromRoom.mockRejectedValueOnce(new Error('down'));
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await guestsOf.acceptGuestInvite('stream-1', 'ana');
 
         expect(typeof result.token).toBe('string');
         expect(statusOf('stream-1', 'ana')).toBe('ON_AIR');
@@ -2089,7 +2107,7 @@ describe('LiveService', () => {
           new Error('db down'),
         );
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await guestsOf.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
         expect(typeof result.token).toBe('string');
@@ -2099,7 +2117,7 @@ describe('LiveService', () => {
       it('tells nobody when the guest has no block', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
 
-        await service.acceptGuestInvite('stream-1', 'ana');
+        await guestsOf.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
         expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
@@ -2144,7 +2162,7 @@ describe('LiveService', () => {
       it('hides the live from the Profile the guest blocked', async () => {
         onAirIn([{ streamId: 'stream-1', profileId: 'ana', hostId: HOST }]);
 
-        await service.hideOnBlock('ana', 'zed');
+        await blocking.hideOnBlock('ana', 'zed');
 
         const [args] = mockPrismaService.liveGuest.findMany.mock.calls[0];
         expect(args.where).toEqual({
@@ -2165,7 +2183,7 @@ describe('LiveService', () => {
       it('hides the live from the Profile who blocked the guest', async () => {
         onAirIn([{ streamId: 'stream-1', profileId: 'ana', hostId: HOST }]);
 
-        await service.hideOnBlock('zed', 'ana');
+        await blocking.hideOnBlock('zed', 'ana');
 
         expect(mockGateway.leaveLiveRoom.mock.calls).toEqual([
           ['zed', 'stream-1'],
@@ -2184,7 +2202,7 @@ describe('LiveService', () => {
           ['zed'],
         );
 
-        await service.hideOnBlock('ana', 'zed');
+        await blocking.hideOnBlock('ana', 'zed');
 
         expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
         expect(mockServer.emit).not.toHaveBeenCalled();
@@ -2207,7 +2225,7 @@ describe('LiveService', () => {
           ['ana', 'zed'],
         );
 
-        await service.hideOnBlock('ana', 'zed');
+        await blocking.hideOnBlock('ana', 'zed');
 
         expect(mockServer.to.mock.calls).toEqual([['user:zed']]);
         expect(mockServer.emit.mock.calls).toEqual([
@@ -2227,7 +2245,7 @@ describe('LiveService', () => {
           },
         ]);
 
-        await service.hideOnBlock('ana', 'zed');
+        await blocking.hideOnBlock('ana', 'zed');
 
         expect(mockServer.emit).not.toHaveBeenCalled();
         expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
@@ -2237,11 +2255,11 @@ describe('LiveService', () => {
         mockGateway.leaveLiveRoom.mockResolvedValue(false);
         try {
           hosted = { [HOST]: ['stream-1'] };
-          await service.hideOnBlock(HOST, 'zed');
+          await blocking.hideOnBlock(HOST, 'zed');
           expect(mockServer.emit).not.toHaveBeenCalled();
 
           seedGuest('stream-1', 'ana', 'INVITED');
-          await service.hideOnBlock(HOST, 'ana');
+          await blocking.hideOnBlock(HOST, 'ana');
           expect(emitted('live:unavailable')).toEqual([
             ['live:unavailable', { streamId: 'stream-1' }],
           ]);
@@ -2261,7 +2279,7 @@ describe('LiveService', () => {
         onAirIn([]);
         hosted = { [HOST]: ['stream-1'], another: ['stream-9'] };
 
-        await service.hideOnBlock(by, of);
+        await blocking.hideOnBlock(by, of);
 
         // Not one to the live of someone else.
         expect(statusOf('stream-9', 'ana')).toBe('INVITED');
@@ -2285,7 +2303,7 @@ describe('LiveService', () => {
         async (_, by, of) => {
           hosted = { [HOST]: ['stream-1'] };
 
-          await service.hideOnBlock(by, of);
+          await blocking.hideOnBlock(by, of);
 
           expect(mockPrismaService.liveStream.findMany).toHaveBeenCalledWith({
             where: { hostId: HOST, status: 'LIVE' },
@@ -2316,7 +2334,7 @@ describe('LiveService', () => {
           statusThen = statusOf('stream-1', 'ana');
         });
 
-        await service.hideOnBlock(HOST, 'ana');
+        await blocking.hideOnBlock(HOST, 'ana');
 
         expect(statusThen).toBe('REMOVED');
         expect(mockRecording.stopCoHost).toHaveBeenCalledWith(
@@ -2334,7 +2352,7 @@ describe('LiveService', () => {
           new Error('db down'),
         );
 
-        await service.hideOnBlock(HOST, 'zed');
+        await blocking.hideOnBlock(HOST, 'zed');
 
         expect(mockRecording.removeFromRoom.mock.calls).toEqual([
           ['stream-1', 'zed'],
@@ -2344,7 +2362,7 @@ describe('LiveService', () => {
       it('changes nothing for two who only watch', async () => {
         hosted = { [HOST]: ['stream-1'] };
 
-        await service.hideOnBlock('ana', 'zed');
+        await blocking.hideOnBlock('ana', 'zed');
 
         expect(mockServer.emit).not.toHaveBeenCalled();
         expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
@@ -2358,7 +2376,7 @@ describe('LiveService', () => {
         );
 
         await expect(
-          service.hideOnBlock('ana', 'zed'),
+          blocking.hideOnBlock('ana', 'zed'),
         ).resolves.toBeUndefined();
         expect(mockGateway.leaveLiveRoom.mock.calls).toEqual([
           ['zed', 'stream-1'],
@@ -2371,7 +2389,7 @@ describe('LiveService', () => {
         );
 
         await expect(
-          service.hideOnBlock('ana', 'zed'),
+          blocking.hideOnBlock('ana', 'zed'),
         ).resolves.toBeUndefined();
       });
     });
@@ -2403,7 +2421,7 @@ describe('LiveService', () => {
           guests: [row('ana', 'ON_AIR'), row('bea', 'INVITED')],
         });
 
-        const stream = await service.getStream('stream-1', 'viewer');
+        const stream = await viewing.getStream('stream-1', 'viewer');
 
         const [args] = mockPrismaService.liveStream.findUnique.mock.calls[0];
         // Nothing of the recording, nor whether staff ended it: they are the
@@ -2461,7 +2479,7 @@ describe('LiveService', () => {
           guests: [row('ana', 'ON_AIR'), row('bea', 'INVITED')],
         });
 
-        const stream = await service.getStream('stream-1', HOST);
+        const stream = await viewing.getStream('stream-1', HOST);
 
         expect(stream.guests).toEqual([
           {
@@ -2503,7 +2521,7 @@ describe('LiveService', () => {
           );
           seedGuest('stream-1', 'ana', 'ON_AIR');
           seedGuest('stream-1', 'bea', 'INVITED');
-          return service.getStream('stream-1', viewer);
+          return viewing.getStream('stream-1', viewer);
         };
 
         expect((await answered('bea')).invitation).toEqual({
@@ -2554,7 +2572,7 @@ describe('LiveService', () => {
         ];
         const listed = async (viewer?: string) => {
           mockPrismaService.liveStream.findMany.mockResolvedValueOnce(lives());
-          const [stream] = await service.getActiveStreams(viewer);
+          const [stream] = await viewing.getActiveStreams(viewer);
           return stream.guests.map((guest) => guest.profileId);
         };
 
@@ -2574,7 +2592,7 @@ describe('LiveService', () => {
           },
         ]);
 
-        const [stream] = await service.getActiveStreams(HOST);
+        const [stream] = await viewing.getActiveStreams(HOST);
 
         expect(stream).toMatchObject({
           coHostId: null,
