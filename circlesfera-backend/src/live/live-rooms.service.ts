@@ -15,8 +15,8 @@ import {
 } from './live-media-answers.js';
 import { LiveMediaServer } from './live-media-server.service.js';
 
-// How long it is given to look for someone in a room. It asks their
-// connection three times, a second each, before it says that nobody answers.
+// How long the live service is given to look for someone in a room. It asks
+// their connection three times, a second each, before it says that nobody answers.
 const PERSON_ANSWER_MS = 7000;
 // What a broadcast that ends has to stop its recording and close its room
 // itself, before the room counts as left open.

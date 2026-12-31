@@ -449,9 +449,9 @@ export class LiveRecordingService {
 
   /**
    * Asks the recorder to finish every part of the recording of a broadcast
-   * that ended. The recorder closes the files; the check below takes them
-   * from there. Never throws: a part not stopped now is stopped by that
-   * check.
+   * that ended. The recorder closes the files; the check of every minute
+   * takes them from there. Never throws: a part not stopped now is stopped
+   * by that check.
    */
   async stop(streamId: string): Promise<void> {
     await this.stopParts(streamId);
