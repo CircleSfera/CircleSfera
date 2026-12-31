@@ -1,5 +1,5 @@
 import type {
-  LiveGuestStatus,
+  LiveGuestView,
   LiveScheduleAudience,
   ScheduledLiveStatus,
 } from '@circlesfera/shared';
@@ -7,12 +7,7 @@ import { asList } from '../utils/asList';
 import { apiClient as api } from './api';
 
 /** A guest of a live, invited or on air. */
-export interface LiveGuest {
-  profileId: string;
-  username: string;
-  avatar?: string | null;
-  status: LiveGuestStatus;
-}
+export type LiveGuest = LiveGuestView;
 
 /** A live its host means to start later, as the server answers it. */
 export interface ScheduledLive {

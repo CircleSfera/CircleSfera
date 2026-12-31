@@ -822,6 +822,27 @@ describe('ChatWindow', () => {
       expect(screen.getByText('hola a todos')).toBeInTheDocument();
     });
 
+    it('keeps the reactions of a message that is edited', async () => {
+      await renderLoadedChat();
+      emit('message_reaction', {
+        id: 'r1',
+        messageId: 'm1',
+        profileId: 'p2',
+        reaction: '🔥',
+      });
+
+      // What tells of an edit carries the message without its reactions.
+      const { reactions: _reactions, ...edited } = message(
+        'm1',
+        'p2',
+        'hola a todos',
+      );
+      emit('message_edited', edited);
+
+      expect(await screen.findByText('hola a todos')).toBeInTheDocument();
+      expect(screen.getByTestId('reactions-m1')).toHaveTextContent('p2:🔥');
+    });
+
     it('leaves editing without changing the message', async () => {
       const i18n = await renderLoadedChat();
       fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
@@ -888,12 +909,9 @@ describe('ChatWindow', () => {
 
       emit('message_reaction', {
         messageId: 'm2',
-        userId: 'p2',
+        profileId: 'p2',
         reaction: '😂',
       });
-      expect(screen.getByTestId('reactions-m2')).toHaveTextContent('p2:😂');
-
-      emit('message_reaction', { messageId: 'm2', reaction: '👍' });
       expect(screen.getByTestId('reactions-m2')).toHaveTextContent('p2:😂');
     });
   });

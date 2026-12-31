@@ -1378,6 +1378,36 @@ describe('AppGateway payload bounds and authorization', () => {
   });
 
   describe('WebRTC call signaling flows', () => {
+    it('places no call for someone with no profile to show, and says so', async () => {
+      const mockTo = vi.fn().mockReturnValue({ emit: vi.fn() });
+      const authorizeAndInitiateCall = vi.fn();
+      const gateway = gatewayWithServer(
+        { to: mockTo },
+        {
+          webrtcSignalingService: {
+            authorizeSignal: vi.fn(),
+            authorizeAndAcceptCall: vi.fn(),
+            authorizeAndDeclineCall: vi.fn(),
+            authorizeAndInitiateCall,
+            authorizeAndEndCall: vi.fn(),
+            getCallerProfile: vi.fn().mockResolvedValue(null),
+            handleSocketDisconnect: vi.fn().mockReturnValue(null),
+            handleSocketLost: vi.fn().mockReturnValue(null),
+          },
+        },
+      );
+      const socket = mockSocket('prof-caller');
+
+      await gateway.handleCallInvite(
+        { recipientId: 'prof-target', type: 'audio' },
+        socket,
+      );
+
+      expect(authorizeAndInitiateCall).not.toHaveBeenCalled();
+      expect(mockTo).not.toHaveBeenCalled();
+      expect(vi.mocked(socket.emit).mock.calls).toEqual([['call:declined']]);
+    });
+
     it('handles call:invite when recipient is busy or unauthorized', async () => {
       const mockEmit = vi.fn();
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
@@ -1390,7 +1420,10 @@ describe('AppGateway payload bounds and authorization', () => {
           .mockResolvedValueOnce({ ok: false, reason: 'BUSY' })
           .mockResolvedValueOnce({ ok: false, reason: 'BLOCKED' }),
         authorizeAndEndCall: vi.fn(),
-        getCallerProfile: vi.fn(),
+        getCallerProfile: vi.fn().mockResolvedValue({
+          id: 'prof-caller',
+          profile: { username: 'caller', avatar: null },
+        }),
         handleSocketDisconnect: vi.fn().mockReturnValue(null),
         handleSocketLost: vi.fn().mockReturnValue(null),
       };
@@ -2706,12 +2739,13 @@ describe('AppGateway payload bounds and authorization', () => {
 
       await gateway.handleChatMessageEdited({
         participants: [{ profileId: 'p-1' }],
-        payload: { id: 'm-1', content: 'edited' },
+        payload: { id: 'm-1', conversationId: 'c-1', content: 'edited' },
       });
 
       expect(mockTo).toHaveBeenCalledWith('user:p-1');
       expect(mockEmit).toHaveBeenCalledWith('message_edited', {
         id: 'm-1',
+        conversationId: 'c-1',
         content: 'edited',
       });
     });
