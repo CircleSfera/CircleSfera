@@ -466,8 +466,9 @@ describe('Help Desk: isolation between two organizations', () => {
             'function',
       );
     // TypeScript's `private` is still a method at run time: the ones the
-    // services keep for themselves are named here, so a new public operation
-    // without a case above fails this test.
+    // services keep for themselves are named here, with what every change of a
+    // ticket goes through, so a new public operation without a case above
+    // fails this test.
     const internal = new Set([
       'change',
       'requesterView',
@@ -479,11 +480,16 @@ describe('Help Desk: isolation between two organizations', () => {
       'addRequesterMessage',
       'measuresFor',
     ]);
+    const ofTickets = [
+      HelpdeskTicketsService,
+      HelpdeskRequestsService,
+      HelpdeskTicketUpkeep,
+      HelpdeskTicketChanges,
+    ].flatMap((service) => publicMethods(service.prototype));
+    // One name in two of them would hide behind the case of the other.
+    expect(ofTickets).toEqual([...new Set(ofTickets)]);
     const all = [
-      ...publicMethods(HelpdeskTicketsService.prototype),
-      ...publicMethods(HelpdeskRequestsService.prototype),
-      ...publicMethods(HelpdeskTicketUpkeep.prototype),
-      ...publicMethods(HelpdeskTicketChanges.prototype),
+      ...ofTickets,
       ...publicMethods(HelpdeskDataPort.prototype),
     ].filter((name) => !internal.has(name));
 
