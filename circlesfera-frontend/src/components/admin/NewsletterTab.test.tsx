@@ -315,27 +315,38 @@ describe('NewsletterTab', () => {
     expect(send()).toBeEnabled();
   });
 
-  it('keeps what was written and says so when the message could not be sent', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.mocked(adminApi.sendBroadcast).mockRejectedValue(new Error('down'));
-    renderWithProviders(<NewsletterTab onToast={onToast} />);
-    fillRequired();
+  it.each([
+    ['was refused', { status: 400 }, 'Failed to send newsletter'],
+    ['failed half-way', { status: 502 }, /We don't know whether it went out/],
+    [
+      'had no answer',
+      { isNetworkError: true },
+      /We don't know whether it went out/,
+    ],
+  ])(
+    'keeps what was written and says so when the message %s',
+    async (_, failure, text) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(adminApi.sendBroadcast).mockRejectedValue(failure);
+      renderWithProviders(<NewsletterTab onToast={onToast} />);
+      fillRequired();
 
-    fireEvent.click(send());
-    fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Send',
-      }),
-    );
+      fireEvent.click(send());
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'Send',
+        }),
+      );
 
-    await waitFor(() =>
-      expect(onToast).toHaveBeenCalledWith(
-        'Failed to send newsletter',
-        'error',
-      ),
-    );
-    expect(screen.getByLabelText(/Email subject/)).toHaveValue('News');
-  });
+      await waitFor(() =>
+        expect(onToast).toHaveBeenCalledWith(
+          expect.stringMatching(text),
+          'error',
+        ),
+      );
+      expect(screen.getByLabelText(/Email subject/)).toHaveValue('News');
+    },
+  );
 
   it('says it is sending and takes no second press meanwhile', async () => {
     vi.mocked(adminApi.sendBroadcast).mockReturnValue(new Promise(() => {}));

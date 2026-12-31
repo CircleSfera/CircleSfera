@@ -181,7 +181,12 @@ export default function RolesTab({ onToast }: Props) {
       void invalidate();
       onToast(t('admin.operators.step_up_ok'), 'success');
     },
-    onError: (err) =>
+    onError: (err) => {
+      // The code was taken and cannot be used again: the change is over.
+      if (!(err instanceof StepUpFailed)) {
+        setPendingAction(null);
+        setStepUpCode('');
+      }
       onToast(
         err instanceof StepUpFailed
           ? apiErrorMessage(err.reason, t, 'admin.operators.step_up_failed', {
@@ -189,7 +194,8 @@ export default function RolesTab({ onToast }: Props) {
             })
           : apiErrorMessage(err, t),
         'error',
-      ),
+      );
+    },
   });
 
   const createMutation = useMutation({

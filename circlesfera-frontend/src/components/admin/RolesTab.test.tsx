@@ -727,6 +727,8 @@ describe('RolesTab', () => {
         expect(onToast).toHaveBeenLastCalledWith(text, 'error'),
       );
       expect(auth.stepUp).toHaveBeenCalledTimes(1);
+      // The code cannot be used again, so it is no longer asked for.
+      expect(screen.queryByPlaceholderText('000000')).not.toBeInTheDocument();
     },
   );
 

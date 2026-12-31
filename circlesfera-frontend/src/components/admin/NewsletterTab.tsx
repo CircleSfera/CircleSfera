@@ -7,7 +7,7 @@ import {
   type BroadcastAudience,
   type BroadcastMessage,
 } from '../../services/admin.service';
-import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Textarea } from '../ui';
@@ -122,8 +122,19 @@ export default function NewsletterTab({
       });
     } catch (error) {
       console.error(error);
+      // With no answer, or a failed one, it may have gone out to some or to
+      // everyone: it must not read as an invitation to send it again.
+      const status = apiErrorStatus(error);
+      const isUnknown = status === undefined || status >= 500;
+      if (isUnknown) {
+        void queryClient.invalidateQueries({
+          queryKey: ['admin', 'broadcast', 'history'],
+        });
+      }
       onToast(
-        apiErrorMessage(error, t, 'admin.newsletter.toast_error'),
+        isUnknown
+          ? t('admin.newsletter.toast_unknown')
+          : apiErrorMessage(error, t, 'admin.newsletter.toast_error'),
         'error',
       );
     } finally {

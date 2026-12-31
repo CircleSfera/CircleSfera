@@ -1301,6 +1301,7 @@
       "toast_required_fields": "Please complete the required fields",
       "toast_sent": "Newsletter sent successfully",
       "toast_error": "Failed to send newsletter",
+      "toast_unknown": "We don't know whether it went out. Wait a few minutes and check “Sent so far” before you send it again.",
       "confirm_title": "Send to everyone?",
       "confirm_message": "Are you sure you want to send this mass email to ALL active users? This action cannot be undone.",
       "confirm_send": "Send"

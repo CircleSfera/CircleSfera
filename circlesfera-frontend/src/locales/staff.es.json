@@ -1301,6 +1301,7 @@
       "toast_required_fields": "Por favor, completa los campos obligatorios",
       "toast_sent": "Newsletter enviada con éxito",
       "toast_error": "Error al enviar la newsletter",
+      "toast_unknown": "No sabemos si ha salido. Espera unos minutos y mira «Enviados hasta ahora» antes de enviarla otra vez.",
       "confirm_title": "¿Enviar a todos?",
       "confirm_message": "¿Estás seguro de que deseas enviar este correo masivo a TODOS los usuarios activos? Esta acción no se puede deshacer.",
       "confirm_send": "Enviar"
