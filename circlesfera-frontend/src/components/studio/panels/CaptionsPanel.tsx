@@ -8,6 +8,7 @@ import { editsService } from '../../../services/edits.service';
 import { useStudioStore } from '../../../stores/studioStore';
 import { useExperimentStore } from '../../../stores/useExperimentStore';
 import type { MediaClip, TextClip } from '../../../types/studio';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { pollCaptionsJob } from '../../../utils/studioCaptions';
 import {
   mapCaptionSegmentsToTimeline,
@@ -154,7 +155,7 @@ export default function CaptionsPanel() {
       toast.error(
         key.startsWith('studio.')
           ? t(key)
-          : err.message || t('studio.captions.error'),
+          : apiErrorMessage(err, t, 'studio.captions.error'),
       );
     },
     onSettled: () => {

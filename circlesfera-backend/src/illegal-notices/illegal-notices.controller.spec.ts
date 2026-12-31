@@ -120,7 +120,10 @@ describe('IllegalNoticesController', () => {
     await request(app.getHttpServer())
       .post('/api/v1/illegal-content-notices')
       .send(notice)
-      .expect(400);
+      .expect(400)
+      .expect((res) =>
+        expect(res.body.errorCode).toBe('ILLEGAL_NOTICE_ADDRESS_INVALID'),
+      );
 
     notices.isOwnAddress.mockReturnValue(true);
     turnstile.assertValid.mockRejectedValue(

@@ -1,8 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AudioService } from './audio.service.js';
+
+const trackMissing = { errorCode: 'AUDIO_NOT_FOUND', status: 404 };
+// What the database answers to a write on a row that is not there.
+const rowGone = Object.assign(new Error('gone'), { code: 'P2025' });
 
 describe('AudioService', () => {
   let service: AudioService;
@@ -62,11 +65,11 @@ describe('AudioService', () => {
   });
 
   describe('findOne', () => {
-    it('should throw NotFoundException if audio track does not exist', async () => {
+    it('says that the song is not there', async () => {
       mockPrismaService.audio.findUnique.mockResolvedValue(null);
 
-      await expect(service.findOne('invalid-id')).rejects.toThrow(
-        NotFoundException,
+      await expect(service.findOne('invalid-id')).rejects.toMatchObject(
+        trackMissing,
       );
     });
 
@@ -141,12 +144,12 @@ describe('AudioService', () => {
   });
 
   describe('update', () => {
-    it('should throw NotFoundException if audio track does not exist', async () => {
-      mockPrismaService.audio.findUnique.mockResolvedValue(null);
+    it('says that the song is not there', async () => {
+      mockPrismaService.audio.update.mockRejectedValue(rowGone);
 
       await expect(
         service.update('invalid-id', { title: 'New' }),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toMatchObject(trackMissing);
     });
 
     it('should update audio track if exists', async () => {
@@ -237,24 +240,23 @@ describe('AudioService', () => {
     it('answers missing for a song that does not exist', async () => {
       mockPrismaService.audio.findUnique.mockResolvedValue(null);
 
-      await expect(service.getAudioPosts('nope', {})).rejects.toThrow(
-        NotFoundException,
+      await expect(service.getAudioPosts('nope', {})).rejects.toMatchObject(
+        trackMissing,
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });
   });
 
   describe('delete', () => {
-    it('should throw NotFoundException if audio track does not exist', async () => {
-      mockPrismaService.audio.findUnique.mockResolvedValue(null);
+    it('says that the song is not there', async () => {
+      mockPrismaService.audio.delete.mockRejectedValue(rowGone);
 
-      await expect(service.delete('invalid-id')).rejects.toThrow(
-        NotFoundException,
+      await expect(service.delete('invalid-id')).rejects.toMatchObject(
+        trackMissing,
       );
     });
 
     it('should delete audio track if exists', async () => {
-      mockPrismaService.audio.findUnique.mockResolvedValue({ id: 'audio-1' });
       mockPrismaService.audio.delete.mockResolvedValue({ id: 'audio-1' });
 
       const result = await service.delete('audio-1');

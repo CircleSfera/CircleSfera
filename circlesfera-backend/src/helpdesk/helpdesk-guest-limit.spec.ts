@@ -106,6 +106,9 @@ describe('HelpdeskGuestLimit', () => {
     await outcome('victim@gmail.com');
     await outcome('victim@gmail.com');
     expect(await outcome('victim@gmail.com')).toBe(429);
+    await expect(limit.admit('victim@gmail.com')).rejects.toMatchObject({
+      errorCode: 'TICKETS_LIMIT_REACHED',
+    });
 
     // An hour after the first one the window is over.
     vi.advanceTimersByTime(11 * 60 * 1000);

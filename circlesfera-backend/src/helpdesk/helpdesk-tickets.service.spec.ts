@@ -502,6 +502,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.getTicket('missing')).rejects.toMatchObject({
         status: 404,
+        errorCode: 'TICKET_NOT_FOUND',
       });
     });
   });
@@ -729,7 +730,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(
         service.addMessage('admin-1', 't-1', answer),
-      ).rejects.toMatchObject({ status: 409 });
+      ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_CLOSED' });
       expect(store.updateTicket).not.toHaveBeenCalled();
       expect(notifier.answer).not.toHaveBeenCalled();
     });
@@ -746,7 +747,10 @@ describe('HelpdeskTicketsService', () => {
 
         await expect(
           service.addMessage('admin-1', 't-1', answer),
-        ).rejects.toMatchObject({ status: 409 });
+        ).rejects.toMatchObject({
+          status: 409,
+          errorCode: 'TICKET_WITH_MODERATION',
+        });
         expect(store.updateTicket).not.toHaveBeenCalled();
       },
     );
@@ -754,7 +758,10 @@ describe('HelpdeskTicketsService', () => {
     it('refuses a message that is only spaces', async () => {
       await expect(
         service.addMessage('admin-1', 't-1', { ...answer, body: '   ' }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'TICKET_MESSAGE_EMPTY',
+      });
       expect(store.findTicket).not.toHaveBeenCalled();
     });
 
@@ -763,7 +770,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(
         service.addMessage('admin-1', 'missing', answer),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
 
@@ -842,10 +849,11 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.getMyTicket('u-2', 't-1')).rejects.toMatchObject({
         status: 404,
+        errorCode: 'TICKET_NOT_FOUND',
       });
       await expect(
         service.replyToMyTicket('u-2', 't-1', { body: 'Hello' }),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
       expect(store.messages).not.toHaveBeenCalled();
       expect(store.updateTicket).not.toHaveBeenCalled();
     });
@@ -971,7 +979,10 @@ describe('HelpdeskTicketsService', () => {
     it('refuses a reply that is only spaces', async () => {
       await expect(
         service.replyToMyTicket('u-1', 't-1', { body: '   ' }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'TICKET_MESSAGE_EMPTY',
+      });
       expect(store.findRequesterTicket).not.toHaveBeenCalled();
     });
 
@@ -1072,6 +1083,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.handOver('admin-2', 't-1')).rejects.toMatchObject({
         status: 409,
+        errorCode: 'TICKET_NOT_OPEN',
       });
       expect(handover.withdraw).toHaveBeenCalledWith('r-2');
       expect(staffLog.record).not.toHaveBeenCalled();
@@ -1084,6 +1096,7 @@ describe('HelpdeskTicketsService', () => {
 
         await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
           status: 409,
+          errorCode: 'TICKET_NOT_OPEN',
         });
         expect(handover.open).not.toHaveBeenCalled();
       },
@@ -1095,6 +1108,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
         status: 409,
+        errorCode: 'TICKET_ACCOUNT_GONE',
         message: 'The account that wrote this ticket no longer exists',
       });
       expect(store.updateTicket).not.toHaveBeenCalled();
@@ -1106,6 +1120,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
         status: 409,
+        errorCode: 'TICKET_WITHOUT_ACCOUNT',
         message:
           'No account is behind this ticket, so it cannot be handed over to moderation',
       });
@@ -1122,7 +1137,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(
         service.handOver('admin-1', 'missing'),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
 
@@ -1315,7 +1330,10 @@ describe('HelpdeskTicketsService', () => {
 
         await expect(
           service.updateTicket('admin-1', 't-1', { status: 'CLOSED' }),
-        ).rejects.toMatchObject({ status: 409 });
+        ).rejects.toMatchObject({
+          status: 409,
+          errorCode: 'TICKET_WITH_MODERATION',
+        });
         expect(store.updateTicket).not.toHaveBeenCalled();
         expect(notifier.answer).not.toHaveBeenCalled();
       },
@@ -1423,7 +1441,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(
         service.updateTicket('admin-1', 'missing', { status: 'CLOSED' }),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
 
@@ -1508,20 +1526,41 @@ describe('HelpdeskTicketsService', () => {
     });
 
     it.each([
-      ['take a ticket from someone else', 'admin-2', 'admin-1'],
-      ['give a ticket to someone else', null, 'admin-2'],
-      ['let go of a ticket of someone else', 'admin-2', null],
-    ])('does not let an agent %s', async (_case, current, wanted) => {
-      store.findTicket.mockResolvedValue({
-        ...ticket,
-        assignedAgentRef: current,
-      });
+      [
+        'take a ticket from someone else',
+        'admin-2',
+        'admin-1',
+        'TICKET_ALREADY_TAKEN',
+      ],
+      [
+        'give a ticket to someone else',
+        null,
+        'admin-2',
+        'TICKET_ASSIGNED_BY_LEAD',
+      ],
+      [
+        'let go of a ticket of someone else',
+        'admin-2',
+        null,
+        'TICKET_ASSIGNED_BY_LEAD',
+      ],
+    ])(
+      'does not let an agent %s',
+      async (_case, current, wanted, errorCode) => {
+        store.findTicket.mockResolvedValue({
+          ...ticket,
+          assignedAgentRef: current,
+        });
 
-      await expect(service.assign(agent, 't-1', wanted)).rejects.toMatchObject({
-        status: 403,
-      });
-      expect(store.updateTicket).not.toHaveBeenCalled();
-    });
+        await expect(
+          service.assign(agent, 't-1', wanted),
+        ).rejects.toMatchObject({
+          status: 403,
+          errorCode,
+        });
+        expect(store.updateTicket).not.toHaveBeenCalled();
+      },
+    );
 
     it('lets who manages the team assign a ticket to anyone', async () => {
       store.findTicket.mockResolvedValue({
@@ -1546,7 +1585,10 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(
         service.assign({ ref: 'admin-1', canManage: true }, 't-1', 'u-1'),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'TICKET_AGENT_NOT_AVAILABLE',
+      });
       expect(store.updateTicket).not.toHaveBeenCalled();
     });
 
@@ -1650,6 +1692,7 @@ describe('HelpdeskTicketsService', () => {
         service.assign(agent, 'missing', 'admin-1'),
       ).rejects.toMatchObject({
         status: 404,
+        errorCode: 'TICKET_NOT_FOUND',
       });
     });
   });
@@ -1677,6 +1720,7 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.accountCard('missing')).rejects.toMatchObject({
         status: 404,
+        errorCode: 'TICKET_NOT_FOUND',
       });
     });
   });

@@ -405,12 +405,8 @@ export class AdminOpsService {
       );
     }
 
-    // Never over a PROCESSED written meanwhile by the provider's own retry.
-    await this.prisma.webhookEvent.updateMany({
-      where: { id, status: { not: 'PROCESSED' } },
-      data: { status: 'PENDING' },
-    });
-
+    // Checked before the event is marked: one that cannot be processed again
+    // keeps saying what happened to it.
     const payload = stored.payload as unknown as Stripe.Event;
     if (!payload?.id) {
       throw AppException.BadRequest(
@@ -418,6 +414,12 @@ export class AdminOpsService {
         'Stored payload missing Stripe event id',
       );
     }
+
+    // Never over a PROCESSED written meanwhile by the provider's own retry.
+    await this.prisma.webhookEvent.updateMany({
+      where: { id, status: { not: 'PROCESSED' } },
+      data: { status: 'PENDING' },
+    });
 
     await this.paymentsService.processWebhookEvent(payload);
 

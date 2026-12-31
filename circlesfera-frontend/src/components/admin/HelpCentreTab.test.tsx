@@ -329,8 +329,11 @@ describe('HelpCentreTab', () => {
     expect(panel.getByText(t('published_hint'))).toBeInTheDocument();
   });
 
-  it('says so when something fails, and keeps what was written', async () => {
-    vi.mocked(adminApi.updateArticle).mockRejectedValue(new Error('down'));
+  it('says why when something fails, and keeps what was written', async () => {
+    vi.mocked(adminApi.updateArticle).mockRejectedValue({
+      status: 404,
+      data: { errorCode: 'ARTICLE_NOT_FOUND' },
+    });
     const { t, panel } = await edit();
     fireEvent.change(panel.getByLabelText(t('field_title')), {
       target: { value: 'Otro título' },
@@ -339,7 +342,10 @@ describe('HelpCentreTab', () => {
     fireEvent.click(panel.getByRole('button', { name: t('save') }));
 
     await waitFor(() =>
-      expect(onToast).toHaveBeenCalledWith(expect.any(String), 'error'),
+      expect(onToast).toHaveBeenCalledWith(
+        'That article no longer exists.',
+        'error',
+      ),
     );
     expect(panel.getByLabelText(t('field_title'))).toHaveValue('Otro título');
   });

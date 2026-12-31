@@ -48,6 +48,18 @@ describe('DeletePostUseCase', () => {
     notifications.create.mockResolvedValue({});
   });
 
+  it('logs no removal of a post erased first', async () => {
+    prisma.post.update.mockRejectedValue(
+      Object.assign(new Error('no row'), { code: 'P2025' }),
+    );
+    await expect(useCase.execute('admin-1', 'p-1')).rejects.toMatchObject({
+      errorCode: 'POST_NOT_FOUND',
+      status: 404,
+    });
+    expect(log.execute).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
   it('removes one post without deleting it, logs it and writes to its author with the staff note', async () => {
     await expect(useCase.execute('admin-1', 'p-1', 'Spam')).resolves.toEqual({
       id: 'p-1',

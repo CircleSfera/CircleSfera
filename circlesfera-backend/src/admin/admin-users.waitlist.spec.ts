@@ -8,6 +8,7 @@ describe('AdminUsersService: the Waitlist', () => {
       findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      delete: vi.fn(),
     },
     adminAuditLog: { create: vi.fn() },
     $queryRaw: vi.fn(),
@@ -76,6 +77,42 @@ describe('AdminUsersService: the Waitlist', () => {
       select: { id: true },
     });
     expect(prisma.waitlist.update).not.toHaveBeenCalled();
+  });
+
+  it('says that an entry somebody took off is not there, and logs nothing', async () => {
+    const gone = Object.assign(new Error('no row'), { code: 'P2025' });
+    prisma.waitlist.update.mockRejectedValue(gone);
+    prisma.waitlist.delete.mockRejectedValue(gone);
+    for (const act of [
+      () => service.updateWaitlist('admin-1', 'w-1', { name: 'Ana' }),
+      () => service.deleteWaitlist('admin-1', 'w-1'),
+    ]) {
+      await expect(act()).rejects.toMatchObject({
+        errorCode: 'WAITLIST_ENTRY_NOT_FOUND',
+        status: 404,
+      });
+    }
+    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('takes an entry off, and logs it in the same step', async () => {
+    const tx = {
+      waitlist: { delete: vi.fn().mockResolvedValue({ id: 'w-1' }) },
+      adminAuditLog: { create: vi.fn() },
+    };
+    prisma.$transaction.mockImplementationOnce((act) => act(tx));
+    await expect(service.deleteWaitlist('admin-1', 'w-1')).resolves.toEqual({
+      id: 'w-1',
+    });
+    expect(tx.waitlist.delete).toHaveBeenCalledWith({ where: { id: 'w-1' } });
+    expect(tx.adminAuditLog.create).toHaveBeenCalledWith({
+      data: {
+        adminId: 'admin-1',
+        action: 'DELETE_WAITLIST',
+        targetType: 'waitlist',
+        targetId: 'w-1',
+      },
+    });
   });
 
   it('changes an entry, and the log says what changed without its content', async () => {

@@ -7,7 +7,11 @@ import type {
   AdminArticleSummary,
 } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
-import { apiErrorCode, apiErrorDetails } from '../../utils/apiErrorMessage';
+import {
+  apiErrorCode,
+  apiErrorDetails,
+  apiErrorMessage,
+} from '../../utils/apiErrorMessage';
 import { slugFromTitle } from '../../utils/articleBody';
 import { ArticleBody } from '../support/ArticleBody';
 import { Button, Input, Textarea } from '../ui';
@@ -114,7 +118,7 @@ export default function HelpCentreTab({ onToast }: Props) {
               )
               .join(', '),
           })
-        : t('admin.support.toast_error'),
+        : apiErrorMessage(err, t, 'admin.support.toast_error'),
       'error',
     );
   };

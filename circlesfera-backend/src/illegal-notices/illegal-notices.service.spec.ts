@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -204,7 +203,10 @@ describe('IllegalNoticesService', () => {
         outcome: 'NO_ACTION',
         reasons: 'Not illegal: it is satire.',
       }),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toMatchObject({
+      errorCode: 'ILLEGAL_NOTICE_NOT_FOUND',
+      status: 404,
+    });
   });
 
   it('with no address of its own configured, the main one counts', () => {

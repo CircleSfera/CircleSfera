@@ -581,4 +581,50 @@ export enum ErrorCode {
   // A newsletter: there is none with this id, or it is not being sent any more.
   NEWSLETTER_NOT_FOUND = 'NEWSLETTER_NOT_FOUND',
   NEWSLETTER_NOT_SENDING = 'NEWSLETTER_NOT_SENDING',
+  // Somebody took the entry off the Waitlist first.
+  WAITLIST_ENTRY_NOT_FOUND = 'WAITLIST_ENTRY_NOT_FOUND',
+  // Where a song starts in a post: before it, after it ends, or in a song
+  // whose length is not known.
+  AUDIO_START_INVALID = 'AUDIO_START_INVALID',
+  AUDIO_START_OUT_OF_RANGE = 'AUDIO_START_OUT_OF_RANGE',
+  AUDIO_DURATION_UNKNOWN = 'AUDIO_DURATION_UNKNOWN',
+  // A notice of illegal content: there is none with this id, or the address
+  // it gives is not of content on CircleSfera.
+  ILLEGAL_NOTICE_NOT_FOUND = 'ILLEGAL_NOTICE_NOT_FOUND',
+  ILLEGAL_NOTICE_ADDRESS_INVALID = 'ILLEGAL_NOTICE_ADDRESS_INVALID',
+  // A request to support: there is none with this id for who asks, or what
+  // was written in it is blank.
+  TICKET_NOT_FOUND = 'TICKET_NOT_FOUND',
+  TICKET_MESSAGE_EMPTY = 'TICKET_MESSAGE_EMPTY',
+  // Only a solved request is rated, only an open one goes to moderation, and
+  // a closed one is not answered.
+  TICKET_NOT_SOLVED = 'TICKET_NOT_SOLVED',
+  TICKET_NOT_OPEN = 'TICKET_NOT_OPEN',
+  TICKET_CLOSED = 'TICKET_CLOSED',
+  // Moderation has it until its report is decided.
+  TICKET_WITH_MODERATION = 'TICKET_WITH_MODERATION',
+  // Moderation takes a request only from an account: this one was sent
+  // without one, or the account is gone.
+  TICKET_WITHOUT_ACCOUNT = 'TICKET_WITHOUT_ACCOUNT',
+  TICKET_ACCOUNT_GONE = 'TICKET_ACCOUNT_GONE',
+  // Only who leads the team gives a request to somebody else, and only to
+  // somebody who can answer it.
+  TICKET_ASSIGNED_BY_LEAD = 'TICKET_ASSIGNED_BY_LEAD',
+  // Somebody else took it first.
+  TICKET_ALREADY_TAKEN = 'TICKET_ALREADY_TAKEN',
+  TICKET_AGENT_NOT_AVAILABLE = 'TICKET_AGENT_NOT_AVAILABLE',
+  // Too many requests without an account, from one address or from everybody.
+  TICKETS_LIMIT_REACHED = 'TICKETS_LIMIT_REACHED',
+  // A reply the team keeps to use again.
+  SAVED_REPLY_NOT_FOUND = 'SAVED_REPLY_NOT_FOUND',
+  SAVED_REPLY_INCOMPLETE = 'SAVED_REPLY_INCOMPLETE',
+  SAVED_REPLY_SHARED_BY_LEAD = 'SAVED_REPLY_SHARED_BY_LEAD',
+  // An article of the help centre. The languages with no title or text go in
+  // the details of the one that cannot be published.
+  ARTICLE_NOT_FOUND = 'ARTICLE_NOT_FOUND',
+  ARTICLE_ADDRESS_TAKEN = 'ARTICLE_ADDRESS_TAKEN',
+  ARTICLE_TITLE_REQUIRED = 'ARTICLE_TITLE_REQUIRED',
+  ARTICLE_LANGUAGE_INVALID = 'ARTICLE_LANGUAGE_INVALID',
+  ARTICLE_LANGUAGE_MISSING = 'ARTICLE_LANGUAGE_MISSING',
+  ARTICLE_IS_PUBLISHED = 'ARTICLE_IS_PUBLISHED',
 }

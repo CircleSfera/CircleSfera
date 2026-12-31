@@ -1,9 +1,12 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   createPaginatedResult,
   type PaginationDto,
 } from '../common/dto/pagination.dto.js';
+import { AppException } from '../common/errors/app.exception.js';
+import { goneAs } from '../common/errors/gone-row.js';
 import {
   publicPostListWhere,
   withLikeCountAsSeenBy,
@@ -12,6 +15,11 @@ import { SHOWN_COMMENTS_COUNT } from '../common/policies/removed-content.policy.
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateAudioDto } from './dto/create-audio.dto.js';
+
+const TRACK_GONE = [
+  ErrorCode.AUDIO_NOT_FOUND,
+  'Audio track not found',
+] as const;
 
 // Service for audio track CRUD, search, and trending retrieval.
 @Injectable()
@@ -35,12 +43,12 @@ export class AudioService {
 
   // Get a single audio track by ID.
   // Param id: The audio track's ID
-  // Throws NotFoundException if not found
+  // Refused as AUDIO_NOT_FOUND when there is none
   async findOne(id: string) {
     const audio = await this.prisma.audio.findUnique({
       where: { id },
     });
-    if (!audio) throw new NotFoundException('Audio track not found');
+    if (!audio) throw AppException.NotFound(...TRACK_GONE);
     return audio;
   }
 
@@ -100,16 +108,16 @@ export class AudioService {
 
   // Update an audio track by ID.
   async update(id: string, dto: Partial<CreateAudioDto>) {
-    const audio = await this.prisma.audio.findUnique({ where: { id } });
-    if (!audio) throw new NotFoundException('Audio track not found');
-    return this.prisma.audio.update({ where: { id }, data: dto });
+    return this.prisma.audio
+      .update({ where: { id }, data: dto })
+      .catch(goneAs(...TRACK_GONE));
   }
 
   // Delete an audio track by ID.
   async delete(id: string) {
-    const audio = await this.prisma.audio.findUnique({ where: { id } });
-    if (!audio) throw new NotFoundException('Audio track not found');
-    return this.prisma.audio.delete({ where: { id } });
+    return this.prisma.audio
+      .delete({ where: { id } })
+      .catch(goneAs(...TRACK_GONE));
   }
 
   // Get all posts (Posts and Frames) using a specific audio track, as the

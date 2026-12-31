@@ -17,6 +17,7 @@ import { TurnstileService } from '../abuse/turnstile.service.js';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { FIRST_SIGN_IN_ORDER } from '../common/auth/sign-in-lookup.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { goneAs } from '../common/errors/gone-row.js';
 import {
   decodeKeysetCursor,
   encodeKeysetCursor,
@@ -47,6 +48,10 @@ import { userListRoleWhere } from './utils/user-list-role-filter.js';
 const userNotFound = () =>
   AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
+const waitlistEntryGone = goneAs(
+  ErrorCode.WAITLIST_ENTRY_NOT_FOUND,
+  'Waitlist entry not found',
+);
 const emailOnWaitlist = () =>
   AppException.BadRequest(
     ErrorCode.EMAIL_ALREADY_ON_WAITLIST,
@@ -460,13 +465,15 @@ export class AdminUsersService {
   }
 
   async revokeUserKYC(adminId: string, userId: string) {
-    const result = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        identityVerifiedAt: null,
-        stripeIdentitySessionId: null,
-      },
-    });
+    const result = await this.prisma.user
+      .update({
+        where: { id: userId },
+        data: {
+          identityVerifiedAt: null,
+          stripeIdentitySessionId: null,
+        },
+      })
+      .catch(goneAs(ErrorCode.USER_NOT_FOUND, 'User not found'));
     await this.usersService.syncUserTier(userId);
     await this.logAction(
       adminId,
@@ -1136,7 +1143,7 @@ export class AdminUsersService {
       }));
     if (taken) throw emailOnWaitlist();
     const email = data.email && normalizeEmail(data.email);
-    const result = await this.prisma.$transaction(async (tx) => {
+    const change = this.prisma.$transaction(async (tx) => {
       // Held until it is written, so that the address compared is the one
       // replaced, whoever else is changing or telling it.
       const [before] = email
@@ -1154,6 +1161,7 @@ export class AdminUsersService {
         },
       });
     });
+    const result = await change.catch(waitlistEntryGone);
     await this.logAction(
       adminId,
       AdminAction.UPDATE_WAITLIST,
@@ -1165,8 +1173,20 @@ export class AdminUsersService {
   }
 
   async deleteWaitlist(adminId: string, id: string) {
-    await this.logAction(adminId, AdminAction.DELETE_WAITLIST, 'waitlist', id);
-    return this.prisma.waitlist.delete({ where: { id } });
+    // Together: no entry goes without its line in the log, nor the reverse.
+    const removal = this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.waitlist.delete({ where: { id } });
+      await tx.adminAuditLog.create({
+        data: {
+          adminId,
+          action: AdminAction.DELETE_WAITLIST,
+          targetType: 'waitlist',
+          targetId: id,
+        },
+      });
+      return deleted;
+    });
+    return removal.catch(waitlistEntryGone);
   }
 
   async exportUsersCSV() {

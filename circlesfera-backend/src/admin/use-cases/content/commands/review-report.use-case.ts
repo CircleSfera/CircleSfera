@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { accessHasExpired } from '../../../../admin-auth/external-reviewer.js';
 import { AppException } from '../../../../common/errors/app.exception.js';
+import { goneAs } from '../../../../common/errors/gone-row.js';
 import { primaryProfileIdForUser } from '../../../../common/utils/user-profile-shape.util.js';
 import type { Notice } from '../../../../notifications/notice-copy.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
@@ -17,6 +18,9 @@ import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
 const reportNotFound = () =>
   AppException.NotFound(ErrorCode.REPORT_NOT_FOUND, 'Report not found');
+
+// Deleted between being read and being written.
+const reportGone = goneAs(ErrorCode.REPORT_NOT_FOUND, 'Report not found');
 
 @Injectable()
 export class ReviewReportUseCase {
@@ -73,10 +77,12 @@ export class ReviewReportUseCase {
             : (existing?.assignedAdminId ?? undefined),
       ...(internalNotes !== undefined ? { internalNotes } : {}),
     };
-    const result = await this.prisma.report.update({
-      where: { id: reportId },
-      data,
-    });
+    const result = await this.prisma.report
+      .update({
+        where: { id: reportId },
+        data,
+      })
+      .catch(reportGone);
 
     let action: AdminAction = AdminAction.REPORT_REVIEWED;
     if (status === ReportStatus.RESOLVED) {
@@ -122,14 +128,16 @@ export class ReviewReportUseCase {
       );
     }
 
-    const result = await this.prisma.report.update({
-      where: { id: reportId },
-      data: {
-        status: ReportStatus.REVIEWING,
-        assignedAdminId: adminId,
-        resolvedAt: null,
-      },
-    });
+    const result = await this.prisma.report
+      .update({
+        where: { id: reportId },
+        data: {
+          status: ReportStatus.REVIEWING,
+          assignedAdminId: adminId,
+          resolvedAt: null,
+        },
+      })
+      .catch(reportGone);
     await this.logAdminAction.execute(
       adminId,
       AdminAction.REPORT_REVIEWED,
@@ -154,14 +162,16 @@ export class ReviewReportUseCase {
       );
     }
 
-    const result = await this.prisma.report.update({
-      where: { id: reportId },
-      data: {
-        status: ReportStatus.PENDING,
-        assignedAdminId: null,
-        resolvedAt: null,
-      },
-    });
+    const result = await this.prisma.report
+      .update({
+        where: { id: reportId },
+        data: {
+          status: ReportStatus.PENDING,
+          assignedAdminId: null,
+          resolvedAt: null,
+        },
+      })
+      .catch(reportGone);
     await this.logAdminAction.execute(
       adminId,
       AdminAction.REPORT_REVIEWED,
@@ -192,14 +202,16 @@ export class ReviewReportUseCase {
       );
     }
 
-    const result = await this.prisma.report.update({
-      where: { id: reportId },
-      data: {
-        status: ReportStatus.REVIEWING,
-        assignedAdminId: toAdminId,
-        resolvedAt: null,
-      },
-    });
+    const result = await this.prisma.report
+      .update({
+        where: { id: reportId },
+        data: {
+          status: ReportStatus.REVIEWING,
+          assignedAdminId: toAdminId,
+          resolvedAt: null,
+        },
+      })
+      .catch(reportGone);
     await this.logAdminAction.execute(
       adminId,
       AdminAction.REPORT_REVIEWED,
@@ -320,14 +332,19 @@ export class ReviewReportUseCase {
       `Resolved with penalty action: ${penaltyAction}`,
     );
 
-    return await this.prisma.report.update({
-      where: { id: reportId },
-      data: {
-        status: ReportStatus.RESOLVED,
-        resolvedAt: new Date(),
-        assignedAdminId: report.assignedAdminId ?? adminId,
-      },
-    });
+    const data = {
+      status: ReportStatus.RESOLVED,
+      resolvedAt: new Date(),
+      assignedAdminId: report.assignedAdminId ?? adminId,
+    };
+    try {
+      return await this.prisma.report.update({ where: { id: reportId }, data });
+    } catch (error) {
+      // The penalty stands: a report deleted meanwhile, with the Profile that
+      // made it, has nothing left to close, and that is no failure.
+      if ((error as { code?: string } | null)?.code !== 'P2025') throw error;
+      return { ...report, ...data };
+    }
   }
 
   async bulkUpdate(adminId: string, ids: string[], status: ReportStatus) {

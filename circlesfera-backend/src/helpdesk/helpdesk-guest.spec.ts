@@ -125,13 +125,13 @@ describe('Help Desk: a request without an account', () => {
     expect(mine.meta.total).toBe(1);
     await expect(
       tickets.getMyTicket('u-ana', stored?.id as string),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     await expect(
       tickets.replyToMyTicket('u-ana', stored?.id as string, { body: 'hi' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     await expect(
       tickets.rateMyTicket('u-ana', stored?.id as string, { score: 'GOOD' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
   });
 
   it('is measured as standard: no account, so no plan gives it preference', async () => {

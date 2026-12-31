@@ -1,7 +1,9 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AdminAction, IllegalNoticeStatus, type Prisma } from '@prisma/client';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateIllegalNoticeDto } from './dto/create-illegal-notice.dto.js';
@@ -159,7 +161,12 @@ export class IllegalNoticesService {
     const notice = await this.prisma.illegalContentNotice.findUnique({
       where: { id },
     });
-    if (!notice) throw new NotFoundException('Notice not found');
+    if (!notice) {
+      throw AppException.NotFound(
+        ErrorCode.ILLEGAL_NOTICE_NOT_FOUND,
+        'Notice not found',
+      );
+    }
     const decided = await this.prisma.illegalContentNotice.update({
       where: { id },
       data: {

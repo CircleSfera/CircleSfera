@@ -58,13 +58,6 @@ export class DeletePostUseCase {
       throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
     }
 
-    await this.logAdminAction.execute(
-      adminId,
-      AdminAction.DELETE_POST,
-      'post',
-      postId,
-    );
-
     const { profile: _author, ...kept } = post;
     const removed = await setModerationStatus(
       this.prisma,
@@ -72,6 +65,12 @@ export class DeletePostUseCase {
       postId,
       'REMOVED',
       reason,
+    );
+    await this.logAdminAction.execute(
+      adminId,
+      AdminAction.DELETE_POST,
+      'post',
+      postId,
     );
 
     await tellAuthorOfRemoval((notice) => this.notifications.create(notice), {

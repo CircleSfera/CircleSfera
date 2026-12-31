@@ -63,7 +63,10 @@ describe('Help Desk: saved replies', () => {
   it('lets only who leads the team share a reply', async () => {
     await expect(
       replies.create(agent, { ...words, shared: true }),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({
+      status: 403,
+      errorCode: 'SAVED_REPLY_SHARED_BY_LEAD',
+    });
     expect(db.savedReplies).toHaveLength(0);
 
     expect(
@@ -77,10 +80,16 @@ describe('Help Desk: saved replies', () => {
   it('refuses a reply that is only spaces', async () => {
     await expect(
       replies.create(agent, { title: '   ', body: 'x' }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'SAVED_REPLY_INCOMPLETE',
+    });
     await expect(
       replies.create(agent, { title: 'x', body: '   ' }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'SAVED_REPLY_INCOMPLETE',
+    });
   });
 
   it('lets an agent change and delete their own reply', async () => {
@@ -97,7 +106,10 @@ describe('Help Desk: saved replies', () => {
     });
     await expect(
       replies.update(agent, mine.id, { title: '  ' }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'SAVED_REPLY_INCOMPLETE',
+    });
     // Whose it is never changes.
     expect(db.savedReplies[0].ownerRef).toBe('agent-1');
 
@@ -111,9 +123,13 @@ describe('Help Desk: saved replies', () => {
     for (const actor of [agent, lead]) {
       await expect(
         replies.update(actor, theirs.id, { title: 'Taken' }),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'SAVED_REPLY_NOT_FOUND',
+      });
       await expect(replies.remove(actor, theirs.id)).rejects.toMatchObject({
         status: 404,
+        errorCode: 'SAVED_REPLY_NOT_FOUND',
       });
     }
     expect(db.savedReplies[0]).toMatchObject({ title: 'Refund' });
@@ -124,9 +140,13 @@ describe('Help Desk: saved replies', () => {
 
     await expect(
       replies.update(agent, shared.id, { title: 'Mine now' }),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({
+      status: 403,
+      errorCode: 'SAVED_REPLY_SHARED_BY_LEAD',
+    });
     await expect(replies.remove(agent, shared.id)).rejects.toMatchObject({
       status: 403,
+      errorCode: 'SAVED_REPLY_SHARED_BY_LEAD',
     });
 
     expect(
@@ -139,14 +159,20 @@ describe('Help Desk: saved replies', () => {
   it('says so when the reply does not exist, or went away in between', async () => {
     await expect(
       replies.update(agent, 'missing', { title: 'x' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({
+      status: 404,
+      errorCode: 'SAVED_REPLY_NOT_FOUND',
+    });
 
     const mine = await replies.create(agent, words);
     const store = (replies as unknown as { store: HelpdeskStore }).store;
     vi.spyOn(store, 'updateSavedReply').mockResolvedValue(null);
     await expect(
       replies.update(agent, mine.id, { title: 'x' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({
+      status: 404,
+      errorCode: 'SAVED_REPLY_NOT_FOUND',
+    });
   });
 
   describe('a second organization', () => {
@@ -163,9 +189,13 @@ describe('Help Desk: saved replies', () => {
         for (const actor of [agent, lead]) {
           await expect(
             replies.update(actor, id, { title: 'x' }),
-          ).rejects.toMatchObject({ status: 404 });
+          ).rejects.toMatchObject({
+            status: 404,
+            errorCode: 'SAVED_REPLY_NOT_FOUND',
+          });
           await expect(replies.remove(actor, id)).rejects.toMatchObject({
             status: 404,
+            errorCode: 'SAVED_REPLY_NOT_FOUND',
           });
         }
       }

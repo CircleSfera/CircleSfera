@@ -190,8 +190,11 @@ describe('SavedReplies', () => {
     );
   });
 
-  it('says so when saving fails, and keeps what was written', async () => {
-    vi.mocked(adminApi.createSavedReply).mockRejectedValue(new Error('down'));
+  it('says why when saving fails, and keeps what was written', async () => {
+    vi.mocked(adminApi.createSavedReply).mockRejectedValue({
+      status: 403,
+      data: { errorCode: 'SAVED_REPLY_SHARED_BY_LEAD' },
+    });
     const { t, panel } = await manage(false);
 
     fireEvent.click(panel.getByRole('button', { name: t('new') }));
@@ -204,7 +207,10 @@ describe('SavedReplies', () => {
     fireEvent.click(panel.getByRole('button', { name: t('save') }));
 
     await waitFor(() =>
-      expect(onToast).toHaveBeenCalledWith(expect.any(String), 'error'),
+      expect(onToast).toHaveBeenCalledWith(
+        'Only who leads the team can change the shared replies.',
+        'error',
+      ),
     );
     expect(panel.getByLabelText(t('field_title'))).toHaveValue('Title');
   });

@@ -1,4 +1,6 @@
+import { ErrorCode } from '@circlesfera/shared';
 import type { ModerationStatus, Prisma } from '@prisma/client';
+import { goneAs } from '../errors/gone-row.js';
 
 type ModerationWriter = Pick<
   Prisma.TransactionClient,
@@ -19,6 +21,7 @@ const SELECT = { id: true, profileId: true, moderationStatus: true } as const;
  * showing it again clears nothing, so the history stays. Removing never
  * deletes the row: the content is kept, shown to nobody, until its appeal
  * time is over. The note replaces the one before only when there is one.
+ * Content that was erased first is refused as not found.
  */
 export function setModerationStatus(
   db: ModerationWriter,
@@ -46,7 +49,17 @@ export function setModerationStatus(
           data: { ...data, moderationPassedAt: new Date() },
         }
       : args;
-  if (type === 'POST') return db.post.update(cleared);
-  if (type === 'STORY') return db.story.update(cleared);
-  return db.comment.update(args);
+  if (type === 'POST') {
+    return db.post
+      .update(cleared)
+      .catch(goneAs(ErrorCode.POST_NOT_FOUND, 'Post not found'));
+  }
+  if (type === 'STORY') {
+    return db.story
+      .update(cleared)
+      .catch(goneAs(ErrorCode.STORY_NOT_FOUND, 'Story not found'));
+  }
+  return db.comment
+    .update(args)
+    .catch(goneAs(ErrorCode.COMMENT_NOT_FOUND, 'Comment not found'));
 }

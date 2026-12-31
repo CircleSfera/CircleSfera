@@ -30,6 +30,16 @@ describe('AdminUsersService: the sessions of an account', () => {
     );
   });
 
+  it('says that an account erased first is not there when its identity is revoked', async () => {
+    prisma.user.update.mockRejectedValueOnce(
+      Object.assign(new Error('no row'), { code: 'P2025' }),
+    );
+    await expect(
+      service.revokeUserKYC('admin-1', 'user-1'),
+    ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND', status: 404 });
+    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it('counts the sessions that can still be renewed', async () => {
     // Two of the tokens are of one session, and one was stored without any.
     prisma.refreshToken.findMany.mockResolvedValueOnce([

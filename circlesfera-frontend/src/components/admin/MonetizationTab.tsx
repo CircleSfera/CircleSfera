@@ -8,6 +8,7 @@ import type { AdminTransaction } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { paymentsApi } from '../../services/payments.service';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import { Button } from '../ui';
@@ -73,8 +74,11 @@ export default function MonetizationTab() {
       a.click();
       URL.revokeObjectURL(url);
       adminToast(t('admin.monetization.toast_ledger_exported'), 'success');
-    } catch {
-      adminToast(t('admin.monetization.toast_ledger_error'), 'error');
+    } catch (error) {
+      adminToast(
+        apiErrorMessage(error, t, 'admin.monetization.toast_ledger_error'),
+        'error',
+      );
     }
   };
 

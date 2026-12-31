@@ -128,6 +128,28 @@ describe('SupportTicketsTab', () => {
     return rendered.i18n!;
   };
 
+  it.each([
+    [
+      'the reason the server gives',
+      { status: 409, data: { errorCode: 'TICKET_WITHOUT_ACCOUNT' } },
+      'errors.codes.TICKET_WITHOUT_ACCOUNT',
+    ],
+    ['its own text without one', { status: 400 }, 'admin.support.toast_error'],
+  ])(
+    'says %s when a ticket cannot go to moderation',
+    async (_name, error, key) => {
+      vi.mocked(adminApi.escalateSupportTicket).mockRejectedValue(error);
+      const i18n = await open([ticket()]);
+      const name = i18n.t('admin.support.hand_to_moderation');
+      fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getAllByRole('button', { name }).at(-1)!);
+
+      await waitFor(() =>
+        expect(onToast).toHaveBeenCalledWith(i18n.t(key), 'error'),
+      );
+    },
+  );
+
   it('hands an open ticket to moderation after a confirmation', async () => {
     vi.mocked(adminApi.escalateSupportTicket).mockResolvedValue({
       data: ticket({ status: 'ESCALATED' }),

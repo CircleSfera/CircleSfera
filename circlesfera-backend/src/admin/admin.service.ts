@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, type Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { AppException } from '../common/errors/app.exception.js';
+import { goneAs } from '../common/errors/gone-row.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -19,15 +20,10 @@ import type {
 const prismaCode = (err: unknown) => (err as { code?: string } | null)?.code;
 
 // A rule that was deleted meanwhile is "not found", not a server error.
-function ruleNotFound(err: unknown): never {
-  if (prismaCode(err) === 'P2025') {
-    throw AppException.NotFound(
-      ErrorCode.FIREWALL_RULE_NOT_FOUND,
-      'Rule not found',
-    );
-  }
-  throw err;
-}
+const ruleNotFound = goneAs(
+  ErrorCode.FIREWALL_RULE_NOT_FOUND,
+  'Rule not found',
+);
 
 @Injectable()
 export class AdminService {

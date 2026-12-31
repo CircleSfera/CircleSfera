@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { resolveAudioStartMs } from './audio-clip.util.js';
 
@@ -39,7 +38,7 @@ describe('resolveAudioStartMs', () => {
         audioStartMs: 60_000,
         trackDurationSec: 60,
       }),
-    ).toThrow(BadRequestException);
+    ).toThrow('AUDIO_START_OUT_OF_RANGE');
   });
 
   it('rejects negative start', () => {
@@ -49,6 +48,17 @@ describe('resolveAudioStartMs', () => {
         audioStartMs: -1,
         trackDurationSec: 60,
       }),
-    ).toThrow(BadRequestException);
+    ).toThrow('AUDIO_START_INVALID');
+  });
+
+  it('rejects a song whose length is not known', () => {
+    expect(() =>
+      resolveAudioStartMs({ audioId: 'a1', trackDurationSec: 0 }),
+    ).toThrow(
+      expect.objectContaining({
+        errorCode: 'AUDIO_DURATION_UNKNOWN',
+        status: 400,
+      }),
+    );
   });
 });

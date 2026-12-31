@@ -1,10 +1,6 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
+import { AppException } from '../common/errors/app.exception.js';
 import type {
   ArticleTextDto,
   CreateArticleDto,
@@ -15,6 +11,10 @@ import {
   STAFF_ACTION_LOG,
   type StaffActionLog,
 } from './helpdesk-host.contracts.js';
+
+/** There is no article with this id or address for who asks. */
+export const articleNotFound = () =>
+  AppException.NotFound(ErrorCode.ARTICLE_NOT_FOUND, 'Article not found');
 
 // The articles of the help centre, for who writes them. An article is
 // written once and translated; it is public only once it is published, and
@@ -33,12 +33,14 @@ export class HelpdeskArticlesService {
     const seen = new Set<string>();
     return texts.map((text) => {
       if (!locales.includes(text.locale)) {
-        throw new BadRequestException(
+        throw AppException.BadRequest(
+          ErrorCode.ARTICLE_LANGUAGE_INVALID,
           `Articles are not written in "${text.locale}" here`,
         );
       }
       if (seen.has(text.locale)) {
-        throw new BadRequestException(
+        throw AppException.BadRequest(
+          ErrorCode.ARTICLE_LANGUAGE_INVALID,
           `The text in "${text.locale}" is given twice`,
         );
       }
@@ -53,7 +55,7 @@ export class HelpdeskArticlesService {
 
   private async articleOrFail(id: string) {
     const article = await this.store.findArticle(id);
-    if (!article) throw new NotFoundException('Article not found');
+    if (!article) throw articleNotFound();
     return article;
   }
 
@@ -105,7 +107,8 @@ export class HelpdeskArticlesService {
   async create(agentRef: string, dto: CreateArticleDto) {
     const texts = await this.textsFor(dto.texts);
     if (!texts.some((text) => text.title)) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.ARTICLE_TITLE_REQUIRED,
         'An article needs a title in at least one language',
       );
     }
@@ -120,7 +123,10 @@ export class HelpdeskArticlesService {
       });
     } catch (err: unknown) {
       if ((err as { code?: string }).code === 'P2002') {
-        throw new ConflictException('Another article has this address');
+        throw AppException.Conflict(
+          ErrorCode.ARTICLE_ADDRESS_TAKEN,
+          'Another article has this address',
+        );
       }
       throw err;
     }
@@ -140,7 +146,7 @@ export class HelpdeskArticlesService {
       { topic: dto.topic, position: dto.position },
       texts,
     );
-    if (!done) throw new NotFoundException('Article not found');
+    if (!done) throw articleNotFound();
     return this.get(id);
   }
 
@@ -158,12 +164,11 @@ export class HelpdeskArticlesService {
         ),
     );
     if (missing.length > 0) {
-      throw new ConflictException({
-        message: `The article has no title or no text in: ${missing.join(', ')}`,
-        // The shape every error of the product has: a code and its details.
-        errorCode: 'ARTICLE_LANGUAGE_MISSING',
-        details: { missing },
-      });
+      throw AppException.Conflict(
+        ErrorCode.ARTICLE_LANGUAGE_MISSING,
+        `The article has no title or no text in: ${missing.join(', ')}`,
+        { missing },
+      );
     }
     await this.store.setArticleStatus(id, 'PUBLISHED', new Date());
     await this.staffLog.record(
@@ -194,7 +199,10 @@ export class HelpdeskArticlesService {
       article.status !== 'DRAFT' ||
       !(await this.store.deleteDraftArticle(id))
     ) {
-      throw new ConflictException(
+      // Deleted by somebody else first, or published meanwhile.
+      await this.articleOrFail(id);
+      throw AppException.Conflict(
+        ErrorCode.ARTICLE_IS_PUBLISHED,
         'A published article is taken back before it is deleted',
       );
     }

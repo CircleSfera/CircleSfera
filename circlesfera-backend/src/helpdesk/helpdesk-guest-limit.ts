@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { ErrorCode } from '@circlesfera/shared';
 import {
-  HttpException,
   HttpStatus,
   Inject,
   Injectable,
@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Redis } from 'ioredis';
+import { AppException } from '../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import {
   ORGANIZATION_SCOPE,
@@ -43,6 +44,13 @@ export function canonicalAddress(email: string): string {
   if (domain === 'gmail.com') local = local.replace(/\./g, '');
   return `${local}@${domain}`;
 }
+
+const limitReached = (message: string) =>
+  new AppException(
+    ErrorCode.TICKETS_LIMIT_REACHED,
+    HttpStatus.TOO_MANY_REQUESTS,
+    message,
+  );
 
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
@@ -152,10 +160,7 @@ export class HelpdeskGuestLimit {
     // Refused already: the organization's counter is left as it is.
     if (state.expired) throw this.unavailable();
     if (perAddress > GUEST_TICKETS_PER_ADDRESS_PER_HOUR) {
-      throw new HttpException(
-        'Too many requests from this address',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw limitReached('Too many requests from this address');
     }
     const perOrganization = await this.count(`${prefix}:org`);
     // Answered 503 already: a count that arrives after the deadline starts
@@ -169,10 +174,7 @@ export class HelpdeskGuestLimit {
           `Team not told of the ceiling of requests without an account: ${err instanceof Error ? err.message : 'unknown error'}`,
         );
       });
-      throw new HttpException(
-        'Too many requests right now: try again later',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw limitReached('Too many requests right now: try again later');
     }
   }
 

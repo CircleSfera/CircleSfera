@@ -1,18 +1,12 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type {
   HelpdeskPriority,
   Locale,
   TicketCategory,
   TicketStatus,
 } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import type { AgentMessageDto } from './dto/agent-message.dto.js';
 import type { CreateTicketDto } from './dto/create-ticket.dto.js';
@@ -47,6 +41,24 @@ import { HelpdeskReplyAddress } from './helpdesk-reply-address.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+
+const ticketNotFound = () =>
+  AppException.NotFound(ErrorCode.TICKET_NOT_FOUND, 'Support ticket not found');
+const messageEmpty = () =>
+  AppException.BadRequest(
+    ErrorCode.TICKET_MESSAGE_EMPTY,
+    'The message is empty',
+  );
+const withModeration = () =>
+  AppException.Conflict(
+    ErrorCode.TICKET_WITH_MODERATION,
+    'This ticket is with moderation until its report is decided',
+  );
+const notOpen = () =>
+  AppException.Conflict(
+    ErrorCode.TICKET_NOT_OPEN,
+    'Only an open ticket can be handed over',
+  );
 
 /** A request sent without signing in, as the form gives it. */
 export interface GuestTicketRequest {
@@ -319,9 +331,7 @@ export class HelpdeskTicketsService {
   private async requesterTicketOrFail(id: string, requesterRef: string) {
     const ticket = await this.store.findRequesterTicket(id, requesterRef);
     // A ticket of someone else does not exist for this requester.
-    if (!ticket) {
-      throw new NotFoundException('Support ticket not found');
-    }
+    if (!ticket) throw ticketNotFound();
     return ticket;
   }
 
@@ -370,7 +380,10 @@ export class HelpdeskTicketsService {
   async rateMyTicket(requesterRef: string, id: string, dto: RateTicketDto) {
     const ticket = await this.requesterTicketOrFail(id, requesterRef);
     if (ticket.status !== 'RESOLVED') {
-      throw new ConflictException('Only a solved request can be rated');
+      throw AppException.Conflict(
+        ErrorCode.TICKET_NOT_SOLVED,
+        'Only a solved request can be rated',
+      );
     }
     await this.store.rate(ticket.id, dto.score, dto.comment?.trim() || null);
     return this.getMyTicket(requesterRef, id);
@@ -384,9 +397,7 @@ export class HelpdeskTicketsService {
     dto: RequesterMessageDto,
   ) {
     const body = dto.body.trim();
-    if (!body) {
-      throw new BadRequestException('The message is empty');
-    }
+    if (!body) throw messageEmpty();
     const ticket = await this.requesterTicketOrFail(id, requesterRef);
     const written = await this.addRequesterMessage(ticket, body, 'PRODUCT');
     return this.getMyTicket(requesterRef, written);
@@ -569,9 +580,7 @@ export class HelpdeskTicketsService {
 
   private async ticketOrFail(id: string) {
     const ticket = await this.store.findTicket(id);
-    if (!ticket) {
-      throw new NotFoundException('Support ticket not found');
-    }
+    if (!ticket) throw ticketNotFound();
     return ticket;
   }
 
@@ -632,9 +641,7 @@ export class HelpdeskTicketsService {
   // an internal note only agents see.
   async addMessage(agentRef: string, id: string, dto: AgentMessageDto) {
     const body = dto.body.trim();
-    if (!body) {
-      throw new BadRequestException('The message is empty');
-    }
+    if (!body) throw messageEmpty();
     const ticket = await this.ticketOrFail(id);
 
     if (dto.visibility === 'INTERNAL') {
@@ -654,13 +661,12 @@ export class HelpdeskTicketsService {
     }
 
     if (ticket.status === 'CLOSED') {
-      throw new ConflictException('A closed ticket cannot be answered');
-    }
-    if (await this.isHeldByOtherTeam(ticket)) {
-      throw new ConflictException(
-        'This ticket is with moderation until its report is decided',
+      throw AppException.Conflict(
+        ErrorCode.TICKET_CLOSED,
+        'A closed ticket cannot be answered',
       );
     }
+    if (await this.isHeldByOtherTeam(ticket)) throw withModeration();
 
     const status = dto.status ?? 'RESOLVED';
     const resolvedAt = resolvedAtOnStatusChange(
@@ -747,11 +753,7 @@ export class HelpdeskTicketsService {
 
     // A ticket handed to another team is theirs until they decide its case;
     // support cannot answer or close it meanwhile.
-    if (await this.isHeldByOtherTeam(existing)) {
-      throw new ConflictException(
-        'This ticket is with moderation until its report is decided',
-      );
-    }
+    if (await this.isHeldByOtherTeam(existing)) throw withModeration();
 
     const answer = data.reply?.trim();
     // A ticket still marked as handed over gets here only once its case is
@@ -823,7 +825,15 @@ export class HelpdeskTicketsService {
       (agentRef === actor.ref && !current) ||
       (agentRef === null && current === actor.ref);
     if (!allowed && agentRef !== current) {
-      throw new ForbiddenException(
+      // Taking it for themselves, from a screen that showed nobody had it.
+      if (agentRef === actor.ref) {
+        throw AppException.Forbidden(
+          ErrorCode.TICKET_ALREADY_TAKEN,
+          'Somebody else already has this ticket',
+        );
+      }
+      throw AppException.Forbidden(
+        ErrorCode.TICKET_ASSIGNED_BY_LEAD,
         'Only who manages the team can assign a ticket to someone else',
       );
     }
@@ -833,7 +843,10 @@ export class HelpdeskTicketsService {
       agentRef !== current &&
       !(await this.agents.assignable()).some((agent) => agent.ref === agentRef)
     ) {
-      throw new BadRequestException('This agent cannot be given tickets');
+      throw AppException.BadRequest(
+        ErrorCode.TICKET_AGENT_NOT_AVAILABLE,
+        'This agent cannot be given tickets',
+      );
     }
     const updated = await this.change(
       ticket,
@@ -854,9 +867,7 @@ export class HelpdeskTicketsService {
   // ticket, and the ticket is marked as being with them.
   async handOver(agentRef: string, id: string) {
     const ticket = await this.ticketOrFail(id);
-    if (ticket.status !== 'OPEN') {
-      throw new ConflictException('Only an open ticket can be handed over');
-    }
+    if (ticket.status !== 'OPEN') throw notOpen();
 
     const opened = await this.handover.open({
       id: ticket.id,
@@ -865,13 +876,17 @@ export class HelpdeskTicketsService {
       message: ticket.message,
     });
     if (!opened) {
-      // A case is filed by an account: say whether the ticket never had one
-      // (sent without signing in) or the one it had is gone.
-      throw new ConflictException(
-        ticket.userId
-          ? 'The account that wrote this ticket no longer exists'
-          : 'No account is behind this ticket, so it cannot be handed over to moderation',
-      );
+      // A case is filed by an account. A ticket names none when it was sent
+      // without signing in, or once its account was erased.
+      throw ticket.userId
+        ? AppException.Conflict(
+            ErrorCode.TICKET_ACCOUNT_GONE,
+            'The account that wrote this ticket no longer exists',
+          )
+        : AppException.Conflict(
+            ErrorCode.TICKET_WITHOUT_ACCOUNT,
+            'No account is behind this ticket, so it cannot be handed over to moderation',
+          );
     }
 
     let updated: Awaited<ReturnType<HelpdeskStore['updateTicket']>>;
@@ -890,7 +905,7 @@ export class HelpdeskTicketsService {
         // The ticket changed meanwhile: a case no ticket points at is taken
         // back (one another agent linked is never deleted by withdraw).
         await this.handover.withdraw(opened.caseRef);
-        throw new ConflictException('Only an open ticket can be handed over');
+        throw notOpen();
       }
       // Any other failure leaves the case: the ticket is still open, so
       // another agent handing it over at this moment may be about to link
