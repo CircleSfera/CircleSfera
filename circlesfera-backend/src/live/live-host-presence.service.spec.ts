@@ -5,7 +5,7 @@ import {
   HOST_MISSING_MS,
   LiveHostPresenceService,
 } from './live-host-presence.service.js';
-import type { LiveRecordingService } from './recording/live-recording.service.js';
+import type { LiveRoomsService } from './live-rooms.service.js';
 
 const LOOK_MS = 30_000;
 const LOOKS_TO_END = HOST_MISSING_MS / LOOK_MS + 1;
@@ -51,7 +51,7 @@ describe('LiveHostPresenceService', () => {
     service = new LiveHostPresenceService(
       { liveStream: { findMany } } as unknown as PrismaService,
       { endStream } as unknown as LiveService,
-      recording as unknown as LiveRecordingService,
+      recording as unknown as LiveRoomsService,
     );
   });
 

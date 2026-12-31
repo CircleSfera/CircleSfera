@@ -20,6 +20,7 @@ import { assertLiveEnabled } from './live-enabled.js';
 import { GUEST_PLACE_STATUSES } from './live-guest.policy.js';
 import { LiveGuestsService } from './live-guests.service.js';
 import { LiveKitTokenService } from './live-kit-token.service.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 import {
   LiveRecordingService,
   type RecordingStart,
@@ -60,6 +61,7 @@ export class LiveService {
     private readonly systemSettings: SystemSettingsService,
     private readonly liveKitTokenService: LiveKitTokenService,
     private readonly recording: LiveRecordingService,
+    private readonly rooms: LiveRoomsService,
   ) {}
 
   // The guests with a place in lives that ended are out of them.
@@ -154,7 +156,7 @@ export class LiveService {
         // Nobody stays watching, or on air, in a live that ended above.
         for (const id of replaced) {
           await this.recording.stop(id);
-          await this.recording.closeRoom(id);
+          await this.rooms.closeRoom(id);
         }
 
         const token = await this.liveKitTokenService.createToken(
@@ -246,7 +248,7 @@ export class LiveService {
       });
       await this.endGuests(this.prisma, [stream.id]);
       await this.recording.stop(stream.id);
-      await this.recording.closeRoom(stream.id);
+      await this.rooms.closeRoom(stream.id);
     }
 
     return { success: true, endedCount: activeStreams.length };
@@ -296,7 +298,7 @@ export class LiveService {
           });
           await this.endGuests(this.prisma, [stream.id]);
           await this.recording.stop(stream.id);
-          await this.recording.closeRoom(stream.id);
+          await this.rooms.closeRoom(stream.id);
         } catch (error: unknown) {
           this.logger.error(
             `Could not end broadcast ${stream.id} of a sanctioned host: ${error instanceof Error ? error.message : String(error)}`,

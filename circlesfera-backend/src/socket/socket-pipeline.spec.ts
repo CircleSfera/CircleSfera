@@ -247,18 +247,19 @@ describe('a realtime message, over a real socket', () => {
     app = module.createNestApplication();
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
-    const recording = { removeFromRoom } as never;
+    const rooms = { removeFromRoom } as never;
     lives = new LiveBlocksService(
       new LiveGuestsService(
         app.get(PrismaService),
         app.get(AppGateway),
         {} as never,
         {} as never,
-        recording,
+        {} as never,
+        rooms,
       ),
       app.get(PrismaService),
       app.get(AppGateway),
-      recording,
+      rooms,
     );
   });
 

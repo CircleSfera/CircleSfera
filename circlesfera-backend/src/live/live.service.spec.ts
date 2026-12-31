@@ -10,6 +10,7 @@ import { listedForViewer } from './live-audience.js';
 import { LiveBlocksService } from './live-blocks.service.js';
 import { LiveGuestsService } from './live-guests.service.js';
 import { LiveKitTokenService } from './live-kit-token.service.js';
+import { LiveRoomsService } from './live-rooms.service.js';
 import { LiveViewingService } from './live-viewing.service.js';
 import { LiveRecordingService } from './recording/live-recording.service.js';
 
@@ -241,6 +242,7 @@ describe('LiveService', () => {
           useValue: { isEnabled: vi.fn(async () => true) },
         },
         { provide: LiveRecordingService, useValue: mockRecording },
+        { provide: LiveRoomsService, useValue: mockRecording },
         {
           provide: LiveKitTokenService,
           useValue: new LiveKitTokenService(
