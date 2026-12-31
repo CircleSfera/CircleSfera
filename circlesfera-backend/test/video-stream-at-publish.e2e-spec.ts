@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import type { Job } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildMediaCreateInput } from '../src/common/utils/media-lifecycle.util.js';
-import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
+import { MediaRecoveryService } from '../src/maintenance/media-recovery.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { VideoProcessor } from '../src/uploads/processors/video.processor.js';
 import { LocalStorageProvider } from '../src/uploads/providers/local.provider.js';
@@ -123,7 +123,7 @@ describe('A video published while its stream is made (e2e)', () => {
   // running at the same time has read which videos wait.
   const server = (haveRead: () => Promise<void> = async () => {}) => {
     const asked: string[] = [];
-    const maintenance = new MaintenanceService(
+    const recovery = new MediaRecoveryService(
       {
         media: {
           findMany: async (args: Prisma.MediaFindManyArgs) => {
@@ -145,13 +145,8 @@ describe('A video published while its stream is made (e2e)', () => {
           return true;
         },
       } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
     );
-    return { asked, run: () => maintenance.recoverVideoStreams() };
+    return { asked, run: () => recovery.recoverVideoStreams() };
   };
 
   it('published long ago without its stream, is asked for once by two servers at a time, and gets it', async () => {

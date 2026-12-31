@@ -4475,7 +4475,7 @@ model CompanyVerification {
   rejectionNote       String?
   // When the owner withdrew it. A rejected or withdrawn application is
   // deleted 12 months after its decision (decidedAt) or withdrawal, a draft
-  // 30 days after it last changed (MaintenanceService.purgeExpiredRecords).
+  // 30 days after it last changed (RecordRetentionService.purgeExpiredRecords).
   withdrawnAt         DateTime?
   // When an approved one ended: a newer approval took its place, its Profile
   // is not a Business Profile, or the account was deleted. It is deleted,

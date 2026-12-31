@@ -59,7 +59,7 @@ export class UsersModule implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     // The SearchHistory TTL purge runs in
-    // MaintenanceService.cleanupOldSearchHistory. Remove any repeatable
+    // RecordRetentionService.cleanupOldSearchHistory. Remove any repeatable
     // registration of a purge job on this queue so it doesn't fire against a
     // handler that does not exist.
     await removeRecurringJob(this.usersQueue, 'clean-expired-search-history');

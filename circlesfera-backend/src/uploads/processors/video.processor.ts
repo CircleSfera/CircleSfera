@@ -480,7 +480,7 @@ export class VideoProcessor extends WorkerHost {
       // The tries of an upload are seconds apart: a storage or a disk that
       // failed for some minutes uses them all, so the row says why and keeps
       // waiting, and the stream is asked for again later
-      // (MaintenanceService.recoverVideoStreams). Only when that job, whose
+      // (MediaRecoveryService.recoverVideoStreams). Only when that job, whose
       // tries are spread over more than an hour, fails too is it FAILED.
       const givenUp = error instanceof UnrecoverableError;
       const totalAttempts = job.opts?.attempts ?? 1;
