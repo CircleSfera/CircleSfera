@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from '../src/admin/admin-users.service.js';
+import { adminUserServices } from '../src/admin/testing/admin-user-services.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -14,17 +14,11 @@ describe('The first Profile of an account (e2e)', () => {
   const oldest = `first_old_${id}`.slice(0, 30);
   const newest = `first_new_${id}`.slice(0, 30);
   const prisma = new PrismaService(process.env.DATABASE_URL ?? '');
-  const users = new AdminUsersService(
+  const { users, accountState } = adminUserServices({
     prisma,
-    {} as never,
-    {} as never,
-    { del: vi.fn() } as never,
-    {} as never,
-    {} as never,
-    { emit: vi.fn() } as never,
-    {} as never,
-    {} as never,
-  );
+    cache: { del: vi.fn() },
+    events: { emit: vi.fn() },
+  });
   // Empty until they are known: with no value at all, the clean-up of a set-up
   // that failed would delete every row.
   let userId = '';
@@ -61,10 +55,10 @@ describe('The first Profile of an account (e2e)', () => {
   });
 
   it('is the one whose level staff change, however many times', async () => {
-    await users.updateUserStatus(adminId, userId, {
+    await accountState.updateUserStatus(adminId, userId, {
       verificationLevel: 'VERIFIED',
     });
-    await users.updateUserStatus(adminId, userId, {
+    await accountState.updateUserStatus(adminId, userId, {
       verificationLevel: 'ELITE',
     });
 

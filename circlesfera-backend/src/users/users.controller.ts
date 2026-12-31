@@ -71,7 +71,7 @@ export class UsersController {
   }
 
   // Staff ban and unban a user only through the Admin Panel's
-  // PATCH admin/users/:id/ban and :id/unban (AdminUsersService), which also
+  // PATCH admin/users/:id/ban and :id/unban (AdminSanctionsService), which also
   // open the appeal window, write the audit log, drop the cached profile and
   // tell the person by email.
 

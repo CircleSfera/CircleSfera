@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminSanctionsService } from './admin-sanctions.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // Staff ban, unban, suspend and restore an account: each one on an account
 // that exists, its Profiles and the account changed together, and the cached
 // public profile dropped so it does not show the state before.
-describe('AdminUsersService: sanctions on an account', () => {
+describe('AdminSanctionsService: sanctions on an account', () => {
   const writes: string[] = [];
   const prisma = {
     user: { findUnique: vi.fn(), update: vi.fn() },
@@ -30,7 +31,7 @@ describe('AdminUsersService: sanctions on an account', () => {
   const notifications = { create: vi.fn() };
   const email = { sendAccountBannedEmail: vi.fn() };
   const events = { emit: vi.fn() };
-  let service: AdminUsersService;
+  let service: AdminSanctionsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -51,17 +52,13 @@ describe('AdminUsersService: sanctions on an account', () => {
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.adminAuditLog.create.mockResolvedValue({});
     notifications.create.mockResolvedValue({});
-    service = new AdminUsersService(
-      prisma as never,
-      email as never,
-      notifications as never,
-      cache as never,
-      {} as never,
-      {} as never,
-      events as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({
+      prisma,
+      email,
+      notifications,
+      cache,
+      events,
+    }).sanctions;
   });
 
   const sanctions = {

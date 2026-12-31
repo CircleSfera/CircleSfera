@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // What the team does with the Waitlist from the panel.
-describe('AdminUsersService: the Waitlist', () => {
+describe('AdminWaitlistService: the Waitlist', () => {
   const prisma = {
     waitlist: {
       findFirst: vi.fn(),
@@ -14,18 +14,7 @@ describe('AdminUsersService: the Waitlist', () => {
     $queryRaw: vi.fn(),
     $transaction: vi.fn((act: (tx: unknown) => unknown) => act(prisma)),
   };
-  const none = {} as never;
-  const service = new AdminUsersService(
-    prisma as never,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-  );
+  const service = adminUserServices({ prisma }).waitlist;
   const logged = () => prisma.adminAuditLog.create.mock.lastCall?.[0].data;
 
   beforeEach(() => {

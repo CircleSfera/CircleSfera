@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminUsersService } from './admin-users.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // The identity check in the staff user list: the filter values the screen
 // sends, and the figures of each state.
@@ -17,17 +18,7 @@ describe('AdminUsersService: identity check', () => {
     vi.clearAllMocks();
     prisma.user.findMany.mockResolvedValue([]);
     prisma.user.count.mockResolvedValue(0);
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma }).users;
   });
 
   const whereFor = async (kycStatus?: string) => {
@@ -66,18 +57,20 @@ describe('AdminUsersService: identity check', () => {
       stripeIdentitySessionId: 'vs_1',
     };
     const findUnique = vi.fn().mockResolvedValue(account);
-    Object.assign(service, {
+    const { record, accountState } = adminUserServices({
       prisma: { user: { findUnique } },
       identity: {
         syncIdentitySession: vi
           .fn()
           .mockResolvedValue({ status: 'processing' }),
       },
+    });
+    Object.assign(record, {
       logAction: vi.fn(),
       invalidateProfileCache: vi.fn(),
     });
 
-    expect(await service.syncUserKYC('staff', 'u1')).toEqual({
+    expect(await accountState.syncUserKYC('staff', 'u1')).toEqual({
       status: 'processing',
       user: account,
     });

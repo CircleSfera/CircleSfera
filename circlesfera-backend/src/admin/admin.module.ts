@@ -21,6 +21,8 @@ import { TrustModule } from '../trust/trust.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { WaitlistModule } from '../waitlist/waitlist.module.js';
 import { AdminService } from './admin.service.js';
+import { AdminAccountRecordService } from './admin-account-record.service.js';
+import { AdminAccountStateService } from './admin-account-state.service.js';
 import { AdminContentController } from './admin-content.controller.js';
 import { AdminDisputesController } from './admin-disputes.controller.js';
 import { AdminDisputesService } from './admin-disputes.service.js';
@@ -41,7 +43,9 @@ import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 import { AdminRiskCasesController } from './admin-risk-cases.controller.js';
 import { AdminRiskCasesService } from './admin-risk-cases.service.js';
+import { AdminSanctionsService } from './admin-sanctions.service.js';
 import { AdminSecondStepResetController } from './admin-second-step-reset.controller.js';
+import { AdminStaffNotesService } from './admin-staff-notes.service.js';
 import { AdminStatsController } from './admin-stats.controller.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { AdminSubscriptionsController } from './admin-subscriptions.controller.js';
@@ -49,6 +53,7 @@ import { AdminSubscriptionsService } from './admin-subscriptions.service.js';
 import { AdminSystemController } from './admin-system.controller.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
+import { AdminWaitlistService } from './admin-waitlist.service.js';
 import { NewsletterSender } from './newsletter-sender.service.js';
 import { RecurringIncomeService } from './recurring-income.service.js';
 import { BulkDeleteContentUseCase } from './use-cases/content/commands/bulk-delete-content.use-case.js';
@@ -128,6 +133,11 @@ import { WhoStaysService } from './who-stays.service.js';
     AdminSubscriptionsService,
     AdminOperatorsService,
     AdminUsersService,
+    AdminAccountRecordService,
+    AdminAccountStateService,
+    AdminSanctionsService,
+    AdminStaffNotesService,
+    AdminWaitlistService,
     AdminRiskCasesService,
     AdminStatsService,
     RecurringIncomeService,

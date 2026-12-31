@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminLinkDomainsService } from '../src/admin/admin-link-domains.service.js';
-import { AdminUsersService } from '../src/admin/admin-users.service.js';
+import { AdminStaffNotesService } from '../src/admin/admin-staff-notes.service.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createUserWithProfile } from './factories/index.js';
@@ -15,7 +15,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 describe('Staff list pages (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let users: AdminUsersService;
+  let staffNotes: AdminStaffNotesService;
   let domains: AdminLinkDomainsService;
   let userId = '';
   const id = uniqueSuffix()
@@ -42,7 +42,7 @@ describe('Staff list pages (e2e)', () => {
     app = moduleFixture.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);
-    users = app.get(AdminUsersService);
+    staffNotes = app.get(AdminStaffNotesService);
     domains = app.get(AdminLinkDomainsService);
 
     const account = await createUserWithProfile(prisma);
@@ -81,7 +81,7 @@ describe('Staff list pages (e2e)', () => {
     let cursor: string | undefined;
     let pages = 0;
     do {
-      const page = await users.getStaffNotesPage(userId, cursor, 2);
+      const page = await staffNotes.getStaffNotesPage(userId, cursor, 2);
       seen.push(...page.items.map((n) => n.id));
       cursor = page.nextCursor ?? undefined;
       pages += 1;
@@ -107,7 +107,7 @@ describe('Staff list pages (e2e)', () => {
   });
 
   it('says the last page is the last one', async () => {
-    const notes = await users.getStaffNotesPage(userId, undefined, 50);
+    const notes = await staffNotes.getStaffNotesPage(userId, undefined, 50);
     const blocked = await domains.listPage(marker, undefined, 50);
 
     expect(notes.items).toHaveLength(noteTimes.length);

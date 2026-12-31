@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 const DAY = new Date('2027-01-10T00:00:00.000Z');
 
@@ -69,18 +69,7 @@ describe('AdminUsersService: the detail of an account', () => {
         count: vi.fn().mockResolvedValue(0),
       },
     };
-    const none = {} as never;
-    const service = new AdminUsersService(
-      prisma as never,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-    );
+    const service = adminUserServices({ prisma }).users;
 
     const detail = await service.getUserDetail('user-1');
 
