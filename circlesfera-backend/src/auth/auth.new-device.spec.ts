@@ -66,6 +66,7 @@ describe('AuthService: signing in from a new device', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
       { assertValid: vi.fn() } as never,
       deviceSignals as never,
       {} as never,

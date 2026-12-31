@@ -4,7 +4,7 @@ import { AdminAction } from '@prisma/client';
 import { emailForProfile } from '../../../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../../../common/errors/app.exception.js';
 import { setModerationStatus } from '../../../../common/policies/moderation-decision.js';
-import { EmailService } from '../../../../email/email.service.js';
+import { ModerationEmailsService } from '../../../../email/moderation-emails.service.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { tellAuthorOfRemoval } from '../../../utils/tell-author-of-removal.js';
@@ -14,7 +14,8 @@ import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 export class DeletePostUseCase {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(ModerationEmailsService)
+    private readonly emailService: ModerationEmailsService,
     @Inject(LogAdminActionUseCase)
     private readonly logAdminAction: LogAdminActionUseCase,
     @Inject(NotificationsService)

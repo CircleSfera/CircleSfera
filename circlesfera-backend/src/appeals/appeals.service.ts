@@ -19,7 +19,7 @@ import {
   FIRST_PROFILE_ORDER,
   withPrimaryProfile,
 } from '../common/utils/user-profile-shape.util.js';
-import { EmailService } from '../email/email.service.js';
+import { ModerationEmailsService } from '../email/moderation-emails.service.js';
 import type { AdAfterAppeal } from '../notifications/notice-copy.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -48,7 +48,8 @@ export class AppealsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(NotificationsService)
     private readonly notificationsService: NotificationsService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(ModerationEmailsService)
+    private readonly emailService: ModerationEmailsService,
     private readonly eventEmitter: EventEmitter2,
     @Inject(ProfileStrikesService)
     private readonly strikesService: ProfileStrikesService,

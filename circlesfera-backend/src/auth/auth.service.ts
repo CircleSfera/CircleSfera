@@ -47,7 +47,8 @@ import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { isUsernameTaken, lockUsername } from '../profiles/username-lock.js';
@@ -169,7 +170,10 @@ export class AuthService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(ConfigService) private readonly configService: ConfigService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
     @InjectQueue('users-processing') private readonly usersQueue: Queue,
     @Inject(SystemSettingsService)
     private readonly systemSettings: SystemSettingsService,
@@ -449,7 +453,7 @@ export class AuthService {
     // Whoever asks for another waits for it: they are told when it could not
     // go out, and ask again.
     try {
-      await this.emailService.failingWhenUnqueued(() =>
+      await this.delivery.failingWhenUnqueued(() =>
         this.emailService.sendVerificationEmail(
           user.email,
           link.verificationToken,

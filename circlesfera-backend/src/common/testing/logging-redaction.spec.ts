@@ -493,7 +493,6 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
   describe('SlackService.sendProductionAlert Sanitization', () => {
     it('sanitizes paths, error messages, and stack traces before creating Slack blocks', async () => {
       const mockPrisma = {} as any;
-      const mockEmail = {} as any;
       const mockAi = {} as any;
       const mockConfig = {
         get: vi.fn((key: string) => {
@@ -505,7 +504,6 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
 
       const service = new SlackService(
         mockPrisma,
-        mockEmail,
         mockAi,
         mockConfig,
         {} as any,

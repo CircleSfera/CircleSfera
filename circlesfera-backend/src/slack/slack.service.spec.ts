@@ -5,7 +5,6 @@ import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewReportUseCase } from '../admin/use-cases/content/commands/review-report.use-case.js';
 import { AIService } from '../ai/ai.service.js';
-import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SlackService } from './slack.service.js';
 import { SlackStaff } from './slack-staff.js';
@@ -56,10 +55,6 @@ describe('SlackService', () => {
     },
   };
 
-  const mockEmailService = {
-    sendSupportReplyEmail: vi.fn(),
-  };
-
   const mockSlackStaff = { moderatorFor: vi.fn(), staffFor: vi.fn() };
   const mockReviews = {
     updateStatus: vi.fn(),
@@ -103,7 +98,6 @@ describe('SlackService', () => {
       providers: [
         SlackService,
         { provide: PrismaService, useValue: mockPrismaService },
-        { provide: EmailService, useValue: mockEmailService },
         { provide: AIService, useValue: mockAIService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: SlackStaff, useValue: mockSlackStaff },
@@ -138,7 +132,6 @@ describe('SlackService', () => {
       const emptyConfig = { get: vi.fn().mockReturnValue(undefined) };
       const emptyService = new SlackService(
         mockPrismaService as any,
-        mockEmailService as any,
         mockAIService as any,
         emptyConfig as any,
         mockSlackStaff as any,
@@ -354,7 +347,6 @@ describe('SlackService', () => {
           providers: [
             SlackService,
             { provide: PrismaService, useValue: mockPrismaService },
-            { provide: EmailService, useValue: mockEmailService },
             { provide: AIService, useValue: mockAIService },
             { provide: ConfigService, useValue: config },
             { provide: SlackStaff, useValue: mockSlackStaff },
@@ -541,7 +533,6 @@ describe('SlackService', () => {
         providers: [
           SlackService,
           { provide: PrismaService, useValue: mockPrismaService },
-          { provide: EmailService, useValue: mockEmailService },
           { provide: AIService, useValue: mockAIService },
           { provide: ConfigService, useValue: { get: () => null } },
           { provide: SlackStaff, useValue: mockSlackStaff },
@@ -783,7 +774,6 @@ describe('SlackService', () => {
       const emptyConfig = { get: vi.fn().mockReturnValue(null) };
       const customService = new SlackService(
         mockPrismaService as any,
-        mockEmailService as any,
         mockAIService as any,
         emptyConfig as any,
         mockSlackStaff as any,
@@ -1150,7 +1140,6 @@ describe('SlackService', () => {
       const emptyConfig = { get: vi.fn().mockReturnValue(null) };
       const customService = new SlackService(
         mockPrismaService as any,
-        mockEmailService as any,
         mockAIService as any,
         emptyConfig as any,
         mockSlackStaff as any,
@@ -1214,9 +1203,8 @@ describe('SlackService', () => {
         'Here is your invoice link.',
         'admin-1',
       );
-      // The channel no longer writes the ticket or sends the email itself.
+      // The channel does not write the ticket itself.
       expect(mockPrismaService.supportTicket.update).not.toHaveBeenCalled();
-      expect(mockEmailService.sendSupportReplyEmail).not.toHaveBeenCalled();
       expect(res).toEqual({ response_action: 'clear' });
     });
 
@@ -1230,7 +1218,6 @@ describe('SlackService', () => {
         replyPayload('tick-resolved', 'Duplicate reply'),
       );
 
-      expect(mockEmailService.sendSupportReplyEmail).not.toHaveBeenCalled();
       expect(res).toEqual({ response_action: 'clear' });
     });
 

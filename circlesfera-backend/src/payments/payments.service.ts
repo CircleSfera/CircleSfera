@@ -15,7 +15,7 @@ import {
   assertPayerOfAge,
 } from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
-import { EmailService } from '../email/email.service.js';
+import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   classifyStripeError,
@@ -54,7 +54,7 @@ export class PaymentsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(StudioAddOnService)
     private readonly studioAddOn: StudioAddOnService,
     @Inject(SubscriptionSyncService)

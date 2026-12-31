@@ -61,7 +61,7 @@ one policy to fit all six:
 New `EMAIL_PROCESSING` queue (`queue-policy.constants.ts`, `EVENT_DISTRIBUTION` workload class,
 `attempts: 8`, exponential backoff from a 25s base — ~53 minutes of backoff plus per-attempt delivery
 time, keeping the final attempt within the 1-hour reset-token window instead of giving up after ~21s
-like a shorter schedule would). `EmailService`'s public `sendXEmail` methods now enqueue
+like a shorter schedule would). The `sendXEmail` methods of the email services now enqueue
 (`queueMail`) instead of calling Brevo inline; a new `EmailProcessor` performs the actual send
 (`deliverMail`), which now **throws** on failure instead of swallowing it, so BullMQ retries it.
 `isTransientBrevoFailure` classifies by `BrevoError.statusCode`: 429/5xx/unknown are transient (worth

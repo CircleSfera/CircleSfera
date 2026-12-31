@@ -21,6 +21,7 @@ describe('NewsletterSender', () => {
     const prisma = { $transaction: vi.fn() };
     const sender = new NewsletterSender(
       prisma as never,
+      {} as never,
       { sends: false } as never,
     );
     await sender.sendSome();
@@ -36,6 +37,7 @@ describe('NewsletterSender', () => {
         newsletter: { findFirst },
         $transaction: vi.fn().mockResolvedValue(null),
       } as never,
+      {} as never,
       { sends: true, waitingEmails } as never,
     );
     await sender.sendSome();

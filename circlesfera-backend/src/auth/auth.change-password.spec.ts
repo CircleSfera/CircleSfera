@@ -117,6 +117,7 @@ describe('AuthService.changePassword', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
       new PasswordChangeLimit(redis as never),
       {} as never,
       {} as never,

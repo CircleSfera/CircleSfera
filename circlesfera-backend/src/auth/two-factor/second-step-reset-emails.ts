@@ -4,10 +4,8 @@ import {
   QUEUE_NAMES,
   SECOND_STEP_RESET_JOB_PREFIX,
 } from '../../common/constants/queue-policy.constants.js';
-import type {
-  EmailService,
-  SecondStepResetOutcome,
-} from '../../email/email.service.js';
+import type { SecondStepResetOutcome } from '../../email/account-emails.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
 import type { OutboxService } from '../../outbox/outbox.service.js';
 import type { ResetSignIn } from './second-step-reset-rules.js';
 
@@ -34,7 +32,7 @@ export function notDone(removesPasskeys: boolean): SecondStepResetOutcome {
  */
 export async function writeOutcomeEmail(
   tx: Prisma.TransactionClient,
-  by: { outbox: OutboxService; emailService: EmailService },
+  by: { outbox: OutboxService; emailService: AccountEmailsService },
   step: SecondStepResetOutcome,
   resetId: string,
   signIn: ResetSignIn,

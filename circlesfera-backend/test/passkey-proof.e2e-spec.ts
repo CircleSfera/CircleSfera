@@ -18,7 +18,7 @@ import {
 } from '../src/auth/password-change-limit.js';
 import { holdSignIn } from '../src/auth/two-factor/second-step-reset-rules.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
-import { EmailService } from '../src/email/email.service.js';
+import { AccountEmailsService } from '../src/email/account-emails.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 import { untilBlockedBy } from './utils/until-blocked-by.js';
@@ -242,7 +242,7 @@ describe('Proof to change passkeys (e2e)', () => {
 
   it('a password reset by email keeps the passkeys, or removes those of that sign-in when asked, and ends what was begun', async () => {
     const mail = vi
-      .spyOn(app.get(EmailService), 'sendPasswordResetEmail')
+      .spyOn(app.get(AccountEmailsService), 'sendPasswordResetEmail')
       .mockResolvedValue(undefined as never);
     const reset = async (newPassword: string, removePasskeys?: boolean) => {
       const token = `reset-${newPassword}-${id}`;
