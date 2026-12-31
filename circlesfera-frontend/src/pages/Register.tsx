@@ -1,5 +1,7 @@
 import {
+  ageOn,
   NEW_USERNAME_PATTERN_SOURCE,
+  SIGN_UP_MIN_AGE,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from '@circlesfera/shared';
@@ -179,14 +181,7 @@ function RegisterForm({
       toast.error(t('auth.register.dob_required'));
       return;
     }
-    const dob = new Date(dateOfBirth);
-    const today = new Date();
-    let age = today.getFullYear() - dob.getFullYear();
-    const monthDiff = today.getMonth() - dob.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
-      age -= 1;
-    }
-    if (age < 16) {
+    if (ageOn(new Date(dateOfBirth)) < SIGN_UP_MIN_AGE) {
       toast.error(t('auth.register.age_error'));
       return;
     }

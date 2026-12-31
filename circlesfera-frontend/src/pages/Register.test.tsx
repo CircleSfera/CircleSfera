@@ -528,10 +528,10 @@ describe('Register', () => {
   describe('the age, counted to the day', () => {
     const born = (years: number, days: number) => {
       const d = new Date();
-      d.setFullYear(d.getFullYear() - years);
-      d.setDate(d.getDate() + days);
-      // The local day, as the date field gives it.
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      d.setUTCFullYear(d.getUTCFullYear() - years);
+      d.setUTCDate(d.getUTCDate() + days);
+      // The day the server counts by.
+      return d.toISOString().slice(0, 10);
     };
 
     it('refuses someone who turns 16 tomorrow', () => {
