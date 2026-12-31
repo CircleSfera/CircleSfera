@@ -213,14 +213,12 @@ describe('the live connection', () => {
     socket().startTyping('c1', 'u2');
     socket().stopTyping('c1', 'u2');
     socket().markRead('c1', 'u2');
-    socket().markRead('c1');
     socket().disconnect();
 
     expect(mocks.realtime.connect).toHaveBeenCalledTimes(1);
     expect(mocks.realtime.startTyping).toHaveBeenCalledWith('c1', 'u2');
     expect(mocks.realtime.stopTyping).toHaveBeenCalledWith('c1', 'u2');
-    expect(mocks.realtime.markRead).toHaveBeenNthCalledWith(1, 'c1', 'u2');
-    expect(mocks.realtime.markRead).toHaveBeenNthCalledWith(2, 'c1', undefined);
+    expect(mocks.realtime.markRead).toHaveBeenCalledWith('c1', 'u2');
     expect(mocks.realtime.disconnect).toHaveBeenCalledTimes(1);
   });
 });

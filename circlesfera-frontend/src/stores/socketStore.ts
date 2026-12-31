@@ -1,13 +1,9 @@
-import { type Socket } from 'socket.io-client';
 import { create } from 'zustand';
+import type { AppSocket } from '../services/appSocket';
 import { realtimeService } from '../services/realtime.service';
 
-interface SocketWithRetry extends Socket {
-  _refreshRetryCount?: number;
-}
-
 interface SocketState {
-  socket: SocketWithRetry | null;
+  socket: AppSocket | null;
   isConnected: boolean;
   typingUsers: Record<string, string[]>; // ConversationId -> userIds
   userStatuses: Record<string, { isOnline: boolean; lastSeenAt?: string }>;
@@ -15,7 +11,7 @@ interface SocketState {
   disconnect: () => void;
   startTyping: (conversationId: string, recipientId: string) => void;
   stopTyping: (conversationId: string, recipientId: string) => void;
-  markRead: (conversationId: string, recipientId?: string) => void;
+  markRead: (conversationId: string, recipientId: string) => void;
 }
 
 // Socket store no longer owns the Socket lifecycle

@@ -6,8 +6,10 @@ import type {
   ChatMessageDeletedEvent,
   ChatMessageEditedEvent,
   ChatMessageSentEvent,
+  ClientToServerEvents,
   LiveChatMessage,
   NotificationDispatchedEvent,
+  ServerToClientEvents,
   UserSessionTerminateEvent,
 } from '@circlesfera/shared';
 import {
@@ -25,7 +27,6 @@ import {
   MessageBody,
   type OnGatewayConnection,
   type OnGatewayDisconnect,
-  SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
@@ -35,12 +36,6 @@ import {
   maskMessage,
 } from '../chat/blocked-participants.js';
 
-type MessageLikePayload = {
-  senderId?: string;
-  sender?: object | null;
-  replyTo?: { senderId?: string; sender?: object | null } | null;
-};
-
 import {
   isOriginAllowed,
   parseAllowedOrigins,
@@ -48,6 +43,7 @@ import {
 import { isEliteLiveReaction } from '../common/constants/live-reactions.constants.js';
 import { CorrelationContext } from '../common/correlation/correlation.context.js';
 import {
+  type CallAuthorizationResult,
   type CallPeer,
   WebrtcSignalingService,
 } from '../webrtc/webrtc-signaling.service.js';
@@ -70,6 +66,7 @@ import {
   SendReactionDto,
   TypingEventDto,
 } from './dto/socket-events.dto.js';
+import { Hears } from './hears.decorator.js';
 import { ChatRealtimeService } from './services/chat-realtime.service.js';
 import {
   LiveRealtimeService,
@@ -102,7 +99,11 @@ function declaresFeature(client: Socket, feature: string): boolean {
   return Array.isArray(features) && features.includes(feature);
 }
 
-export interface SocketWithAuth extends Socket {
+/** The server's end of the realtime channel, with the events it may send. */
+export type RealtimeServer = Server<ClientToServerEvents, ServerToClientEvents>;
+
+export interface SocketWithAuth
+  extends Socket<ClientToServerEvents, ServerToClientEvents> {
   data: {
     user: SocketAuthUser;
     conversationIds?: Set<string>;
@@ -165,7 +166,7 @@ function inLiveRoom(client: SocketWithAuth, streamId: string): boolean {
 })
 export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
-  server!: Server;
+  server!: RealtimeServer;
 
   private readonly logger = new Logger(AppGateway.name);
 
@@ -450,7 +451,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   // Chat Actions (Typing, Reactions, etc.)
-  @SubscribeMessage('typing_start')
+  @Hears('typing_start')
   async handleTypingStart(
     @MessageBody() payload: TypingEventDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -472,7 +473,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('typing_stop')
+  @Hears('typing_stop')
   async handleTypingStop(
     @MessageBody() payload: TypingEventDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -494,7 +495,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('send_reaction')
+  @Hears('send_reaction')
   async handleSendReaction(
     @MessageBody()
     payload: SendReactionDto,
@@ -542,7 +543,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('mark_read')
+  @Hears('mark_read')
   async handleMarkRead(
     @MessageBody() payload: MarkReadDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -579,7 +580,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // (injected above) only decides whether each action is authorized; ICE
   // server config is a separate REST endpoint in WebrtcModule.
 
-  @SubscribeMessage('call:invite')
+  @Hears('call:invite')
   async handleCallInvite(
     @MessageBody()
     payload: CallInviteDto,
@@ -597,13 +598,15 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.callsBeingPlaced.set(client, placing);
     const callerProfile =
       await this.webrtcSignalingService.getCallerProfile(callerId);
-    const authResult =
-      await this.webrtcSignalingService.authorizeAndInitiateCall(
-        callerId,
-        targetId,
-        callType,
-        client.id,
-      );
+    // With no one to show on the other phone there is no call to place.
+    const authResult: CallAuthorizationResult = callerProfile
+      ? await this.webrtcSignalingService.authorizeAndInitiateCall(
+          callerId,
+          targetId,
+          callType,
+          client.id,
+        )
+      : { ok: false };
     // Hung up or gone meanwhile: it would ring for no one.
     if (client.disconnected || this.callsBeingPlaced.get(client) !== placing) {
       if (authResult.ok) {
@@ -613,9 +616,10 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     this.callsBeingPlaced.delete(client);
 
-    if (!authResult.ok) {
+    const { session } = authResult;
+    if (!authResult.ok || !session || !callerProfile) {
       this.logger.warn(
-        `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason}`,
+        `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason ?? 'no profile to show'}`,
       );
       // The same answer whatever the reason: without one the caller's phone
       // would keep ringing, and the reason would tell them of a block.
@@ -624,21 +628,21 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     this.logger.log(
-      `Call invite from ${callerId} to ${targetId} (${callType}) [callId: ${authResult.session?.callId}]`,
+      `Call invite from ${callerId} to ${targetId} (${callType}) [callId: ${session.callId}]`,
     );
 
     this.server.to(`user:${targetId}`).emit('call:incoming', {
-      callId: authResult.session?.callId,
+      callId: session.callId,
       caller: callerProfile,
       type: callType,
       signalData: null,
     });
     // What the device that calls comes back with if its connection is lost.
-    const { callId, callerPass } = authResult.session ?? {};
+    const { callId, callerPass } = session;
     return { pass: { callId, pass: callerPass } };
   }
 
-  @SubscribeMessage('call:accept')
+  @Hears('call:accept')
   handleCallAccept(
     @MessageBody() payload: CallAcceptDeclineDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -685,7 +689,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   // A device in an answered call comes back on another connection.
-  @SubscribeMessage('call:resume')
+  @Hears('call:resume')
   handleCallResume(
     @MessageBody() payload: CallPassDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -711,7 +715,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok };
   }
 
-  @SubscribeMessage('call:decline')
+  @Hears('call:decline')
   handleCallDecline(
     @MessageBody() payload: CallAcceptDeclineDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -738,7 +742,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client.to(`user:${receiverId}`).emit('call:ended');
   }
 
-  @SubscribeMessage('call:signal')
+  @Hears('call:signal')
   handleCallSignal(
     @MessageBody() payload: CallSignalDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -783,7 +787,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('call:hangup')
+  @Hears('call:hangup')
   handleCallHangup(
     @MessageBody() payload: CallHangupDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -821,7 +825,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   // Live Streams
 
-  @SubscribeMessage('live:join')
+  @Hears('live:join')
   async handleLiveJoin(
     @MessageBody() payload: LiveStreamIdDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -884,7 +888,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('live:leave')
+  @Hears('live:leave')
   async handleLiveLeave(
     @MessageBody() payload: LiveStreamIdDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -971,7 +975,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('live:chat')
+  @Hears('live:chat')
   async handleLiveChat(
     @MessageBody() payload: LiveChatDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1075,7 +1079,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return inLiveRoom(client, streamId) ? callerProfileId : null;
   }
 
-  @SubscribeMessage('live:pin_comment')
+  @Hears('live:pin_comment')
   async handleLivePinComment(
     @MessageBody()
     payload: LivePinCommentDto,
@@ -1111,7 +1115,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('live:unpin_comment')
+  @Hears('live:unpin_comment')
   async handleLiveUnpinComment(
     @MessageBody() payload: LiveStreamIdDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1136,7 +1140,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
    * server keeps neither the comments nor which one is pinned, so each app
    * takes off what it has of that comment, pinned or not.
    */
-  @SubscribeMessage('live:delete_comment')
+  @Hears('live:delete_comment')
   async handleLiveDeleteComment(
     @MessageBody() payload: LiveDeleteCommentDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1184,7 +1188,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return value ? requested : fallback;
   }
 
-  @SubscribeMessage('live:heart')
+  @Hears('live:heart')
   async handleLiveHeart(
     @MessageBody() payload: LiveReactionDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1207,7 +1211,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('live:send_reaction')
+  @Hears('live:send_reaction')
   async handleLiveSendReaction(
     @MessageBody() payload: LiveReactionDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1232,7 +1236,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   // Phase 2: Q&A
 
-  @SubscribeMessage('live:ask_question')
+  @Hears('live:ask_question')
   async handleLiveAskQuestion(
     @MessageBody()
     payload: LiveAskQuestionDto,
@@ -1267,7 +1271,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  @SubscribeMessage('live:highlight_question')
+  @Hears('live:highlight_question')
   async handleLiveHighlightQuestion(
     @MessageBody()
     payload: LiveHighlightQuestionDto,
@@ -1305,7 +1309,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
   }
 
-  @SubscribeMessage('live:clear_question')
+  @Hears('live:clear_question')
   async handleLiveClearQuestion(
     @MessageBody() payload: LiveStreamIdDto,
     @ConnectedSocket() client: SocketWithAuth,
@@ -1426,9 +1430,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @OnEvent('chat.message.edited', { async: true })
   handleChatMessageEdited(event: ChatMessageEditedEvent['payload']) {
-    const conversationId = (event.payload as { conversationId?: string })
-      ?.conversationId;
-    return this.inOrder(conversationId, async () => {
+    return this.inOrder(event.payload?.conversationId, async () => {
       // Each member gets the sender as they see them: unavailable across a
       // block, either way.
       const blocks = await this.memberBlocks(event.participants);
@@ -1438,7 +1440,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
           .emit(
             'message_edited',
             maskMessage(
-              event.payload as MessageLikePayload,
+              event.payload,
               AppGateway.blockedOf(blocks, p.profileId),
               p.profileId,
             ),
@@ -1460,6 +1462,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
           'conversation_updated',
           maskConversationFor(
             event.payload as {
+              id: string;
               participants?: { profileId: string; profile?: object | null }[];
             },
             AppGateway.blockedOf(blocks, p.profileId),

@@ -92,6 +92,8 @@ export interface ChatMessageEditedEvent {
   type: 'chat.message.edited';
   payload: ChatFanoutEnvelope<{
     id: string;
+    conversationId: string;
+    senderId?: string;
     content: string;
     [key: string]: unknown;
   }>;
