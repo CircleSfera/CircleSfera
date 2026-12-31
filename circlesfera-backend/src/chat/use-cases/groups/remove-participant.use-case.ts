@@ -6,7 +6,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { maskedForViewer } from '../../blocked-participants.js';
+import { conversationFor, SHOWN_MEMBERS } from '../../conversation-members.js';
 import { ChatAuthorizationService } from '../../services/chat-authorization.service.js';
 import { GroupAdminSuccessionService } from '../../services/group-admin-succession.service.js';
 
@@ -50,18 +50,7 @@ export class RemoveParticipantUseCase {
     const updated = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: {
-        participants: {
-          include: {
-            profile: {
-              select: {
-                id: true,
-                username: true,
-                avatar: true,
-                fullName: true,
-              },
-            },
-          },
-        },
+        participants: SHOWN_MEMBERS,
       },
     });
 
@@ -74,7 +63,7 @@ export class RemoveParticipantUseCase {
     }
     await this.succession.announce([notice]);
 
-    // The caller sees anyone in a block with them as unavailable.
-    return updated ? maskedForViewer(this.prisma, profileId, updated) : updated;
+    // As the caller may see its members.
+    return updated ? conversationFor(this.prisma, profileId, updated) : updated;
   }
 }

@@ -161,7 +161,7 @@ recording) is a separate, unrelated product question this ADR takes no position 
 - `circlesfera-backend/src/email/email.service.ts`, `src/email/processors/email.processor.ts` — queued
   Brevo delivery, `isTransientBrevoFailure`.
 - `circlesfera-backend/src/stripe/stripe.service.ts` — `classifyStripeError`.
-- `circlesfera-backend/src/payments/payments.service.ts` — classified logging at checkout creation and
+- `circlesfera-backend/src/payments/payments.service.ts` and `payment-notices.service.ts` — classified logging at checkout creation and
   webhook dispatch failure.
 - `circlesfera-backend/src/ai/ai.service.ts`, `src/ai/processors/ai.processor.ts` —
   `classifyOpenAIError`, `rethrowClassified`.

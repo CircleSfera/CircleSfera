@@ -85,18 +85,6 @@ export function maskParticipants<
   };
 }
 
-// A conversation as the viewer gets it in an answer.
-export async function maskedForViewer<
-  T extends { participants?: { profileId: string; profile?: object | null }[] },
->(db: BlockReader, viewerProfileId: string, conversation: T): Promise<T> {
-  const blocked = await blockedWithViewer(
-    db,
-    viewerProfileId,
-    (conversation.participants ?? []).map((p) => p.profileId),
-  );
-  return maskParticipants(conversation, blocked);
-}
-
 // A person reduced to their id: what is sent when the blocks could not be
 // read, so nobody is shown to someone who may be in a block with them.
 export function idOnlyProfile<T extends object>(profile: T): T {
@@ -179,15 +167,29 @@ export function maskMessage<T extends MessageLike>(
   return masked;
 }
 
-// A conversation as one member sees it, also when the blocks are unknown.
+// A conversation as one member gets it in an event, also when the blocks are
+// unknown. An event never says up to when each member read: whoever restricts
+// another is not told apart here, and the app keeps the times it already has.
 export function maskConversationFor<
-  T extends { participants?: { profileId: string; profile?: object | null }[] },
+  T extends {
+    participants?: {
+      profileId: string;
+      profile?: object | null;
+      lastReadAt?: unknown;
+    }[];
+  },
 >(conversation: T, blocked: Set<string> | null): T {
-  if (blocked !== null) return maskParticipants(conversation, blocked);
   if (!conversation.participants) return conversation;
-  return {
+  const told = {
     ...conversation,
-    participants: conversation.participants.map((p) =>
+    participants: conversation.participants.map(
+      ({ lastReadAt: _, ...member }) => member,
+    ),
+  };
+  if (blocked !== null) return maskParticipants(told, blocked);
+  return {
+    ...told,
+    participants: told.participants.map((p) =>
       p.profile ? { ...p, profile: idOnlyProfile(p.profile) } : p,
     ),
   };

@@ -10,7 +10,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { UsersService } from '../users/users.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
-import { PaymentsService, unusedPartCents } from './payments.service.js';
+import { PaymentNoticesService } from './payment-notices.service.js';
+import { PaymentsService } from './payments.service.js';
+import { PlanChangeService } from './plan-change.service.js';
+import { PlanStatusService } from './plan-status.service.js';
+import { PlanWithdrawalService } from './plan-withdrawal.service.js';
+import { mapStripeStatus } from './stripe-subscription.js';
+import { StudioAddOnService } from './studio-add-on.service.js';
+import { SubscriptionSyncService } from './subscription-sync.service.js';
+import { unusedPartCents } from './unused-part.js';
 
 // Whoever pays here is 18 or older with a verified identity, unless a test says
 // otherwise; the rules are tested on their own (payer-age.policy.spec.ts).
@@ -44,6 +52,12 @@ const written = (stripeSubscriptionId: string) => ({
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
+  let withdrawals: PlanWithdrawalService;
+  let changes: PlanChangeService;
+  let planStatus: PlanStatusService;
+  let notices: PaymentNoticesService;
+  let sync: SubscriptionSyncService;
+  let studioAddOn: StudioAddOnService;
   let prisma: PrismaService;
 
   // The bank gave back to the buyer the money of ads that were shown.
@@ -74,6 +88,12 @@ describe('PaymentsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentsService,
+        PlanWithdrawalService,
+        PlanChangeService,
+        PlanStatusService,
+        PaymentNoticesService,
+        SubscriptionSyncService,
+        StudioAddOnService,
         {
           provide: PrismaService,
           useValue: {
@@ -191,6 +211,12 @@ describe('PaymentsService', () => {
     }).compile();
 
     service = module.get<PaymentsService>(PaymentsService);
+    withdrawals = module.get(PlanWithdrawalService);
+    changes = module.get(PlanChangeService);
+    planStatus = module.get(PlanStatusService);
+    notices = module.get(PaymentNoticesService);
+    sync = module.get(SubscriptionSyncService);
+    studioAddOn = module.get(StudioAddOnService);
     prisma = module.get<PrismaService>(PrismaService);
     eventEmitter = module.get(EventEmitter2);
     emailService = module.get<EmailService>(EmailService);
@@ -205,7 +231,7 @@ describe('PaymentsService', () => {
 
   describe('mapStripeStatus', () => {
     it('maps all standard and edge stripe statuses correctly', () => {
-      const map = (status: string) => (service as any).mapStripeStatus(status);
+      const map = mapStripeStatus;
       expect(map('active')).toBe(SubscriptionStatus.ACTIVE);
       expect(map('trialing')).toBe(SubscriptionStatus.TRIALING);
       // Still being tried again, and no longer.
@@ -1556,7 +1582,7 @@ describe('PaymentsService', () => {
     });
 
     it('ends the plan, voids its open invoices and refunds the unused part at the provider first, then marks the row and emails the payer, in one request', async () => {
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(stripeService.endSubscriptionNow).toHaveBeenCalledWith(
         'stripe_sub_1',
@@ -1609,7 +1635,7 @@ describe('PaymentsService', () => {
     });
 
     it('withdraws from the add-on, not the plan, when asked for the add-on', async () => {
-      await service.withdrawPlan('u_1', 'prof_1', true);
+      await withdrawals.withdrawPlan('u_1', 'prof_1', true);
 
       expect(
         vi.mocked(prisma.platformSubscription.findFirst).mock.calls[0][0]
@@ -1645,7 +1671,7 @@ describe('PaymentsService', () => {
         }),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1', true);
+      await withdrawals.withdrawPlan('u_1', 'prof_1', true);
 
       // 7990 x 355/365 = 7771.09..., rounded down.
       expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
@@ -1662,7 +1688,7 @@ describe('PaymentsService', () => {
     });
 
     it('acts on the running plan only, never on an older withdrawal not finished yet', async () => {
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(
         vi.mocked(prisma.platformSubscription.findFirst).mock.calls[0][0]
@@ -1702,7 +1728,7 @@ describe('PaymentsService', () => {
         invoice({ periodStart: today, periodEnd: today }),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(markCall()?.[0].data.withdrawalRefundCents).toBe(666);
     });
@@ -1717,7 +1743,7 @@ describe('PaymentsService', () => {
         }),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(markCall()?.[0].data).toMatchObject({ withdrawalRefundCents: 0 });
       expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
@@ -1738,7 +1764,7 @@ describe('PaymentsService', () => {
       );
 
       await expect(
-        service.withdrawPlan('u_1', 'prof_1'),
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
       ).resolves.toBeDefined();
 
       expect(markCall()?.[0].data).toMatchObject({
@@ -1787,7 +1813,7 @@ describe('PaymentsService', () => {
         refunded({ status: 'pending', amount: 400 }),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(markCall()?.[0].data).toMatchObject({
         withdrawalRefundCents: 400,
@@ -1814,7 +1840,7 @@ describe('PaymentsService', () => {
     });
 
     it('a plan paid wholly by card owes the team nothing and tells no one', async () => {
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(sentry.captureMessage).not.toHaveBeenCalled();
     });
@@ -1823,14 +1849,14 @@ describe('PaymentsService', () => {
       // Written on the 1st, but bought 15 days ago.
       row = plan({ providerStartedAt: new Date(today.getTime() - 15 * DAY) });
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        {
-          errorCode: 'WITHDRAWAL_PERIOD_ENDED',
-          status: 400,
-          details: { deadline: '2026-11-10T00:00:00.000Z' },
-          message: expect.stringContaining('2026-11-10'),
-        },
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({
+        errorCode: 'WITHDRAWAL_PERIOD_ENDED',
+        status: 400,
+        details: { deadline: '2026-11-10T00:00:00.000Z' },
+        message: expect.stringContaining('2026-11-10'),
+      });
       // Read once, for a move just paid; the purchase kept is not read.
       expect(stripeService.getSubscription).toHaveBeenCalledTimes(1);
       expect(markCall()).toBeUndefined();
@@ -1841,7 +1867,7 @@ describe('PaymentsService', () => {
         createdAt: new Date(today.getTime() - 20 * DAY),
         providerStartedAt: new Date(today.getTime() - 13 * DAY),
       });
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
       expect(markCall()).toBeDefined();
     });
 
@@ -1852,9 +1878,9 @@ describe('PaymentsService', () => {
         start_date: seconds(new Date(today.getTime() - 15 * DAY)),
       });
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        { errorCode: 'WITHDRAWAL_PERIOD_ENDED' },
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
       expect(stripeService.getSubscription).toHaveBeenCalledWith(
         'stripe_sub_1',
       );
@@ -1865,35 +1891,35 @@ describe('PaymentsService', () => {
 
       row = plan({ providerStartedAt: null });
       stripeService.getSubscription.mockResolvedValue(running);
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
       expect(markCall()?.[0].data.providerStartedAt).toEqual(boughtAt);
     });
 
     it('allows the last moment of the 14 days, and the billing status shows it until then', async () => {
       vi.setSystemTime(new Date(boughtAt.getTime() + 14 * DAY));
-      const status = await service.getBillingStatus('u_1', 'prof_1');
+      const status = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(status.subscription?.withdrawableUntil).toEqual(
         new Date(boughtAt.getTime() + 14 * DAY),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
       expect(markCall()).toBeDefined();
     });
 
     it('one moment after, both the billing status and the server refuse', async () => {
       vi.setSystemTime(new Date(boughtAt.getTime() + 14 * DAY + 1));
-      const status = await service.getBillingStatus('u_1', 'prof_1');
+      const status = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(status.subscription?.withdrawableUntil).toBeNull();
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        { errorCode: 'WITHDRAWAL_PERIOD_ENDED' },
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
     });
 
     it('refuses when the Profile in use has no plan the person pays', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      await expect(service.withdrawPlan('u_1', '')).rejects.toMatchObject({
+      await expect(withdrawals.withdrawPlan('u_1', '')).rejects.toMatchObject({
         errorCode: 'SUBSCRIPTION_NOT_FOUND',
       });
       expect(prisma.platformSubscription.findFirst).toHaveBeenCalledWith(
@@ -1912,9 +1938,9 @@ describe('PaymentsService', () => {
         }),
       );
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        { errorCode: 'SUBSCRIPTION_NOT_FOUND' },
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
       expect(markCall()).toBeUndefined();
     });
 
@@ -1922,7 +1948,7 @@ describe('PaymentsService', () => {
       usersService.syncUserTier.mockRejectedValueOnce(new Error('db'));
 
       await expect(
-        service.withdrawPlan('u_1', 'prof_1'),
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
       ).resolves.toBeDefined();
 
       expect(stripeService.endSubscriptionNow).toHaveBeenCalled();
@@ -1935,9 +1961,9 @@ describe('PaymentsService', () => {
       });
       stripeService.endSubscriptionNow.mockRejectedValue(refused);
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        unavailable,
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject(unavailable);
 
       // The plan runs on, and can be withdrawn from again.
       expect(markCall()).toBeUndefined();
@@ -1966,9 +1992,9 @@ describe('PaymentsService', () => {
         }),
       );
 
-      await expect(service.withdrawPlan('u_1', 'prof_1')).rejects.toMatchObject(
-        unavailable,
-      );
+      await expect(
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+      ).rejects.toMatchObject(unavailable);
       expect(markCall()).toBeUndefined();
       expect(emailService.sendPlanWithdrawnEmail).not.toHaveBeenCalled();
 
@@ -1980,7 +2006,7 @@ describe('PaymentsService', () => {
         }),
       );
       stripeService.getSubscription.mockResolvedValue(ended);
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(stripeService.refundSubscriptionPayment).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -1997,7 +2023,7 @@ describe('PaymentsService', () => {
         refunded({ status: 'pending' }),
       );
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(emailService.sendPlanWithdrawnEmail).toHaveBeenCalledWith(
         'ana@example.com',
@@ -2012,8 +2038,8 @@ describe('PaymentsService', () => {
 
     it('two requests at once mark the row once and tell the payer once', async () => {
       await Promise.all([
-        service.withdrawPlan('u_1', 'prof_1'),
-        service.withdrawPlan('u_1', 'prof_1'),
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
       ]);
 
       const update = vi.mocked(prisma.platformSubscription.updateMany).mock;
@@ -2042,7 +2068,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue(refunded({ amount: 600 }));
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
       expect(sentry.captureMessage).toHaveBeenCalledWith(
@@ -2066,7 +2092,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ refund: null, refundedCents: 700 });
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(sentry.captureMessage).not.toHaveBeenCalled();
       expect(markCall()?.[0].data).toMatchObject({
@@ -2089,7 +2115,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ refund: null, refundedCents: 0 });
 
-      await service.withdrawPlan('u_1', 'prof_1');
+      await withdrawals.withdrawPlan('u_1', 'prof_1');
 
       expect(sentry.captureMessage).toHaveBeenCalledWith(
         'Plan withdrawal of subscription sub_1: 666 cents are owed by staff',
@@ -2153,7 +2179,7 @@ describe('PaymentsService', () => {
       });
 
       it('refunds the unused part of the whole year: of the payment as far as it goes, and the credit beyond it by staff when the month was not paid by card', async () => {
-        await service.withdrawPlan('u_1', 'prof_1');
+        await withdrawals.withdrawPlan('u_1', 'prof_1');
 
         // One day of 365 used: 8991 x 364/365 = 8966 of the payment, and
         // 999 x 364/365 = 996 of the credit, 25 of it to the card (all the
@@ -2182,7 +2208,7 @@ describe('PaymentsService', () => {
         });
         stripeService.getSubscription = vi.fn().mockResolvedValue(yearly());
 
-        await service.withdrawPlan('u_1', 'prof_1');
+        await withdrawals.withdrawPlan('u_1', 'prof_1');
 
         expect(row.contractStartedAt).toEqual(movedAt);
         expect(markCall()).toBeDefined();
@@ -2200,7 +2226,7 @@ describe('PaymentsService', () => {
           .mockResolvedValue(yearly({ metadata: {} }));
 
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
         expect(row.contractStartedAt).toBeNull();
         expect(markCall()).toBeUndefined();
@@ -2218,7 +2244,7 @@ describe('PaymentsService', () => {
           .mockRejectedValue(new Error('socket hang up'));
 
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'WITHDRAWAL_PERIOD_ENDED' });
       });
     });
@@ -2237,7 +2263,7 @@ describe('PaymentsService', () => {
         async (status) => {
           stripeService.getSubscription.mockResolvedValue({ ...ended, status });
 
-          await service.withdrawPlan('u_1', 'prof_1');
+          await withdrawals.withdrawPlan('u_1', 'prof_1');
 
           expect(stripeService.refundSubscriptionPayment).toHaveBeenCalled();
           expect(sentry.captureException).not.toHaveBeenCalled();
@@ -2248,7 +2274,7 @@ describe('PaymentsService', () => {
         stripeService.getSubscription.mockResolvedValue(running);
 
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject(unavailable);
 
         expect(row.status).toBe(SubscriptionStatus.ACTIVE);
@@ -2262,7 +2288,7 @@ describe('PaymentsService', () => {
         stripeService.getSubscription.mockRejectedValue(new Error('down'));
 
         await expect(
-          service.withdrawPlan('u_1', 'prof_1'),
+          withdrawals.withdrawPlan('u_1', 'prof_1'),
         ).rejects.toMatchObject(unavailable);
 
         expect(sentry.captureException).toHaveBeenCalled();
@@ -2276,7 +2302,7 @@ describe('PaymentsService', () => {
       );
 
       await expect(
-        service.withdrawPlan('u_1', 'prof_1'),
+        withdrawals.withdrawPlan('u_1', 'prof_1'),
       ).resolves.toBeDefined();
       expect(stripeService.refundSubscriptionPayment).toHaveBeenCalled();
     });
@@ -2613,7 +2639,7 @@ describe('PaymentsService', () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(row());
       takenBack();
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PAYMENT_TAKEN_BACK' });
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -2631,7 +2657,7 @@ describe('PaymentsService', () => {
         atProvider('year', { metadata: { moved_to_yearly: 'true' } }),
       );
 
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
 
       expect(stripeService.switchSubscriptionPrice).toHaveBeenCalledWith({
         subscriptionId: 'stripe_sub_1',
@@ -2682,7 +2708,7 @@ describe('PaymentsService', () => {
         }),
       );
 
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
 
       expect(result.paymentUrl).toBe('https://pay.example/inv_1');
       // Only the claim is written, and let go: the row stays monthly until
@@ -2708,7 +2734,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue(atProvider('year'));
 
-      await service.switchPlanToYearly('u_1', 'prof_1');
+      await changes.switchPlanToYearly('u_1', 'prof_1');
 
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith(
@@ -2754,7 +2780,7 @@ describe('PaymentsService', () => {
     ])('refuses %s and charges nothing', async (_label, found, errorCode) => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(found);
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode });
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -2769,7 +2795,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockRejectedValue(gone);
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
 
       stripeService.getSubscriptionWithInvoice = vi
@@ -2777,7 +2803,7 @@ describe('PaymentsService', () => {
         .mockResolvedValue(atProvider('month'));
       stripeService.switchSubscriptionPrice.mockRejectedValue(gone);
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
     });
 
@@ -2795,7 +2821,7 @@ describe('PaymentsService', () => {
         }),
       );
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PRICE_NOT_FOUND' });
     });
 
@@ -2806,7 +2832,7 @@ describe('PaymentsService', () => {
         .mockResolvedValue({ count: 0 });
       stripeService.getSubscriptionWithInvoice = vi.fn();
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PLAN_CHANGE_IN_PROGRESS' });
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: expect.objectContaining({
@@ -2833,7 +2859,7 @@ describe('PaymentsService', () => {
           .fn()
           .mockResolvedValue(atProvider('month', over));
         await expect(
-          service.switchPlanToYearly('u_1', 'prof_1'),
+          changes.switchPlanToYearly('u_1', 'prof_1'),
         ).rejects.toMatchObject({ errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS' });
         expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
         expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith(
@@ -2853,7 +2879,7 @@ describe('PaymentsService', () => {
           },
         }),
       );
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
       expect(result).toMatchObject({
         pending: true,
         paymentUrl: 'https://pay.example/inv_1',
@@ -2875,7 +2901,7 @@ describe('PaymentsService', () => {
           },
         }),
       );
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
       expect(result).toMatchObject({ pending: true, paymentUrl: null });
     });
 
@@ -2899,7 +2925,7 @@ describe('PaymentsService', () => {
           },
         }),
       );
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
       expect(result.paymentUrl).toBe('https://pay.example/new');
       expect(stripeService.switchSubscriptionPrice).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2918,7 +2944,7 @@ describe('PaymentsService', () => {
       stripeService.switchSubscriptionPrice.mockResolvedValue(
         atProvider('month', { pending_update: {}, latest_invoice: null }),
       );
-      const result = await service.switchPlanToYearly('u_1', 'prof_1');
+      const result = await changes.switchPlanToYearly('u_1', 'prof_1');
       expect(stripeService.switchSubscriptionPrice).toHaveBeenCalledWith(
         expect.objectContaining({
           metadata: expect.objectContaining({ moved_to_yearly: 'true' }),
@@ -2933,7 +2959,7 @@ describe('PaymentsService', () => {
       stripeService.getSubscriptionWithInvoice = vi
         .fn()
         .mockResolvedValue(atProvider('month', { items: { data: [] } }));
-      await expect(service.switchPlanToYearly('u_1', 'prof_1')).rejects.toThrow(
+      await expect(changes.switchPlanToYearly('u_1', 'prof_1')).rejects.toThrow(
         /no item whose price can change/,
       );
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
@@ -2945,7 +2971,7 @@ describe('PaymentsService', () => {
         Object.assign(new Error('under age'), { errorCode: 'PAYER_UNDER_AGE' }),
       );
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PAYER_UNDER_AGE' });
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
@@ -2965,7 +2991,7 @@ describe('PaymentsService', () => {
             }),
           )
           .mockResolvedValue(null);
-        const status = await service.getBillingStatus('u_1', 'prof_1');
+        const status = await planStatus.getBillingStatus('u_1', 'prof_1');
         expect(status.subscription?.withdrawableUntil).toEqual(
           new Date('2026-11-29T00:00:00.000Z'),
         );
@@ -2977,7 +3003,7 @@ describe('PaymentsService', () => {
     it('looks only at the plan of the Profile in use that the person pays, never an add-on', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
       await expect(
-        service.switchPlanToYearly('u_1', 'prof_1'),
+        changes.switchPlanToYearly('u_1', 'prof_1'),
       ).rejects.toThrow();
       expect(prisma.platformSubscription.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -3022,7 +3048,7 @@ describe('PaymentsService', () => {
           start_date: boughtAt.getTime() / 1000,
         });
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         const until = new Date('2026-11-15T00:00:00.000Z');
         expect(res.subscription?.withdrawableUntil).toEqual(until);
@@ -3042,7 +3068,7 @@ describe('PaymentsService', () => {
         });
         stripeService.getSubscription.mockRejectedValue(new Error('down'));
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         expect(res.subscription?.withdrawableUntil).toBeNull();
       });
@@ -3055,7 +3081,7 @@ describe('PaymentsService', () => {
           providerStartedAt: null,
         });
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         expect(res.subscription?.withdrawableUntil).toBeNull();
         expect(stripeService.getSubscription).not.toHaveBeenCalled();
@@ -3068,7 +3094,7 @@ describe('PaymentsService', () => {
           .fn()
           .mockResolvedValue(row(SubscriptionStatus.ACTIVE));
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         expect(res.subscription?.withdrawableUntil).toBeNull();
       });
@@ -3082,7 +3108,7 @@ describe('PaymentsService', () => {
           providerStartedAt: boughtAt,
         });
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         expect(res.subscription?.withdrawableUntil).toEqual(
           new Date('2026-11-15T00:00:00.000Z'),
@@ -3096,7 +3122,7 @@ describe('PaymentsService', () => {
           .fn()
           .mockResolvedValue(row(SubscriptionStatus.CANCELLED));
 
-        const res = await service.getBillingStatus('u_1', 'prof_1');
+        const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
         expect(res.subscription?.withdrawableUntil).toBeNull();
       });
@@ -3119,7 +3145,7 @@ describe('PaymentsService', () => {
         },
       });
 
-      const res = await service.getBillingStatus('u_1', 'prof_1');
+      const res = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(res.hasActiveSubscription).toBe(true);
       expect(res.subscription?.planName).toBe('Pro');
       expect(res.subscription?.priceCents).toBe(2000);
@@ -3144,7 +3170,7 @@ describe('PaymentsService', () => {
         },
       });
 
-      const res = await service.getBillingStatus('u_1', 'prof_1');
+      const res = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(res.hasActiveSubscription).toBe(running);
       expect(res.subscription?.status).toBe(status);
       // A plan left unpaid is still read, so the person sees it and pays
@@ -3181,7 +3207,7 @@ describe('PaymentsService', () => {
         },
       ]);
 
-      const res = await service.getBillingStatus('u_1', 'prof_1');
+      const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
       expect(
         vi.mocked(prisma.platformSubscription.findFirst).mock.calls[0][0]
@@ -3204,7 +3230,7 @@ describe('PaymentsService', () => {
     it('gives a session without a Profile no plan, never the one of another Profile', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      await service.getBillingStatus('u_1', '');
+      await planStatus.getBillingStatus('u_1', '');
 
       expect(
         vi.mocked(prisma.platformSubscription.findFirst).mock.calls[0][0]
@@ -3239,7 +3265,7 @@ describe('PaymentsService', () => {
           ),
         );
 
-      const res = await service.getBillingStatus('u_1', 'prof_1');
+      const res = await planStatus.getBillingStatus('u_1', 'prof_1');
 
       expect(res.subscription?.planName).toBe('Premium');
       expect(res.studioPro).toEqual({
@@ -3254,7 +3280,7 @@ describe('PaymentsService', () => {
             where.addOn ? null : row('Business', ['team_access', 'studio_pro']),
           ),
         );
-      const business = await service.getBillingStatus('u_1', 'prof_1');
+      const business = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(business.studioPro).toEqual({
         includedInPlan: true,
         subscription: null,
@@ -3264,7 +3290,7 @@ describe('PaymentsService', () => {
     it('returns null subscription when no subscription found', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      const res = await service.getBillingStatus('u_1', 'prof_1');
+      const res = await planStatus.getBillingStatus('u_1', 'prof_1');
       expect(res.hasActiveSubscription).toBe(false);
       expect(res.subscription).toBeNull();
     });
@@ -3302,7 +3328,7 @@ describe('PaymentsService', () => {
       const buf = Buffer.from('payload');
       stripeService.constructEvent = vi.fn().mockReturnValue({ id: 'evt_1' });
 
-      const res = service.constructEvent(buf, 'sig_1');
+      const res = notices.constructEvent(buf, 'sig_1');
       expect(res).toEqual({ id: 'evt_1' });
       expect(stripeService.constructEvent).toHaveBeenCalledWith(buf, 'sig_1');
     });
@@ -3339,7 +3365,7 @@ describe('PaymentsService', () => {
       });
 
       try {
-        await expect(service.refreshOverdueSubscriptions(10)).resolves.toBe(1);
+        await expect(sync.refreshOverdueSubscriptions(10)).resolves.toBe(1);
       } finally {
         vi.useRealTimers();
       }
@@ -3381,7 +3407,7 @@ describe('PaymentsService', () => {
       prisma.webhookEvent.upsert = vi.fn().mockResolvedValue({});
       prisma.webhookEvent.update = vi.fn().mockResolvedValue({});
 
-      await service.processWebhookEvent(asEvent(notice));
+      await notices.processWebhookEvent(asEvent(notice));
 
       expect(prisma.webhookEvent.upsert).toHaveBeenCalledWith({
         where: { externalId: 'evt_n' },
@@ -3406,7 +3432,7 @@ describe('PaymentsService', () => {
         prisma.webhookEvent.upsert = vi.fn().mockResolvedValue({});
         prisma.webhookEvent.update = vi.fn().mockResolvedValue({});
 
-        await service.processWebhookEvent(asEvent(notice));
+        await notices.processWebhookEvent(asEvent(notice));
 
         expect(prisma.webhookEvent.update).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -3422,7 +3448,7 @@ describe('PaymentsService', () => {
       prisma.webhookEvent.update = vi.fn().mockResolvedValue({});
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: 'evt_unpaid',
             type: 'checkout.session.completed',
@@ -3451,7 +3477,7 @@ describe('PaymentsService', () => {
         .mockRejectedValue(new Error('db down'));
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: 'evt_unpaid_db',
             type: 'checkout.session.completed',
@@ -3482,7 +3508,7 @@ describe('PaymentsService', () => {
       };
 
       await expect(
-        service.processWebhookEvent(asEvent(event)),
+        notices.processWebhookEvent(asEvent(event)),
       ).resolves.toBeUndefined();
       expect(prisma.webhookEvent.create).not.toHaveBeenCalled();
     });
@@ -3510,7 +3536,7 @@ describe('PaymentsService', () => {
         },
       };
 
-      await expect(service.processWebhookEvent(asEvent(event))).rejects.toThrow(
+      await expect(notices.processWebhookEvent(asEvent(event))).rejects.toThrow(
         'db down',
       );
       expect(prisma.webhookEvent.updateMany).toHaveBeenCalledWith({
@@ -3545,7 +3571,7 @@ describe('PaymentsService', () => {
         },
       };
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
       expect(prisma.webhookEvent.create).not.toHaveBeenCalled();
       expect(paymentEvents.handleCheckoutSessionCompleted).toHaveBeenCalled();
       expect(prisma.webhookEvent.update).toHaveBeenCalledWith({
@@ -3596,7 +3622,7 @@ describe('PaymentsService', () => {
       // The Profile holds no other plan.
       prisma.platformSubscription.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       // The plan is recorded for a Profile of the person: none was named,
       // so the oldest one.
@@ -3675,7 +3701,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ count: 1 });
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_sub_moved',
           type: 'checkout.session.completed',
@@ -3741,7 +3767,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ count: 1 });
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_sub_year',
           type: 'checkout.session.completed',
@@ -3790,7 +3816,7 @@ describe('PaymentsService', () => {
         .mockResolvedValue({ id: 'user1', email: 'user1@test.com' });
       prisma.platformSubscription.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_studio',
           type: 'checkout.session.completed',
@@ -3894,7 +3920,7 @@ describe('PaymentsService', () => {
           .mocked(prisma.platformSubscription.updateMany)
           .mock.calls.filter(([args]) => isSettled(args as Row));
       const elitePaid = (id = 'evt_elite') =>
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id,
             type: 'checkout.session.completed',
@@ -4086,7 +4112,7 @@ describe('PaymentsService', () => {
         await elitePaid();
         vi.setSystemTime(new Date(today.getTime() + 10 * DAY));
 
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
 
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith(
           expect.objectContaining({ amountInCents: 532 }),
@@ -4243,7 +4269,7 @@ describe('PaymentsService', () => {
             ).not.toHaveBeenCalled();
           }
 
-          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+          await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
 
           expect(addOnRow).toMatchObject({
             endedInPlanSettledAt: today,
@@ -4308,7 +4334,7 @@ describe('PaymentsService', () => {
         );
 
         // The hourly job does not try it again.
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
           1,
         );
@@ -4323,7 +4349,7 @@ describe('PaymentsService', () => {
         });
         stripeService.refundSubscriptionPayment.mockRejectedValue(transient());
 
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
 
         expect(addOnRow).toMatchObject({
           endedInPlanSettledAt: today,
@@ -4342,7 +4368,7 @@ describe('PaymentsService', () => {
           endedInPlanAt: today,
           endedInPlanAttempts: 5,
         });
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
         expect(addOnRow).toMatchObject({
           endedInPlanSettledAt: null,
           endedInPlanAttempts: 6,
@@ -4362,13 +4388,13 @@ describe('PaymentsService', () => {
         vi.mocked(prisma.platformSubscription.updateMany).mockRejectedValueOnce(
           new Error('db down'),
         );
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
         expect(addOnRow).toMatchObject({
           endedInPlanAttempts: 5,
           endedInPlanSettledAt: null,
         });
 
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
         expect(addOnRow).toMatchObject({
           endedInPlanAttempts: 6,
           endedInPlanSettledAt: null,
@@ -4380,7 +4406,7 @@ describe('PaymentsService', () => {
           endedInPlanAt: today,
           endedInPlanAttempts: 23,
         });
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
         expect(addOnRow).toMatchObject({
           endedInPlanSettledAt: today,
           endedInPlanAttempts: 24,
@@ -4398,7 +4424,7 @@ describe('PaymentsService', () => {
       });
 
       it('the hourly job takes the add-ons ended in a plan and not settled, the ones looked at longest ago first, a few at a time', async () => {
-        await service.settleAddOnsEndedInPlan(10);
+        await studioAddOn.settleAddOnsEndedInPlan(10);
 
         expect(prisma.platformSubscription.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -4423,8 +4449,8 @@ describe('PaymentsService', () => {
         });
 
         await Promise.all([
-          service.settleAddOnsEndedInPlan(),
-          service.settleAddOnsEndedInPlan(),
+          studioAddOn.settleAddOnsEndedInPlan(),
+          studioAddOn.settleAddOnsEndedInPlan(),
         ]);
 
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
@@ -4446,11 +4472,11 @@ describe('PaymentsService', () => {
         }) as any;
 
         await expect(
-          service.withdrawPlan('user1', 'prof_1', true),
+          withdrawals.withdrawPlan('user1', 'prof_1', true),
         ).rejects.toMatchObject({ errorCode: 'SUBSCRIPTION_NOT_FOUND' });
         expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
 
-        await service.settleAddOnsEndedInPlan();
+        await studioAddOn.settleAddOnsEndedInPlan();
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
           1,
         );
@@ -4471,7 +4497,7 @@ describe('PaymentsService', () => {
           },
         });
 
-        await service.processWebhookEvent(
+        await notices.processWebhookEvent(
           asEvent({
             id: 'evt_addon_updated',
             type: 'customer.subscription.updated',
@@ -4572,7 +4598,7 @@ describe('PaymentsService', () => {
           await elitePaid();
           expect(addOnRow.endedInPlanSettledAt).toEqual(today);
 
-          await service.withdrawPlan('user1', 'prof_1', true).catch(() => {
+          await withdrawals.withdrawPlan('user1', 'prof_1', true).catch(() => {
             // What the person is answered is not what is checked here.
           });
 
@@ -4591,11 +4617,11 @@ describe('PaymentsService', () => {
           // add-on ends with the plan's row, and its settling is tried.
           stripeService.endSubscriptionNow.mockImplementationOnce(async () => {
             await elitePaid();
-            settledMeanwhile = await service.settleAddOnsEndedInPlan();
+            settledMeanwhile = await studioAddOn.settleAddOnsEndedInPlan();
             return { id: 'stripe_addon', status: 'canceled' };
           });
 
-          await service.withdrawPlan('user1', 'prof_1', true);
+          await withdrawals.withdrawPlan('user1', 'prof_1', true);
 
           expect(settledMeanwhile).toBe(0);
           expect(addOnRow).toMatchObject({
@@ -4605,7 +4631,7 @@ describe('PaymentsService', () => {
             endedInPlanSettledAt: null,
           });
 
-          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+          await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
 
           // One refund, the withdrawal's, under its own key; recorded once.
           expect(refundReasons()).toEqual(['withdrawal']);
@@ -4628,13 +4654,13 @@ describe('PaymentsService', () => {
             endedInPlanAt: today,
             withdrawalClaimedAt: new Date(today.getTime() - 5 * 60 * 1000),
           });
-          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+          await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
           expect(stripeService.endSubscriptionNow).not.toHaveBeenCalled();
 
           addOnRow.withdrawalClaimedAt = new Date(
             today.getTime() - 11 * 60 * 1000,
           );
-          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+          await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
           expect(addOnRow).toMatchObject({
             endedInPlanSettledAt: today,
             endedInPlanRefundCents: 532,
@@ -4662,7 +4688,7 @@ describe('PaymentsService', () => {
           .fn()
           .mockResolvedValue([renewal, paid()]);
 
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
 
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
           paymentIntentId: 'pi_renewal',
@@ -4701,7 +4727,7 @@ describe('PaymentsService', () => {
         stripeService.endSubscriptionNow.mockRejectedValue(transient());
 
         for (let run = 0; run < 3; run++) {
-          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+          await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(0);
         }
 
         expect(addOnRow).toMatchObject({
@@ -4723,7 +4749,7 @@ describe('PaymentsService', () => {
           id: 'stripe_addon',
           status: 'canceled',
         });
-        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        await expect(studioAddOn.settleAddOnsEndedInPlan()).resolves.toBe(1);
         expect(addOnRow).toMatchObject({
           endedInPlanRefundCents: 532,
           endedInPlanStaffOwesCents: 0,
@@ -4760,7 +4786,7 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ id: 'prof_named' });
 
-      await service.processWebhookEvent(asEvent(event('evt_named')));
+      await notices.processWebhookEvent(asEvent(event('evt_named')));
 
       expect(prisma.profile.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -4777,7 +4803,7 @@ describe('PaymentsService', () => {
       // A Profile that is not the person's is not found: nothing is recorded.
       vi.mocked(prisma.platformSubscription.upsert).mockClear();
       prisma.profile.findFirst = vi.fn().mockResolvedValue(null);
-      await service.processWebhookEvent(asEvent(event('evt_foreign')));
+      await notices.processWebhookEvent(asEvent(event('evt_foreign')));
       expect(prisma.platformSubscription.upsert).not.toHaveBeenCalled();
     });
 
@@ -4829,7 +4855,7 @@ describe('PaymentsService', () => {
       it('ends the new one and pays it back in full; the plan held stays and nothing is recorded', async () => {
         stripeService.getSubscription.mockResolvedValue(atProvider('active'));
 
-        await service.processWebhookEvent(secondPlan('evt_second'));
+        await notices.processWebhookEvent(secondPlan('evt_second'));
 
         // Counted against the Profile's plans, an overdue one included.
         expect(prisma.platformSubscription.findMany).toHaveBeenCalledWith(
@@ -4885,7 +4911,7 @@ describe('PaymentsService', () => {
                 : { id, ...atProvider('active') },
           );
 
-          await service.processWebhookEvent(secondPlan(`evt_${status}`));
+          await notices.processWebhookEvent(secondPlan(`evt_${status}`));
 
           expect(stripeService.endDuplicateSubscription).toHaveBeenCalledWith(
             'sub_second',
@@ -4902,7 +4928,7 @@ describe('PaymentsService', () => {
           metadata: { duplicate_plan: 'true' },
         });
 
-        await service.processWebhookEvent(secondPlan('evt_retry'));
+        await notices.processWebhookEvent(secondPlan('evt_retry'));
 
         expect(stripeService.endDuplicateSubscription).not.toHaveBeenCalled();
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith(
@@ -4919,7 +4945,7 @@ describe('PaymentsService', () => {
           totalCents: 1999,
         });
 
-        await service.processWebhookEvent(secondPlan('evt_balance'));
+        await notices.processWebhookEvent(secondPlan('evt_balance'));
 
         expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
         expect(sentry.captureMessage).toHaveBeenCalledWith(
@@ -4948,7 +4974,7 @@ describe('PaymentsService', () => {
           return { id, ...atProvider('active') };
         });
 
-        await service.processWebhookEvent(secondPlan('evt_gone'));
+        await notices.processWebhookEvent(secondPlan('evt_gone'));
 
         expect(stripeService.endDuplicateSubscription).not.toHaveBeenCalled();
         expect(prisma.platformSubscription.upsert).toHaveBeenCalled();
@@ -4961,7 +4987,7 @@ describe('PaymentsService', () => {
             : { id, ...atProvider('active') },
         );
 
-        await service.processWebhookEvent(secondPlan('evt_stale'));
+        await notices.processWebhookEvent(secondPlan('evt_stale'));
 
         // The row held is brought up to date from the provider.
         expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith(
@@ -4990,7 +5016,7 @@ describe('PaymentsService', () => {
         );
 
         await expect(
-          service.processWebhookEvent(secondPlan('evt_refund_down')),
+          notices.processWebhookEvent(secondPlan('evt_refund_down')),
         ).rejects.toThrow('down');
         expect(prisma.platformSubscription.upsert).not.toHaveBeenCalled();
       });
@@ -5009,7 +5035,7 @@ describe('PaymentsService', () => {
         },
       };
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
       expect(stripeService.getSubscription).not.toHaveBeenCalled();
     });
 
@@ -5040,7 +5066,7 @@ describe('PaymentsService', () => {
       });
 
       stripeService.getSubscription.mockResolvedValue(event.data.object);
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: written('sub_456'),
@@ -5089,7 +5115,7 @@ describe('PaymentsService', () => {
       });
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       expect(stripeService.getSubscription).toHaveBeenCalledWith('sub_late');
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
@@ -5125,7 +5151,7 @@ describe('PaymentsService', () => {
       );
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: written('sub_fb'),
@@ -5160,7 +5186,7 @@ describe('PaymentsService', () => {
       );
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(null);
 
-      await expect(service.processWebhookEvent(asEvent(event))).rejects.toThrow(
+      await expect(notices.processWebhookEvent(asEvent(event))).rejects.toThrow(
         'socket hang up',
       );
       expect(prisma.platformSubscription.updateMany).not.toHaveBeenCalledWith(
@@ -5185,7 +5211,7 @@ describe('PaymentsService', () => {
       };
 
       stripeService.getSubscription.mockResolvedValue(event.data.object);
-      await expect(service.processWebhookEvent(asEvent(event))).rejects.toThrow(
+      await expect(notices.processWebhookEvent(asEvent(event))).rejects.toThrow(
         'Subscription sub_no_item has no billing period',
       );
       expect(prisma.platformSubscription.updateMany).not.toHaveBeenCalled();
@@ -5219,7 +5245,7 @@ describe('PaymentsService', () => {
       });
 
       stripeService.getSubscription.mockResolvedValue(event.data.object);
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
         where: written('sub_789'),
@@ -5243,7 +5269,7 @@ describe('PaymentsService', () => {
         },
       };
 
-      await service.processWebhookEvent(asEvent(event));
+      await notices.processWebhookEvent(asEvent(event));
 
       expect(usersService.handleIdentityWebhook).toHaveBeenCalledWith(
         event.data.object,
@@ -5285,7 +5311,7 @@ describe('PaymentsService', () => {
       it('takes the overdue state the provider holds after a failed renewal', async () => {
         stripeService.getSubscription.mockResolvedValue(atProvider('past_due'));
 
-        await service.processWebhookEvent(failed);
+        await notices.processWebhookEvent(failed);
 
         expect(stripeService.getSubscription).toHaveBeenCalledWith('sub_fail');
         expect(statusWritten()).toContain(SubscriptionStatus.PAST_DUE);
@@ -5297,7 +5323,7 @@ describe('PaymentsService', () => {
         // monthly price.
         stripeService.getSubscription.mockResolvedValue(atProvider('active'));
 
-        await service.processWebhookEvent(failed);
+        await notices.processWebhookEvent(failed);
 
         expect(statusWritten()).toEqual(
           expect.arrayContaining([SubscriptionStatus.ACTIVE]),
@@ -5309,7 +5335,7 @@ describe('PaymentsService', () => {
       it('leaves a withdrawn plan ended', async () => {
         stripeService.getSubscription.mockResolvedValue(atProvider('past_due'));
 
-        await service.processWebhookEvent(failed);
+        await notices.processWebhookEvent(failed);
 
         expect(prisma.platformSubscription.updateMany).toHaveBeenCalledWith({
           where: {
@@ -5330,7 +5356,7 @@ describe('PaymentsService', () => {
       );
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: 'evt_inv_gone',
             type: 'invoice.payment_failed',
@@ -5358,7 +5384,7 @@ describe('PaymentsService', () => {
       };
 
       await expect(
-        service.processWebhookEvent(asEvent(event)),
+        notices.processWebhookEvent(asEvent(event)),
       ).resolves.toBeUndefined();
       expect(prisma.webhookEvent.upsert).toHaveBeenCalled();
     });
@@ -5370,7 +5396,7 @@ describe('PaymentsService', () => {
         .mockRejectedValue(new Error('DB connection drop'));
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({ id: 'evt_db_err', type: 'charge.succeeded', data: {} }),
         ),
       ).rejects.toThrow('DB connection drop');
@@ -5384,7 +5410,7 @@ describe('PaymentsService', () => {
         .mockRejectedValue(new Error('Secondary update error'));
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: 'evt_dispatch_fail',
             type: 'checkout.session.completed',
@@ -5418,7 +5444,7 @@ describe('PaymentsService', () => {
       });
 
       await expect(
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: 'evt_sub_notif_err',
             type: 'checkout.session.completed',
@@ -5446,7 +5472,7 @@ describe('PaymentsService', () => {
         amount_refunded: 500,
       };
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_refund_route',
           type: 'charge.refunded',
@@ -5468,7 +5494,7 @@ describe('PaymentsService', () => {
 
     it('hands over a refund cancelled, and no other change of one', async () => {
       for (const status of ['succeeded', 'canceled']) {
-        await service.processWebhookEvent(
+        await notices.processWebhookEvent(
           asEvent({
             id: `evt_${status}`,
             type: 'refund.updated',
@@ -5485,7 +5511,7 @@ describe('PaymentsService', () => {
 
     it('hands a refund that failed to its rules', async () => {
       const refund = { id: 're_1', payment_intent: 'pi_route' };
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_refund_failed',
           type: 'refund.failed',
@@ -5510,7 +5536,7 @@ describe('PaymentsService', () => {
         'charge.dispute.updated',
         'charge.dispute.closed',
       ]) {
-        await service.processWebhookEvent(
+        await notices.processWebhookEvent(
           asEvent({ id: `evt_${type}`, type, data: { object: dispute } }),
         );
       }
@@ -5534,7 +5560,7 @@ describe('PaymentsService', () => {
     it('reads what was given back for a dispute settled before it counted', async () => {
       const charge = { payment_intent: 'pi_p', amount: 5, amount_refunded: 5 };
       const send = (id: string, object: Record<string, unknown>) =>
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({ id, type: 'charge.dispute.closed', data: { object } }),
         );
       const prevented = { id: 'dp_p', amount: 5, status: 'prevented' };
@@ -5558,7 +5584,7 @@ describe('PaymentsService', () => {
 
     it('offers the mirror who was charged, read from the provider, and nobody when it cannot be read', async () => {
       const send = (object: Record<string, unknown>) =>
-        service.processWebhookEvent(
+        notices.processWebhookEvent(
           asEvent({
             id: `evt_${String(object.id)}`,
             type: 'charge.dispute.updated',
@@ -5599,7 +5625,7 @@ describe('PaymentsService', () => {
         metadata: { type: 'PROMOTION', promotionId: 'promo_route' },
       };
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_exp_route',
           type: 'checkout.session.expired',
@@ -5617,7 +5643,7 @@ describe('PaymentsService', () => {
         id: 'cs_route',
         metadata: { type: 'PROMOTION', promotionId: 'promo_route' },
       };
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_route_promotion',
           type: 'checkout.session.completed',
@@ -5629,7 +5655,7 @@ describe('PaymentsService', () => {
       );
 
       paymentEvents.handleCheckoutSessionCompleted.mockClear();
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_route_subscription',
           type: 'checkout.session.completed',
@@ -5652,7 +5678,7 @@ describe('PaymentsService', () => {
         .spyOn((service as any).logger, 'warn')
         .mockImplementation(() => {});
 
-      await service.processWebhookEvent(
+      await notices.processWebhookEvent(
         asEvent({
           id: 'evt_route_foreign',
           type: 'checkout.session.completed',

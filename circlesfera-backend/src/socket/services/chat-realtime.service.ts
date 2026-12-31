@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { blocksAmong } from '../../chat/blocked-participants.js';
 import { AddReactionUseCase } from '../../chat/use-cases/messages/add-reaction.use-case.js';
 import { restricts } from '../../common/policies/restrict.policy.js';
@@ -19,7 +19,7 @@ export class ChatRealtimeService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => AddReactionUseCase))
+    @Inject(AddReactionUseCase)
     private readonly addReactionUseCase: AddReactionUseCase,
   ) {}
 

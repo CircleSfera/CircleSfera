@@ -38,6 +38,7 @@ import { BUTTON_ROW } from '../ui/buttonWidth';
 import ChatDetailsModal from './ChatDetailsModal';
 import type { ChatPreferenceValues } from './ChatPreferences';
 import ChooseAdminSheet from './ChooseAdminSheet';
+import { isStillIn, withGroupChange } from './conversationCache';
 import ForwardMessageSheet from './ForwardMessageSheet';
 import { GifPicker } from './GifPicker';
 import GroupDetailsModal from './GroupDetailsModal';
@@ -493,20 +494,7 @@ export default function ChatWindow() {
         return;
       }
       if (msg.conversationId === id) {
-        setMessages((prev) => {
-          // Check if we have a temp message with this ID
-          const existingIdx = prev.findIndex((m) => m.tempId === msg.tempId);
-          if (existingIdx !== -1) {
-            // Replace temp message with real one
-            const newMessages = [...prev];
-            newMessages[existingIdx] = msg;
-            return newMessages;
-          }
-          // Check if message ID already exists (double safety)
-          if (prev.some((m) => m.id === msg.id)) return prev;
-
-          return [...prev, msg];
-        });
+        setMessages((prev) => upsertSentMessage(prev, msg));
 
         // Nobody reads it in a tab left behind by another one.
         if (!isPendingRequestRef.current && !isLeftBehind()) {
@@ -599,7 +587,20 @@ export default function ChatWindow() {
       );
     };
 
+    // The group changed its name, photo, members or admins. Whoever was taken
+    // out of it cannot write in it any more: the chat closes and says why.
+    const handleGroupChange = (changed: Conversation) => {
+      if (changed.id !== id) return;
+      if (currentProfileId && !isStillIn(changed, currentProfileId)) {
+        toast(t('chat.no_longer_in_group'));
+        navigate('/direct/inbox');
+        return;
+      }
+      setConversation((prev) => (prev ? withGroupChange(prev, changed) : prev));
+    };
+
     socket.on('receiveMessage', handleReceiveMessage);
+    socket.on('conversation_updated', handleGroupChange);
     socket.on('message_reaction', handleReaction);
     socket.on('messages_read', handleMessagesRead);
     socket.on('message_edited', handleMessageEdited);
@@ -607,12 +608,22 @@ export default function ChatWindow() {
 
     return () => {
       socket.off('receiveMessage', handleReceiveMessage);
+      socket.off('conversation_updated', handleGroupChange);
       socket.off('message_reaction', handleReaction);
       socket.off('messages_read', handleMessagesRead);
       socket.off('message_edited', handleMessageEdited);
       socket.off('message_deleted', handleMessageDeleted);
     };
-  }, [socket, id, markRead, queryClient, profile?.id]);
+  }, [
+    socket,
+    id,
+    markRead,
+    queryClient,
+    profile?.id,
+    currentProfileId,
+    navigate,
+    t,
+  ]);
 
   // Helper to get display name/avatar
   const getChatInfo = () => {
@@ -1036,6 +1047,11 @@ export default function ChatWindow() {
     return null;
   };
 
+  const showGroupChange = (changed: Conversation) =>
+    setConversation((prev) =>
+      prev ? withGroupChange(prev, changed) : changed,
+    );
+
   const handleUpdateGroup = async (data: {
     name?: string;
     avatarUrl?: string | null;
@@ -1043,10 +1059,11 @@ export default function ChatWindow() {
     if (!id) return;
     try {
       const res = await chatApi.updateGroup(id, data);
-      setConversation(res.data);
+      showGroupChange(res.data);
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     } catch (err) {
       logger.error('Failed to update group', err);
+      toast.error(apiErrorMessage(err, t, 'chat.update_group_error'));
     }
   };
 
@@ -1054,9 +1071,10 @@ export default function ChatWindow() {
     if (!id) return;
     try {
       const res = await chatApi.removeParticipant(id, userId);
-      setConversation(res.data);
+      showGroupChange(res.data);
     } catch (err) {
       logger.error('Failed to remove participant', err);
+      toast.error(apiErrorMessage(err, t, 'chat.update_group_error'));
     }
   };
 
@@ -1064,7 +1082,7 @@ export default function ChatWindow() {
     if (!id) return;
     try {
       const res = await chatApi.makeAdmin(id, profileId);
-      setConversation(res.data);
+      showGroupChange(res.data);
     } catch (err) {
       logger.error('Failed to make a member admin', err);
       toast.error(apiErrorMessage(err, t, 'chat.make_admin_error'));

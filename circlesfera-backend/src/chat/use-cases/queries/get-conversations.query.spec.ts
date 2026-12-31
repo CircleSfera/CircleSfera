@@ -465,15 +465,16 @@ describe('GetConversationsQuery', () => {
       expect(group.participants[2].profile).toEqual(person('dan').profile);
     });
 
-    it('shows no read receipt of a participant who restricts the viewer', async () => {
+    it('shows a participant who restricts the viewer as one who read nothing since joining', async () => {
+      const joined = new Date('2026-10-01T10:00:00.000Z');
       const read = new Date('2026-11-01T10:00:00.000Z');
       mockPrisma.conversation.findMany.mockResolvedValue([
         {
           id: 'dm',
           participants: [
             { ...person('me'), lastReadAt: read },
-            { ...person('bob'), lastReadAt: read },
-            { ...person('cat'), lastReadAt: read },
+            { ...person('bob'), createdAt: joined, lastReadAt: read },
+            { ...person('cat'), createdAt: joined, lastReadAt: read },
           ],
           messages: [],
         },
@@ -490,7 +491,7 @@ describe('GetConversationsQuery', () => {
       });
       expect(dm.participants.map((p: any) => p.lastReadAt)).toEqual([
         read,
-        null,
+        joined,
         read,
       ]);
       // Nothing else of them changes: they are not shown as unavailable.

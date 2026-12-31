@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { SocketModule } from '../socket/socket.module.js';
@@ -18,7 +18,7 @@ import { LiveRecordingModule } from './recording/live-recording.module.js';
     PrismaModule,
     NotificationsModule,
     LiveRecordingModule,
-    forwardRef(() => SocketModule),
+    SocketModule,
   ],
   // The scheduled lives' routes first: `/live/scheduled` is not a live's id.
   controllers: [
