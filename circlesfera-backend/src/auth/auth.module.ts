@@ -1,5 +1,5 @@
 import { BullModule } from '@nestjs/bullmq';
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AbuseModule } from '../abuse/abuse.module.js';
 import {
@@ -11,6 +11,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { WaitlistModule } from '../waitlist/waitlist.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { PasskeyController } from './passkey/passkey.controller.js';
 import { PasskeyModule } from './passkey/passkey.module.js';
 import { SignInsController } from './sign-ins/sign-ins.controller.js';
 import { SignInsService } from './sign-ins/sign-ins.service.js';
@@ -25,13 +26,20 @@ import { TwoFactorModule } from './two-factor/two-factor.module.js';
     EmailModule,
     WaitlistModule,
     AbuseModule,
-    forwardRef(() => PasskeyModule),
+    PasskeyModule,
     TwoFactorModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.USERS_PROCESSING),
     ),
   ],
-  controllers: [AuthController, SignInsController, TwoFactorController],
+  // A passkey sign-in opens a session, so its controller is here, beside the
+  // service that opens it. The passkey module holds services only.
+  controllers: [
+    AuthController,
+    PasskeyController,
+    SignInsController,
+    TwoFactorController,
+  ],
   providers: [AuthService, JwtStrategy, SignInsService],
   exports: [AuthService],
 })

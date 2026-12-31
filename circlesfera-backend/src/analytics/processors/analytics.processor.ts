@@ -1,5 +1,5 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { forwardRef, Inject, Logger } from '@nestjs/common';
+import { Inject, Logger } from '@nestjs/common';
 import { UserEventType } from '@prisma/client';
 import { type Job, UnrecoverableError } from 'bullmq';
 import {
@@ -18,7 +18,7 @@ export class AnalyticsProcessor extends WorkerHost {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => AnalyticsService))
+    @Inject(AnalyticsService)
     private readonly analyticsService: AnalyticsService,
   ) {
     super();
