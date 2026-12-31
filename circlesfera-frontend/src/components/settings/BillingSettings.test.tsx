@@ -16,7 +16,7 @@ vi.mock('../../services/payments.service', () => ({
   },
 }));
 vi.mock('react-hot-toast', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -386,6 +386,25 @@ describe('BillingSettings', () => {
         cancelAtPeriodEnd: true,
         ...over,
       },
+    });
+
+    it('offers to verify the identity when the age has to be shown first', async () => {
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue(cancelled());
+      vi.mocked(paymentsApi.resumePlan).mockRejectedValue({
+        status: 403,
+        data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+      });
+      const { i18n } = renderWithProviders(<BillingSettings />);
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: i18n!.t('settings.billing.resume'),
+        }),
+      );
+
+      // The notice with the way to verify it, not an error alone.
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('resumes it in one step, and then says when it renews', async () => {

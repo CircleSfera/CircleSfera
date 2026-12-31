@@ -5013,6 +5013,7 @@
       "PROMOTIONS_NOT_ON_SALE": "Promotions are not on sale yet.",
       "PROMOTION_CONTENT_NOT_PUBLIC": "Only a public post of a public profile can be promoted.",
       "PAYER_UNDER_AGE": "You can pay from age {{minAge}}, by the date of birth on your account.",
+      "PAYER_AGE_PROOF_REQUIRED": "We rejected a promotion of yours because only people aged 18 or older can pay. To pay again, verify your identity.",
       "AD_PERSONALISATION_UNDER_AGE": "Ads are never personalised for anyone under {{minAge}}.",
       "AD_CONSENT_TEXT_OUTDATED": "These texts have changed. Reload the app to see the current ones.",
       "MESSAGE_REQUESTS_OFF": "This account doesn't take message requests.",

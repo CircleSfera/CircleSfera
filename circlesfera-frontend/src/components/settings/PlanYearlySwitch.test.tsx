@@ -132,6 +132,22 @@ describe('PlanYearlySwitch', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('closes and offers to verify the identity when the age has to be shown first', async () => {
+    vi.mocked(paymentsApi.switchPlanToYearly).mockRejectedValue({
+      status: 403,
+      data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+    });
+    renderWithProviders(<PlanYearlySwitch {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pay by the year' }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pay €99.90 a year' }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says so when the plan could not be moved', async () => {
     vi.mocked(paymentsApi.switchPlanToYearly).mockRejectedValue(
       new Error('network'),

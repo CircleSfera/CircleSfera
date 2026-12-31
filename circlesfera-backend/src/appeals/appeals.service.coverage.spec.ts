@@ -28,7 +28,11 @@ function makePrisma() {
     profile: { findFirst: vi.fn(), findMany: vi.fn() },
     profileStrike: { findFirst: vi.fn(), findUnique: vi.fn() },
     riskCase: { findFirst: vi.fn(), findUnique: vi.fn() },
-    promotion: { findFirst: vi.fn(), findUnique: vi.fn() },
+    promotion: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      updateMany: vi.fn(),
+    },
     user: { update: vi.fn(), findUnique: vi.fn().mockResolvedValue(null) },
     adminIdentity: { findUnique: vi.fn().mockResolvedValue(null) },
     adminAuditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -659,6 +663,11 @@ describe('AppealsService.update — effects and notices', () => {
           notice: expect.objectContaining({ adNext }),
         }),
       );
+      // What it was rejected for no longer counts against its buyer.
+      expect(t.prisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'promo-1' },
+        data: { rejectionOverturnedAt: expect.any(Date) },
+      });
     },
   );
 
@@ -686,6 +695,8 @@ describe('AppealsService.update — effects and notices', () => {
     expect(t.notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({ recipientId: 'p-shop' }),
     );
+    // A lost appeal leaves the rejection as it was.
+    expect(t.prisma.promotion.updateMany).not.toHaveBeenCalled();
   });
 
   it('falls back to the first Profile when the promotion or what it promoted is gone', async () => {
@@ -713,6 +724,27 @@ describe('AppealsService.update — effects and notices', () => {
         expect.objectContaining({ recipientId: 'p-first' }),
       );
     }
+  });
+
+  it('makes the rejection of a promotion count again when its won appeal is taken back', async () => {
+    t.prisma.appeal.findUnique.mockResolvedValue(
+      stored({
+        targetType: 'PROMOTION_REJECTION',
+        targetId: 'promo-1',
+        status: 'APPROVED',
+      }),
+    );
+
+    await t.service.update(
+      'appeal-1',
+      { status: 'REJECTED' } as never,
+      'admin-1',
+    );
+
+    expect(t.prisma.promotion.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'promo-1' },
+      data: { rejectionOverturnedAt: null },
+    });
   });
 
   it('refuses a promotion appeal with no promotion named', async () => {

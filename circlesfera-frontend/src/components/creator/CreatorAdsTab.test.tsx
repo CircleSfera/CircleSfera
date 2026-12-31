@@ -22,6 +22,10 @@ import CreatorAdsTab from './CreatorAdsTab';
 
 const sells = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
+const prompt = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/identityVerification', () => ({
+  promptIdentityVerification: prompt,
+}));
 vi.mock('./CreatorPromotionsTab', () => ({
   default: () => <p>the promotions</p>,
 }));
@@ -536,6 +540,26 @@ describe('CreatorAdsTab', () => {
           postalCode: '46001',
         },
       });
+    });
+
+    it('closes and offers to verify the identity when the age has to be shown before paying', async () => {
+      const refusal = {
+        status: 403,
+        data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+      };
+      api.pay.mockRejectedValue(refusal);
+      await showCampaign();
+      press('Pay for the campaign');
+      write('Street and number', 'Main Street 1');
+      write('City', 'Valencia');
+      fireEvent.click(dialog().getByRole('checkbox'));
+      fireEvent.click(dialog().getByRole('button', { name: 'Go to payment' }));
+      await waitFor(() =>
+        expect(prompt).toHaveBeenCalledWith(expect.any(Function), refusal),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
     });
 
     it('does not change while its payment is open, which can be given up', async () => {

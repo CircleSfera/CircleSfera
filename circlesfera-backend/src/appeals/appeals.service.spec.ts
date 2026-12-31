@@ -27,7 +27,11 @@ describe('AppealsService', () => {
     profile: { findFirst: vi.fn(), findMany: vi.fn() },
     profileStrike: { findFirst: vi.fn(), findUnique: vi.fn() },
     riskCase: { findFirst: vi.fn(), findUnique: vi.fn() },
-    promotion: { findFirst: vi.fn(), findUnique: vi.fn() },
+    promotion: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      updateMany: vi.fn(),
+    },
     user: { update: vi.fn(), findUnique: vi.fn() },
     adminIdentity: { findUnique: vi.fn() },
     adminAuditLog: { create: vi.fn() },

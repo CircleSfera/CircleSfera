@@ -670,6 +670,19 @@ export class AppealsService {
         },
       });
 
+      // Won no longer: what the promotion was rejected for counts again.
+      if (
+        appeal.targetType === 'PROMOTION_REJECTION' &&
+        appeal.targetId &&
+        appeal.status === 'APPROVED' &&
+        dto.status !== 'APPROVED'
+      ) {
+        await tx.promotion.updateMany({
+          where: { id: appeal.targetId },
+          data: { rejectionOverturnedAt: null },
+        });
+      }
+
       // Approving twice must not repeat the side effects.
       if (dto.status === 'APPROVED' && appeal.status !== 'APPROVED') {
         if (appeal.targetType === 'RESTRICTION' && appeal.targetId) {
@@ -733,6 +746,12 @@ export class AppealsService {
             promotion?.chargedAt && !promotion.disputedAt
               ? 'PROMOTE_REFUNDED'
               : 'PROMOTE_AGAIN';
+          // It is over all the same, but what it was rejected for no longer
+          // counts against its buyer.
+          await tx.promotion.updateMany({
+            where: { id: appeal.targetId },
+            data: { rejectionOverturnedAt: new Date() },
+          });
         }
         if (appeal.targetType === 'BOT_LABEL') {
           await tx.user.update({

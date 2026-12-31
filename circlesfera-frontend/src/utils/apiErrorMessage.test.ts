@@ -158,6 +158,12 @@ describe('apiErrorMessage', () => {
         }),
       ),
     ).toBe(true);
+    // The age of whoever pays has to be shown: the same way out.
+    expect(
+      isIdentityVerificationRequired(
+        clientError(403, { errorCode: 'PAYER_AGE_PROOF_REQUIRED' }),
+      ),
+    ).toBe(true);
     // Another refusal, another status, or nothing to read.
     expect(
       isIdentityVerificationRequired(

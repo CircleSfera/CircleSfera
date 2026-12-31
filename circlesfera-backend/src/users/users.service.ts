@@ -558,6 +558,7 @@ export class UsersService {
           disputedAt: true,
           rejectionRule: true,
           rejectionReason: true,
+          rejectionOverturnedAt: true,
           reviewedAt: true,
           createdAt: true,
         },

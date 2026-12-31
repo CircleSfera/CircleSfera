@@ -95,6 +95,10 @@ export class ReviewPromotionUseCase {
         .catch(() => undefined);
     }
 
+    if (rule === 'BUYER_UNDER_18' && rejected.userId) {
+      await this.closeOpenPayments(rejected.userId);
+    }
+
     // Nobody to tell once the account is erased.
     const recipientId =
       rejected.userId &&
@@ -121,6 +125,59 @@ export class ReviewPromotionUseCase {
     }
 
     return rejected;
+  }
+
+  // Whoever is under 18 pays for nothing else: the payment pages they have
+  // open are closed, as no new one opens. One that cannot be closed ends by
+  // itself within a day, and holds neither the rejection nor the others back.
+  private async closeOpenPayments(userId: string): Promise<void> {
+    try {
+      const [unpaid, campaigns, user] = await Promise.all([
+        this.prisma.promotion.findMany({
+          where: {
+            userId,
+            status: PromotionStatus.PENDING,
+            chargedAt: null,
+            stripePaymentIntentId: { not: null },
+          },
+          select: { stripePaymentIntentId: true },
+        }),
+        // Paid under the company's own customer, not the person's.
+        this.prisma.adCampaignPayment.findMany({
+          where: {
+            userId,
+            status: 'PENDING',
+            checkoutSessionId: { not: null },
+          },
+          select: { checkoutSessionId: true },
+        }),
+        this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { stripeCustomerId: true },
+        }),
+      ]);
+      const pages = new Set([
+        ...unpaid.flatMap(({ stripePaymentIntentId: page }) => page ?? []),
+        ...campaigns.flatMap(({ checkoutSessionId: page }) => page ?? []),
+      ]);
+      if (user?.stripeCustomerId) {
+        const open = await this.stripeService.listOpenCheckoutSessions(
+          user.stripeCustomerId,
+        );
+        for (const { id } of open) pages.add(id);
+      }
+      const closed = await Promise.allSettled(
+        [...pages].map((page) =>
+          this.stripeService.expireCheckoutSession(page),
+        ),
+      );
+      const left = closed.filter(({ status }) => status === 'rejected').length;
+      if (left > 0) {
+        this.logger.warn(`${left} open payment pages could not be closed`);
+      }
+    } catch (error) {
+      this.logger.warn('The open payment pages could not be read', error);
+    }
   }
 
   // What is told of the money: that it came back only when it did, and that it

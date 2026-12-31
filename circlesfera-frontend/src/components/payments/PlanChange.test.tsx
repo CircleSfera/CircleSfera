@@ -326,14 +326,17 @@ describe('usePlanChange', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['billingStatus'] });
   });
 
-  it('needing the identity verified first, closes and offers to verify it', async () => {
-    vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(
-      refusal('IDENTITY_VERIFICATION_REQUIRED'),
-    );
-    open();
-    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
+  it.each(['IDENTITY_VERIFICATION_REQUIRED', 'PAYER_AGE_PROOF_REQUIRED'])(
+    'needing the identity verified first (%s), closes and offers to verify it, saying why',
+    async (code) => {
+      const refused = refusal(code);
+      vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(refused);
+      open();
+      await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+      expect(prompt).toHaveBeenCalledWith(expect.any(Function), refused);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
 
   it('when what it means cannot be read, says why and offers nothing to accept', async () => {
     vi.mocked(paymentsApi.previewPlanChange).mockRejectedValue(

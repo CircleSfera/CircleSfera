@@ -5,8 +5,14 @@ import {
   assertPayerOfAge,
 } from './payer-age.policy.js';
 
-const db = (user: object | null) =>
-  ({ user: { findUnique: vi.fn().mockResolvedValue(user) } }) as any;
+// `rejected`: whether a promotion of theirs stands rejected for their age.
+const db = (user: object | null, rejected = false) =>
+  ({
+    user: { findUnique: vi.fn().mockResolvedValue(user) },
+    promotion: {
+      findFirst: vi.fn().mockResolvedValue(rejected ? { id: 'p1' } : null),
+    },
+  }) as any;
 
 // A date of birth this many years ago, a little past the birthday.
 const yearsAgo = (years: number) => {
@@ -22,7 +28,7 @@ describe('assertPayerOfAge', () => {
     await expect(assertPayerOfAge(reader, 'u1')).resolves.toBeUndefined();
     expect(reader.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      select: { dateOfBirth: true },
+      select: { dateOfBirth: true, dateOfBirthVerified: true },
     });
   });
 
@@ -34,6 +40,45 @@ describe('assertPayerOfAge', () => {
     await expect(assertPayerOfAge(db(user), 'u1')).rejects.toMatchObject({
       errorCode: ErrorCode.PAYER_UNDER_AGE,
       response: expect.objectContaining({ details: { minAge: 18 } }),
+    });
+  });
+
+  describe('after a promotion rejected because whoever paid was under 18', () => {
+    const typed = { dateOfBirth: yearsAgo(30), dateOfBirthVerified: false };
+
+    it('asks for a document before anything else is paid for', async () => {
+      const reader = db(typed, true);
+      await expect(assertPayerOfAge(reader, 'u1')).rejects.toMatchObject({
+        errorCode: ErrorCode.PAYER_AGE_PROOF_REQUIRED,
+        status: 403,
+      });
+      // Not one overturned on appeal.
+      expect(reader.promotion.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: 'u1',
+          rejectionRule: 'BUYER_UNDER_18',
+          rejectionOverturnedAt: null,
+        },
+        select: { id: true },
+      });
+    });
+
+    it('lets them pay once the date of birth comes from a document', async () => {
+      const user = { ...typed, dateOfBirthVerified: true };
+      await expect(
+        assertPayerOfAge(db(user, true), 'u1'),
+      ).resolves.toBeUndefined();
+    });
+
+    it('says the age when the document shows less', async () => {
+      const user = { dateOfBirth: yearsAgo(17), dateOfBirthVerified: true };
+      await expect(
+        assertPayerOfAge(db(user, true), 'u1'),
+      ).rejects.toMatchObject({ errorCode: ErrorCode.PAYER_UNDER_AGE });
+    });
+
+    it('lets them pay when none stands', async () => {
+      await expect(assertPayerOfAge(db(typed), 'u1')).resolves.toBeUndefined();
     });
   });
 });

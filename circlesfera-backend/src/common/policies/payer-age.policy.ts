@@ -10,14 +10,18 @@ import { AppException } from '../errors/app.exception.js';
  * and promotions. The app itself is open from a younger age. Whether the
  * identity must also be verified is decided by what is bought: a plan with
  * the verified badge (assertIdentityForBadge).
+ *
+ * Once staff rejected a promotion of theirs because whoever paid was under
+ * 18, the date given at sign-up is not enough: nothing is paid for until the
+ * date comes from a document, or the rejection is overturned on appeal.
  */
 export async function assertPayerOfAge(
-  db: Pick<Prisma.TransactionClient, 'user'>,
+  db: Pick<Prisma.TransactionClient, 'user' | 'promotion'>,
   userId: string,
 ): Promise<void> {
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { dateOfBirth: true },
+    select: { dateOfBirth: true, dateOfBirthVerified: true },
   });
   const ofAge = !!user?.dateOfBirth && ageOn(user.dateOfBirth) >= PAYER_MIN_AGE;
   if (!ofAge) {
@@ -27,6 +31,30 @@ export async function assertPayerOfAge(
       { minAge: PAYER_MIN_AGE },
     );
   }
+  if (!user.dateOfBirthVerified && (await foundUnderAge(db, userId))) {
+    throw AppException.Forbidden(
+      ErrorCode.PAYER_AGE_PROOF_REQUIRED,
+      'Your identity is verified before you pay again.',
+      { minAge: PAYER_MIN_AGE },
+    );
+  }
+}
+
+// Whether a promotion of theirs stands rejected because whoever paid was
+// under 18. One overturned on appeal keeps its rule and no longer counts.
+async function foundUnderAge(
+  db: Pick<Prisma.TransactionClient, 'promotion'>,
+  userId: string,
+): Promise<boolean> {
+  const standing = await db.promotion.findFirst({
+    where: {
+      userId,
+      rejectionRule: 'BUYER_UNDER_18',
+      rejectionOverturnedAt: null,
+    },
+    select: { id: true },
+  });
+  return standing !== null;
 }
 
 /**

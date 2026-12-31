@@ -24,6 +24,10 @@ export async function endPromotionsOf(
   });
   await tx.promotion.updateMany({
     where: { userId },
-    data: { rejectionRule: null, rejectionReason: null },
+    data: {
+      rejectionRule: null,
+      rejectionReason: null,
+      rejectionOverturnedAt: null,
+    },
   });
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { paymentsApi } from '../../services/payments.service';
-import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { reportPaymentError } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { WithdrawalConsentBox } from '../payments/WithdrawalConsent';
 import { Button, Dialog } from '../ui';
@@ -65,7 +65,7 @@ export default function PlanYearlySwitch({
     },
     onError: (error) => {
       close();
-      toast.error(apiErrorMessage(error, t, 'settings.billing.yearly.error'));
+      reportPaymentError(error, t, 'settings.billing.yearly.error');
       queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
     },
   });

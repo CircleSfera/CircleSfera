@@ -13,7 +13,7 @@ vi.mock('../../services/payments.service', () => ({
   },
 }));
 vi.mock('react-hot-toast', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
 const future = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
@@ -199,6 +199,25 @@ describe('StudioProBilling', () => {
         i18n!.t('settings.billing.studio_pro.resume_error'),
       ),
     );
+  });
+
+  it('offers to verify the identity when the age has to be shown before resuming', async () => {
+    vi.mocked(paymentsApi.resumeStudioPro).mockRejectedValue({
+      status: 403,
+      data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+    });
+    const { i18n } = renderWithProviders(
+      <StudioProBilling billingStatus={held({ cancelAtPeriodEnd: true })} />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n!.t('settings.billing.studio_pro.resume'),
+      }),
+    );
+
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('offers no resume beside a plan that already includes it', () => {

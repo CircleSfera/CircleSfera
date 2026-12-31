@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { paymentsApi } from '../../services/payments.service';
@@ -380,6 +381,29 @@ describe('CreatorPlansTab', () => {
       );
       expect(onToast).not.toHaveBeenCalled();
       expect(i18n!.t('pricingPage.verify_button')).toBeTruthy();
+    });
+
+    it('says that the age has to be shown when the checkout is refused for it', async () => {
+      vi.mocked(paymentsApi.createSubscriptionCheckout).mockRejectedValue({
+        status: 403,
+        data: { errorCode: 'PAYER_AGE_PROOF_REQUIRED' },
+      });
+      const { i18n } = renderPlans();
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: i18n!.t('creator.plans.upgrade_now'),
+        }),
+      );
+
+      await waitFor(() => expect(toast).toHaveBeenCalled());
+      const notice = vi.mocked(toast).mock.lastCall?.[0] as unknown as (item: {
+        id: string;
+      }) => ReactElement;
+      render(notice({ id: 'notice' }));
+      expect(
+        screen.getByText(i18n!.t('errors.codes.PAYER_AGE_PROOF_REQUIRED')),
+      ).toBeInTheDocument();
     });
 
     it('asks a free account to pick a plan instead of opening the billing portal', async () => {

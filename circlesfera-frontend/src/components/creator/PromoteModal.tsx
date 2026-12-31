@@ -14,9 +14,14 @@ import {
   STORY_NOT_PROMOTABLE,
 } from '../../services/creator.service';
 import type { PaginatedResponse, Post } from '../../types';
-import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
+import {
+  apiErrorCode,
+  apiErrorMessage,
+  isIdentityVerificationRequired,
+} from '../../utils/apiErrorMessage';
 import { toAppLocale } from '../../utils/appLocale';
 import { formatMoment, formatNumber } from '../../utils/format';
+import { promptIdentityVerification } from '../../utils/identityVerification';
 import { formatWholeEuros } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import { WithdrawalConsentBox } from '../payments/WithdrawalConsent';
@@ -143,6 +148,11 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
     // not found), else the general message. What can be promoted is asked
     // again: the window then says it too, or offers only the days left.
     onError: (err: unknown) => {
+      if (isIdentityVerificationRequired(err)) {
+        onClose();
+        promptIdentityVerification(t, err);
+        return;
+      }
       const refused = reasons.find((reason) => reason === apiErrorCode(err));
       onToast(
         refused

@@ -8,7 +8,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import { creatorToast } from '../components/creator/creatorToast';
 import { campaignsApi } from '../services/campaigns.service';
-import { apiErrorMessage } from '../utils/apiErrorMessage';
+import {
+  apiErrorMessage,
+  isIdentityVerificationRequired,
+} from '../utils/apiErrorMessage';
+import { promptIdentityVerification } from '../utils/identityVerification';
 import { sellsInApp } from '../utils/sellsInApp';
 
 const CAMPAIGNS_KEY = ['creator', 'campaigns'] as const;
@@ -105,11 +109,16 @@ export function useCampaignChange<Input, Answer>(
   return useMutation({
     mutationFn: change,
     onSuccess: (answer, input) => onDone?.(answer, input),
-    onError: (error) =>
+    onError: (error) => {
+      if (isIdentityVerificationRequired(error)) {
+        promptIdentityVerification(t, error);
+        return;
+      }
       creatorToast(
         apiErrorMessage(error, t, 'creator.campaigns.save_failed'),
         'error',
-      ),
+      );
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: CAMPAIGNS_KEY }),
   });
 }
