@@ -232,6 +232,8 @@ export class UsersService {
                   state: true,
                   checks: true,
                   note: true,
+                  removesPasskeys: true,
+                  afterObjection: true,
                   createdAt: true,
                   confirmedAt: true,
                   endsAt: true,

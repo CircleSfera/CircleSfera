@@ -35,15 +35,28 @@ describe('SecondStepResetService', () => {
   const tx = {
     $queryRaw: vi.fn(),
     $executeRaw: vi.fn(),
-    signIn: { findFirst: vi.fn(), findUnique: vi.fn() },
+    signIn: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+    },
     adminIdentity: { count: vi.fn() },
     adminAuditLog: { create: vi.fn(), findMany: vi.fn() },
-    secondStepReset: { count: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    secondStepReset: {
+      count: vi.fn(),
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+    },
   };
   const prisma = {
     $transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)),
     signIn: { findMany: vi.fn(), findFirst: vi.fn() },
-    secondStepReset: { findFirst: vi.fn(), updateMany: vi.fn() },
+    secondStepReset: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
   };
   const mail = { to: 'own@example.com', subject: 's', html: 'h' };
   const email = {
@@ -91,7 +104,10 @@ describe('SecondStepResetService', () => {
     tx.signIn.findUnique.mockResolvedValue(signIn());
     tx.adminIdentity.count.mockResolvedValue(0);
     tx.adminAuditLog.findMany.mockResolvedValue([]);
+    tx.signIn.findUniqueOrThrow.mockResolvedValue(signIn());
     tx.secondStepReset.count.mockResolvedValue(0);
+    tx.secondStepReset.findFirst.mockResolvedValue(null);
+    prisma.secondStepReset.findMany.mockResolvedValue([]);
     tx.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
     tx.secondStepReset.create.mockResolvedValue({ id: 'reset-1' });
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 1 });
@@ -111,8 +127,9 @@ describe('SecondStepResetService', () => {
   });
 
   describe('started by staff', () => {
-    const start = (over: Partial<typeof INPUT> = {}) =>
-      service.start('admin-1', 'u-1', 'sign-in-1', { ...INPUT, ...over });
+    const start = (
+      over: Partial<typeof INPUT & { removesPasskeys: boolean }> = {},
+    ) => service.start('admin-1', 'u-1', 'sign-in-1', { ...INPUT, ...over });
     const wrong = () => start({ dateOfBirth: '1990-01-16' });
 
     it('is kept with what was checked, for a day, and the link is found by its hash only', async () => {
@@ -131,6 +148,8 @@ describe('SecondStepResetService', () => {
               // The date of birth among them: the server compared it.
               checks: ['DATE_OF_BIRTH', 'LAST_PAYMENT'],
               note: INPUT.note,
+              removesPasskeys: false,
+              afterObjection: false,
               startedById: 'admin-1',
               tokenHash: hashResetToken(token),
               confirmBy: DAY_LATER,
@@ -165,6 +184,84 @@ describe('SecondStepResetService', () => {
           },
         ],
       ]);
+    });
+
+    // The last one that was to remove the passkeys, as it ended.
+    const removal = (over: object = {}) =>
+      tx.secondStepReset.findFirst.mockResolvedValue({
+        state: 'STOPPED',
+        endedBy: 'SETTINGS',
+        afterObjection: false,
+        startedById: 'admin-1',
+        ...over,
+      });
+    const kept = () => tx.secondStepReset.create.mock.calls[0][0].data;
+
+    it('removes the passkeys too when staff say so, and the email and the audit log say it', async () => {
+      await start({ removesPasskeys: true });
+
+      expect(kept()).toMatchObject({
+        removesPasskeys: true,
+        afterObjection: false,
+      });
+      expect(email.sendSecondStepResetEmail.mock.calls[0][2]).toBe(
+        'askedPasskeys',
+      );
+      expect(tx.adminAuditLog.create.mock.calls[0][0].data.details).toBe(
+        '{"signInId":"sign-in-1","removesPasskeys":true}',
+      );
+      expect(tx.secondStepReset.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { signInId: 'sign-in-1', removesPasskeys: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+    });
+
+    it.each([
+      ['it was stopped in a session', {}],
+      ['somebody came in with the second step', { endedBy: 'SECOND_STEP' }],
+      [
+        'it was asked for after an objection, and nobody confirmed it',
+        { state: 'EXPIRED', endedBy: null, afterObjection: true },
+      ],
+    ])(
+      'is not asked for again by the same member of staff when %s, but by another it is',
+      async (_, last) => {
+        removal(last);
+        await expect(start({ removesPasskeys: true })).rejects.toMatchObject({
+          status: 409,
+          errorCode: 'SECOND_STEP_RESET_OTHER_STAFF',
+        });
+        expect(tx.secondStepReset.create).not.toHaveBeenCalled();
+        expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
+
+        removal({ ...last, startedById: 'admin-2' });
+        await start({ removesPasskeys: true });
+        expect(kept()).toMatchObject({ afterObjection: true });
+        expect(tx.adminAuditLog.create.mock.calls[0][0].data.details).toBe(
+          '{"signInId":"sign-in-1","removesPasskeys":true,"afterObjection":true}',
+        );
+      },
+    );
+
+    it.each([
+      ['it was done', { state: 'DONE', endedBy: null, afterObjection: true }],
+      ['its person stopped it from the email', { endedBy: 'LINK' }],
+      ['nobody confirmed it', { state: 'EXPIRED', endedBy: null }],
+    ])('is no objection that %s', async (_, last) => {
+      removal(last);
+      await start({ removesPasskeys: true });
+      expect(kept()).toMatchObject({ afterObjection: false });
+    });
+
+    it('is asked for without the passkeys by anybody, whatever was objected to', async () => {
+      removal();
+      await start();
+      expect(kept()).toMatchObject({
+        removesPasskeys: false,
+        afterObjection: false,
+      });
     });
 
     const refused = async (found: object | null, refusal: object) => {
@@ -436,12 +533,16 @@ describe('SecondStepResetService', () => {
     it.each([
       // To be confirmed, or just confirmed and its person not told yet.
       [
-        { confirmBy: DAY_LATER, endsAt: null },
-        { state: 'UNCONFIRMED', until: DAY_LATER },
+        { confirmBy: DAY_LATER, endsAt: null, removesPasskeys: false },
+        { state: 'UNCONFIRMED', until: DAY_LATER, removesPasskeys: false },
       ],
       [
-        { confirmBy: DAY_LATER, endsAt: THREE_DAYS_LATER },
-        { state: 'WAITING', until: THREE_DAYS_LATER },
+        {
+          confirmBy: DAY_LATER,
+          endsAt: THREE_DAYS_LATER,
+          removesPasskeys: true,
+        },
+        { state: 'WAITING', until: THREE_DAYS_LATER, removesPasskeys: true },
       ],
     ])('says what it is for and until when, never whose', async (row, said) => {
       prisma.secondStepReset.findFirst.mockResolvedValue(row);
@@ -449,7 +550,7 @@ describe('SecondStepResetService', () => {
       await expect(service.ofLink('the-token')).resolves.toEqual(said);
       expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith({
         where: { tokenHash: hashResetToken('the-token'), ...OPEN },
-        select: { confirmBy: true, endsAt: true },
+        select: { confirmBy: true, endsAt: true, removesPasskeys: true },
       });
     });
 
@@ -590,6 +691,29 @@ describe('SecondStepResetService', () => {
       );
     });
 
+    it('says that the passkeys go too, and to the Profiles that support went on', async () => {
+      prisma.secondStepReset.findFirst.mockResolvedValue({
+        ...(await prisma.secondStepReset.findFirst()),
+        removesPasskeys: true,
+        afterObjection: true,
+      });
+      // Its second step went off meanwhile: the passkeys are still there.
+      tx.signIn.findUnique.mockResolvedValue(
+        signIn({ isTwoFactorEnabled: false }),
+      );
+
+      await expect(confirm()).resolves.toMatchObject({ removesPasskeys: true });
+      expect(email.sendSecondStepResetEmail.mock.calls[0][2]).toBe(
+        'waitingPasskeys',
+      );
+      expect(notifications.create.mock.calls[0][0].notice).toEqual({
+        key: 'second_step_reset',
+        endsAt: THREE_DAYS_LATER,
+        removesPasskeys: true,
+        afterObjection: true,
+      });
+    });
+
     it('goes on when a Profile cannot be told in the app', async () => {
       notifications.create
         .mockRejectedValueOnce(new TypeError('x'))
@@ -724,11 +848,16 @@ describe('SecondStepResetService', () => {
         state: 'WAITING',
         confirmBy: DAY_LATER,
         endsAt: THREE_DAYS_LATER,
+        removesPasskeys: true,
+        afterObjection: true,
       });
 
       await expect(service.ofSignIn('sign-in-1')).resolves.toEqual({
         state: 'WAITING',
         until: THREE_DAYS_LATER,
+        removesPasskeys: true,
+        // Support went on after an objection.
+        canStop: false,
       });
       expect(prisma.secondStepReset.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { signInId: 'sign-in-1', ...OPEN } }),
@@ -737,18 +866,31 @@ describe('SecondStepResetService', () => {
       await expect(service.ofSignIn('sign-in-1')).resolves.toBeNull();
     });
 
-    it('is stopped for the sign-in of the session only', async () => {
+    const open = (over: object = {}) => {
       prisma.signIn.findFirst.mockResolvedValue({ id: 'sign-in-1' });
+      tx.secondStepReset.findFirst.mockResolvedValue({
+        id: 'reset-1',
+        removesPasskeys: false,
+        afterObjection: false,
+        ...over,
+      });
+    };
+
+    it('is stopped for the sign-in of the session only', async () => {
+      open();
 
       await service.stopFromSettings(session);
 
       expect(prisma.signIn.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { userId: 'u-1', id: 'sign-in-1' } }),
       );
-      expect(prisma.secondStepReset.updateMany.mock.calls).toEqual([
+      expect(tx.secondStepReset.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { signInId: 'sign-in-1', ...OPEN } }),
+      );
+      expect(tx.secondStepReset.updateMany.mock.calls).toEqual([
         [
           {
-            where: { signInId: 'sign-in-1', ...OPEN },
+            where: { id: 'reset-1', ...OPEN },
             data: expect.objectContaining({
               state: 'STOPPED',
               endedBy: 'SETTINGS',
@@ -756,14 +898,50 @@ describe('SecondStepResetService', () => {
           },
         ],
       ]);
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('tells by email, together, that somebody objected to removing the passkeys', async () => {
+      open({ removesPasskeys: true });
+
+      await service.stopFromSettings(session);
+
+      expect(email.secondStepResetOutcomeMail.mock.calls).toEqual([
+        ['own@example.com', 'en', 'objected'],
+      ]);
+      expect(outbox.enqueue.mock.calls).toEqual([
+        [
+          tx,
+          expect.objectContaining({
+            payload: mail,
+            options: {
+              jobId: 'second-step-reset-reset-1-objected',
+              lifo: true,
+            },
+          }),
+        ],
+      ]);
+    });
+
+    it('is not stopped once support went on after an objection', async () => {
+      open({ removesPasskeys: true, afterObjection: true });
+
+      await expect(service.stopFromSettings(session)).rejects.toMatchObject({
+        status: 409,
+        errorCode: 'SECOND_STEP_RESET_DECIDED',
+      });
+      expect(tx.secondStepReset.updateMany).not.toHaveBeenCalled();
+      expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['none goes on', { id: 'sign-in-1' }],
-      ['the session has no sign-in', null],
-    ])('has nothing to stop when %s', async (_, found) => {
+      ['none goes on', { id: 'sign-in-1' }, null],
+      ['the session has no sign-in', null, null],
+      ['it ended at that moment', { id: 'sign-in-1' }, { id: 'reset-1' }],
+    ])('has nothing to stop when %s', async (_, found, last) => {
       prisma.signIn.findFirst.mockResolvedValue(found);
-      prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
+      tx.secondStepReset.findFirst.mockResolvedValue(last);
+      tx.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(service.stopFromSettings(session)).rejects.toMatchObject(
         ended,
@@ -840,6 +1018,7 @@ describe('SecondStepResetService', () => {
         isTwoFactorEnabled: true,
         user: { dateOfBirth: id === 'one' ? null : NOW },
         profiles: [{ username: `of-${id}` }],
+        _count: { passkeys: id === 'one' ? 2 : 0 },
         secondStepResets,
       });
       prisma.signIn.findMany.mockResolvedValue([
@@ -850,6 +1029,12 @@ describe('SecondStepResetService', () => {
         // Confirmed: told already when it will be, and not told yet.
         of('four', [{ ...row, state: 'WAITING', endsAt: THREE_DAYS_LATER }]),
         of('five', [{ ...row, state: 'WAITING' }]),
+      ]);
+
+      const ended = { endedBy: 'SETTINGS', afterObjection: false };
+      prisma.secondStepReset.findMany.mockResolvedValue([
+        { signInId: 'one', state: 'STOPPED', ...ended },
+        { signInId: 'two', state: 'DONE', ...ended },
       ]);
 
       const listed = await service.ofAccount('u-1');
@@ -872,7 +1057,18 @@ describe('SecondStepResetService', () => {
         usernames: ['of-one'],
         isTwoFactorEnabled: true,
         hasDateOfBirth: false,
+        passkeys: 2,
+        isObjected: true,
       });
+      expect(listed[1]).toMatchObject({ passkeys: 0, isObjected: false });
+      expect(listed[2]).toMatchObject({ isObjected: false });
+      expect(prisma.secondStepReset.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { signIn: { userId: 'u-1' }, removesPasskeys: true },
+          orderBy: { createdAt: 'desc' },
+          distinct: ['signInId'],
+        }),
+      );
       // Whether there is one, never which.
       expect(listed[1]).toMatchObject({ hasDateOfBirth: true });
       expect(listed[1]).not.toHaveProperty('user');

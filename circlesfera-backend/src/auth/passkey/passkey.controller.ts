@@ -149,6 +149,7 @@ export class PasskeyController {
         result.userId,
         { ...this.abuseMeta(req), visitorId: body.visitorId },
         result.signInId,
+        result.passkeyId,
       );
       res.cookie(
         ACCESS_TOKEN_COOKIE,

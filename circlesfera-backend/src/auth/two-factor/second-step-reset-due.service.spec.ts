@@ -37,6 +37,7 @@ describe('SecondStepResetDueService', () => {
     adminIdentity: { count: vi.fn() },
     secondStepReset: { updateMany: vi.fn() },
     recoveryCode: { deleteMany: vi.fn() },
+    passkey: { deleteMany: vi.fn() },
     refreshToken: { findMany: vi.fn(), deleteMany: vi.fn() },
     adminAuditLog: { create: vi.fn() },
   };
@@ -76,6 +77,7 @@ describe('SecondStepResetDueService', () => {
   const nothingTakenOff = () => {
     expect(tx.signIn.update).not.toHaveBeenCalled();
     expect(tx.recoveryCode.deleteMany).not.toHaveBeenCalled();
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
     expect(tx.refreshToken.deleteMany).not.toHaveBeenCalled();
     expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
   };
@@ -84,7 +86,7 @@ describe('SecondStepResetDueService', () => {
     prisma.secondStepReset.findMany.mockImplementation(async ({ where }) =>
       where.toldAt === null ? unfinished : open,
     );
-  const outcomeWritten = (step: 'done' | 'notDone') => {
+  const outcomeWritten = (step: 'done' | 'notDone' | 'donePasskeys') => {
     expect(email.secondStepResetOutcomeMail.mock.calls).toEqual([
       ['own@example.com', 'es', step],
     ]);
@@ -296,7 +298,31 @@ describe('SecondStepResetDueService', () => {
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.signIn.findUnique.mock.invocationCallOrder[0],
     );
+    // Its passkeys stay: nobody asked for them to go.
+    expect(tx.passkey.deleteMany).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'removes the passkeys when it was asked for, with the second step on (%s) or not',
+    async (isTwoFactorEnabled) => {
+      reads([{ ...DUE, removesPasskeys: true }]);
+      tx.signIn.findUnique.mockResolvedValue(signIn({ isTwoFactorEnabled }));
+
+      await service.run(NOW);
+
+      expect(tx.passkey.deleteMany.mock.calls).toEqual([
+        [{ where: { signInId: 'sign-in-1' } }],
+      ]);
+      // Before the sessions are closed: none is opened with one after that.
+      expect(tx.passkey.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.refreshToken.deleteMany.mock.invocationCallOrder[0],
+      );
+      outcomeWritten('donePasskeys');
+      expect(tx.adminAuditLog.create.mock.calls[0][0].data.details).toBe(
+        '{"signInId":"sign-in-1","removesPasskeys":true}',
+      );
+    },
+  );
 
   it('writes it in the audit log, by nobody of the staff, and keeps the email with it', async () => {
     await service.run(NOW);

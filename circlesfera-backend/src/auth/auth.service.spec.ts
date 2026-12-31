@@ -2512,11 +2512,35 @@ describe('AuthService', () => {
 
       const result = await service.loginById('u-good', {}, 'sign-in-good');
       // Whoever has a passkey does not need the second step taken off.
-      expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual(
-        stopped('sign-in-good', 'SECOND_STEP'),
-      );
+      // One that removes the passkeys goes on.
+      const [[{ where, data }]] = stopped('sign-in-good', 'SECOND_STEP');
+      expect(mockPrismaService.secondStepReset.updateMany.mock.calls).toEqual([
+        [{ where: { ...where, removesPasskeys: false }, data }],
+      ]);
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
+    });
+
+    it('opens no session with a passkey that was removed meanwhile', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'u-good',
+        email: 'good@example.com',
+        isActive: true,
+        isRootBanned: false,
+      });
+      const signIn = () =>
+        service.loginById('u-good', {}, 'sign-in-good', 'passkey-1');
+
+      mockPrismaService.passkey.count.mockResolvedValueOnce(0);
+      await expect(signIn()).rejects.toMatchObject({ status: 401 });
+      expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.passkey.count).toHaveBeenCalledWith({
+        where: { id: 'passkey-1', signInId: 'sign-in-good' },
+      });
+
+      mockPrismaService.passkey.count.mockResolvedValueOnce(1);
+      await expect(signIn()).resolves.toHaveProperty('refreshToken');
+      expect(mockPrismaService.refreshToken.create).toHaveBeenCalledOnce();
     });
   });
 

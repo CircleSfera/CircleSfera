@@ -36,12 +36,14 @@ export interface StartTwoStepReset {
   dateOfBirth: string;
   checks: SecondStepResetStaffCheck[];
   note: string;
+  removesPasskeys?: boolean;
 }
 
 export interface AdminTwoStepReset {
   id: string;
   checks: SecondStepResetCheck[];
   note: string;
+  removesPasskeys?: boolean;
   state: 'UNCONFIRMED' | 'WAITING' | 'DONE' | 'STOPPED' | 'EXPIRED';
   createdAt: string;
   confirmBy: string;
@@ -67,6 +69,9 @@ export interface AdminSignIn {
   usernames: string[];
   /** Whether the account has one to compare what the person says with. */
   hasDateOfBirth: boolean;
+  passkeys?: number;
+  /** Somebody in the account stopped the removal of its passkeys. */
+  isObjected?: boolean;
   reset: AdminTwoStepReset | null;
 }
 

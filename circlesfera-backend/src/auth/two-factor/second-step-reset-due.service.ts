@@ -48,6 +48,7 @@ const OPEN_SELECT = {
   toldAt: true,
   emailLeftAt: true,
   endsAt: true,
+  removesPasskeys: true,
 } satisfies Prisma.SecondStepResetSelect;
 type OpenRow = Prisma.SecondStepResetGetPayload<{ select: typeof OPEN_SELECT }>;
 
@@ -236,7 +237,10 @@ export class SecondStepResetDueService {
     });
   }
 
-  private async carryOut({ id, signInId }: OpenRow, now: Date): Promise<void> {
+  private async carryOut(
+    { id, signInId, removesPasskeys }: OpenRow,
+    now: Date,
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await holdSignIn(tx, signInId);
       const signIn = await tx.signIn.findUnique({
@@ -249,7 +253,9 @@ export class SecondStepResetDueService {
       // What it was started for may not hold any more: sanctioned meanwhile,
       // on its way to being deleted, now of the staff, with a password to be
       // reset, or off already.
-      const refused = await whyNoReset(tx, signIn, now);
+      const refused = await whyNoReset(tx, signIn, now, {
+        evenIfOff: removesPasskeys,
+      });
       const { count } = await tx.secondStepReset.updateMany({
         where: {
           id,
@@ -265,7 +271,7 @@ export class SecondStepResetDueService {
       await writeOutcomeEmail(
         tx,
         { outbox: this.outbox, emailService: this.emailService },
-        refused ? 'notDone' : 'done',
+        refused ? 'notDone' : removesPasskeys ? 'donePasskeys' : 'done',
         id,
         signIn,
       );
@@ -274,6 +280,8 @@ export class SecondStepResetDueService {
       const { userId } = signIn;
       await tx.signIn.update({ where: { id: signInId }, data: SWITCHED_OFF });
       await tx.recoveryCode.deleteMany({ where: { signInId } });
+      // Before the sessions: none is opened with one of them after this.
+      if (removesPasskeys) await tx.passkey.deleteMany({ where: { signInId } });
       // As for a new password: a stored token that names no sign-in too.
       await deleteRefreshTokens(
         this.prisma,
@@ -285,7 +293,10 @@ export class SecondStepResetDueService {
           action: AdminAction.SECOND_STEP_RESET_DONE,
           targetType: 'USER',
           targetId: userId,
-          details: JSON.stringify({ signInId }),
+          details: JSON.stringify({
+            signInId,
+            ...(removesPasskeys && { removesPasskeys }),
+          }),
         },
       });
     });

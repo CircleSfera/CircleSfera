@@ -29,7 +29,7 @@ import {
 } from '../open-session.js';
 import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
-import { stopReset } from '../two-factor/second-step-reset-rules.js';
+import { stopResetInSession } from '../two-factor/second-step-reset-rules.js';
 import { isBase64Url } from './base64url.js';
 import {
   getAssurancePolicy,
@@ -544,6 +544,7 @@ export class PasskeyService {
         ? await this.prisma.passkey.findUnique({
             where: { credentialID: answeredWith },
             select: {
+              id: true,
               userId: true,
               signInId: true,
               credentialID: true,
@@ -648,6 +649,7 @@ export class PasskeyService {
       verified: true,
       userId: checkedWith.userId,
       signInId: checkedWith.signInId,
+      passkeyId: checkedWith.id,
       userVerified,
     };
   }
@@ -669,7 +671,9 @@ export class PasskeyService {
         stepUp.userId === session.userId &&
         stepUp.signInId === session.signInId &&
         stepUp.userVerified === true;
-      if (isProven) await this.keepSecondStep(session.signInId);
+      // Whoever has a passkey of the sign-in can come in with it: its second
+      // step is not taken off as for somebody who lost everything.
+      if (isProven) await stopResetInSession(this.prisma, session.signInId);
       return isProven;
     } catch {
       return false;
@@ -737,12 +741,6 @@ export class PasskeyService {
     }
 
     return this.removePasskey(userId, passkeyId);
-  }
-
-  // Whoever has a passkey of the sign-in can come in with it: its second step
-  // is not taken off as for somebody who lost everything.
-  private async keepSecondStep(signInId: string): Promise<void> {
-    await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
   }
 
   private async removePasskey(userId: string, passkeyId: string) {

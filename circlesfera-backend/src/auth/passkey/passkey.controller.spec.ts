@@ -182,6 +182,7 @@ describe('PasskeyController', () => {
       verified: true,
       userId: 'user-1',
       signInId: 'sign-in-1',
+      passkeyId: 'passkey-1',
     });
     mockAuth.loginById.mockResolvedValue({
       accessToken: 'access-test',
@@ -205,6 +206,7 @@ describe('PasskeyController', () => {
       'user-1',
       { ...expectedAbuseMeta, visitorId: 'v-1' },
       'sign-in-1',
+      'passkey-1',
     );
   });
 

@@ -76,11 +76,34 @@ describe('EmailTemplates', () => {
       waiting: EmailTemplates.secondStepReset(ctx, 'waiting', url, winter),
       done: EmailTemplates.secondStepReset(ctx, 'done', url),
       notDone: EmailTemplates.secondStepReset(ctx, 'notDone', url),
+      askedPasskeys: EmailTemplates.secondStepReset(ctx, 'askedPasskeys', url),
+      waitingPasskeys: EmailTemplates.secondStepReset(
+        ctx,
+        'waitingPasskeys',
+        url,
+        winter,
+      ),
+      donePasskeys: EmailTemplates.secondStepReset(ctx, 'donePasskeys', url),
+      objected: EmailTemplates.secondStepReset(ctx, 'objected', url),
     }));
     for (const mail of [enMails, esMails].flatMap((of) => Object.values(of))) {
       expect(mail.html).toContain(`href="${url}"`);
       expect(mail.html + mail.subject).not.toMatch(/\{\w+\}/);
     }
+
+    // Each says that the passkeys go too, and that coming in with one of them
+    // does not stop it, as it does without them.
+    expect(enMails.askedPasskeys.html).toContain('remove every passkey');
+    expect(esMails.askedPasskeys.html).toContain(
+      'quitaremos todas las passkeys',
+    );
+    expect(enMails.waitingPasskeys.html).toContain('does not stop it');
+    expect(esMails.waitingPasskeys.html).toContain('no lo detiene');
+    expect(esMails.waitingPasskeys.subject).toContain('5 de enero');
+    expect(enMails.donePasskeys.html).toContain('removed every passkey');
+    expect(esMails.donePasskeys.html).toContain('quitado todas las passkeys');
+    expect(enMails.objected.html).toContain('another member of the team');
+    expect(esMails.objected.html).toContain('otra persona del equipo');
 
     expect(enMails.asked.html).toContain('confirm with your password');
     expect(enMails.asked.html).toContain('72 hours later');

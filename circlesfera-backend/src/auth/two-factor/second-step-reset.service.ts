@@ -40,7 +40,9 @@ import {
   holdDateTries,
   holdSignIn,
   isDay,
+  isObjected,
   type NoReset,
+  OBJECTION_SELECT,
   openResetWhere,
   RESET_SIGN_IN_SELECT,
   stopReset,
@@ -56,19 +58,27 @@ export interface OpenReset {
   state: Extract<SecondStepResetState, 'UNCONFIRMED' | 'WAITING'>;
   // Until when it may be confirmed or, once it is, when it will be done.
   until: Date;
+  // Whether the passkeys of the sign-in go too.
+  removesPasskeys: boolean;
 }
 
-const OPEN_SELECT = { confirmBy: true, endsAt: true } as const;
+const OPEN_SELECT = {
+  confirmBy: true,
+  endsAt: true,
+  removesPasskeys: true,
+} as const;
 
 // It waits once it has an end: one just confirmed, whose email is not on its
 // way yet, is still to be confirmed.
 function toOpenReset(reset: {
   confirmBy: Date;
   endsAt: Date | null;
+  removesPasskeys: boolean;
 }): OpenReset {
-  return reset.endsAt
-    ? { state: 'WAITING', until: reset.endsAt }
-    : { state: 'UNCONFIRMED', until: reset.confirmBy };
+  const { confirmBy, endsAt, removesPasskeys } = reset;
+  return endsAt
+    ? { state: 'WAITING', until: endsAt, removesPasskeys }
+    : { state: 'UNCONFIRMED', until: confirmBy, removesPasskeys };
 }
 
 // The state staff read: as its person is told of it, and out of time whether
@@ -81,7 +91,9 @@ function shownState(
   },
   now: Date,
 ): SecondStepResetState {
-  if (reset.state === 'WAITING') return toOpenReset(reset).state;
+  if (reset.state === 'WAITING') {
+    return reset.endsAt ? 'WAITING' : 'UNCONFIRMED';
+  }
   return reset.state === 'UNCONFIRMED' && reset.confirmBy <= now
     ? 'EXPIRED'
     : reset.state;
@@ -99,6 +111,12 @@ function waitFrom(start: Date): Date {
  * after a wait the second step goes off (SecondStepResetDueService). Until
  * then, anything its real person does stops it. Staff see neither the link
  * nor a code, and cannot take the second step off themselves.
+ *
+ * One may also remove the passkeys of the sign-in, for a person who does not
+ * recognise them. Coming in with a passkey does not stop it then, but whoever
+ * is in a session may object from the settings: it stops, and only another
+ * member of staff may ask for it again, with its own confirmation and wait.
+ * That one is not stopped from the settings.
  */
 @Injectable()
 export class SecondStepResetService {
@@ -125,6 +143,7 @@ export class SecondStepResetService {
         isTwoFactorEnabled: true,
         user: { select: { dateOfBirth: true } },
         profiles: { select: { username: true } },
+        _count: { select: { passkeys: true } },
         secondStepResets: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -138,15 +157,29 @@ export class SecondStepResetService {
             endsAt: true,
             endedAt: true,
             endedBy: true,
+            removesPasskeys: true,
             startedBy: { select: { displayName: true } },
           },
         },
       },
     });
+    // The last of each that was to remove the passkeys, newer ones or not.
+    const removals = await this.prisma.secondStepReset.findMany({
+      where: { signIn: { userId }, removesPasskeys: true },
+      orderBy: { createdAt: 'desc' },
+      distinct: ['signInId'],
+      select: { signInId: true, ...OBJECTION_SELECT },
+    });
+    const objected = new Set(
+      removals.filter(isObjected).map((reset) => reset.signInId),
+    );
     const now = new Date();
     return signIns.map(
-      ({ user, profiles, secondStepResets: [last], ...signIn }) => ({
+      ({ user, profiles, _count, secondStepResets: [last], ...signIn }) => ({
         ...signIn,
+        passkeys: _count.passkeys,
+        // Somebody in the account objected to removing its passkeys.
+        isObjected: objected.has(signIn.id),
         usernames: profiles.map((profile) => profile.username),
         // Whether there is one to compare, never the date itself.
         hasDateOfBirth: user.dateOfBirth !== null,
@@ -174,16 +207,18 @@ export class SecondStepResetService {
       dateOfBirth: string;
       checks: SecondStepResetStaffCheck[];
       note: string;
+      removesPasskeys?: boolean;
     },
   ): Promise<void> {
+    const removesPasskeys = input.removesPasskeys === true;
     const token = randomBytes(32).toString('hex');
-    const audit = (action: AdminAction) => ({
+    const audit = (action: AdminAction, more: object = {}) => ({
       data: {
         adminId,
         action,
         targetType: 'USER',
         targetId: userId,
-        details: JSON.stringify({ signInId }),
+        details: JSON.stringify({ signInId, ...more }),
       },
     });
     const started = await this.prisma.$transaction(async (tx) => {
@@ -215,6 +250,20 @@ export class SecondStepResetService {
         throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_OPEN);
       }
 
+      // After an objection there are two sides: another member of staff looks
+      // at it again.
+      const last = removesPasskeys
+        ? await tx.secondStepReset.findFirst({
+            where: { signInId, removesPasskeys: true },
+            orderBy: { createdAt: 'desc' },
+            select: OBJECTION_SELECT,
+          })
+        : null;
+      const afterObjection = isObjected(last);
+      if (afterObjection && last?.startedById === adminId) {
+        throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_OTHER_STAFF);
+      }
+
       // Said before the date is compared: from here right and wrong look the
       // same.
       const spent = await whyNoMoreDates(tx, userId, now);
@@ -232,6 +281,8 @@ export class SecondStepResetService {
           signInId,
           checks,
           note: input.note,
+          removesPasskeys,
+          afterObjection,
           startedById: adminId,
           tokenHash: hashResetToken(token),
           confirmBy: new Date(
@@ -241,7 +292,10 @@ export class SecondStepResetService {
         select: { id: true },
       });
       await tx.adminAuditLog.create(
-        audit(AdminAction.SECOND_STEP_RESET_STARTED),
+        audit(AdminAction.SECOND_STEP_RESET_STARTED, {
+          ...(removesPasskeys && { removesPasskeys }),
+          ...(afterObjection && { afterObjection }),
+        }),
       );
       return { id: reset.id, email: signIn.email, locale: signIn.user.locale };
     });
@@ -256,7 +310,7 @@ export class SecondStepResetService {
         this.emailService.sendSecondStepResetEmail(
           email,
           toSupportedLocale(locale),
-          'asked',
+          removesPasskeys ? 'askedPasskeys' : 'asked',
           { token, jobId: resetEmailJob({ id, confirmedAt: null }) },
         ),
       // Nobody can confirm it: it ends here, and staff start another.
@@ -291,6 +345,8 @@ export class SecondStepResetService {
       },
       select: {
         id: true,
+        removesPasskeys: true,
+        afterObjection: true,
         signIn: {
           select: {
             id: true,
@@ -305,7 +361,7 @@ export class SecondStepResetService {
       },
     });
     if (!reset) throw this.linkInvalid();
-    const { signIn } = reset;
+    const { signIn, removesPasskeys, afterObjection } = reset;
     // Said before the password is looked at: it would prove nothing.
     const noPassword = whyNoPassword(signIn, new Date());
     if (noPassword) throw this.refusalToPerson(noPassword);
@@ -317,7 +373,11 @@ export class SecondStepResetService {
       throw AppException.BadRequest(ErrorCode.CURRENT_PASSWORD_INCORRECT);
     }
 
-    const confirmedAt = await this.takeConfirmation(reset.id, signIn.id);
+    const confirmedAt = await this.takeConfirmation(
+      reset.id,
+      signIn.id,
+      removesPasskeys,
+    );
     if (!confirmedAt) throw this.linkInvalid();
 
     // Whoever did not ask for it hears of it from here: the wait starts once
@@ -333,7 +393,7 @@ export class SecondStepResetService {
         this.emailService.sendSecondStepResetEmail(
           signIn.email,
           toSupportedLocale(signIn.user.locale),
-          'waiting',
+          removesPasskeys ? 'waitingPasskeys' : 'waiting',
           {
             token,
             jobId: resetEmailJob({ id: reset.id, confirmedAt }),
@@ -358,9 +418,9 @@ export class SecondStepResetService {
     await this.tellProfiles(
       signIn.profiles.map((profile) => profile.id),
       reset.id,
-      endsAt,
+      { endsAt, removesPasskeys, afterObjection },
     );
-    return { state: 'WAITING', until: endsAt };
+    return { state: 'WAITING', until: endsAt, removesPasskeys };
   }
 
   /**
@@ -371,6 +431,7 @@ export class SecondStepResetService {
   private async takeConfirmation(
     id: string,
     signInId: string,
+    removesPasskeys: boolean,
   ): Promise<Date | null> {
     const taken = await this.prisma.$transaction(async (tx) => {
       await holdSignIn(tx, signInId);
@@ -380,7 +441,9 @@ export class SecondStepResetService {
         select: RESET_SIGN_IN_SELECT,
       });
       if (!signIn) return null;
-      const refused = await whyNoReset(tx, signIn, now);
+      const refused = await whyNoReset(tx, signIn, now, {
+        evenIfOff: removesPasskeys,
+      });
       const { count } = await tx.secondStepReset.updateMany({
         where: { id, state: 'UNCONFIRMED', confirmBy: { gt: now } },
         data: refused
@@ -410,28 +473,55 @@ export class SecondStepResetService {
     }
   }
 
-  /** The one a sign-in has open, if any. */
-  async ofSignIn(signInId: string): Promise<OpenReset | null> {
+  /** The one a sign-in has open, if any, and whether its settings stop it. */
+  async ofSignIn(
+    signInId: string,
+  ): Promise<(OpenReset & { canStop: boolean }) | null> {
     const reset = await this.prisma.secondStepReset.findFirst({
       where: { signInId, ...openResetWhere(new Date()) },
-      select: OPEN_SELECT,
+      select: { ...OPEN_SELECT, afterObjection: true },
     });
-    return reset && toOpenReset(reset);
+    return reset && { ...toOpenReset(reset), canStop: !reset.afterObjection };
   }
 
-  /** The person stops it from the settings, in a session of that sign-in. */
+  /**
+   * Whoever is in a session of that sign-in stops it from the settings. With
+   * one that removes the passkeys that is an objection: the person who asked
+   * for it is told, as they may be somebody else.
+   */
   async stopFromSettings(session: SessionOwner): Promise<void> {
     const signIn = await this.prisma.signIn.findFirst({
       where: sessionSignInWhere(session),
       orderBy: FIRST_SIGN_IN_ORDER,
       select: { id: true },
     });
-    if (
-      !signIn ||
-      !(await stopReset(this.prisma, { signInId: signIn.id }, 'SETTINGS'))
-    ) {
-      throw this.ended();
-    }
+    if (!signIn) throw this.ended();
+    const { id: signInId } = signIn;
+    await this.prisma.$transaction(async (tx) => {
+      await holdSignIn(tx, signInId);
+      const open = await tx.secondStepReset.findFirst({
+        where: { signInId, ...openResetWhere(new Date()) },
+        select: { id: true, removesPasskeys: true, afterObjection: true },
+      });
+      if (open?.afterObjection) {
+        throw AppException.Conflict(ErrorCode.SECOND_STEP_RESET_DECIDED);
+      }
+      if (!open || !(await stopReset(tx, { id: open.id }, 'SETTINGS'))) {
+        throw this.ended();
+      }
+      if (!open.removesPasskeys) return;
+      await writeOutcomeEmail(
+        tx,
+        { outbox: this.outbox, emailService: this.emailService },
+        'objected',
+        open.id,
+        await tx.signIn.findUniqueOrThrow({
+          where: { id: signInId },
+          select: RESET_SIGN_IN_SELECT,
+        }),
+      );
+    });
+    this.outbox.triggerImmediatePublish();
   }
 
   /** Staff stop it, whoever of them started it. */
@@ -483,14 +573,14 @@ export class SecondStepResetService {
   private async tellProfiles(
     profileIds: string[],
     resetId: string,
-    endsAt: Date,
+    how: { endsAt: Date; removesPasskeys: boolean; afterObjection: boolean },
   ): Promise<void> {
     for (const recipientId of profileIds) {
       await this.notifications
         .create({
           recipientId,
           type: NotificationType.SYSTEM,
-          notice: { key: 'second_step_reset', endsAt },
+          notice: { key: 'second_step_reset', ...how },
           targetType: 'second_step_reset',
           targetId: resetId,
         })

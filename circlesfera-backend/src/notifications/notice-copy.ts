@@ -215,8 +215,15 @@ export type Notice =
   | { key: 'ad_access_restored' }
   // Someone who saw what the Profile shared is worried about it.
   | { key: 'support_resources' }
-  // Someone confirmed that the second step of the sign-in is to be taken off.
-  | { key: 'second_step_reset'; endsAt: Date }
+  // Someone confirmed that the second step of the sign-in is to be taken off,
+  // its passkeys with it or not. After an objection, the settings do not stop
+  // it.
+  | {
+      key: 'second_step_reset';
+      endsAt: Date;
+      removesPasskeys?: boolean;
+      afterObjection?: boolean;
+    }
   // Staff decided on the Profile's company verification.
   | { key: 'company_verified' }
   | {
@@ -676,7 +683,7 @@ function renderEn(n: Notice): string {
     case 'support_resources':
       return 'Someone who saw what you shared is worried about you. If you are going through something hard, you are not alone. In immediate danger, call 112 or your local emergency number. To talk to someone for free, find a helpline in your country at findahelpline.com.';
     case 'second_step_reset':
-      return `Two-step verification will be turned off on ${inMadrid('en', n.endsAt)} (Madrid time). If you did not ask for it, stop it now in Settings → Security.`;
+      return `${n.removesPasskeys ? 'Two-step verification will be turned off and the passkeys of this sign-in removed' : 'Two-step verification will be turned off'} on ${inMadrid('en', n.endsAt)} (Madrid time). ${n.afterObjection ? 'Support looked at the case after someone stopped it. If the account is yours, change your password to stop it, or write to support.' : 'If you did not ask for it, stop it now in Settings → Security.'}`;
   }
 }
 
@@ -841,7 +848,7 @@ function renderEs(n: Notice): string {
     case 'support_resources':
       return 'Alguien que ha visto lo que compartiste se preocupa por ti. Si estás pasando por algo difícil, no estás solo ni sola. Si estás en peligro inmediato, llama al 112. Para hablar con alguien, llama al 024: es gratis, confidencial y atiende a cualquier hora.';
     case 'second_step_reset':
-      return `La verificación en dos pasos se desactivará el ${inMadrid('es', n.endsAt)} (hora de Madrid). Si no lo has pedido, detenlo ahora en Ajustes → Seguridad.`;
+      return `${n.removesPasskeys ? 'La verificación en dos pasos se desactivará y se quitarán las passkeys de este inicio de sesión' : 'La verificación en dos pasos se desactivará'} el ${inMadrid('es', n.endsAt)} (hora de Madrid). ${n.afterObjection ? 'Soporte revisó el caso después de que alguien lo detuviera. Si la cuenta es tuya, cambia tu contraseña para detenerlo o escribe a soporte.' : 'Si no lo has pedido, detenlo ahora en Ajustes → Seguridad.'}`;
   }
 }
 

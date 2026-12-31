@@ -238,6 +238,26 @@ describe('TwoStepReset', () => {
     expect(authApi.stopTwoStepResetByLink).toHaveBeenLastCalledWith('another');
   });
 
+  it('says that the passkeys go too, before and after it is confirmed', async () => {
+    const answers = (state: string) =>
+      ({ data: { state, until, removesPasskeys: true } }) as never;
+    vi.mocked(authApi.openTwoStepResetLink).mockResolvedValue(
+      answers('UNCONFIRMED'),
+    );
+    vi.mocked(authApi.confirmTwoStepReset).mockResolvedValue(
+      answers('WAITING'),
+    );
+    open();
+    await title(TEXT.confirm_title_passkeys);
+    expect(screen.getByText(TEXT.confirm_text_passkeys)).toBeInTheDocument();
+    fireEvent.change(password(), { target: { value: 'MyPassword1!' } });
+    press(TEXT.confirm);
+
+    await title(TEXT.waiting_title);
+    expect(screen.getByText(/all passkeys removed on/)).toBeInTheDocument();
+    expect(screen.getByText(TEXT.waiting_stop_passkeys)).toBeInTheDocument();
+  });
+
   it('says the same without a token, and asks the server nothing', async () => {
     open('/accounts/two-step-reset');
     await title(TEXT.invalid_title);

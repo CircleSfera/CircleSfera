@@ -19,7 +19,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { Locale } from '@prisma/client';
+import type { Locale, Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import type { Queue } from 'bullmq';
@@ -89,7 +89,11 @@ import {
   recoveryCodesLeft,
   takeRecoveryCodeOnce,
 } from './two-factor/recovery-codes.js';
-import { holdSignIn, stopReset } from './two-factor/second-step-reset-rules.js';
+import {
+  holdSignIn,
+  stopReset,
+  stopResetInSession,
+} from './two-factor/second-step-reset-rules.js';
 import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 import { TwoFactorTries } from './two-factor/two-factor-tries.js';
 
@@ -1103,10 +1107,13 @@ export class AuthService {
   // Returns Access and refresh token pair
   // Throws UnauthorizedException if user not found or inactive
   // Param signInId: the sign-in the passkey belongs to
+  // Param passkeyId: the passkey, which must still be there when the session
+  // is opened
   async loginById(
     userId: string,
     meta: AbuseRequestMeta = {},
     signInId?: string,
+    passkeyId?: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -1198,7 +1205,7 @@ export class AuthService {
 
     // Whoever comes in with a passkey does not need the second step off. A
     // stored passkey always names its sign-in.
-    if (signInId) await stopReset(this.prisma, { signInId }, 'SECOND_STEP');
+    if (signInId) await stopResetInSession(this.prisma, signInId);
 
     // Who to tell is read before the device is remembered: if it cannot be,
     // the next try still finds the device new, and is told.
@@ -1208,15 +1215,32 @@ export class AuthService {
       select: { id: true, email: true },
     });
     const isNewDevice = await this.deviceSignals.recordLogin(user.id, meta);
-    const tokens = await this.generateTokens(
-      user.id,
-      user.email,
-      meta.userAgent || undefined,
-      meta.ip || undefined,
-      undefined,
-      loginProfile?.id,
-      signInId,
-    );
+    const openSession = (db?: Prisma.TransactionClient) =>
+      this.generateTokens(
+        user.id,
+        user.email,
+        meta.userAgent || undefined,
+        meta.ip || undefined,
+        undefined,
+        loginProfile?.id,
+        signInId,
+        db,
+      );
+    // Whatever removes every passkey of a sign-in holds it and closes its
+    // sessions: this one is opened wholly before that, and closed by it, or
+    // finds that its passkey is gone.
+    const tokens =
+      signInId && passkeyId
+        ? await this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM sign_ins WHERE id = ${signInId} FOR SHARE`;
+            if (
+              !(await tx.passkey.count({ where: { id: passkeyId, signInId } }))
+            ) {
+              throw new UnauthorizedException('Invalid credentials');
+            }
+            return openSession(tx);
+          })
+        : await openSession();
     if (isNewDevice && signIn) {
       await this.notices.tellNewDevice(signIn, user.locale, meta.userAgent);
     }

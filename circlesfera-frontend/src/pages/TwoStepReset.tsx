@@ -210,10 +210,19 @@ function ResetOfLink({ token }: { token: string }) {
             tone="text-brand-primary-text"
             title={t('auth.two_step_reset.waiting_title')}
           >
-            {t('auth.two_step_reset.waiting_text', { when })}
+            {t(
+              open.removesPasskeys
+                ? 'auth.two_step_reset.waiting_text_passkeys'
+                : 'auth.two_step_reset.waiting_text',
+              { when },
+            )}
           </Said>
           <p className="mx-auto mt-4 max-w-72 text-pretty text-sm text-white/60">
-            {t('auth.two_step_reset.waiting_stop')}
+            {t(
+              open.removesPasskeys
+                ? 'auth.two_step_reset.waiting_stop_passkeys'
+                : 'auth.two_step_reset.waiting_stop',
+            )}
           </p>
           <div className="mt-6 space-y-4">
             {failure}
@@ -227,9 +236,17 @@ function ResetOfLink({ token }: { token: string }) {
         <Said
           icon={ShieldOff}
           tone="text-brand-primary-text"
-          title={t('auth.two_step_reset.confirm_title')}
+          title={t(
+            open.removesPasskeys
+              ? 'auth.two_step_reset.confirm_title_passkeys'
+              : 'auth.two_step_reset.confirm_title',
+          )}
         >
-          {t('auth.two_step_reset.confirm_text')}
+          {t(
+            open.removesPasskeys
+              ? 'auth.two_step_reset.confirm_text_passkeys'
+              : 'auth.two_step_reset.confirm_text',
+          )}
         </Said>
         <form
           className="mt-6 space-y-4"

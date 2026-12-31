@@ -45,6 +45,9 @@ function ResetState({ reset }: { reset: AdminTwoStepReset }) {
           endedBy &&
           ` ${t(`admin.two_step_reset.ended_by.${endedBy}`)}`}
       </p>
+      {reset.removesPasskeys && (
+        <p>{t('admin.two_step_reset.removes_passkeys')}</p>
+      )}
       <p>
         {t('admin.two_step_reset.started', {
           who: reset.startedBy ?? t('admin.user_preview.note_no_author'),
@@ -143,6 +146,11 @@ export default function TwoStepResets({ userId }: { userId: string }) {
                 ].join(' · ')}
               </p>
               {signIn.reset && <ResetState reset={signIn.reset} />}
+              {signIn.isObjected && !isOpen(signIn.reset) && (
+                <p className="mt-1 max-w-prose text-xs text-amber-300">
+                  {t('admin.two_step_reset.objected')}
+                </p>
+              )}
               {lacksDateOfBirth(signIn) && (
                 <p className="mt-1 text-xs text-white/60">
                   {t('errors.codes.SECOND_STEP_RESET_NO_BIRTH_DATE')}
@@ -184,6 +192,8 @@ export default function TwoStepResets({ userId }: { userId: string }) {
       {starting && (
         <StartTwoStepResetDialog
           email={starting.email}
+          passkeys={starting.passkeys ?? 0}
+          isObjected={starting.isObjected === true}
           saving={start.isPending}
           onClose={() => setStarting(null)}
           onStart={(checked) => start.mutate({ signIn: starting, checked })}

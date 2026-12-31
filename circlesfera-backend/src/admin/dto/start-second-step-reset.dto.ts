@@ -10,8 +10,10 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsISO8601,
+  IsOptional,
   IsString,
   Length,
   Matches,
@@ -33,6 +35,12 @@ export class StartSecondStepResetDto {
   @ArrayUnique()
   @IsIn(SECOND_STEP_RESET_STAFF_CHECKS, { each: true })
   checks!: SecondStepResetStaffCheck[];
+
+  // The person does not recognise the passkeys of the sign-in: they go too.
+  @ApiProperty({ required: false, type: Boolean })
+  @IsOptional()
+  @IsBoolean()
+  removesPasskeys?: boolean;
 
   // How it was checked. Kept with the reset, and in no log.
   @ApiProperty()

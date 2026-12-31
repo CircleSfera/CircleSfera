@@ -7,6 +7,7 @@ import {
 } from '@circlesfera/shared';
 import type {
   Prisma,
+  SecondStepReset,
   SecondStepResetEnd,
   SecondStepResetState,
 } from '@prisma/client';
@@ -59,7 +60,10 @@ export function endedReset(
  */
 export async function stopReset(
   db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
-  of: { id: string } | { signInId: string } | { tokenHash: string },
+  of:
+    | { id: string }
+    | { signInId: string; removesPasskeys?: false }
+    | { tokenHash: string },
   endedBy: SecondStepResetEnd,
 ): Promise<boolean> {
   const now = new Date();
@@ -68,6 +72,43 @@ export async function stopReset(
     data: endedReset('STOPPED', now, endedBy),
   });
   return count > 0;
+}
+
+/**
+ * Stops the reset a sign-in has open as its person did not lose everything:
+ * they came in with a passkey, or gave a code in a session. One that removes
+ * the passkeys goes on: whoever has one that its person does not recognise
+ * would always stop it. In a session they are told of it, and may object.
+ */
+export async function stopResetInSession(
+  db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
+  signInId: string,
+): Promise<void> {
+  await stopReset(db, { signInId, removesPasskeys: false }, 'SECOND_STEP');
+}
+
+/** What says whether somebody objected to a reset that removes the passkeys. */
+export const OBJECTION_SELECT = {
+  state: true,
+  endedBy: true,
+  afterObjection: true,
+  startedById: true,
+} satisfies Prisma.SecondStepResetSelect;
+
+/**
+ * Whether removing the passkeys of a sign-in was objected to and is still not
+ * settled, by the last reset that was to remove them: somebody in a session
+ * stopped it, or came in with the password and the second step.
+ */
+export function isObjected(
+  last: Pick<SecondStepReset, 'state' | 'endedBy' | 'afterObjection'> | null,
+): boolean {
+  if (!last || last.state === 'DONE') return false;
+  return (
+    last.afterObjection ||
+    last.endedBy === 'SETTINGS' ||
+    last.endedBy === 'SECOND_STEP'
+  );
 }
 
 /** What says whether the second step of a sign-in may be taken off. */
@@ -133,15 +174,17 @@ export function whyNoPassword(
  * Why the second step of a sign-in cannot be taken off for its person, or
  * null. Looked at when it is started, when it is confirmed and when its time
  * comes. An account its own person put aside comes back when they sign in, so
- * it may.
+ * it may. With `evenIfOff` a second step that is off already is no reason: the
+ * passkeys are still to be removed.
  */
 export async function whyNoReset(
   db: Pick<Prisma.TransactionClient, 'adminIdentity'>,
   signIn: ResetSignIn,
   now: Date,
+  { evenIfOff = false }: { evenIfOff?: boolean } = {},
 ): Promise<NoReset | null> {
   const { user, profiles } = signIn;
-  if (!signIn.isTwoFactorEnabled) {
+  if (!signIn.isTwoFactorEnabled && !evenIfOff) {
     return { code: ErrorCode.SECOND_STEP_RESET_NOT_ON };
   }
   if (

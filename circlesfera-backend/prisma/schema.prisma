@@ -254,6 +254,13 @@ model SecondStepReset {
   // What staff wrote about it. The app does not show it to the person, but it
   // is part of the export of their data.
   note        String
+  // The person does not recognise the passkeys of the sign-in: they go too.
+  // Whoever is in a session of it may object, and coming in with one of them
+  // stops nothing.
+  removesPasskeys Boolean @default(false)
+  // Another member of staff asked for it after an objection: no session stops
+  // it any more.
+  afterObjection  Boolean @default(false)
   startedById String?
   /// The hash of the token of the emails' link, never the token. None once
   /// the reset ended: the link then says nothing.

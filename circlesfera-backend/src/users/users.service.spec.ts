@@ -687,6 +687,8 @@ describe('UsersService', () => {
         'state',
         'checks',
         'note',
+        'removesPasskeys',
+        'afterObjection',
         'createdAt',
         'confirmedAt',
         'endsAt',

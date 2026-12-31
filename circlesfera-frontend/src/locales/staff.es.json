@@ -2047,6 +2047,11 @@
         "RECENT_ACTIVITY": "Últimas publicaciones o a quién sigue",
         "LAST_PAYMENT": "Último pago"
       },
+      "remove_passkeys_one": "No reconoce la passkey de este correo: quitarla también",
+      "remove_passkeys_other": "No reconoce las {{count}} passkeys de este correo: quitarlas todas también",
+      "remove_passkeys_hint": "Entrar con una passkey no lo detiene, pero quien esté dentro de la cuenta podrá oponerse.",
+      "removes_passkeys": "También quita las passkeys.",
+      "objected": "Alguien que estaba en la cuenta se opuso a quitar las passkeys. Hay dos versiones: solo otra persona del equipo puede volver a pedirlo, y entonces ya no se podrá detener desde los ajustes.",
       "note": "Cómo lo has comprobado",
       "note_placeholder": "Por ejemplo: dijo a quién sigue y coincide",
       "note_hint": "Forma parte de la exportación de los datos de la persona. No escribas aquí la fecha de nacimiento. No pidas documentos de identidad ni los copies.",
