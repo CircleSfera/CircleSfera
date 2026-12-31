@@ -120,6 +120,7 @@ vi.mock('./MessageBubble', () => ({
   }) => (
     <div data-testid={`message-${msg.id}`} data-mine={isMe} data-read={isRead}>
       <span>{msg.isDeleted ? 'deleted message' : msg.content}</span>
+      {msg.replyTo && <q>{msg.replyTo.content}</q>}
       <span data-testid={`reactions-${msg.id}`}>
         {(msg.reactions ?? [])
           .map((r) => `${r.profileId}:${r.reaction}`)
@@ -822,7 +823,15 @@ describe('ChatWindow', () => {
       expect(screen.getByText('hola a todos')).toBeInTheDocument();
     });
 
-    it('keeps the reactions of a message that is edited', async () => {
+    it('keeps the reactions and the quote of a message that is edited', async () => {
+      vi.mocked(chatApi.getMessages).mockResolvedValue({
+        data: [
+          {
+            ...message('m1', 'p2', 'hola'),
+            replyTo: message('m0', 'me', 'buenas'),
+          },
+        ],
+      } as never);
       await renderLoadedChat();
       emit('message_reaction', {
         id: 'r1',
@@ -841,6 +850,7 @@ describe('ChatWindow', () => {
 
       expect(await screen.findByText('hola a todos')).toBeInTheDocument();
       expect(screen.getByTestId('reactions-m1')).toHaveTextContent('p2:🔥');
+      expect(screen.getByText('buenas')).toBeInTheDocument();
     });
 
     it('leaves editing without changing the message', async () => {

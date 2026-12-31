@@ -619,7 +619,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const { session } = authResult;
     if (!authResult.ok || !session || !callerProfile) {
       this.logger.warn(
-        `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason}`,
+        `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason ?? 'no profile to show'}`,
       );
       // The same answer whatever the reason: without one the caller's phone
       // would keep ringing, and the reason would tell them of a block.

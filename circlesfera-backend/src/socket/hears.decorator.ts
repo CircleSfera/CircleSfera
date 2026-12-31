@@ -4,14 +4,14 @@ import type {
 } from '@circlesfera/shared';
 import { SubscribeMessage } from '@nestjs/websockets';
 
-/** What the handler of an event answers, for one whose app waits for it. */
+/** What the handler of an event answers: nothing, unless the app waits. */
 type AnswerTo<E extends keyof ClientToServerEvents> =
   Parameters<ClientToServerEvents[E]> extends [
     unknown,
-    ((answer: infer Answer) => void)?,
+    (answer: infer Answer) => void,
   ]
     ? Answer | undefined
-    : never;
+    : ReturnType<ClientToServerEvents[E]>;
 
 /**
  * The handler of an event of the apps, as the shared contract has it: one the
