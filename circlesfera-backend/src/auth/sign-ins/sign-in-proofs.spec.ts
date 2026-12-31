@@ -11,7 +11,7 @@ const PASSWORD = 'Current-Password-1';
 
 describe('SignInProofs', () => {
   const prisma = {
-    signIn: { findFirst: vi.fn() },
+    signIn: { findFirst: vi.fn(), count: vi.fn() },
     refreshToken: { count: vi.fn() },
   };
   const passkeys = { provesSignIn: vi.fn() };
@@ -48,6 +48,27 @@ describe('SignInProofs', () => {
       passkeys as never,
       new PasswordChangeLimit(redis as never),
     );
+  });
+
+  it('gives what was begun only while the password is the one that was proven', async () => {
+    const begin = vi.fn(async () => 'begun');
+    const run = (proof: object) => proofs.whileProven(session, proof, begin);
+    prisma.signIn.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+    await expect(run({ currentPassword: PASSWORD })).resolves.toBe('begun');
+    expect(prisma.signIn.count).toHaveBeenCalledWith({
+      where: { id: 's-1', password },
+    });
+    // Another password was written while it was being made.
+    await expect(run({ currentPassword: PASSWORD })).rejects.toMatchObject({
+      errorCode: 'SIGN_IN_PROOF_INVALID',
+    });
+    expect(begin).toHaveBeenCalledTimes(2);
+
+    await expect(run({ currentPassword: 'wrong' })).rejects.toMatchObject({
+      errorCode: 'SIGN_IN_PROOF_INVALID',
+    });
+    expect(begin).toHaveBeenCalledTimes(2);
   });
 
   it.each([{}, { currentPassword: '' }])(

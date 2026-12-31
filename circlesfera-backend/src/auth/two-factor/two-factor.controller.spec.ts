@@ -41,7 +41,12 @@ describe('TwoFactorController', () => {
     status: vi.fn(),
   };
 
-  const proofs = { assert: vi.fn() };
+  const proofs = {
+    whileProven: vi.fn(
+      async (_session: unknown, _proof: unknown, begin: () => unknown) =>
+        begin(),
+    ),
+  };
 
   beforeAll(async () => {
     app = await createControllerApp({
@@ -70,7 +75,7 @@ describe('TwoFactorController', () => {
   });
 
   it('makes no secret for someone who does not prove who they are', async () => {
-    proofs.assert.mockRejectedValueOnce(
+    proofs.whileProven.mockRejectedValueOnce(
       AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
     );
 
@@ -106,9 +111,11 @@ describe('TwoFactorController', () => {
     expect(
       mockService.generateTwoFactorAuthenticationSecret,
     ).toHaveBeenCalledWith(caller, TEST_USER.email);
-    expect(proofs.assert).toHaveBeenCalledWith(caller, {
-      currentPassword: 'right',
-    });
+    expect(proofs.whileProven).toHaveBeenCalledWith(
+      caller,
+      { currentPassword: 'right' },
+      expect.any(Function),
+    );
     expect(mockService.generateQrCodeDataURL).toHaveBeenCalledWith(
       'otpauth://test',
     );

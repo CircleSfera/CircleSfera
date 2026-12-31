@@ -83,13 +83,25 @@ function OpenReset({ reset }: { reset: OpenTwoStepReset }) {
   );
 }
 
-export function TwoFactorSettings() {
+export function TwoFactorSettings({
+  passwordVersion = 0,
+}: {
+  /** Another one each time the password is changed. */
+  passwordVersion?: number;
+}) {
   const { t } = useTranslation();
   const profile = useAuthStore((state) => state.profile);
   const setProfile = useAuthStore((state) => state.setProfile);
   const queryClient = useQueryClient();
 
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
+  // A new password ends the set-up that was begun before it: its code would
+  // never be right.
+  const [setUp, setSetUp] = useState<{
+    qrCodeDataUrl: string;
+    passwordVersion: number;
+  } | null>(null);
+  const qrCodeDataUrl =
+    setUp?.passwordVersion === passwordVersion ? setUp.qrCodeDataUrl : null;
   // Setting it up asks first who the person is, and says why it was refused.
   const [isProving, setIsProving] = useState(false);
   const [proofError, setProofError] = useState<string | null>(null);
@@ -131,7 +143,7 @@ export function TwoFactorSettings() {
   // was lost: it offers to turn it off or to make codes, not to set it up.
   const showIfAlreadyOn = (error: unknown) => {
     if (apiErrorCode(error) !== 'TWO_FACTOR_ALREADY_ON') return;
-    setQrCodeDataUrl(null);
+    setSetUp(null);
     showAs(true);
   };
 
@@ -139,12 +151,15 @@ export function TwoFactorSettings() {
     mutationFn: async (given: { currentPassword: string } | 'passkey') => {
       const proof: SignInProof =
         given === 'passkey' ? await provePasskey() : given;
-      return authApi.generate2fa(proof);
+      const { data } = await authApi.generate2fa(proof);
+      return { qrCodeDataUrl: data.qrCodeDataUrl, passwordVersion };
     },
+    // With no connection it says so, instead of waiting for it.
+    networkMode: 'always',
     onMutate: () => setProofError(null),
-    onSuccess: (res) => {
+    onSuccess: (begun) => {
       setIsProving(false);
-      setQrCodeDataUrl(res.data.qrCodeDataUrl);
+      setSetUp(begun);
     },
     onError: (error, given) => {
       if (apiErrorCode(error) === 'TWO_FACTOR_ALREADY_ON') {
@@ -173,7 +188,7 @@ export function TwoFactorSettings() {
     mutationFn: (code: string) => authApi.enable2fa({ code }),
     onSuccess: (res) => {
       toast.success(t('settings.security.2fa.enable_success'));
-      setQrCodeDataUrl(null);
+      setSetUp(null);
       showAs(true);
       return showCodes(res.data.recoveryCodes);
     },

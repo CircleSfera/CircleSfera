@@ -1,7 +1,8 @@
 import { startAuthentication } from '@simplewebauthn/browser';
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { leaveScreen } from '../hooks/useLeaveGuard';
 import en from '../locales/en.json';
 import { authApi } from '../services/auth.service';
@@ -293,6 +294,41 @@ describe('TwoFactorSettings', () => {
       expect(authApi.generate2fa).toHaveBeenLastCalledWith({
         currentPassword: 'the-password',
       });
+    });
+
+    it('ends when the password is changed: its code would never be right', async () => {
+      const { rerender } = renderWithProviders(
+        <TwoFactorSettings passwordVersion={0} />,
+      );
+      setUp();
+      await screen.findByAltText('Authenticator QR code');
+
+      rerender(<TwoFactorSettings passwordVersion={1} />);
+
+      expect(
+        screen.queryByAltText('Authenticator QR code'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says there is no connection, and can be closed', async () => {
+      onlineManager.setOnline(false);
+      onTestFinished(() => onlineManager.setOnline(true));
+      vi.mocked(authApi.generate2fa).mockRejectedValue(
+        Object.assign(new Error('offline'), { isNetworkError: true }),
+      );
+      renderWithProviders(<TwoFactorSettings />);
+      setUp();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        NO_CONNECTION_TEXT,
+      );
+      fireEvent.click(screen.getByRole('button', { name: en.common.cancel }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
     });
 
     it('makes it with a passkey, for whoever has one', async () => {
