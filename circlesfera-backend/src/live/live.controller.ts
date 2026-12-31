@@ -22,14 +22,18 @@ import { InviteCoHostDto } from './dto/invite-cohost.dto.js';
 import { InviteGuestDto } from './dto/invite-guest.dto.js';
 import { StartStreamDto } from './dto/start-stream.dto.js';
 import { LiveService } from './live.service.js';
+import { LiveGuestsService } from './live-guests.service.js';
 import { LiveScheduleService } from './live-schedule.service.js';
 import { LiveStartNoticeService } from './live-start-notice.service.js';
+import { LiveViewingService } from './live-viewing.service.js';
 
 @Controller('live')
 @UseGuards(JwtAuthGuard)
 export class LiveController {
   constructor(
     private readonly liveService: LiveService,
+    private readonly viewing: LiveViewingService,
+    private readonly guests: LiveGuestsService,
     private readonly startNotice: LiveStartNoticeService,
     private readonly schedule: LiveScheduleService,
   ) {}
@@ -90,7 +94,7 @@ export class LiveController {
   @Get('active')
   @ApiResponse({ status: 200 })
   getActiveStreams(@CurrentUser() user: CurrentUserData) {
-    return this.liveService.getActiveStreams(user.profileId);
+    return this.viewing.getActiveStreams(user.profileId);
   }
 
   @Get(':streamId')
@@ -99,7 +103,7 @@ export class LiveController {
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
   ) {
-    return this.liveService.getStream(streamId, user.profileId);
+    return this.viewing.getStream(streamId, user.profileId);
   }
 
   @Get('join/:streamId')
@@ -118,7 +122,7 @@ export class LiveController {
     @Param('streamId') streamId: string,
     @Body() dto: InviteGuestDto,
   ) {
-    return this.liveService.inviteGuest(
+    return this.guests.inviteGuest(
       streamId,
       user.profileId,
       dto.profileId
@@ -134,7 +138,7 @@ export class LiveController {
     @Param('streamId') streamId: string,
     @Body() dto: AcceptGuestDto,
   ) {
-    return this.liveService.acceptGuestInvite(
+    return this.guests.acceptGuestInvite(
       streamId,
       user.profileId,
       dto.toldRecorded,
@@ -147,7 +151,7 @@ export class LiveController {
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
   ) {
-    return this.liveService.declineGuestInvite(streamId, user.profileId);
+    return this.guests.declineGuestInvite(streamId, user.profileId);
   }
 
   @Post(':streamId/guests/leave')
@@ -156,7 +160,7 @@ export class LiveController {
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
   ) {
-    return this.liveService.leaveAsGuest(streamId, user.profileId);
+    return this.guests.leaveAsGuest(streamId, user.profileId);
   }
 
   @Delete(':streamId/guests/:profileId')
@@ -166,7 +170,7 @@ export class LiveController {
     @Param('streamId') streamId: string,
     @Param('profileId', ParseUUIDPipe) profileId: string,
   ) {
-    return this.liveService.removeGuest(streamId, user.profileId, profileId);
+    return this.guests.removeGuest(streamId, user.profileId, profileId);
   }
 
   // Kept for the apps still installed that invite one co-host: the invite
@@ -178,7 +182,7 @@ export class LiveController {
     @Param('streamId') streamId: string,
     @Body() dto: InviteCoHostDto,
   ) {
-    const invited = await this.liveService.inviteGuest(
+    const invited = await this.guests.inviteGuest(
       streamId,
       user.profileId,
       dto.coHostProfileId
@@ -196,7 +200,7 @@ export class LiveController {
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
   ) {
-    return this.liveService.acceptGuestInvite(streamId, user.profileId);
+    return this.guests.acceptGuestInvite(streamId, user.profileId);
   }
 
   // Kept for the apps still installed that remove the one co-host: every
@@ -207,6 +211,6 @@ export class LiveController {
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
   ) {
-    return this.liveService.removeAllGuests(streamId, user.profileId);
+    return this.guests.removeAllGuests(streamId, user.profileId);
   }
 }
