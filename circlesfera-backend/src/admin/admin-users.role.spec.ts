@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminAccountStateService } from './admin-account-state.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // The role of an account gives no staff access: the change of role cannot
 // make an operator, and does not touch the operators there are.
-describe('AdminUsersService: account role', () => {
+describe('AdminAccountStateService: account role', () => {
   const prisma = {
     user: {
       findUnique: vi.fn(),
@@ -22,23 +23,13 @@ describe('AdminUsersService: account role', () => {
     profile: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const cache = { del: vi.fn().mockResolvedValue(undefined) };
-  let service: AdminUsersService;
+  let service: AdminAccountStateService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ id: 'user-1' });
     prisma.user.update.mockResolvedValue({ id: 'user-1', role: 'USER' });
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      cache as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma, cache }).accountState;
   });
 
   it.each(['ADMIN', 'MODERATOR', 'SUPPORT', 'FINANCE', 'SUPER_ADMIN', ''])(

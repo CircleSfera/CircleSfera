@@ -11,7 +11,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
-import { AdminUsersService } from '../src/admin/admin-users.service.js';
+import { adminUserServices } from '../src/admin/testing/admin-user-services.js';
 import { AuthService } from '../src/auth/auth.service.js';
 import { PasskeyService } from '../src/auth/passkey/passkey.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
@@ -959,18 +959,9 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   });
 
   it('shows staff no date of birth in the detail of the account or in what a change of it answers', async () => {
-    const none = {} as never;
-    const detail = await new AdminUsersService(
-      prisma,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-    ).getUserDetail(userId);
+    const detail = await adminUserServices({ prisma }).users.getUserDetail(
+      userId,
+    );
     const changed = await prisma.user.update({
       where: { id: userId },
       data: { isActive: true },

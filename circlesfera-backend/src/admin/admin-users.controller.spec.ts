@@ -17,8 +17,12 @@ import {
   createControllerApp,
   TEST_ADMIN,
 } from '../common/testing/http-controller.js';
+import { AdminAccountStateService } from './admin-account-state.service.js';
+import { AdminSanctionsService } from './admin-sanctions.service.js';
+import { AdminStaffNotesService } from './admin-staff-notes.service.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
+import { AdminWaitlistService } from './admin-waitlist.service.js';
 
 describe('AdminUsersController', () => {
   let app: INestApplication;
@@ -57,7 +61,13 @@ describe('AdminUsersController', () => {
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [AdminUsersController],
-      providers: [{ provide: AdminUsersService, useValue: mockService }],
+      providers: [
+        AdminUsersService,
+        AdminAccountStateService,
+        AdminSanctionsService,
+        AdminStaffNotesService,
+        AdminWaitlistService,
+      ].map((provide) => ({ provide, useValue: mockService })),
       guards: [
         { guard: AdminJwtAuthGuard, mode: 'admin' },
         { guard: AdminGuard, mode: 'allow' },

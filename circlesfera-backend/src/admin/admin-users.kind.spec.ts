@@ -1,10 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminAccountStateService } from './admin-account-state.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // Staff change the kind of a Profile: its company verification ends or stands
 // again with it.
-describe('AdminUsersService: the kind of a Profile', () => {
+describe('AdminAccountStateService: the kind of a Profile', () => {
   const prisma = {
     user: { findUnique: vi.fn(), update: vi.fn() },
     profile: { update: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
@@ -12,7 +13,7 @@ describe('AdminUsersService: the kind of a Profile', () => {
     companyVerification: { updateMany: vi.fn() },
     adminAuditLog: { create: vi.fn() },
   };
-  let service: AdminUsersService;
+  let service: AdminAccountStateService;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -24,17 +25,10 @@ describe('AdminUsersService: the kind of a Profile', () => {
     prisma.profile.findUnique.mockResolvedValue(null);
     prisma.profile.findMany.mockResolvedValue([]);
     prisma.companyVerification.updateMany.mockResolvedValue({ count: 0 });
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      { del: vi.fn() } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({
+      prisma,
+      cache: { del: vi.fn() },
+    }).accountState;
   });
 
   it('ends the verification of that Profile, or takes the end back', async () => {
