@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
-import { PaymentsService } from './payments.service.js';
+import { PaymentNoticesService } from './payment-notices.service.js';
 
 // How far back the failed refunds are read: less than the time the notices
 // already processed are kept for, so none is processed twice.
@@ -24,7 +24,7 @@ export class RefundWatchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripe: StripeService,
-    private readonly payments: PaymentsService,
+    private readonly notices: PaymentNoticesService,
     private readonly paymentEvents: PaymentEventsService,
   ) {}
 
@@ -37,7 +37,7 @@ export class RefundWatchService {
       );
       for (const event of events) {
         // One that fails is logged there and tried again on the next run.
-        await this.payments.processWebhookEvent(event).catch(() => undefined);
+        await this.notices.processWebhookEvent(event).catch(() => undefined);
       }
     } catch (error) {
       this.logger.warn('Could not read the refunds that failed', error);
