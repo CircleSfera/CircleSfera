@@ -97,7 +97,7 @@ describe('Help Desk: rating the answer', () => {
 
       await expect(
         tickets.rateMyTicket('ana', id, { score: 'GOOD' }),
-      ).rejects.toMatchObject({ status: 409 });
+      ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_NOT_SOLVED' });
       expect(db.ratings).toHaveLength(0);
     },
   );
@@ -109,7 +109,7 @@ describe('Help Desk: rating the answer', () => {
 
     await expect(
       tickets.rateMyTicket('ana', id, { score: 'BAD' }),
-    ).rejects.toMatchObject({ status: 409 });
+    ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_NOT_SOLVED' });
     expect((await tickets.getMyTicket('ana', id)).rating).toMatchObject({
       score: 'GOOD',
     });
@@ -135,7 +135,7 @@ describe('Help Desk: rating the answer', () => {
 
     await expect(
       tickets.rateMyTicket('mallory', id, { score: 'BAD' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     expect(db.ratings).toHaveLength(0);
   });
 
@@ -152,7 +152,7 @@ describe('Help Desk: rating the answer', () => {
 
     await expect(
       tickets.rateMyTicket('ana', id, { score: 'BAD' }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     const store = new HelpdeskStore(db as never, { current: () => 'org-b' });
     expect(await store.rating(id)).toBeNull();
     expect(db.ratings[0]).toMatchObject({

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AdminSavedReply } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { Button, Dialog, Input, Switch, Textarea } from '../ui';
 import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { FilterDropdown } from './AdminTable';
@@ -45,7 +46,8 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
     setDeleting(null);
     onToast(message, 'success');
   };
-  const failed = () => onToast(t('admin.support.toast_error'), 'error');
+  const failed = (error: unknown) =>
+    onToast(apiErrorMessage(error, t, 'admin.support.toast_error'), 'error');
 
   const saveMutation = useMutation({
     mutationFn: (reply: typeof EMPTY & { id?: string }) =>

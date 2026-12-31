@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { illegalNoticesApi } from '../../services/illegalNotices.service';
 import { renderWithProviders } from '../../test/test-utils';
+import { adminToast } from './adminToast';
 import IllegalNoticesTab from './IllegalNoticesTab';
 
 vi.mock('../../services/illegalNotices.service', () => ({
@@ -80,6 +81,33 @@ describe('IllegalNoticesTab', () => {
         'Removed as an illegal sale.',
       ),
     );
+  });
+
+  it.each([
+    [
+      'the reason the server gives',
+      { status: 404, data: { errorCode: 'ILLEGAL_NOTICE_NOT_FOUND' } },
+      'That notice no longer exists.',
+    ],
+    [
+      'its own text without one',
+      { status: 400 },
+      'The decision could not be recorded',
+    ],
+  ])('says %s when it cannot be decided', async (_name, error, said) => {
+    vi.mocked(illegalNoticesApi.decide).mockRejectedValue(error);
+    renderWithProviders(<IllegalNoticesTab />);
+    const [reasons] = await screen.findAllByLabelText(
+      'Reasons for the notifier',
+    );
+    fireEvent.change(reasons, {
+      target: { value: 'Removed as an illegal sale.' },
+    });
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Acted on the content' })[0],
+    );
+
+    await waitFor(() => expect(adminToast).toHaveBeenCalledWith(said, 'error'));
   });
 
   it('shows the decided ones with their reasons', async () => {

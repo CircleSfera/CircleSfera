@@ -1,15 +1,22 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ErrorCode } from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
+import { AppException } from '../common/errors/app.exception.js';
 import type {
   CreateSavedReplyDto,
   UpdateSavedReplyDto,
 } from './dto/saved-reply.dto.js';
 import { HelpdeskStore } from './helpdesk.store.js';
+
+const replyNotFound = () =>
+  AppException.NotFound(
+    ErrorCode.SAVED_REPLY_NOT_FOUND,
+    'Saved reply not found',
+  );
+const replyIncomplete = () =>
+  AppException.BadRequest(
+    ErrorCode.SAVED_REPLY_INCOMPLETE,
+    'A saved reply needs a title and a text',
+  );
 
 /** Who asks: the agent, and whether they lead the team. */
 export interface SavedReplyActor {
@@ -47,10 +54,11 @@ export class HelpdeskSavedRepliesService {
   private async manageable(actor: SavedReplyActor, id: string) {
     const reply = await this.store.findSavedReply(id);
     if (!reply || (reply.ownerRef !== null && reply.ownerRef !== actor.ref)) {
-      throw new NotFoundException('Saved reply not found');
+      throw replyNotFound();
     }
     if (reply.ownerRef === null && !actor.canManage) {
-      throw new ForbiddenException(
+      throw AppException.Forbidden(
+        ErrorCode.SAVED_REPLY_SHARED_BY_LEAD,
         'Only who leads the team can change a shared reply',
       );
     }
@@ -66,10 +74,11 @@ export class HelpdeskSavedRepliesService {
     const title = dto.title.trim();
     const body = dto.body.trim();
     if (!title || !body) {
-      throw new BadRequestException('A saved reply needs a title and a text');
+      throw replyIncomplete();
     }
     if (dto.shared && !actor.canManage) {
-      throw new ForbiddenException(
+      throw AppException.Forbidden(
+        ErrorCode.SAVED_REPLY_SHARED_BY_LEAD,
         'Only who leads the team can share a reply with it',
       );
     }
@@ -87,11 +96,11 @@ export class HelpdeskSavedRepliesService {
     const title = dto.title?.trim();
     const body = dto.body?.trim();
     if (title === '' || body === '') {
-      throw new BadRequestException('A saved reply needs a title and a text');
+      throw replyIncomplete();
     }
     const updated = await this.store.updateSavedReply(id, { title, body });
     // Deleted between the two steps.
-    if (!updated) throw new NotFoundException('Saved reply not found');
+    if (!updated) throw replyNotFound();
     return this.view(updated);
   }
 

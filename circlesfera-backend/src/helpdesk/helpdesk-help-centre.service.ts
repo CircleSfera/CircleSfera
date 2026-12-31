@@ -1,5 +1,6 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { HelpdeskStore } from './helpdesk.store.js';
+import { articleNotFound } from './helpdesk-articles.service.js';
 
 const MAX_RESULTS = 20;
 const MIN_SEARCH = 2;
@@ -78,7 +79,7 @@ export class HelpdeskHelpCentreService {
       ? await this.store.publishedArticle(slug, locale)
       : null;
     const text = article?.texts[0];
-    if (!article || !text) throw new NotFoundException('Article not found');
+    if (!article || !text) throw articleNotFound();
     return {
       slug: article.slug,
       topic: article.topic,
@@ -93,7 +94,7 @@ export class HelpdeskHelpCentreService {
   // kept: nothing about who answered.
   async feedback(slug: string, useful: boolean): Promise<void> {
     if (!(await this.store.countArticleFeedback(slug, useful))) {
-      throw new NotFoundException('Article not found');
+      throw articleNotFound();
     }
   }
 }

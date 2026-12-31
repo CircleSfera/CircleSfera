@@ -18,6 +18,7 @@ import type {
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay } from '../../utils/format';
 import {
   addToDraft,
@@ -407,6 +408,9 @@ export default function SupportTicketsTab({ onToast }: Props) {
     queryClient.invalidateQueries({ queryKey: ['admin', 'support-ticket'] });
   };
 
+  const failed = (error: unknown) =>
+    onToast(apiErrorMessage(error, t, 'admin.support.toast_error'), 'error');
+
   const messageMutation = useMutation({
     mutationFn: (id: string) =>
       adminApi.addSupportMessage(id, {
@@ -426,7 +430,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
         'success',
       );
     },
-    onError: () => onToast(t('admin.support.toast_error'), 'error'),
+    onError: failed,
   });
 
   // Reads the ticket once more before sending: if someone wrote meanwhile,
@@ -449,7 +453,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
       }
       onToast(t('admin.support.toast_updated'), 'success');
     },
-    onError: () => onToast(t('admin.support.toast_error'), 'error'),
+    onError: failed,
   });
 
   const assignMutation = useMutation({
@@ -459,7 +463,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
       refresh();
       onToast(t('admin.support.toast_updated'), 'success');
     },
-    onError: () => onToast(t('admin.support.toast_error'), 'error'),
+    onError: failed,
   });
 
   const priorityMutation = useMutation({
@@ -474,7 +478,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
       refresh();
       onToast(t('admin.support.toast_updated'), 'success');
     },
-    onError: () => onToast(t('admin.support.toast_error'), 'error'),
+    onError: failed,
   });
 
   const escalateMutation = useMutation({
@@ -486,7 +490,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       onToast(t('admin.support.toast_escalated'), 'success');
     },
-    onError: () => onToast(t('admin.support.toast_error'), 'error'),
+    onError: failed,
   });
 
   // With moderation: handed over, and its report not decided yet. Support

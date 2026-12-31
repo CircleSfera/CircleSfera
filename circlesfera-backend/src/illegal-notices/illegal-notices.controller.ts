@@ -1,5 +1,5 @@
+import { ErrorCode } from '@circlesfera/shared';
 import {
-  BadRequestException,
   Body,
   Controller,
   HttpCode,
@@ -13,6 +13,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { requestAbuseMeta } from '../abuse/device-signal.service.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { CreateIllegalNoticeDto } from './dto/create-illegal-notice.dto.js';
 import { IllegalNoticesService } from './illegal-notices.service.js';
 
@@ -44,7 +45,8 @@ export class IllegalNoticesController {
       meta.turnstileBypassToken,
     );
     if (!this.notices.isOwnAddress(dto.contentUrl)) {
-      throw new BadRequestException(
+      throw AppException.BadRequest(
+        ErrorCode.ILLEGAL_NOTICE_ADDRESS_INVALID,
         'The address must be of content on CircleSfera',
       );
     }

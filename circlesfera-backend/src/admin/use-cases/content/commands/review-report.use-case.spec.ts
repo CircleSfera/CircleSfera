@@ -111,6 +111,37 @@ describe('ReviewReportUseCase assignee', () => {
     });
   });
 
+  it.each([
+    [
+      'its state changes',
+      () => useCase.updateStatus(adminId, reportId, 'RESOLVED'),
+    ],
+    ['it is claimed', () => useCase.claim(adminId, reportId)],
+    ['it is let go', () => useCase.unclaim(adminId, reportId)],
+    [
+      'it is given to somebody',
+      () => useCase.reassign(adminId, reportId, otherAdminId),
+    ],
+  ])(
+    'says that a report deleted before %s is not there',
+    async (_name, act) => {
+      prisma.report.findUnique.mockResolvedValue({
+        id: reportId,
+        status: ReportStatus.PENDING,
+        assignedAdminId: null,
+      });
+      prisma.adminIdentity.findUnique.mockResolvedValue({ status: 'ACTIVE' });
+      prisma.report.update.mockRejectedValue(
+        Object.assign(new Error('no row'), { code: 'P2025' }),
+      );
+      await expect(act()).rejects.toMatchObject({
+        errorCode: 'REPORT_NOT_FOUND',
+        status: 404,
+      });
+      expect(logAdminAction.execute).not.toHaveBeenCalled();
+    },
+  );
+
   it('claim conflicts when another admin already owns REVIEWING', async () => {
     prisma.report.findUnique.mockResolvedValue({
       id: reportId,

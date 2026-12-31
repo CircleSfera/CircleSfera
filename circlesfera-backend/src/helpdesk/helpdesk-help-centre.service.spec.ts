@@ -62,6 +62,7 @@ describe('HelpdeskHelpCentreService', () => {
     });
     await expect(service.article('x', 'es')).rejects.toMatchObject({
       status: 404,
+      errorCode: 'ARTICLE_NOT_FOUND',
     });
     expect(store.publishedArticles).not.toHaveBeenCalled();
     expect(store.publishedArticle).not.toHaveBeenCalled();
@@ -183,6 +184,7 @@ describe('HelpdeskHelpCentreService', () => {
     store.publishedArticle.mockResolvedValueOnce(null);
     await expect(service.article('draft', 'es')).rejects.toMatchObject({
       status: 404,
+      errorCode: 'ARTICLE_NOT_FOUND',
     });
 
     store.publishedArticle.mockResolvedValueOnce({
@@ -193,6 +195,7 @@ describe('HelpdeskHelpCentreService', () => {
     });
     await expect(service.article('x', 'es')).rejects.toMatchObject({
       status: 404,
+      errorCode: 'ARTICLE_NOT_FOUND',
     });
   });
 
@@ -217,6 +220,7 @@ describe('HelpdeskHelpCentreService', () => {
 
     await expect(service.feedback('draft', true)).rejects.toMatchObject({
       status: 404,
+      errorCode: 'ARTICLE_NOT_FOUND',
     });
   });
 });

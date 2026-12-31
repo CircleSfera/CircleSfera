@@ -788,19 +788,25 @@ describe('MonetizationTab', () => {
     expect(revoked).toHaveBeenCalledWith('blob:ledger');
   });
 
-  it('says so when the ledger cannot be produced', async () => {
-    vi.mocked(paymentsApi.getAdminLedger).mockRejectedValue(new Error('no'));
-    show();
-    await screen.findByText('Monthly recurring revenue');
+  it.each([
+    ['', new Error('no'), 'The transactions could not be exported'],
+    [
+      ', and that there is no connection when that is why',
+      { isNetworkError: true },
+      "You're offline or the connection failed. Check it and try again.",
+    ],
+  ])(
+    'says so when the ledger cannot be produced%s',
+    async (_name, error, said) => {
+      vi.mocked(paymentsApi.getAdminLedger).mockRejectedValue(error);
+      show();
+      await screen.findByText('Monthly recurring revenue');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Export the transactions as CSV' }),
-    );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Export the transactions as CSV' }),
+      );
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'The transactions could not be exported',
-      ),
-    );
-  });
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(said));
+    },
+  );
 });

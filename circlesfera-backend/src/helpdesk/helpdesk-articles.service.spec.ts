@@ -84,7 +84,10 @@ describe('HelpdeskArticlesService', () => {
     });
 
     store.findArticle.mockResolvedValue(null);
-    await expect(service.get('missing')).rejects.toMatchObject({ status: 404 });
+    await expect(service.get('missing')).rejects.toMatchObject({
+      status: 404,
+      errorCode: 'ARTICLE_NOT_FOUND',
+    });
   });
 
   describe('creating', () => {
@@ -115,20 +118,32 @@ describe('HelpdeskArticlesService', () => {
     it('needs a title in at least one language', async () => {
       await expect(
         service.create('admin-1', { ...dto, texts: [text('es', '   ')] }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'ARTICLE_TITLE_REQUIRED',
+      });
       await expect(
         service.create('admin-1', { ...dto, texts: [] }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'ARTICLE_TITLE_REQUIRED',
+      });
       expect(store.createArticle).not.toHaveBeenCalled();
     });
 
     it('refuses a language the organization does not write in, and a language given twice', async () => {
       await expect(
         service.create('admin-1', { ...dto, texts: [text('fr')] }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'ARTICLE_LANGUAGE_INVALID',
+      });
       await expect(
         service.create('admin-1', { ...dto, texts: [text('es'), text('es')] }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({
+        status: 400,
+        errorCode: 'ARTICLE_LANGUAGE_INVALID',
+      });
     });
 
     it('says so when another article has the address, and passes on any other failure', async () => {
@@ -137,6 +152,7 @@ describe('HelpdeskArticlesService', () => {
       );
       await expect(service.create('admin-1', dto)).rejects.toMatchObject({
         status: 409,
+        errorCode: 'ARTICLE_ADDRESS_TAKEN',
       });
 
       store.createArticle.mockRejectedValueOnce(new Error('db down'));
@@ -171,6 +187,7 @@ describe('HelpdeskArticlesService', () => {
       store.updateArticle.mockResolvedValue(false);
       await expect(service.update('missing', {})).rejects.toMatchObject({
         status: 404,
+        errorCode: 'ARTICLE_NOT_FOUND',
       });
     });
   });
@@ -247,6 +264,7 @@ describe('HelpdeskArticlesService', () => {
       store.findArticle.mockResolvedValue(article({ status: 'PUBLISHED' }));
       await expect(service.remove('admin-1', 'a-1')).rejects.toMatchObject({
         status: 409,
+        errorCode: 'ARTICLE_IS_PUBLISHED',
       });
       expect(store.deleteDraftArticle).not.toHaveBeenCalled();
 
@@ -254,6 +272,7 @@ describe('HelpdeskArticlesService', () => {
       store.deleteDraftArticle.mockResolvedValue(false);
       await expect(service.remove('admin-1', 'a-1')).rejects.toMatchObject({
         status: 409,
+        errorCode: 'ARTICLE_IS_PUBLISHED',
       });
       expect(staffLog.record).not.toHaveBeenCalled();
     });
@@ -266,7 +285,10 @@ describe('HelpdeskArticlesService', () => {
         () => service.takeBack('admin-1', 'x'),
         () => service.remove('admin-1', 'x'),
       ]) {
-        await expect(act()).rejects.toMatchObject({ status: 404 });
+        await expect(act()).rejects.toMatchObject({
+          status: 404,
+          errorCode: 'ARTICLE_NOT_FOUND',
+        });
       }
     });
   });

@@ -12,6 +12,7 @@ import {
   type IllegalNoticeStatus,
   illegalNoticesApi,
 } from '../../services/illegalNotices.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -146,7 +147,11 @@ function NoticeRow({
       adminToast(t('admin.illegal_notices.toast_decided'), 'success');
       onDecided();
     },
-    onError: () => adminToast(t('admin.illegal_notices.toast_error'), 'error'),
+    onError: (error) =>
+      adminToast(
+        apiErrorMessage(error, t, 'admin.illegal_notices.toast_error'),
+        'error',
+      ),
   });
   const ready = reasons.trim().length >= 10 && !decide.isPending;
 

@@ -114,6 +114,12 @@ describe('AdminOpsService', () => {
       'WEBHOOK_REPLAY_NOT_SUPPORTED',
       400,
     ],
+    [
+      'was kept without its id, and leaves it as it was',
+      { status: 'FAILED', provider: 'stripe', payload: {} },
+      'WEBHOOK_REPLAY_NOT_SUPPORTED',
+      400,
+    ],
   ])('processes no event that %s', async (_name, stored, errorCode, status) => {
     webhookEvent.findUnique.mockResolvedValue(stored);
     await expect(

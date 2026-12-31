@@ -302,7 +302,8 @@ describe('CaptionsPanel', () => {
     it.each([
       ['studio.captions.timeout', 'Caption transcription timed out'],
       ['studio.captions.error', 'Could not generate captions'],
-      ['The service is busy', 'The service is busy'],
+      // What the server says is not for people to read.
+      ['The service is busy', 'Could not generate captions'],
       ['', 'Could not generate captions'],
     ])(
       'says what went wrong when it fails with "%s"',
