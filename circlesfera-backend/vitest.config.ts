@@ -194,6 +194,7 @@ export default defineConfig({
         'src/email/support-emails.service.ts': { statements: 100, lines: 100 },
         'src/email/plan-emails.service.ts': { statements: 100, lines: 100 },
         'src/email/brevo-failures.ts': { statements: 100, lines: 100 },
+        'src/email/email-copy.ts': { statements: 100, lines: 100 },
         'src/email/outgoing-email.ts': { statements: 100, lines: 100 },
         'src/email/email-templates.ts': { statements: 100, lines: 100 },
         'src/follows/follows.service.ts': { statements: 100, lines: 100 },

@@ -158,7 +158,7 @@ recording) is a separate, unrelated product question this ADR takes no position 
 
 - `circlesfera-backend/src/common/constants/queue-policy.constants.ts` — new `EMAIL_PROCESSING` queue
   policy.
-- `circlesfera-backend/src/email/email.service.ts`, `src/email/processors/email.processor.ts` — queued
+- `circlesfera-backend/src/email/email-delivery.service.ts`, `circlesfera-backend/src/email/brevo-failures.ts`, `src/email/processors/email.processor.ts` — queued
   Brevo delivery, `isTransientBrevoFailure`.
 - `circlesfera-backend/src/stripe/stripe.service.ts` — `classifyStripeError`.
 - `circlesfera-backend/src/payments/payments.service.ts` and `payment-notices.service.ts` — classified logging at checkout creation and

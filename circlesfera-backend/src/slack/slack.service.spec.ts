@@ -1218,6 +1218,7 @@ describe('SlackService', () => {
         replyPayload('tick-resolved', 'Duplicate reply'),
       );
 
+      expect(mockPrismaService.supportTicket.update).not.toHaveBeenCalled();
       expect(res).toEqual({ response_action: 'clear' });
     });
 

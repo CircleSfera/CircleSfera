@@ -214,7 +214,7 @@ export class EmailDeliveryService {
   }
 
   // Performs the actual Brevo send. Called by EmailProcessor, not directly
-  // by feature code -- use the sendXEmail methods above, which queue.
+  // by feature code -- use the sendXEmail methods of the other services, which queue.
   // Throws on failure so the caller (EmailProcessor) can retry via BullMQ;
   // does NOT throw for a suppressed (quota-exceeded) send, since that isn't
   // a failure worth retrying, nor for one skipped with no key, unless it must
