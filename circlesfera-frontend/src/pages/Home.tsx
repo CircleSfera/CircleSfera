@@ -20,6 +20,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { feedApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { PaginatedResponse, Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 /** Desktop feed column max width (4:5 media ≈ 400×500). Mobile stays full-width. */
 export const FEED_COLUMN_MAX_PX = 400;
@@ -47,7 +48,7 @@ export default function Home() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['feed', activeTab],
+    queryKey: queryKeys.feed(activeTab),
     queryFn: async ({ pageParam }) => {
       const { page, asOf } = pageParam as { page: number; asOf?: string };
       const res =

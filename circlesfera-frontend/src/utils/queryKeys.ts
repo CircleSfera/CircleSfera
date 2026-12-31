@@ -1,0 +1,84 @@
+import type { QueryClient } from '@tanstack/react-query';
+
+/**
+ * The names under which posts, stories, highlights, saved posts and follows
+ * are kept. Every screen that reads one of them, and every change that
+ * refreshes it, takes it from here: a name written by hand in one place and
+ * otherwise in another refreshes nothing, and says nothing about it.
+ *
+ * Without arguments a name stands for all of its kind: refreshing
+ * `userPosts()` refreshes those of every Profile.
+ */
+export const queryKeys = {
+  // Lists of posts.
+  feed: (...of: [tab?: string]) => ['feed', ...of] as const,
+  posts: (...of: [list?: 'explore' | 'tag', which?: string]) =>
+    ['posts', ...of] as const,
+  frames: () => ['frames'] as const,
+  userPosts: (...of: [username?: string]) => ['userPosts', ...of] as const,
+  userFrames: (...of: [username?: string]) => ['userFrames', ...of] as const,
+  userTagged: (...of: [username?: string]) => ['userTagged', ...of] as const,
+  archive: (...of: [kind?: string, profileId?: string]) =>
+    ['archive', ...of] as const,
+  recentlyDeleted: (...of: [profileId?: string]) =>
+    ['recentlyDeleted', ...of] as const,
+  // Those of one collection, or the `latest` of all.
+  savedPosts: (...of: [collectionId?: string]) =>
+    ['savedPosts', ...of] as const,
+  collections: () => ['collections'] as const,
+
+  // One post, and what the Profile of the session did with it.
+  post: (...of: [postId?: string]) => ['post', ...of] as const,
+  like: (postId: string) => ['like', postId] as const,
+  bookmark: (postId: string) => ['bookmark', postId] as const,
+
+  // Stories. The archive is that of the Profile of the session.
+  stories: () => ['stories'] as const,
+  userStories: (...of: [username?: string]) => ['userStories', ...of] as const,
+  myArchive: () => ['my-archive'] as const,
+  highlight: (...of: [highlightId?: string]) => ['highlight', ...of] as const,
+  userHighlights: (...of: [profileId?: string]) =>
+    ['userHighlights', ...of] as const,
+
+  // Profiles, and what they are to that of the session.
+  profile: (...of: [username?: string]) => ['profile', ...of] as const,
+  follow: (username?: string) => ['follow', username] as const,
+  follows: (
+    ...of: [username?: string, list?: 'followers' | 'following' | null]
+  ) => ['follows', ...of] as const,
+  restriction: (username: string) => ['restriction', username] as const,
+};
+
+const refresh = (client: QueryClient, keys: (readonly unknown[])[]): void => {
+  for (const queryKey of keys) void client.invalidateQueries({ queryKey });
+};
+
+/**
+ * After a post or a Frame appears in the lists or leaves them. Its Profile
+ * counts one more or one less.
+ */
+export function refreshPostLists(client: QueryClient): void {
+  refresh(client, [
+    queryKeys.feed(),
+    queryKeys.posts(),
+    queryKeys.frames(),
+    queryKeys.userPosts(),
+    queryKeys.userFrames(),
+    queryKeys.userTagged(),
+    queryKeys.profile(),
+  ]);
+}
+
+/** After a story is published, deleted, brought back or seen. */
+export function refreshStories(client: QueryClient): void {
+  refresh(client, [
+    queryKeys.stories(),
+    queryKeys.userStories(),
+    queryKeys.myArchive(),
+  ]);
+}
+
+/** After a highlight is made, changed or deleted. */
+export function refreshHighlights(client: QueryClient): void {
+  refresh(client, [queryKeys.userHighlights(), queryKeys.highlight()]);
+}

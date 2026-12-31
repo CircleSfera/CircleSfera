@@ -28,6 +28,7 @@ import { useAuthStore } from '../stores/authStore';
 import type { PaginatedResponse, Post } from '../types';
 import { isCachedAnswer } from '../utils/cachedAnswer';
 import { hasCreatorTools } from '../utils/creatorTools';
+import { queryKeys } from '../utils/queryKeys';
 
 export default function Frames() {
   const { t } = useTranslation();
@@ -55,7 +56,7 @@ export default function Frames() {
     isError,
     refetch,
   } = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['frames'],
+    queryKey: queryKeys.frames(),
     queryFn: async ({ pageParam }) => {
       const askedAt = Date.now();
       const res = await postsApi.getFrames(pageParam as number, 10);
@@ -74,7 +75,7 @@ export default function Frames() {
   });
 
   const { data: targetPostResponse } = useQuery({
-    queryKey: ['post', targetPostId],
+    queryKey: queryKeys.post(targetPostId ?? undefined),
     queryFn: async () => {
       const askedAt = Date.now();
       const res = await postsApi.getById(targetPostId!);

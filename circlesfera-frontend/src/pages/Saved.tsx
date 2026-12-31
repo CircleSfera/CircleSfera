@@ -6,11 +6,12 @@ import { EmptyState, ErrorState } from '../components/ErrorEmptyStates';
 import { LoadingSpinner } from '../components/LoadingStates';
 import PostCard from '../components/PostCard';
 import { bookmarksApi } from '../services';
+import { queryKeys } from '../utils/queryKeys';
 
 export default function Saved() {
   const { t } = useTranslation();
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['bookmarks'],
+    queryKey: queryKeys.savedPosts('latest'),
     queryFn: () => bookmarksApi.getAll(1, 50),
   });
 

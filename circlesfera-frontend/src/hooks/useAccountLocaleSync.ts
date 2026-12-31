@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { usersApi } from '../services/users.service';
 import { useAuthStore } from '../stores/authStore';
 import { toAppLocale } from '../utils/appLocale';
+import { queryKeys } from '../utils/queryKeys';
 
 // Keeps the account language on the server equal to the language the app is
 // shown in, so emails, notices and ads arrive in the same language. Runs when
@@ -30,10 +31,10 @@ export function useAccountLocaleSync() {
             user: { ...profile.user, locale: appLocale },
           });
         }
-        for (const list of ['feed', 'frames']) {
+        for (const queryKey of [queryKeys.feed(), queryKeys.frames()]) {
           // One on its way may be of the language before.
-          await queryClient.cancelQueries({ queryKey: [list] });
-          void queryClient.invalidateQueries({ queryKey: [list] });
+          await queryClient.cancelQueries({ queryKey });
+          void queryClient.invalidateQueries({ queryKey });
         }
       })
       .catch(() => {

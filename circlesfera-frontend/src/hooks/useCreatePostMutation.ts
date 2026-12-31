@@ -30,6 +30,7 @@ import type {
 import { apiErrorCode, apiErrorDetails } from '../utils/apiErrorMessage';
 import { isFrameClipInRange } from '../utils/frameClip';
 import { logger } from '../utils/logger';
+import { refreshPostLists, refreshStories } from '../utils/queryKeys';
 import { canOfferStoryShare, postStoryCard } from '../utils/storyShare';
 import { stepOffBackGuard } from './useBackGuard';
 import type {
@@ -142,9 +143,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
+      refreshPostLists(queryClient);
     },
   });
 
@@ -153,8 +152,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
       return storiesApi.create(data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stories'] });
-      queryClient.invalidateQueries({ queryKey: ['my-stories'] });
+      refreshStories(queryClient);
     },
   });
 

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { favoritesApi } from '../services';
+import { queryKeys } from '../utils/queryKeys';
 
 // The signed-in Profile's Favorites, and adding or removing one. The server
 // keeps the rules: only a Profile one follows, at most FAVORITES_MAX.
@@ -28,7 +29,9 @@ export function useFavorites(enabled = true) {
     onSuccess: (_data, { add }) => {
       toast.success(add ? t('favorites.added') : t('favorites.removed'));
       void queryClient.invalidateQueries({ queryKey: ['favorites'] });
-      void queryClient.invalidateQueries({ queryKey: ['feed', 'favorites'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.feed('favorites'),
+      });
     },
     onError: (err: unknown) => {
       const code = (err as { data?: { errorCode?: string } } | null)?.data

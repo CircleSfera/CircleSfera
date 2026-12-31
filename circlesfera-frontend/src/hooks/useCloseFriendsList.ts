@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { closeFriendsApi, searchApi } from '../services';
 import type { ProfileWithUser } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 import { useDebouncedValue } from './useDebouncedValue';
 
 export function useCloseFriendsList(enabled = true) {
@@ -36,8 +37,8 @@ export function useCloseFriendsList(enabled = true) {
       closeFriendsApi.toggleCloseFriend(friendId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['closeFriends'] });
-      queryClient.invalidateQueries({ queryKey: ['stories'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.stories() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.feed() });
     },
     onError: () => {
       toast.error(t('settings.close_friends_modal.toggle_error'));

@@ -29,6 +29,7 @@ import { useAuthStore } from '../stores/authStore';
 import type { Story, UserWithProfile } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
+import { refreshStories } from '../utils/queryKeys';
 import { useTabLeftBehind } from '../utils/sharedSession';
 import { adPlaces, payerOf, withAds } from '../utils/storyAds';
 import { firstToSee, storiesOfPerson } from '../utils/storyOrder';
@@ -368,7 +369,7 @@ export default function StoryViewer({
     if (currentStory && !currentStory.adPost && !isOwner && !viewed) {
       storiesApi
         .markViewed(currentStory.id)
-        .then(() => queryClient.invalidateQueries({ queryKey: ['stories'] }))
+        .then(() => refreshStories(queryClient))
         .catch(console.error);
       viewed = true;
     }
@@ -493,8 +494,7 @@ export default function StoryViewer({
     e?.stopPropagation();
     try {
       await storiesApi.delete(currentStory.id);
-      queryClient.invalidateQueries({ queryKey: ['stories'] });
-      queryClient.invalidateQueries({ queryKey: ['my-stories'] });
+      refreshStories(queryClient);
       onClose();
     } catch (error) {
       logger.error('Failed to delete story:', error);

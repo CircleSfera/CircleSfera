@@ -9,6 +9,7 @@ import { followsApi } from '../services';
 import type { Post } from '../types';
 import { tellFollowError } from '../utils/followError';
 import { logger } from '../utils/logger';
+import { queryKeys } from '../utils/queryKeys';
 
 /** Whether the viewer follows a Frame's author, and a way to follow. */
 export interface FrameFollow {
@@ -19,7 +20,7 @@ export interface FrameFollow {
 }
 
 /** The key of the follow check the app keeps for a Profile. */
-export const followKey = (username: string) => ['follow', username];
+export const followKey = (username: string) => queryKeys.follow(username);
 
 /**
  * Brings the follow checks kept up to date with Frames the server has just
@@ -72,8 +73,8 @@ export function useFrameFollow(post: Post, isOwner: boolean): FrameFollow {
     mutationFn: () => followsApi.follow(username),
     onSuccess: (result) => {
       queryClient.setQueryData(queryKey, result);
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
-      queryClient.invalidateQueries({ queryKey: ['profile', username] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.frames() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(username) });
     },
     onError: (error) => {
       logger.error('Failed to follow from a Frame', error);

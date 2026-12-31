@@ -19,6 +19,7 @@ import { apiErrorMessage } from '../utils/apiErrorMessage';
 import { formatDate } from '../utils/format';
 import { logger } from '../utils/logger';
 import { pickNativeImage } from '../utils/nativeFilePicker';
+import { queryKeys } from '../utils/queryKeys';
 import { VoicePlayer } from './audio/VoicePlayer';
 import { VoiceRecorder } from './audio/VoiceRecorder';
 import ConfirmModal from './modals/ConfirmModal';
@@ -278,7 +279,7 @@ export default function CommentList({
       setReplyingTo(null);
       setMedia(null);
       queryClient.invalidateQueries({ queryKey: ['comments', postId] });
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     // What was written stays in the field, to be sent again.
     onError: (error) =>
@@ -291,7 +292,7 @@ export default function CommentList({
       setDeletingId(null);
       setShowDeleteConfirm(false);
       queryClient.invalidateQueries({ queryKey: ['comments', postId] });
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     onError: () => {
       setDeletingId(null);
@@ -340,7 +341,7 @@ export default function CommentList({
         t('restrict.restricted_toast', { username: comment.profile.username }),
       );
       queryClient.invalidateQueries({
-        queryKey: ['restriction', comment.profile.username],
+        queryKey: queryKeys.restriction(comment.profile.username),
       });
       queryClient.invalidateQueries({ queryKey: ['restrictedUsers'] });
     },
@@ -360,7 +361,7 @@ export default function CommentList({
     onSuccess: () => {
       toast.success(t('comments.hidden_shown'));
       queryClient.invalidateQueries({ queryKey: ['comments', postId] });
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     onError: () => toast.error(t('comments.hidden_error')),
   });

@@ -26,6 +26,7 @@ import { useFrameStore } from '../stores/frameStore';
 import type { Post } from '../types';
 import { libraryTrackUrl } from '../utils/libraryAudio';
 import { logger } from '../utils/logger';
+import { queryKeys, refreshPostLists } from '../utils/queryKeys';
 import { canOfferStoryShare, postStoryCard } from '../utils/storyShare';
 import HlsVideoPlayer from './common/HlsVideoPlayer';
 import FrameActionRail from './frames/FrameActionRail';
@@ -108,7 +109,7 @@ export default function FrameItem({
   const [duration, setDuration] = useState(0);
 
   const { data: bookmarkData } = useQuery({
-    queryKey: ['bookmark', post.id],
+    queryKey: queryKeys.bookmark(post.id),
     queryFn: () => bookmarksApi.check(post.id),
   });
   const isBookmarked = bookmarkData?.data?.bookmarked ?? false;
@@ -116,7 +117,7 @@ export default function FrameItem({
   const deleteMutation = useMutation({
     mutationFn: () => postsApi.delete(post.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
+      refreshPostLists(queryClient);
     },
   });
 
@@ -126,9 +127,8 @@ export default function FrameItem({
     mutationFn: () => archiveApi.archive(post.id),
     onSuccess: () => {
       toast.success(t('settings.archive.archived'));
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
-      queryClient.invalidateQueries({ queryKey: ['userFrames'] });
-      queryClient.invalidateQueries({ queryKey: ['archive'] });
+      refreshPostLists(queryClient);
+      queryClient.invalidateQueries({ queryKey: queryKeys.archive() });
     },
     onError: () => {
       toast.error(t('settings.archive.archive_error'));
@@ -149,11 +149,11 @@ export default function FrameItem({
       if (changes.coverTimeMs !== undefined) {
         toast.success(t('frames.cover.pending'));
       }
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
-      queryClient.invalidateQueries({ queryKey: ['userFrames'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['post', post.id] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.frames() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.userFrames() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.feed() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.post(post.id) });
     },
     onError: () => {
       toast.error(t('frames.caption_error'));
@@ -207,8 +207,8 @@ export default function FrameItem({
       .then(() => {
         setTemplateOffered(next);
         // The Frame's cached data learns the change too.
-        queryClient.invalidateQueries({ queryKey: ['frames'] });
-        queryClient.invalidateQueries({ queryKey: ['post', post.id] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.frames() });
+        queryClient.invalidateQueries({ queryKey: queryKeys.post(post.id) });
         toast.success(
           next
             ? t('post.menu.template_offered')
@@ -436,7 +436,7 @@ export default function FrameItem({
   // Two taps give a like and never take one away: on a frame already
   // liked they only show the heart.
   const likeFromTaps = async () => {
-    const likeKey = ['like', post.id];
+    const likeKey = queryKeys.like(post.id);
     type LikeCheck = Awaited<ReturnType<typeof likesApi.check>>;
     try {
       const known = await queryClient.ensureQueryData<LikeCheck>({

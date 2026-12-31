@@ -7,6 +7,7 @@ import {
   liveRecordingsApi,
 } from '../../services/liveRecordings';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { FORM_COLUMN } from '../ui/buttonWidth';
@@ -19,12 +20,12 @@ const CAPTION_MAX = 2200;
 // What shows a recording once it is a post: the author's grids and the feeds.
 const SHARED_KEYS = [
   ['liveRecordings'],
-  ['feed'],
-  ['posts'],
-  ['userPosts'],
-  ['frames'],
-  ['userFrames'],
-  ['profile'],
+  queryKeys.feed(),
+  queryKeys.posts(),
+  queryKeys.userPosts(),
+  queryKeys.frames(),
+  queryKeys.userFrames(),
+  queryKeys.profile(),
 ];
 
 /**

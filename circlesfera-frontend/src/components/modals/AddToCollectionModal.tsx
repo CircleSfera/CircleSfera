@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { bookmarksApi, collectionsApi } from '../../services';
 import type { Collection } from '../../types';
 import { asList } from '../../utils/asList';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb from '../common/MediaThumb';
 import FrameBottomSheet from '../frames/FrameBottomSheet';
 import { LoadingSpinner } from '../LoadingStates';
@@ -37,7 +38,7 @@ function CollectionPickerBody({
   const queryClient = useQueryClient();
 
   const { data: collections, isLoading } = useQuery({
-    queryKey: ['collections'],
+    queryKey: queryKeys.collections(),
     queryFn: () => collectionsApi.getAll(),
   });
 
@@ -45,9 +46,8 @@ function CollectionPickerBody({
     mutationFn: (collectionId: string) =>
       bookmarksApi.updateCollection(postId, collectionId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['savedPosts'] });
-      queryClient.invalidateQueries({ queryKey: ['bookmarkCheck', postId] });
-      queryClient.invalidateQueries({ queryKey: ['bookmark', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.savedPosts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.bookmark(postId) });
       onClose();
     },
   });
@@ -58,10 +58,9 @@ function CollectionPickerBody({
       return bookmarksApi.updateCollection(postId, res.data.id);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['collections'] });
-      queryClient.invalidateQueries({ queryKey: ['savedPosts'] });
-      queryClient.invalidateQueries({ queryKey: ['bookmarkCheck', postId] });
-      queryClient.invalidateQueries({ queryKey: ['bookmark', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.collections() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.savedPosts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.bookmark(postId) });
       onClose();
     },
   });

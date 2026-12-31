@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
 import type { Story } from '../types';
 import { asList } from '../utils/asList';
+import { queryKeys } from '../utils/queryKeys';
 import { firstToSee, inPlayOrder } from '../utils/storyOrder';
 import UserAvatar from './UserAvatar';
 import type { VerificationLevel } from './VerificationBadge';
@@ -21,7 +22,7 @@ export default function StoryList() {
   const openStories = useStoryStore((state) => state.openStories);
 
   const { data: storiesResponse } = useQuery({
-    queryKey: ['stories'],
+    queryKey: queryKeys.stories(),
     queryFn: () => storiesApi.getAll(),
   });
 

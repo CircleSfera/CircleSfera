@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { collaborationsApi, postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 // Each author pins a post or Frame to the top of their own profile, or
 // unpins it, from its menu: its author through the post, its collaborator
@@ -34,11 +35,11 @@ export function useProfilePin(post: Post | undefined) {
         pin ? t('post.menu.pinned_to_profile') : t('post.menu.unpinned'),
       );
       for (const queryKey of [
-        ['userPosts'],
-        ['userFrames'],
-        ['frames'],
-        ['feed'],
-        ['post', postId],
+        queryKeys.userPosts(),
+        queryKeys.userFrames(),
+        queryKeys.frames(),
+        queryKeys.feed(),
+        queryKeys.post(postId),
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }

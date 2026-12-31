@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ban } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../../services';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
@@ -23,8 +24,8 @@ export default function BlockModal({
   const blockMutation = useMutation({
     mutationFn: () => followsApi.block(username),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile', username] });
-      queryClient.invalidateQueries({ queryKey: ['follow', username] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(username) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.follow(username) });
       onClose();
     },
   });

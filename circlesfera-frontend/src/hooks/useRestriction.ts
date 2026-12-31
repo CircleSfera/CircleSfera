@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../services';
+import { queryKeys } from '../utils/queryKeys';
 
 export const restrictionKey = (username: string) =>
-  ['restriction', username] as const;
+  queryKeys.restriction(username);
 
 // Whether the active Profile restricts `username`, and the way to change it.
 // Restricting is the active Profile's own choice: the other Profile is never

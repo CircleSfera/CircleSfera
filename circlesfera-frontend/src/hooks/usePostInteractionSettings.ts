@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { postsApi } from '../services';
 import type { Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 type InteractionChanges = { turnOffComments?: boolean; hideLikes?: boolean };
 
@@ -28,11 +29,11 @@ export function usePostInteractionSettings(post: Post | undefined) {
             : t('post.menu.like_count_shown'),
       );
       for (const queryKey of [
-        ['feed'],
-        ['posts'],
-        ['userPosts'],
-        ['frames'],
-        ['post', postId],
+        queryKeys.feed(),
+        queryKeys.posts(),
+        queryKeys.userPosts(),
+        queryKeys.frames(),
+        queryKeys.post(postId),
         ['comments', postId],
       ]) {
         void queryClient.invalidateQueries({ queryKey });

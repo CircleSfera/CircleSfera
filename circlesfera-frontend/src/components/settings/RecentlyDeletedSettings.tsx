@@ -8,6 +8,7 @@ import {
   recentlyDeletedApi,
 } from '../../services/recentlyDeleted.service';
 import { useAuthStore } from '../../stores/authStore';
+import { queryKeys } from '../../utils/queryKeys';
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -17,20 +18,20 @@ import { Dialog } from '../ui/Dialog';
 
 // Each Profile has its own list: another account signing in on this device
 // never sees the previous one's, even for the moment a refetch takes.
-const LIST_KEY = ['recentlyDeleted'];
+const LIST_KEY = queryKeys.recentlyDeleted();
 
 // What shows the content again once it is restored or gone for good: the
 // author's grids, the feeds, the story tray and the story archive.
 const CONTENT_KEYS = [
-  ['feed'],
-  ['posts'],
-  ['userPosts'],
-  ['frames'],
-  ['userFrames'],
-  ['profile'],
-  ['stories'],
-  ['my-stories'],
-  ['my-archive'],
+  queryKeys.feed(),
+  queryKeys.posts(),
+  queryKeys.userPosts(),
+  queryKeys.frames(),
+  queryKeys.userFrames(),
+  queryKeys.profile(),
+  queryKeys.stories(),
+  queryKeys.userStories(),
+  queryKeys.myArchive(),
 ];
 
 // A video shows nothing on phones until it plays: its thumbnail is the
