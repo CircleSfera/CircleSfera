@@ -42,6 +42,8 @@ export class UpdateSettingsDto {
   @ValidateIf(sent)
   blurSensitiveContent?: boolean;
 
+  // Decides no email, and the app does not show it. Still taken from an app that
+  // has not been updated.
   @ApiProperty({ required: false, type: () => Boolean })
   @IsBoolean()
   @ValidateIf(sent)
