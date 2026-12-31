@@ -31,7 +31,11 @@ describe('sharing a post to a story', () => {
       image: 'p-std.jpg',
       username: 'ana',
       avatar: 'a.jpg',
+      blurred: false,
     });
+    expect(postStoryCard(post({ shouldBlurSensitive: true })).blurred).toBe(
+      true,
+    );
     expect(
       postStoryCard(
         post({
