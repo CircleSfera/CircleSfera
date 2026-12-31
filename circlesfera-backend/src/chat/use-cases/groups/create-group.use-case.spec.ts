@@ -9,6 +9,7 @@ describe('CreateGroupUseCase', () => {
   let mockPrisma: {
     $transaction: ReturnType<typeof vi.fn>;
     block: { findMany: ReturnType<typeof vi.fn> };
+    restriction: { findMany: ReturnType<typeof vi.fn> };
     conversation: {
       findFirst: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
@@ -33,6 +34,7 @@ describe('CreateGroupUseCase', () => {
     mockPrisma = {
       $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
       block: { findMany: vi.fn().mockResolvedValue([]) },
+      restriction: { findMany: vi.fn().mockResolvedValue([]) },
       conversation: {
         findFirst: vi.fn(),
         create: vi.fn(),
@@ -83,7 +85,14 @@ describe('CreateGroupUseCase', () => {
 
     const result = await useCase.execute('prof-1', ['prof-2']);
 
-    expect(result).toBe(existing);
+    // That the other removed it from their inbox is theirs to know.
+    expect(result).toEqual({
+      ...existing,
+      participants: [
+        existing.participants[0],
+        { ...existing.participants[1], deletedAt: null },
+      ],
+    });
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
   });
@@ -112,7 +121,8 @@ describe('CreateGroupUseCase', () => {
         tx.participant.update.mock.invocationCallOrder[0],
       );
       expect(result.participants[0].deletedAt).toBeNull();
-      expect(result.participants[1].deletedAt).toEqual(expect.any(Date));
+      expect(tx.participant.update).toHaveBeenCalledTimes(1);
+      expect(result.participants[1].deletedAt).toBeNull();
       expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
     });
 
