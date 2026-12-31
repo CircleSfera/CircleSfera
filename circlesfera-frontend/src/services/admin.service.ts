@@ -1620,10 +1620,12 @@ export const adminApi = {
       reason,
     }),
 
-  // Communications. Sent again with the same id, it is not started twice.
+  // Communications. Sent again with the same id, it is not started twice. The
+  // answer has another id when one that says the same is still being sent.
   sendBroadcast: (
     data: BroadcastMessage & BroadcastAudience & { id: string },
-  ) => apiClient.post('admin/broadcast', data),
+  ) =>
+    apiClient.post<{ id: string; recipients: number }>('admin/broadcast', data),
 
   // Sends it to nobody else.
   stopBroadcast: (id: string) => apiClient.post(`admin/broadcast/${id}/stop`),

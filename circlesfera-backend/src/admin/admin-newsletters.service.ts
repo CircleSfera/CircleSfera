@@ -99,24 +99,26 @@ export class AdminNewslettersService {
       );
     }
     const audience = audienceOf(dto);
-    const same = await this.prisma.newsletter.findFirst({
-      where: {
-        status: NewsletterStatus.SENDING,
-        subject: dto.subject,
-        title: dto.title,
-        content: dto.content,
-        buttonText: dto.buttonText ?? null,
-        buttonUrl: dto.buttonUrl ?? null,
-        ...audience,
-      },
-      select: { id: true, recipients: true },
-    });
-    if (same) return same;
     const recipients = await this.prisma.user.count({
       where: newsletterAudienceWhere(audience),
     });
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // One at a time: two asked for at once would not see each other.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('newsletters'))`;
+        const same = await tx.newsletter.findFirst({
+          where: {
+            status: NewsletterStatus.SENDING,
+            subject: dto.subject,
+            title: dto.title,
+            content: dto.content,
+            buttonText: dto.buttonText ?? null,
+            buttonUrl: dto.buttonUrl ?? null,
+            ...audience,
+          },
+          select: { id: true, recipients: true },
+        });
+        if (same) return same;
         const newsletter = await tx.newsletter.create({
           data: {
             ...(dto.id && { id: dto.id }),

@@ -152,14 +152,19 @@ export default function NewsletterTab({
     setIsSending(true);
     try {
       const written = { ...message(), ...audience };
-      await adminApi.sendBroadcast({
-        ...written,
-        // In the same order, whatever was chosen last.
-        id: idOf(JSON.stringify(Object.entries(written).sort())),
-      });
+      // In the same order, whatever was chosen last.
+      const id = idOf(JSON.stringify(Object.entries(written).sort()));
+      const { data } = await adminApi.sendBroadcast({ ...written, id });
       // The same words written again are meant to go out again.
       started.current = { written: '', id: '' };
-      onToast(t('admin.newsletter.toast_sent'), 'success');
+      onToast(
+        t(
+          data.id === id
+            ? 'admin.newsletter.toast_sent'
+            : 'admin.newsletter.toast_already',
+        ),
+        'success',
+      );
       setFormData({
         subject: '',
         title: '',

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { type Newsletter, NewsletterStatus } from '@prisma/client';
+import { type Newsletter, NewsletterStatus, Prisma } from '@prisma/client';
 import { EmailService } from '../email/email.service.js';
 import {
   NEWSLETTER_TIME_ZONE,
@@ -101,23 +101,21 @@ export class NewsletterSender {
    * The next person, already counted as sent to: a stop in between leaves one
    * without it, never one with two. The newsletter is held meanwhile, so that
    * two servers take different people. With nobody left, it ends once every
-   * email has left the queue: until then it can still be stopped.
+   * email has left the queue, and the next one goes on meanwhile: until then it
+   * can still be stopped.
    */
   private takeNext(haveAllLeft: boolean): Promise<Next | null> {
     return this.prisma.$transaction(async (tx) => {
+      const withNobodyLeft: string[] = [];
       for (;;) {
+        const others = withNobodyLeft.length
+          ? Prisma.sql`AND "id" NOT IN (${Prisma.join(withNobodyLeft)})`
+          : Prisma.empty;
         const [held] = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "newsletters"
-          WHERE "status" = 'SENDING'
+          WHERE "status" = 'SENDING' ${others}
           ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE`;
         if (!held) return null;
-
-        const day = newsletterDay();
-        const { _sum } = await tx.newsletter.aggregate({
-          where: { sentOn: day },
-          _sum: { sentThatDay: true },
-        });
-        if ((_sum.sentThatDay ?? 0) >= NEWSLETTERS_A_DAY) return null;
 
         const newsletter = await tx.newsletter.findUniqueOrThrow({
           where: { id: held.id },
@@ -135,7 +133,8 @@ export class NewsletterSender {
           orderBy: { id: 'asc' },
         });
         if (!person) {
-          if (!haveAllLeft) return null;
+          withNobodyLeft.push(newsletter.id);
+          if (!haveAllLeft) continue;
           await tx.newsletter.update({
             where: { id: newsletter.id },
             // Who was last says nothing any more, and is a person.
@@ -147,6 +146,14 @@ export class NewsletterSender {
           });
           continue;
         }
+
+        const day = newsletterDay();
+        const { _sum } = await tx.newsletter.aggregate({
+          where: { sentOn: day },
+          _sum: { sentThatDay: true },
+        });
+        if ((_sum.sentThatDay ?? 0) >= NEWSLETTERS_A_DAY) return null;
+
         const isSameDay = newsletter.sentOn?.getTime() === day.getTime();
         await tx.newsletter.update({
           where: { id: newsletter.id },

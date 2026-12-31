@@ -39,6 +39,9 @@ describe('NewsletterTab', () => {
     );
   });
 
+  const starts = (({ id }: { id: string }) =>
+    Promise.resolve({ data: { id, recipients: 1240 } })) as never;
+
   const fillRequired = () => {
     fill('Email subject', 'News');
     fill('Message title', 'A new feature');
@@ -280,12 +283,12 @@ describe('NewsletterTab', () => {
     fillRequired();
     fireEvent.click(send());
     expect(await screen.findByRole('dialog')).toHaveTextContent(
-      /e-mailed to 1,240 people\. Up to 150 go out a day/,
+      /e-mailed to 1,240 people\. About 150 go out a day/,
     );
   });
 
   it('counts and sends to the audience chosen, and to everyone again once it is cleared', async () => {
-    vi.mocked(adminApi.sendBroadcast).mockResolvedValue({} as never);
+    vi.mocked(adminApi.sendBroadcast).mockImplementation(starts);
     vi.mocked(adminApi.getBroadcastRecipients).mockImplementation(
       (audience = {}) =>
         Promise.resolve({
@@ -341,8 +344,28 @@ describe('NewsletterTab', () => {
     expect(send()).toBeInTheDocument();
   });
 
+  it('says so when one that says the same was already going out', async () => {
+    vi.mocked(adminApi.sendBroadcast).mockResolvedValue({
+      data: { id: 'the-one-before', recipients: 1240 },
+    } as never);
+    renderWithProviders(<NewsletterTab onToast={onToast} />);
+    fillRequired();
+    fireEvent.click(send());
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Send',
+      }),
+    );
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith(
+        expect.stringMatching(/already going out .* no other was started/),
+        'success',
+      ),
+    );
+  });
+
   it('reads the list of sends again once a message is sent', async () => {
-    vi.mocked(adminApi.sendBroadcast).mockResolvedValue({} as never);
+    vi.mocked(adminApi.sendBroadcast).mockImplementation(starts);
     renderWithProviders(<NewsletterTab onToast={onToast} />);
     await screen.findByText('Nothing has been sent yet');
     expect(adminApi.getBroadcastHistory).toHaveBeenCalledTimes(1);
@@ -361,7 +384,7 @@ describe('NewsletterTab', () => {
   });
 
   it('sends the message once confirmed, says so and empties the form', async () => {
-    vi.mocked(adminApi.sendBroadcast).mockResolvedValue({} as never);
+    vi.mocked(adminApi.sendBroadcast).mockImplementation(starts);
     renderWithProviders(<NewsletterTab onToast={onToast} />);
     fillRequired();
     fill('Button text', 'See it');
@@ -430,7 +453,7 @@ describe('NewsletterTab', () => {
     vi.mocked(adminApi.sendBroadcast)
       .mockRejectedValueOnce({ isNetworkError: true })
       .mockRejectedValueOnce({ isNetworkError: true })
-      .mockResolvedValue({} as never);
+      .mockImplementation(starts);
     renderWithProviders(<NewsletterTab onToast={onToast} />);
     const sendIt = async (times: number) => {
       fireEvent.click(send());

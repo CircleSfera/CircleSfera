@@ -248,6 +248,37 @@ describe('Newsletters (e2e)', () => {
     expect(await read(left.id)).toMatchObject({ status: 'SENT' });
   });
 
+  it('lets the next one go on while its last copies wait to leave', async () => {
+    await people(2);
+    const first = await write();
+    await send();
+    expect(queued).toHaveLength(2);
+
+    const next = await write({ createdAt: LATER });
+    waiting = 1;
+    await send();
+    expect(queued).toHaveLength(4);
+    expect(await read(first.id)).toMatchObject({ status: 'SENDING', sent: 2 });
+    expect(await read(next.id)).toMatchObject({ status: 'SENDING', sent: 2 });
+
+    waiting = 0;
+    await send();
+    expect(await read(first.id)).toMatchObject({ status: 'SENT' });
+    expect(await read(next.id)).toMatchObject({ status: 'SENT' });
+  });
+
+  it('ends the day it went to its last person, though no more leave on it', async () => {
+    await people(1);
+    const { id } = await write({
+      sentOn: newsletterDay(),
+      sentThatDay: NEWSLETTERS_A_DAY - 1,
+    });
+    await send();
+    await send();
+    expect(queued).toHaveLength(1);
+    expect(await read(id)).toMatchObject({ status: 'SENT' });
+  });
+
   it('does not leave for who left it, nor once stopped, when it waited to', async () => {
     await people(1);
     const { id } = await write({ status: 'SENT' });
@@ -413,7 +444,8 @@ describe('Newsletters (e2e)', () => {
           ...more,
         })
       ).id;
-    const first = await start();
+    const [first, second] = await Promise.all([start(), start()]);
+    expect(second).toBe(first);
     expect(await start()).toBe(first);
     const others = [
       await start({ content: 'Another body' }),
