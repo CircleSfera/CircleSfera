@@ -1072,6 +1072,7 @@ export class AuthService {
     };
     if (refusal) {
       await this.openSession(user.id, comesBack, assertPasskeyKept);
+      if (signInId) await stopResetInSession(this.prisma, signInId);
       throw refusal;
     }
 

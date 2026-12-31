@@ -65,7 +65,7 @@ export async function stopReset(
   db: Pick<Prisma.TransactionClient, 'secondStepReset'>,
   of:
     | { id: string }
-    | { signInId: string; removesPasskeys?: false }
+    | { signInId: string | { in: string[] }; removesPasskeys?: false }
     | { tokenHash: string },
   endedBy: SecondStepResetEnd,
 ): Promise<boolean> {
@@ -88,6 +88,23 @@ export async function stopResetInSession(
   signInId: string,
 ): Promise<void> {
   await stopReset(db, { signInId, removesPasskeys: false }, 'SECOND_STEP');
+}
+
+/**
+ * Stops the ones open in an account whose person asks to delete it, as they
+ * could from the settings. One that removes the passkeys goes on: whoever is
+ * in a session would stop it this way.
+ */
+export async function stopResetsAsLeaving(
+  tx: Pick<Prisma.TransactionClient, 'secondStepReset' | 'signIn'>,
+  userId: string,
+): Promise<void> {
+  const signIns = await tx.signIn.findMany({
+    where: { userId },
+    select: { id: true },
+  });
+  const signInId = { in: signIns.map(({ id }) => id) };
+  await stopReset(tx, { signInId, removesPasskeys: false }, 'SETTINGS');
 }
 
 /** What says whether somebody objected to a reset that removes the passkeys. */

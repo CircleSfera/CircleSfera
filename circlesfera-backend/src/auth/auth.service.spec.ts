@@ -2497,6 +2497,10 @@ describe('AuthService', () => {
         });
         expect(mockPrismaService.user.updateMany).toHaveBeenCalledOnce();
         expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
+        // Coming in with a passkey stops a request for the second step.
+        expect(
+          mockPrismaService.secondStepReset.updateMany,
+        ).toHaveBeenCalledTimes(way === 'a passkey' ? 1 : 0);
 
         // One that is not leaving is only refused, and so is a failed read.
         mockPrismaService.user.updateMany.mockClear();

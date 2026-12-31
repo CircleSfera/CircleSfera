@@ -23,6 +23,7 @@ import { SecondStepResetDueService } from '../src/auth/two-factor/second-step-re
 import {
   holdSignIn,
   stopReset,
+  stopResetsAsLeaving,
 } from '../src/auth/two-factor/second-step-reset-rules.js';
 import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
 import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
@@ -1337,6 +1338,21 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       endedBy: 'SECOND_STEP',
     });
   });
+
+  it.each([
+    [false, 'STOPPED'],
+    [true, 'WAITING'],
+  ])(
+    'stops when its person asks to delete the account, unless it removes the passkeys (%s)',
+    async (removesPasskeys, state) => {
+      await givePasskeys();
+      await (removesPasskeys ? removing() : waiting());
+
+      await stopResetsAsLeaving(prisma, userId);
+
+      expect(await last()).toMatchObject({ state });
+    },
+  );
 
   it('stops with an objection, and only another member of staff goes on, whom the settings do not stop', async () => {
     await givePasskeys();

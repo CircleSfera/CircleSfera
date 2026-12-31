@@ -25,6 +25,7 @@ import type { Queue } from 'bullmq';
 import type { Cache } from 'cache-manager';
 import type Stripe from 'stripe';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
+import { stopResetsAsLeaving } from '../auth/two-factor/second-step-reset-rules.js';
 import {
   type AdminNotice,
   announceAdminNotices,
@@ -1050,6 +1051,9 @@ export class UsersService {
     job: { delay: number; jobId: string; reason: string },
   ) {
     await this.prisma.$transaction(async (tx) => {
+      // Before the account is written, which is the order in which confirming
+      // one writes them.
+      await stopResetsAsLeaving(tx, userId);
       await tx.user.update({
         where: { id: userId },
         data: {

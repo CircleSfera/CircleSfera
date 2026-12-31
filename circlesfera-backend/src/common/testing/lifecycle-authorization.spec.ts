@@ -25,6 +25,10 @@ describe('Lifecycle, Deletion Races & Authorization Invariants', () => {
           findUnique: vi.fn(),
           update: vi.fn().mockResolvedValue({}),
         },
+        signIn: { findMany: vi.fn().mockResolvedValue([]) },
+        secondStepReset: {
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
         refreshToken: {
           findMany: vi.fn().mockResolvedValue([]),
           deleteMany: vi.fn().mockResolvedValue({ count: 1 }),

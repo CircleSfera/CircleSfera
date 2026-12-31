@@ -383,7 +383,7 @@ const en: EmailCopy = {
     asked: {
       subject: 'Confirm that you want to turn off two-step verification',
       title: 'Turn off two-step verification?',
-      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email.<br><br>If it was you, open the link and confirm with your password. We will turn off two-step verification {wait} hours later.',
+      body: 'We were told that you can no longer use your authenticator app or your recovery codes to sign in to CircleSfera with this email.<br><br>If it was you, open the link and confirm with your password. We will turn off two-step verification {wait} hours later. If you had asked us to delete your account, confirming this cancels it.',
       button: 'Confirm or stop it',
       footer:
         'If it was not you, open the link and choose to stop it: no password is needed. If you do nothing, nothing changes: the link expires in {confirm} hours.',
@@ -391,7 +391,7 @@ const en: EmailCopy = {
     waiting: {
       subject: 'Two-step verification will be turned off on {when}',
       title: 'We will turn off two-step verification',
-      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes. We will turn off two-step verification for this email on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only.',
+      body: 'Someone confirmed with your password that you lost your authenticator app and your recovery codes. We will turn off two-step verification for this email on {when} (Madrid time).<br><br>If it was you, there is nothing else to do: from then on you will sign in with your password only. If you had asked us to delete your account, it will no longer be deleted: you can ask again in Settings.',
       button: 'Stop it',
       footer:
         'If it was not you, stop it now with the button above. Then reset your password, because someone knows it, and write to support@circlesfera.com. It also stops if you sign in with your app, a recovery code or a passkey.',
@@ -728,7 +728,7 @@ const es: EmailCopy = {
     asked: {
       subject: 'Confirma que quieres desactivar la verificación en dos pasos',
       title: '¿Desactivar la verificación en dos pasos?',
-      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. Desactivaremos la verificación en dos pasos {wait} horas después.',
+      body: 'Nos han dicho que ya no puedes usar tu app autenticadora ni tus códigos de recuperación para entrar en CircleSfera con este correo.<br><br>Si has sido tú, abre el enlace y confírmalo con tu contraseña. Desactivaremos la verificación en dos pasos {wait} horas después. Si habías pedido borrar tu cuenta, al confirmarlo ya no se borrará.',
       button: 'Confirmar o detenerlo',
       footer:
         'Si no has sido tú, abre el enlace y elige detenerlo: no hace falta la contraseña. Si no haces nada, no cambia nada: el enlace caduca en {confirm} horas.',
@@ -736,7 +736,7 @@ const es: EmailCopy = {
     waiting: {
       subject: 'La verificación en dos pasos se desactivará el {when}',
       title: 'Vamos a desactivar la verificación en dos pasos',
-      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación. Desactivaremos la verificación en dos pasos de este correo el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña.',
+      body: 'Alguien ha confirmado con tu contraseña que has perdido tu app autenticadora y tus códigos de recuperación. Desactivaremos la verificación en dos pasos de este correo el {when} (hora de Madrid).<br><br>Si has sido tú, no tienes que hacer nada más: desde entonces entrarás solo con tu contraseña. Si habías pedido borrar tu cuenta, ya no se borrará: puedes volver a pedirlo en Ajustes.',
       button: 'Detenerlo',
       footer:
         'Si no has sido tú, detenlo ahora con el botón de arriba. Después restablece tu contraseña, porque alguien la sabe, y escribe a support@circlesfera.com. También se detiene si entras con tu app, un código de recuperación o una passkey.',

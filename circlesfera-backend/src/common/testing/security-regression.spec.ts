@@ -40,6 +40,10 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
 
     beforeEach(() => {
       mockPrisma = {
+        // A session is opened inside one transaction.
+        $transaction: vi.fn(async (fn: (tx: unknown) => unknown) =>
+          fn(mockPrisma),
+        ),
         user: {
           findUnique: vi.fn(),
           findFirst: vi.fn(),

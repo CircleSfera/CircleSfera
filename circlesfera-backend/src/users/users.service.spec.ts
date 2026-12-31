@@ -110,6 +110,8 @@ describe('UsersService', () => {
       updateMany: vi.fn(),
     },
     adminAuditLog: { create: vi.fn() },
+    signIn: { findMany: vi.fn().mockResolvedValue([]) },
+    secondStepReset: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     profileMember: { updateMany: vi.fn() },
     profile: {
       findUnique: vi.fn(),
@@ -1336,10 +1338,27 @@ describe('UsersService', () => {
   describe('scheduleDeletion and cancelScheduledDeletion', () => {
     it('scheduleDeletion atomically enqueues job and updates user', async () => {
       mockPrismaService.user.update.mockResolvedValue({});
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        { id: 'sign-in-1' },
+        { id: 'sign-in-2' },
+      ]);
 
       const result = await service.scheduleDeletion('user-abc');
 
       expect(result).toBeInstanceOf(Date);
+      // A request to take the second step off any of its sign-ins stops.
+      expect(mockPrismaService.secondStepReset.updateMany).toHaveBeenCalledWith(
+        {
+          where: expect.objectContaining({
+            signInId: { in: ['sign-in-1', 'sign-in-2'] },
+            removesPasskeys: false,
+          }),
+          data: expect.objectContaining({
+            state: 'STOPPED',
+            endedBy: 'SETTINGS',
+          }),
+        },
+      );
       expect(mockPrismaService.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'user-abc' },
