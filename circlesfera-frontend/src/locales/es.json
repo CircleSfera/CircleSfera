@@ -516,6 +516,11 @@
         "code_label": "Código de 6 dígitos",
         "disable_btn": "Desactivar la verificación",
         "generate_error": "No hemos podido crear el código QR. Inténtalo de nuevo.",
+        "proof": {
+          "title": "Configurar la verificación en dos pasos",
+          "text": "Escribe tu contraseña para confirmar que eres tú. Después te enseñaremos un código QR.",
+          "confirm": "Continuar"
+        },
         "enable_success": "Verificación en dos pasos activada",
         "invalid_code": "Código de verificación no válido",
         "disable_success": "Verificación en dos pasos desactivada",

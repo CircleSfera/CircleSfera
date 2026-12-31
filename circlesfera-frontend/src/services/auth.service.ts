@@ -1,6 +1,7 @@
 import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import type { AuthResponse, LoginDto, RegisterDto } from '../types';
 import { apiClient } from './api';
+import type { SignInProof } from './passkey.service';
 
 // The second step that is about to be taken off a sign-in: until when it can
 // be confirmed or, once it is, when it will be.
@@ -56,7 +57,10 @@ export const authApi = {
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
     apiClient.post<{ message: string }>('/auth/change-password', data),
 
-  generate2fa: () => apiClient.post<{ qrCodeDataUrl: string }>('/2fa/generate'),
+  // Begins to set up the second step: with the password of the sign-in or one
+  // of its passkeys, never for an open session alone.
+  generate2fa: (proof: SignInProof) =>
+    apiClient.post<{ qrCodeDataUrl: string }>('/2fa/generate', proof),
 
   // Whether the second step is on, how many recovery codes are left, and
   // whether it is about to be taken off for whoever lost it.

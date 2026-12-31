@@ -516,6 +516,11 @@
         "code_label": "6-digit code",
         "disable_btn": "Turn off verification",
         "generate_error": "We couldn't create the QR code. Try again.",
+        "proof": {
+          "title": "Set up two-step verification",
+          "text": "Enter your password to confirm it is you. We will then show you a QR code.",
+          "confirm": "Continue"
+        },
         "enable_success": "Two-step verification is on",
         "invalid_code": "Invalid verification code",
         "disable_success": "Two-step verification is off",

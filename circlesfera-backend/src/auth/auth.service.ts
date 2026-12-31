@@ -55,6 +55,7 @@ import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constant
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
+import { endBegunChanges } from './begun-changes.js';
 import { newConfirmationLink } from './confirmation-link.js';
 import type {
   ChangePasswordDto,
@@ -545,13 +546,7 @@ export class AuthService {
           },
           select: { isTwoFactorEnabled: true },
         });
-        // The second step is not taken off by whoever knew the old password.
-        await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
-        // Nor is a passkey they had begun to add stored after this, whatever
-        // session it is answered from.
-        await tx.passkeyChallenge.deleteMany({
-          where: { signInId: signIn.id },
-        });
+        await endBegunChanges(tx, signIn.id);
         // Revoke the sessions of this sign-in to prevent hijack persistence.
         // A stored token that names no sign-in is revoked too, never spared.
         await deleteRefreshTokens(
@@ -1058,13 +1053,7 @@ export class AuthService {
           data: { password: hashedPassword, passwordResetRequiredAt: null },
         });
         if (count === 0) return false;
-        // The second step is not taken off by whoever knew the old password.
-        await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
-        // Nor is a passkey they had begun to add stored after this, whatever
-        // session it is answered from.
-        await tx.passkeyChallenge.deleteMany({
-          where: { signInId: signIn.id },
-        });
+        await endBegunChanges(tx, signIn.id);
         // The sessions of this sign-in but the one that asks. A stored token
         // that names no sign-in is closed too, never spared.
         await deleteRefreshTokens(

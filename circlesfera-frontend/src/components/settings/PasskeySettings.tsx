@@ -1,7 +1,4 @@
-import {
-  startAuthentication,
-  startRegistration,
-} from '@simplewebauthn/browser';
+import { startRegistration } from '@simplewebauthn/browser';
 import {
   AlertCircle,
   CheckCircle,
@@ -25,8 +22,9 @@ import {
 import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { forgetPasskey } from '../../utils/forgetPasskey';
 import { logger } from '../../utils/logger';
+import { passkeyProofError, provePasskey } from '../../utils/passkeyProof';
 import { Button } from '../ui';
-import { PasskeyProofDialog } from './PasskeyProofDialog';
+import { SignInProofDialog } from './SignInProofDialog';
 
 /** The change that waits for a confirmation: a new one, or one to remove. */
 type PasskeyChange = 'add' | PasskeyInfo;
@@ -150,15 +148,12 @@ export const PasskeySettings: React.FC = () => {
     }
   };
 
-  const registerErrorOf = (
-    err: unknown,
-    fallback = 'settings.passkey_settings.register_error',
-  ) =>
+  const registerErrorOf = (err: unknown) =>
     apiErrorCode(err) === 'PASSKEY_LIMIT_REACHED'
       ? t('settings.passkey_settings.limit_reached', {
           max: MAX_PASSKEYS_PER_ACCOUNT,
         })
-      : apiErrorMessage(err, t, fallback);
+      : apiErrorMessage(err, t, 'settings.passkey_settings.register_error');
 
   const remove = async (
     { id, credentialID }: PasskeyInfo,
@@ -198,21 +193,10 @@ export const PasskeySettings: React.FC = () => {
     }
   };
 
-  const provePasskey = async (): Promise<SignInProof> => {
-    const options = await passkeyApi.getStepUpOptions();
-    const assertion = await startAuthentication({ optionsJSON: options.data });
-    return {
-      passkeyAssertion: assertion as unknown as Record<string, unknown>,
-    };
-  };
-
-  // A passkey refused by the device or by the server is answered the same
-  // way: trying again. Any other failure says what it is.
-  const passkeyErrorOf = (err: unknown) => {
-    const refused = 'settings.passkey_settings.proof.passkey_error';
-    if (apiErrorCode(err) === 'SIGN_IN_PROOF_INVALID') return t(refused);
-    return registerErrorOf(err, refused);
-  };
+  const passkeyErrorOf = (err: unknown) =>
+    apiErrorCode(err) === 'PASSKEY_LIMIT_REACHED'
+      ? registerErrorOf(err)
+      : passkeyProofError(err, t);
 
   const onPasskey = () => {
     if (change === 'add') {
@@ -368,8 +352,8 @@ export const PasskeySettings: React.FC = () => {
         )}
       </div>
 
-      <PasskeyProofDialog
-        change={change && (change === 'add' ? 'add' : 'remove')}
+      <SignInProofDialog
+        change={change && (change === 'add' ? 'addPasskey' : 'removePasskey')}
         isPending={loading}
         error={proofError}
         onPassword={onPassword}

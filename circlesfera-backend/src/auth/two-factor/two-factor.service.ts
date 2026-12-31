@@ -18,6 +18,7 @@ import { AppException } from '../../common/errors/app.exception.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import {
   recoveryCodesLeft,
@@ -87,31 +88,36 @@ export class TwoFactorService {
 
   // A new secret is made only while the second step is off: the write itself
   // checks it, so a request that arrives while it is being turned on changes
-  // nothing either.
-  public async generateTwoFactorAuthenticationSecret(user: {
-    email: string;
-    id: string;
-    signInId?: string;
-  }) {
+  // nothing either. Nor does one whose session was closed meanwhile.
+  public async generateTwoFactorAuthenticationSecret(
+    session: SignInSession,
+    email: string,
+  ) {
     const secret = generateSecret();
     const appName = this.configService.get('APP_NAME') || 'CircleSfera';
     const otpauthUrl = generateURI({
       issuer: appName,
-      label: user.email,
+      label: email,
       secret,
     });
 
-    const signIn = await this.signInOf(user);
+    const signIn = await this.signInOf({
+      id: session.userId,
+      signInId: session.signInId,
+    });
     if (!signIn) {
       throw new BadRequestException('Sign-in not found');
     }
-    const kept = await this.prisma.signIn.updateMany({
-      where: { id: signIn.id, isTwoFactorEnabled: false },
-      // A step belongs to the secret it was taken with.
-      data: {
-        twoFactorSecret: this.cryptoService.encrypt(secret),
-        twoFactorLastTimeStep: null,
-      },
+    const kept = await this.prisma.$transaction(async (tx) => {
+      await lockOpenSession(tx, session, signIn.id);
+      return tx.signIn.updateMany({
+        where: { id: signIn.id, isTwoFactorEnabled: false },
+        // A step belongs to the secret it was taken with.
+        data: {
+          twoFactorSecret: this.cryptoService.encrypt(secret),
+          twoFactorLastTimeStep: null,
+        },
+      });
     });
     if (kept.count === 0) throw this.alreadyOn();
 
@@ -125,13 +131,16 @@ export class TwoFactorService {
   // Turns the second step on with a code of the app, and returns the recovery
   // codes made with it: on without them, a lost phone would close the account.
   // Any left from another time go with it. Only while it is off, which the
-  // write itself checks too: codes are replaced in one place only, below.
+  // write itself checks too: codes are replaced in one place only, below. And
+  // only for a session that is still open.
   public async turnOnTwoFactorAuthentication(
-    userId: string,
+    session: SignInSession,
     code: string,
-    signInId?: string,
   ): Promise<string[]> {
-    const signIn = await this.signInOf({ id: userId, signInId });
+    const signIn = await this.signInOf({
+      id: session.userId,
+      signInId: session.signInId,
+    });
     if (signIn?.isTwoFactorEnabled) throw this.alreadyOn();
     const codes = await this.withAppCode(
       signIn,
@@ -144,7 +153,7 @@ export class TwoFactorService {
         }),
       }),
       (tx, id) => replaceRecoveryCodes(tx, this.cryptoService, id),
-      { onlyWhileOff: true },
+      { onlyWhileOff: true, session },
     );
     if (signIn) {
       const { locale } = signIn.user;
@@ -232,7 +241,8 @@ export class TwoFactorService {
   // what it confirms in the same transaction: `change`, in the write that
   // takes it, only while the sign-in still holds that secret; then `after`.
   // No sign-in, no secret or a code that is not taken changes nothing, nor,
-  // with `onlyWhileOff`, a second step another request turned on meanwhile.
+  // with `onlyWhileOff`, a second step another request turned on meanwhile,
+  // nor, with `session`, one that was closed.
   private async withAppCode<T>(
     signIn: SignInOfSession | null,
     code: string,
@@ -241,13 +251,17 @@ export class TwoFactorService {
       storedSecret: string,
     ) => Prisma.SignInUpdateManyMutationInput,
     after: (tx: Prisma.TransactionClient, signInId: string) => Promise<T>,
-    { onlyWhileOff = false } = {},
+    {
+      onlyWhileOff = false,
+      session,
+    }: { onlyWhileOff?: boolean; session?: SignInSession } = {},
   ): Promise<T> {
     const storedSecret = signIn?.twoFactorSecret;
     if (!signIn || !storedSecret) throw this.codeInvalid();
     const secret = this.cryptoService.decrypt(storedSecret);
     return this.tries.run(signIn.id, () =>
       this.prisma.$transaction(async (tx) => {
+        if (session) await lockOpenSession(tx, session, signIn.id);
         const taken = await takeTotpCodeOnce(
           tx,
           signIn.id,

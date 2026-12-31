@@ -1,9 +1,11 @@
+import { startAuthentication } from '@simplewebauthn/browser';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { leaveScreen } from '../hooks/useLeaveGuard';
 import en from '../locales/en.json';
 import { authApi } from '../services/auth.service';
+import { passkeyApi } from '../services/passkey.service';
 import { useAuthStore } from '../stores/authStore';
 import { renderWithProviders } from '../test/test-utils';
 import type { ProfileWithUser } from '../types';
@@ -19,6 +21,12 @@ vi.mock('../services/auth.service', () => ({
     stopTwoStepReset: vi.fn(),
   },
 }));
+
+vi.mock('../services/passkey.service', () => ({
+  passkeyApi: { listPasskeys: vi.fn(), getStepUpOptions: vi.fn() },
+}));
+
+vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: vi.fn() }));
 
 vi.mock('../stores/authStore', () => ({
   useAuthStore: vi.fn(),
@@ -67,6 +75,22 @@ const left = (recoveryCodesLeft: number) =>
 
 const setProfile = vi.fn();
 
+/** Opens the set-up and says who the person is with their password. */
+function setUp() {
+  fireEvent.click(
+    screen.getByRole('button', { name: en.settings.security['2fa'].setup_btn }),
+  );
+  fireEvent.change(
+    screen.getByLabelText(en.settings.signIns.current_password),
+    { target: { value: 'the-password' } },
+  );
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: en.settings.security['2fa'].proof.confirm,
+    }),
+  );
+}
+
 function mockAuth(profile: ProfileWithUser = me) {
   vi.mocked(useAuthStore).mockImplementation((selector) =>
     selector({
@@ -89,6 +113,7 @@ describe('TwoFactorSettings', () => {
     vi.clearAllMocks();
     mockAuth();
     left(10);
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue({ data: [] } as never);
     vi.mocked(authApi.generate2fa).mockResolvedValue({
       data: {
         secret: 'SECRET',
@@ -184,11 +209,7 @@ describe('TwoFactorSettings', () => {
   it('labels the authenticator QR from the catalog', async () => {
     const { i18n } = renderWithProviders(<TwoFactorSettings />);
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n!.t('settings.security.2fa.setup_btn'),
-      }),
-    );
+    setUp();
 
     await waitFor(() => {
       expect(
@@ -224,11 +245,84 @@ describe('TwoFactorSettings', () => {
   describe('turning it on', () => {
     async function showQr() {
       renderWithProviders(<TwoFactorSettings />);
+      setUp();
+      await screen.findByAltText('Authenticator QR code');
+    }
+
+    it('makes no QR code before the person says who they are', async () => {
+      renderWithProviders(<TwoFactorSettings />);
       fireEvent.click(
         screen.getByRole('button', { name: 'Set Up Authenticator App' }),
       );
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: en.settings.security['2fa'].proof.confirm,
+        }),
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        en.settings.signIns.current_password_required,
+      );
+      expect(authApi.generate2fa).not.toHaveBeenCalled();
+
+      // Closed, nothing is set up.
+      fireEvent.click(screen.getByRole('button', { name: en.common.cancel }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+    });
+
+    it('makes it with the password, and says why it was refused', async () => {
+      vi.mocked(authApi.generate2fa).mockRejectedValueOnce({
+        status: 400,
+        data: { errorCode: 'SIGN_IN_PROOF_INVALID' },
+      });
+      renderWithProviders(<TwoFactorSettings />);
+      setUp();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        en.errors.codes.SIGN_IN_PROOF_INVALID,
+      );
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: en.settings.security['2fa'].proof.confirm,
+        }),
+      );
       await screen.findByAltText('Authenticator QR code');
-    }
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(authApi.generate2fa).toHaveBeenLastCalledWith({
+        currentPassword: 'the-password',
+      });
+    });
+
+    it('makes it with a passkey, for whoever has one', async () => {
+      vi.mocked(passkeyApi.listPasskeys).mockResolvedValue({
+        data: [{ id: 'pk-1' }],
+      } as never);
+      vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+        data: { challenge: 's' },
+      } as never);
+      vi.mocked(startAuthentication)
+        .mockRejectedValueOnce(new Error('cancelled'))
+        .mockResolvedValue({ id: 'cred' } as never);
+      renderWithProviders(<TwoFactorSettings />);
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
+      );
+      const TEXT = en.settings.passkey_settings.proof;
+      const use = await screen.findByRole('button', { name: TEXT.use_passkey });
+
+      fireEvent.click(use);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        TEXT.passkey_error,
+      );
+      fireEvent.click(use);
+
+      await screen.findByAltText('Authenticator QR code');
+      expect(vi.mocked(authApi.generate2fa).mock.calls).toEqual([
+        [{ passkeyAssertion: { id: 'cred' } }],
+      ]);
+    });
 
     it('shows the recovery codes made with it, once, until the person says they are saved', async () => {
       vi.mocked(authApi.enable2fa).mockResolvedValue({
@@ -307,9 +401,7 @@ describe('TwoFactorSettings', () => {
       });
       renderWithProviders(<TwoFactorSettings />);
 
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
-      );
+      setUp();
 
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
@@ -364,14 +456,10 @@ describe('TwoFactorSettings', () => {
       vi.mocked(authApi.generate2fa).mockRejectedValue(new Error('down'));
       renderWithProviders(<TwoFactorSettings />);
 
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Set Up Authenticator App' }),
-      );
+      setUp();
 
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "We couldn't create the QR code. Try again.",
-        ),
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "We couldn't create the QR code. Try again.",
       );
     });
   });

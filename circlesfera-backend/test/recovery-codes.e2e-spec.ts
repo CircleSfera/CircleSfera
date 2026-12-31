@@ -88,6 +88,22 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     });
     return generateSync({ secret });
   };
+  // An open session of a sign-in: a closed one does not turn it on.
+  const sessionOf = async (of: string) => {
+    const familyId = `recovery-session-${of}`;
+    await prisma.refreshToken.upsert({
+      where: { token: familyId },
+      create: {
+        token: familyId,
+        userId,
+        signInId: of,
+        familyId,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+      update: {},
+    });
+    return { userId, signInId: of, sessionId: familyId };
+  };
   const turnOn = async (of = signInId) => {
     await prisma.signIn.update({
       where: { id: of },
@@ -97,9 +113,8 @@ describe('Recovery codes of a sign-in (e2e)', () => {
       },
     });
     return twoFactor.turnOnTwoFactorAuthentication(
-      userId,
+      await sessionOf(of),
       await appCode(of),
-      of,
     );
   };
   const signIn = (recoveryCode: string, identifier = email) =>
@@ -254,9 +269,10 @@ describe('Recovery codes of a sign-in (e2e)', () => {
         generateSync({ secret, epoch: Date.now() / 1000 + 30 }),
       ];
 
+      const session = await sessionOf(signInId);
       const answers = await Promise.allSettled(
         codes.map((code) =>
-          twoFactor.turnOnTwoFactorAuthentication(userId, code, signInId),
+          twoFactor.turnOnTwoFactorAuthentication(session, code),
         ),
       );
 

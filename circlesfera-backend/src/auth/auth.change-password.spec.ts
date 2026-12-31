@@ -182,7 +182,19 @@ describe('AuthService.changePassword', () => {
     // The new password and the closing of the sessions, both through the
     // one transaction's client, never the service's own.
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(tx.signIn.updateMany).toHaveBeenCalledTimes(1);
+    // And the end of a second step being set up, never of one that is on.
+    expect(tx.signIn.updateMany.mock.calls.slice(1)).toEqual([
+      [
+        {
+          where: {
+            id: SIGN_IN,
+            isTwoFactorEnabled: false,
+            twoFactorSecret: { not: null },
+          },
+          data: { twoFactorSecret: null },
+        },
+      ],
+    ]);
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.refreshToken.deleteMany).toHaveBeenCalledTimes(1);
     expect(prisma.signIn.updateMany).not.toHaveBeenCalled();
