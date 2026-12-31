@@ -35,6 +35,7 @@ type Member = {
   createdAt?: Date;
   lastReadAt?: Date | null;
   deletedAt?: Date | null;
+  hasAccepted?: boolean;
 };
 
 type WithMembers = { isGroup?: boolean; participants?: Member[] };
@@ -43,8 +44,9 @@ type WithMembers = { isGroup?: boolean; participants?: Member[] };
  * The conversations as the viewer gets them. A member in a block with them,
  * either way, stays but shows as unavailable; one who restricts them looks like
  * one who has read nothing since joining, so the viewer can tell neither that
- * they read anything nor that they are restricted; and in a chat of two, that
- * the other removed it from their inbox is not told.
+ * they read anything nor that they are restricted; and in a chat of two,
+ * neither that the other removed it from their inbox nor that they have yet to
+ * accept it is told.
  */
 export async function conversationsFor<T extends WithMembers>(
   db: Pick<Prisma.TransactionClient, 'block' | 'restriction'>,
@@ -63,8 +65,9 @@ export async function conversationsFor<T extends WithMembers>(
     if (restricting.has(member.profileId)) {
       hidden.lastReadAt = member.createdAt ?? null;
     }
-    if (!conv.isGroup && member.deletedAt && member.profileId !== viewerId) {
-      hidden.deletedAt = null;
+    if (!conv.isGroup && member.profileId !== viewerId) {
+      if (member.deletedAt) hidden.deletedAt = null;
+      if (member.hasAccepted === false) hidden.hasAccepted = true;
     }
     return Object.keys(hidden).length > 0 ? { ...member, ...hidden } : member;
   };
