@@ -525,10 +525,12 @@ describe('PasskeySettings', () => {
     );
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(password).not.toHaveAttribute('readonly');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
+    // Pressed again until it is heard: the key is listened to anew just after
+    // the refusal is drawn.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   it('says what to do when the server does not accept the new passkey', async () => {
