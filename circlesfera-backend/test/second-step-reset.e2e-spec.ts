@@ -1340,17 +1340,17 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   });
 
   it.each([
-    [false, 'STOPPED'],
-    [true, 'WAITING'],
+    [false, 'STOPPED', 'ACCOUNT_DELETION'],
+    [true, 'WAITING', null],
   ])(
     'stops when its person asks to delete the account, unless it removes the passkeys (%s)',
-    async (removesPasskeys, state) => {
+    async (removesPasskeys, state, endedBy) => {
       await givePasskeys();
       await (removesPasskeys ? removing() : waiting());
 
       await stopResetsAsLeaving(prisma, userId);
 
-      expect(await last()).toMatchObject({ state });
+      expect(await last()).toMatchObject({ state, endedBy });
     },
   );
 

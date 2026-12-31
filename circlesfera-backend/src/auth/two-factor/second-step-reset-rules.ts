@@ -91,8 +91,9 @@ export async function stopResetInSession(
 }
 
 /**
- * Stops the ones open in an account whose person asks to delete it. One that removes the passkeys goes on: whoever is
- * in a session would stop it this way.
+ * Stops the ones open in an account that is asked to be deleted, by its person
+ * or by staff. One that removes the passkeys goes on: whoever is in a session
+ * would stop it this way.
  */
 export async function stopResetsAsLeaving(
   tx: Pick<Prisma.TransactionClient, 'secondStepReset' | 'signIn'>,
