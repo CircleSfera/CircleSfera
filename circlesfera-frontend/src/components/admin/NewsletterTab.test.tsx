@@ -239,7 +239,7 @@ describe('NewsletterTab', () => {
     const stop = async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
       const dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent('It will go out to nobody else.');
+      expect(dialog).toHaveTextContent('It will go out to nobody else, except');
       return within(dialog);
     };
 
@@ -274,7 +274,9 @@ describe('NewsletterTab', () => {
 
   it('says how many days it takes when it does not go out in one', async () => {
     renderWithProviders(<NewsletterTab onToast={onToast} />);
-    await screen.findByText(/It will take about 9 days to go out\./);
+    await screen.findByText(
+      /It will take at least 9 days to go out, after the ones/,
+    );
     fillRequired();
     fireEvent.click(send());
     expect(await screen.findByRole('dialog')).toHaveTextContent(
@@ -392,8 +394,12 @@ describe('NewsletterTab', () => {
 
   it.each([
     ['was refused', { status: 400 }, 'Failed to send newsletter'],
-    ['failed half-way', { status: 502 }, /nobody will get it twice/],
-    ['had no answer', { isNetworkError: true }, /nobody will get it twice/],
+    ['failed half-way', { status: 502 }, /it will not start another one/],
+    [
+      'had no answer',
+      { isNetworkError: true },
+      /it will not start another one/,
+    ],
   ])(
     'keeps what was written and says so when the message %s',
     async (_, failure, text) => {
@@ -446,6 +452,36 @@ describe('NewsletterTab', () => {
     fillRequired();
     fill('Email subject', 'Other news');
     expect(await sendIt(4)).not.toBe(changed);
+  });
+
+  it('is the same newsletter when its audience was changed and put back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(adminApi.sendBroadcast).mockRejectedValue({
+      isNetworkError: true,
+    });
+    renderWithProviders(<NewsletterTab onToast={onToast} />);
+    const choose = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const sendIt = async (times: number) => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Send to this audience' }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'Send',
+        }),
+      );
+      await waitFor(() => expect(onToast).toHaveBeenCalledTimes(times));
+      return vi.mocked(adminApi.sendBroadcast).mock.lastCall?.[0].id;
+    };
+
+    fillRequired();
+    choose('Language', 'es');
+    choose('Plan', 'paying');
+    const first = await sendIt(1);
+    choose('Language', 'en');
+    choose('Language', 'es');
+    expect(await sendIt(2)).toBe(first);
   });
 
   it('says it is sending and takes no second press meanwhile', async () => {

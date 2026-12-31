@@ -590,11 +590,16 @@ describe('EmailService', () => {
       });
     });
 
-    it('counts the emails still to leave, those to be tried again included', async () => {
-      mockEmailQueue.getJobCounts.mockResolvedValue({ wait: 2, delayed: 5 });
-      expect(await service.waitingEmails()).toBe(7);
+    it('counts the emails still to leave, those leaving and to be tried again included', async () => {
+      mockEmailQueue.getJobCounts.mockResolvedValue({
+        wait: 2,
+        active: 1,
+        delayed: 5,
+      });
+      expect(await service.waitingEmails()).toBe(8);
       expect(mockEmailQueue.getJobCounts).toHaveBeenCalledWith(
         'wait',
+        'active',
         'delayed',
       );
     });

@@ -12,6 +12,7 @@ import {
   isTransientBrevoFailure,
   maskEmail,
 } from '../email.service.js';
+import { isNewsletterTime } from '../newsletter-hours.js';
 
 // An email refused because no sends are left is tried again every hour, for two
 // days: the allowance of a day comes back within one.
@@ -19,6 +20,8 @@ const CREDITS_WAIT_MS = 60 * 60 * 1000;
 // One that goes first asks more often, to be there before the rest.
 const CREDITS_SHORT_WAIT_MS = 5 * 60 * 1000;
 const CREDITS_PATIENCE_MS = 48 * 60 * 60 * 1000;
+// A copy of a newsletter that would leave at night asks again until it is day.
+const NIGHT_WAIT_MS = 60 * 60 * 1000;
 
 @Processor(
   QUEUE_NAMES.EMAIL_PROCESSING,
@@ -41,6 +44,11 @@ export class EmailProcessor extends WorkerHost {
       throw new UnrecoverableError(
         `Unknown job name in email queue: ${job.name}`,
       );
+    }
+
+    if (job.data.newsletter && !isNewsletterTime()) {
+      await job.moveToDelayed(Date.now() + NIGHT_WAIT_MS, token);
+      throw new DelayedError();
     }
 
     try {

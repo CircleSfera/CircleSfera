@@ -2,23 +2,30 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { type Newsletter, NewsletterStatus } from '@prisma/client';
 import { EmailService } from '../email/email.service.js';
+import {
+  NEWSLETTER_TIME_ZONE,
+  NEWSLETTERS_FROM,
+  NEWSLETTERS_UNTIL,
+} from '../email/newsletter-hours.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { newsletterAudienceWhere } from './newsletter-audience.js';
 
-// The most that leave in a day, all newsletters together. The provider sends
-// so many emails a day: the rest are for the ones people wait for, such as
-// those that confirm an account or change a password.
+// The most that are queued in a day, all newsletters together. The provider
+// sends so many emails a day: the rest are for the ones people wait for, such
+// as those that confirm an account or change a password. Copies that had to
+// wait may leave together with those of the day after, never more than two
+// runs of them.
 export const NEWSLETTERS_A_DAY = 150;
 
 // The most that leave in one run, so that those others never wait behind.
 export const NEWSLETTERS_AT_ONCE = 50;
 
-const TIME_ZONE = 'Europe/Madrid';
-
 /** The day it is where the emails leave from, as a date column keeps it. */
 export function newsletterDay(now = new Date()): Date {
   return new Date(
-    new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now),
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: NEWSLETTER_TIME_ZONE,
+    }).format(now),
   );
 }
 
@@ -44,7 +51,9 @@ export class NewsletterSender {
     @Inject(EmailService) private readonly emails: EmailService,
   ) {}
 
-  @Cron('* 9-21 * * *', { timeZone: TIME_ZONE })
+  @Cron(`* ${NEWSLETTERS_FROM}-${NEWSLETTERS_UNTIL - 1} * * *`, {
+    timeZone: NEWSLETTER_TIME_ZONE,
+  })
   async sendSome(): Promise<void> {
     // Counted as sent by an email that is skipped, they would never get it.
     if (!this.emails.sends) return;
@@ -63,7 +72,7 @@ export class NewsletterSender {
       }
       this.hasSaidItWaits = false;
       for (let count = 0; count < NEWSLETTERS_AT_ONCE; count += 1) {
-        const next = await this.takeNext();
+        const next = await this.takeNext(waiting === 0 && count === 0);
         if (!next) return;
         await this.send(next);
       }
@@ -91,9 +100,10 @@ export class NewsletterSender {
   /**
    * The next person, already counted as sent to: a stop in between leaves one
    * without it, never one with two. The newsletter is held meanwhile, so that
-   * two servers take different people.
+   * two servers take different people. With nobody left, it ends once every
+   * email has left the queue: until then it can still be stopped.
    */
-  private takeNext(): Promise<Next | null> {
+  private takeNext(haveAllLeft: boolean): Promise<Next | null> {
     return this.prisma.$transaction(async (tx) => {
       for (;;) {
         const [held] = await tx.$queryRaw<{ id: string }[]>`
@@ -125,6 +135,7 @@ export class NewsletterSender {
           orderBy: { id: 'asc' },
         });
         if (!person) {
+          if (!haveAllLeft) return null;
           await tx.newsletter.update({
             where: { id: newsletter.id },
             // Who was last says nothing any more, and is a person.

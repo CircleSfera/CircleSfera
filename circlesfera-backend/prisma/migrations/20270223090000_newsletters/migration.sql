@@ -1,6 +1,8 @@
 -- The newsletters the team writes, sent some each day in the background. A new
--- table only: additive, and the image before this one works with it, though
--- what that image sends meanwhile is not on the list.
+-- table and a new audited action: additive. The image before this one works
+-- with the table, though what it sends meanwhile is not on the list. It cannot
+-- read the new action: back on that image, the audit log and the overview of
+-- the staff panel fail on the page where a stopped newsletter is.
 CREATE TYPE "NewsletterStatus" AS ENUM ('SENDING', 'SENT', 'STOPPED');
 
 ALTER TYPE "AdminAction" ADD VALUE IF NOT EXISTS 'NEWSLETTER_STOPPED';

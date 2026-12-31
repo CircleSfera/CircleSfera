@@ -124,6 +124,7 @@ describe('Newsletters (e2e)', () => {
     expect([...queued].sort()).toEqual(
       Array.from({ length: 12 }, (_, n) => mail(`p${n}`)).sort(),
     );
+    await send();
     expect(await read(id)).toMatchObject({ status: 'SENT', sent: 12 });
     await send();
     expect(queued).toHaveLength(12);
@@ -157,11 +158,13 @@ describe('Newsletters (e2e)', () => {
 
     await write({ locale: 'en' });
     await send();
+    await send();
     expect(queued).toEqual([mail('p2')]);
 
     queued = [];
     await write({ locale: 'es', withPlan: false });
     await write({ withPlan: true });
+    await send();
     await send();
     expect(queued).toEqual([mail('spanish')]);
   });
@@ -183,6 +186,7 @@ describe('Newsletters (e2e)', () => {
     await send();
     expect(new Set(queued).size).toBe(3);
     expect(queued).toHaveLength(3);
+    await send();
     expect(await read(id)).toMatchObject({
       status: 'SENT',
       sent: 3,
@@ -214,11 +218,34 @@ describe('Newsletters (e2e)', () => {
     await send();
     await refused;
     await send();
+    await send();
 
     // The refused one is left without it, rather than the rest with two.
     expect(new Set(queued).size).toBe(queued.length);
     expect(queued.length).toBeGreaterThanOrEqual(3);
     expect(await read(id)).toMatchObject({ status: 'SENT' });
+  });
+
+  it('can be stopped until the last copy has left', async () => {
+    await people(1);
+    const [held, left] = [await write(), await write({ withPlan: true })];
+    await send();
+    expect(queued).toEqual([mail('p0')]);
+
+    // The copy is queued, and waits to leave.
+    waiting = 1;
+    await send();
+    expect(await read(held.id)).toMatchObject({ status: 'SENDING', sent: 1 });
+    await service.stop(adminId, held.id);
+    const { id: userId } = await prisma.user.findUniqueOrThrow({
+      where: { email: mail('p0') },
+      select: { id: true },
+    });
+    expect(await leaves(held.id, userId)).toBe(false);
+
+    waiting = 0;
+    await send();
+    expect(await read(left.id)).toMatchObject({ status: 'SENT' });
   });
 
   it('does not leave for who left it, nor once stopped, when it waited to', async () => {
@@ -369,6 +396,39 @@ describe('Newsletters (e2e)', () => {
       service.stop(adminId, crypto.randomUUID()),
     ).rejects.toMatchObject({ errorCode: ErrorCode.NEWSLETTER_NOT_FOUND });
     expect(await log()).toHaveLength(2);
+  });
+
+  it('is not started again while one that says the same still goes to the same people', async () => {
+    const dto = {
+      subject: mark,
+      title: 'Hello',
+      content: 'Body',
+      locale: 'en' as const,
+    };
+    const start = async (more = {}) =>
+      (
+        await service.start(adminId, {
+          ...dto,
+          id: crypto.randomUUID() as string,
+          ...more,
+        })
+      ).id;
+    const first = await start();
+    expect(await start()).toBe(first);
+    const others = [
+      await start({ content: 'Another body' }),
+      await start({ buttonText: 'Go', buttonUrl: 'https://example.com' }),
+      await start({ locale: 'es' }),
+      await start({ plan: 'free' }),
+    ];
+    expect(new Set([first, ...others]).size).toBe(5);
+
+    // Once it has gone out, the same words are meant to go out again.
+    await prisma.newsletter.update({
+      where: { id: first },
+      data: { status: 'SENT' },
+    });
+    expect(await start()).not.toBe(first);
   });
 
   it('is not started while emails do not leave', async () => {

@@ -154,7 +154,8 @@ export default function NewsletterTab({
       const written = { ...message(), ...audience };
       await adminApi.sendBroadcast({
         ...written,
-        id: idOf(JSON.stringify(written)),
+        // In the same order, whatever was chosen last.
+        id: idOf(JSON.stringify(Object.entries(written).sort())),
       });
       // The same words written again are meant to go out again.
       started.current = { written: '', id: '' };

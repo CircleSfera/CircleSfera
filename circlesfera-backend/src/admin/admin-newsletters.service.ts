@@ -88,7 +88,8 @@ export class AdminNewslettersService {
 
   /**
    * Writes one down to be sent. The panel gives each its id: asked again for
-   * the same one, when the answer was lost, it is not started twice.
+   * the same one, when the answer was lost, it is not started twice. Nor is one
+   * that says the same to the same people as one still being sent.
    */
   async start(adminId: string, dto: StartBroadcastDto) {
     if (!this.emails.sends) {
@@ -98,6 +99,19 @@ export class AdminNewslettersService {
       );
     }
     const audience = audienceOf(dto);
+    const same = await this.prisma.newsletter.findFirst({
+      where: {
+        status: NewsletterStatus.SENDING,
+        subject: dto.subject,
+        title: dto.title,
+        content: dto.content,
+        buttonText: dto.buttonText ?? null,
+        buttonUrl: dto.buttonUrl ?? null,
+        ...audience,
+      },
+      select: { id: true, recipients: true },
+    });
+    if (same) return same;
     const recipients = await this.prisma.user.count({
       where: newsletterAudienceWhere(audience),
     });
