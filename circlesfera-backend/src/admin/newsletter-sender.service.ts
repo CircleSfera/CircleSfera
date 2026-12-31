@@ -37,6 +37,7 @@ type Next = {
 export class NewsletterSender {
   private readonly logger = new Logger(NewsletterSender.name);
   private isRunning = false;
+  private hasSaidItWaits = false;
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
@@ -55,7 +56,12 @@ export class NewsletterSender {
     try {
       // The provider may have no sends left: those that wait would leave
       // together with the ones of the day after, and take its whole allowance.
-      if ((await this.emails.waitingEmails()) >= NEWSLETTERS_AT_ONCE) return;
+      const waiting = await this.emails.waitingEmails();
+      if (waiting >= NEWSLETTERS_AT_ONCE) {
+        await this.sayItWaits(waiting);
+        return;
+      }
+      this.hasSaidItWaits = false;
       for (let count = 0; count < NEWSLETTERS_AT_ONCE; count += 1) {
         const next = await this.takeNext();
         if (!next) return;
@@ -66,6 +72,20 @@ export class NewsletterSender {
     } finally {
       this.isRunning = false;
     }
+  }
+
+  /** Once for each wait, and only when there is a newsletter to wait. */
+  private async sayItWaits(waiting: number): Promise<void> {
+    if (this.hasSaidItWaits) return;
+    const newsletter = await this.prisma.newsletter.findFirst({
+      where: { status: NewsletterStatus.SENDING },
+      select: { id: true },
+    });
+    if (!newsletter) return;
+    this.hasSaidItWaits = true;
+    this.logger.warn(
+      `The newsletter waits: ${waiting} emails are still to leave`,
+    );
   }
 
   /**

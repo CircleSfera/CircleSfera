@@ -1,7 +1,9 @@
+import { Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
   NEWSLETTERS_A_DAY,
+  NEWSLETTERS_AT_ONCE,
   NewsletterSender,
   newsletterDay,
 } from './newsletter-sender.service.js';
@@ -23,6 +25,32 @@ describe('NewsletterSender', () => {
     );
     await sender.sendSome();
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('says once for each wait that a newsletter waits, and only if there is one', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue(undefined);
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const waitingEmails = vi.fn().mockResolvedValue(NEWSLETTERS_AT_ONCE);
+    const sender = new NewsletterSender(
+      {
+        newsletter: { findFirst },
+        $transaction: vi.fn().mockResolvedValue(null),
+      } as never,
+      { sends: true, waitingEmails } as never,
+    );
+    await sender.sendSome();
+    expect(warn).not.toHaveBeenCalled();
+
+    findFirst.mockResolvedValue({ id: 'newsletter' });
+    await sender.sendSome();
+    await sender.sendSome();
+    expect(warn).toHaveBeenCalledOnce();
+
+    waitingEmails.mockResolvedValueOnce(0);
+    await sender.sendSome();
+    await sender.sendSome();
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('sends by day only, and leaves room for the emails people wait for', () => {
