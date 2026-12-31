@@ -8,13 +8,9 @@ import {
 } from '../../../common/pagination/keyset.util.js';
 import { openPostIds } from '../../../common/policies/post-access.policy.js';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
-import { restrictersOf } from '../../../common/policies/restrict.policy.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import {
-  blockedWithViewer,
-  unavailableProfile,
-} from '../../blocked-participants.js';
+import { conversationsFor, SHOWN_MEMBERS } from '../../conversation-members.js';
 
 // Hard cap on the conversation list — this endpoint returns a plain array
 // (not createPaginatedResult) to keep the existing API contract, so bounding
@@ -33,18 +29,7 @@ export const CONVERSATION_PAGE_MAX = 50;
 // admin) is never the latest message: the list shows what members wrote,
 // and the unread count, read from that same message, never counts a notice.
 const CONVERSATION_INCLUDE = {
-  participants: {
-    include: {
-      profile: {
-        select: {
-          id: true,
-          username: true,
-          avatar: true,
-          fullName: true,
-        },
-      },
-    },
-  },
+  participants: SHOWN_MEMBERS,
   messages: {
     where: { kind: 'USER' },
     orderBy: {
@@ -144,7 +129,7 @@ export class GetConversationsQuery {
       },
     });
 
-    const shown = await this.withUnavailable(profileId, conversations);
+    const shown = await conversationsFor(this.prisma, profileId, conversations);
     const readable = await this.withReadablePreviews(profileId, shown);
     return pinnedFirst(await this.withOwnSettings(profileId, readable));
   }
@@ -212,7 +197,10 @@ export class GetConversationsQuery {
 
     const items = rows.slice(0, take);
     const last = items.at(-1);
-    const shown = await this.withUnavailable(profileId, [...pinned, ...items]);
+    const shown = await conversationsFor(this.prisma, profileId, [
+      ...pinned,
+      ...items,
+    ]);
     const readable = await this.withReadablePreviews(profileId, shown);
     return {
       items: pinnedFirst(await this.withOwnSettings(profileId, readable)),
@@ -244,7 +232,7 @@ export class GetConversationsQuery {
       );
     }
 
-    const [shown] = await this.withUnavailable(profileId, [conv]);
+    const [shown] = await conversationsFor(this.prisma, profileId, [conv]);
     const [own] = await this.withOwnSettings(
       profileId,
       await this.withReadablePreviews(profileId, [shown]),
@@ -274,42 +262,6 @@ export class GetConversationsQuery {
         own?.mutedUntil && own.mutedUntil > now ? own.mutedUntil : null;
       return { ...conv, mutedUntil, pinnedAt: own?.pinnedAt ?? null };
     });
-  }
-
-  // A participant in a block with the viewer, either way, stays in the
-  // conversation but shows as unavailable: no name, handle or picture. In a
-  // group only those members do. A participant who restricts the viewer
-  // shows no read receipt: the viewer cannot tell they read anything.
-  private async withUnavailable<
-    T extends {
-      participants: {
-        profileId: string;
-        profile: object | null;
-        lastReadAt?: Date | null;
-      }[];
-    },
-  >(viewerProfileId: string, conversations: T[]): Promise<T[]> {
-    const ids = conversations.flatMap((conv) =>
-      (conv.participants ?? []).map((p) => p.profileId),
-    );
-    const [blocked, restricting] = await Promise.all([
-      blockedWithViewer(this.prisma, viewerProfileId, ids),
-      restrictersOf(this.prisma, viewerProfileId, ids),
-    ]);
-    if (blocked.size === 0 && restricting.size === 0) return conversations;
-    return conversations.map((conv) => ({
-      ...conv,
-      participants: (conv.participants ?? []).map((p) => {
-        let shown = p;
-        if (blocked.has(p.profileId) && p.profile) {
-          shown = { ...shown, profile: unavailableProfile(p.profile) };
-        }
-        if (restricting.has(p.profileId)) {
-          shown = { ...shown, lastReadAt: null };
-        }
-        return shown;
-      }),
-    }));
   }
 
   // The latest message is stored encrypted; the list shows it in clear. A
