@@ -1,6 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import * as argon2 from 'argon2';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppException } from '../../common/errors/app.exception.js';
 import {
   NEW_SIGN_INS_PER_DAY,
   NEW_SIGN_INS_PER_HOUR,
@@ -11,6 +12,9 @@ describe('SignInsService', () => {
   const tx = {
     signIn: { create: vi.fn(), deleteMany: vi.fn() },
     profile: { update: vi.fn() },
+    // The sign-in of the session is locked, and its live tokens counted.
+    $queryRaw: vi.fn(),
+    refreshToken: { count: vi.fn() },
   };
   // Who holds an email, asked in any case (emailEquals): a sign-in, an
   // account, or nobody.
@@ -25,7 +29,7 @@ describe('SignInsService', () => {
     ),
   };
   const email = { sendVerificationEmail: vi.fn() };
-  const passkeys = { provesSignIn: vi.fn() };
+  const proofs = { assert: vi.fn() };
   const counters = new Map<string, number>();
   const cache = {
     get: vi.fn(async (key: string) => counters.get(key)),
@@ -38,13 +42,13 @@ describe('SignInsService', () => {
   const service = new SignInsService(
     prisma as never,
     email as never,
-    passkeys as never,
+    proofs as never,
     cache as never,
     notices as never,
   );
   const formerSignIn = { id: 's-shared', email: 'main@example.com' };
 
-  const session = { userId: 'u-1', signInId: 's-shared' };
+  const session = { userId: 'u-1', signInId: 's-shared', sessionId: 'open' };
   const PASSWORD = 'Current-Password-1';
   let sessionSignIn: { id: string; email: string; password: string };
   const proof = { currentPassword: PASSWORD };
@@ -62,6 +66,7 @@ describe('SignInsService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    tx.refreshToken.count.mockResolvedValue(1);
     counters.clear();
     sessionSignIn = {
       id: 's-shared',
@@ -151,61 +156,81 @@ describe('SignInsService', () => {
   });
 
   describe('proof of who asks', () => {
-    it('refuses without a password or a passkey, before anything is looked at', async () => {
-      expect(await codeOf(service.giveOwn(session, own, {}))).toBe(
-        `400 ${ErrorCode.SIGN_IN_PROOF_REQUIRED}`,
-      );
-      expect(prisma.profile.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('refuses a wrong password with 400: not 401, which reads as an expired session, nor 403, which the app sends again', async () => {
-      expect(
-        await codeOf(
-          service.giveOwn(session, own, { currentPassword: 'wrong' }),
-        ),
-      ).toBe(`400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`);
-      expect(tx.signIn.create).not.toHaveBeenCalled();
-    });
-
-    it('checks the password of the sign-in of the session, inside its account', async () => {
-      await service.giveOwn(session, own, proof);
-
-      expect(prisma.signIn.findFirst.mock.calls[0][0].where).toEqual({
-        userId: 'u-1',
-        id: 's-shared',
-      });
-    });
-
-    it('accepts a passkey of the sign-in of the session, and refuses one that does not prove it', async () => {
-      const assertion = { id: 'cred-1' };
-      passkeys.provesSignIn.mockResolvedValueOnce(true);
-      await service.giveOwn(session, own, { passkeyAssertion: assertion });
-      expect(passkeys.provesSignIn).toHaveBeenCalledWith(
-        { userId: 'u-1', signInId: 's-shared', email: 'main@example.com' },
-        assertion,
-      );
-
-      passkeys.provesSignIn.mockResolvedValueOnce(false);
-      expect(
-        await codeOf(
+    it.each([
+      ['own', () => service.giveOwn(session, own, proof)],
+      [
+        'shared',
+        () =>
           service.share(
             session,
             { profileId: 'p-2', signInId: 's-other' },
-            { passkeyAssertion: assertion },
+            proof,
           ),
-        ),
-      ).toBe(`400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`);
-    });
+      ],
+    ])(
+      'is asked before anything is looked at, for a sign-in that is %s',
+      async (_, change) => {
+        proofs.assert.mockRejectedValueOnce(
+          AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID),
+        );
 
-    it('refuses when the session has no sign-in', async () => {
-      prisma.signIn.findFirst.mockResolvedValue(null);
-      expect(await codeOf(service.giveOwn(session, own, proof))).toBe(
-        `400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`,
-      );
-    });
+        expect(await codeOf(change())).toBe(
+          `400 ${ErrorCode.SIGN_IN_PROOF_INVALID}`,
+        );
+        expect(proofs.assert).toHaveBeenCalledWith(session, proof);
+        expect(prisma.profile.findFirst).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
   });
 
+  // What a change is refused with when a new password closed the session
+  // after the proof was taken; nothing is written.
+  const refusedOnceClosed = async (change: () => Promise<unknown>) => {
+    tx.refreshToken.count.mockResolvedValue(0);
+
+    expect(await codeOf(change())).toBe(`409 ${ErrorCode.SESSION_NOT_KNOWN}`);
+    expect(tx.$queryRaw.mock.calls[0][1]).toBe('s-shared');
+    expect(tx.signIn.create).not.toHaveBeenCalled();
+    expect(tx.profile.update).not.toHaveBeenCalled();
+  };
+
+  it.each([
+    ['its own', () => service.giveOwn(session, own, proof)],
+    [
+      'the shared one',
+      () => {
+        prisma.profile.findFirst.mockResolvedValue({
+          id: 'p-2',
+          username: 'ana.shop',
+          user: { locale: 'es' },
+          signInId: 's-own',
+          signIn: { id: 's-own', email: 'shop@example.com' },
+        });
+        return service.share(
+          session,
+          { profileId: 'p-2', signInId: 's-shared' },
+          proof,
+        );
+      },
+    ],
+  ])(
+    'runs again when the database ends it to break a deadlock: to %s',
+    async (_, change) => {
+      prisma.$transaction.mockRejectedValueOnce(
+        Object.assign(new Error('deadlock'), { code: 'P2034' }),
+      );
+
+      expect(await codeOf(change())).toBe('no error');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(tx.profile.update).toHaveBeenCalledTimes(1);
+    },
+  );
+
   describe('giving a Profile its own sign-in', () => {
+    it('changes nothing when the session was closed meanwhile', () =>
+      refusedOnceClosed(() => service.giveOwn(session, own, proof)));
+
     it('creates the sign-in in the account, points the Profile to it and sends the verification to the new address', async () => {
       await service.giveOwn(session, own, proof);
 
@@ -397,6 +422,9 @@ describe('SignInsService', () => {
       });
     });
 
+    it('changes nothing when the session was closed meanwhile', () =>
+      refusedOnceClosed(() => service.share(session, back, proof)));
+
     it('tells the address the Profile signed in with, once it is done', async () => {
       await service.share(session, back, proof);
 
@@ -429,10 +457,7 @@ describe('SignInsService', () => {
     });
 
     it('looks for the sign-in chosen inside the account: one of someone else is not found', async () => {
-      // The first read is the proof; the second is the sign-in chosen.
-      prisma.signIn.findFirst
-        .mockImplementationOnce(async () => sessionSignIn)
-        .mockImplementationOnce(async () => null);
+      prisma.signIn.findFirst.mockResolvedValueOnce(null);
 
       expect(
         await codeOf(
@@ -443,7 +468,7 @@ describe('SignInsService', () => {
           ),
         ),
       ).toBe(`404 ${ErrorCode.SIGN_IN_NOT_FOUND}`);
-      expect(prisma.signIn.findFirst.mock.calls[1][0].where).toEqual({
+      expect(prisma.signIn.findFirst.mock.calls[0][0].where).toEqual({
         id: 's-of-another',
         userId: 'u-1',
       });

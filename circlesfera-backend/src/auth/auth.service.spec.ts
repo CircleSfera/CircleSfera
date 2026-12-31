@@ -194,6 +194,8 @@ describe('AuthService', () => {
     secondStepReset: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    passkey: { deleteMany: vi.fn(), count: vi.fn().mockResolvedValue(0) },
+    passkeyChallenge: { deleteMany: vi.fn() },
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
     // Signing up locks the username it takes.
@@ -1767,6 +1769,48 @@ describe('AuthService', () => {
         stopped('sign-in-1', 'PASSWORD'),
       );
     });
+
+    it.each([
+      ['asked', true, false, 0, false],
+      ['not asked', false, false, null, false],
+      ['nothing is said', undefined, false, null, false],
+      ['asked, two-step verification on, none older', true, true, 0, false],
+      ['asked, two-step verification on, some older', true, true, 2, true],
+    ])(
+      'removes the passkeys of that sign-in, or says they stay: %s',
+      async (_, removePasskeys, isTwoFactorEnabled, left, passkeysKept) => {
+        mockPrismaService.passkey.deleteMany.mockClear();
+        mockPrismaService.passkey.count.mockResolvedValue(left ?? 0);
+        mockPrismaService.signIn.update.mockResolvedValueOnce({
+          isTwoFactorEnabled,
+        });
+
+        await expect(
+          service.resetPassword({
+            token: 'token',
+            newPassword: 'newPassword123',
+            removePasskeys,
+          }),
+        ).resolves.toMatchObject({ passkeysKept });
+
+        expect(mockPrismaService.passkey.deleteMany.mock.calls).toEqual(
+          left === null
+            ? []
+            : [
+                [
+                  {
+                    where: {
+                      signInId: 'sign-in-1',
+                      ...(isTwoFactorEnabled && {
+                        createdAt: { gt: expect.any(Date) },
+                      }),
+                    },
+                  },
+                ],
+              ],
+        );
+      },
+    );
   });
 
   describe('refreshToken', () => {
@@ -2024,6 +2068,8 @@ describe('AuthService', () => {
 
     it('a password reset revokes the sessions of that sign-in, and any that names none', async () => {
       mockPrismaService.refreshToken.deleteMany.mockClear();
+      mockPrismaService.passkeyChallenge.deleteMany.mockClear();
+      mockPrismaService.$transaction.mockClear();
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: '1',
         resetTokenExpires: new Date(Date.now() + 100000),
@@ -2033,6 +2079,12 @@ describe('AuthService', () => {
         token: 'token',
         newPassword: 'newPassword123',
       });
+
+      // With the new password, in one transaction: not in one of their own.
+      expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(
+        mockPrismaService.passkeyChallenge.deleteMany,
+      ).toHaveBeenCalledWith({ where: { signInId: 'sign-in-1' } });
 
       expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: {

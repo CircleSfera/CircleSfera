@@ -33,7 +33,8 @@ describe('Passkey limit per sign-in (e2e)', () => {
     request(app.getHttpServer())
       .post('/api/v1/auth/passkey/register-options')
       .set('Cookie', cookies)
-      .set('x-csrf-token', csrfToken);
+      .set('x-csrf-token', csrfToken)
+      .send({ currentPassword: account.password });
 
   // Without a sign-in named, a passkey goes to the account's first one.
   const addStoredPasskeys = (count: number, from: number, signInId?: string) =>

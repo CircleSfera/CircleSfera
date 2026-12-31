@@ -2,7 +2,6 @@ import { ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
-import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { isEmailTaken, normalizeEmail } from '../../common/utils/email.util.js';
 import { emailEquals } from '../../common/utils/like-filter.util.js';
@@ -11,21 +10,11 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { newConfirmationLink } from '../confirmation-link.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
-import { PasskeyService } from '../passkey/passkey.service.js';
-import { hashPassword, passwordMatches } from '../password.util.js';
+import { lockOpenSession, type SignInSession } from '../open-session.js';
+import { hashPassword } from '../password.util.js';
+import { retryOnDeadlock } from '../refresh-token-deletion.js';
 import { SignInNotices } from '../sign-in-notices.js';
-
-/** Who asks: the account and the sign-in of the session. */
-export interface SignInSession {
-  userId: string;
-  signInId?: string;
-}
-
-/** The proof that goes with creating or removing a way to sign in. */
-export interface SignInProof {
-  currentPassword?: string;
-  passkeyAssertion?: Record<string, unknown>;
-}
+import { type SignInProof, SignInProofs } from './sign-in-proofs.js';
 
 // How many new sign-ins one person may create.
 export const NEW_SIGN_INS_PER_HOUR = 1;
@@ -41,7 +30,7 @@ export class SignInsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EmailService) private readonly emailService: EmailService,
-    @Inject(PasskeyService) private readonly passkeys: PasskeyService,
+    @Inject(SignInProofs) private readonly proofs: SignInProofs,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Inject(SignInNotices) private readonly notices: SignInNotices,
   ) {}
@@ -87,7 +76,7 @@ export class SignInsService {
     input: { profileId: string; email: string; password: string },
     proof: SignInProof,
   ) {
-    await this.assertProof(session, proof);
+    await this.proofs.assert(session, proof);
 
     const profile = await this.prisma.profile.findFirst({
       where: { id: input.profileId, userId: session.userId },
@@ -122,21 +111,26 @@ export class SignInsService {
     const link = newConfirmationLink();
 
     try {
-      await this.prisma.$transaction(async (tx) => {
-        const created = await tx.signIn.create({
-          data: {
-            userId: session.userId,
-            email,
-            password,
-            ...link,
-          },
-          select: { id: true },
-        });
-        await tx.profile.update({
-          where: { id: profile.id },
-          data: { signInId: created.id },
-        });
-      });
+      // Run again if PostgreSQL ends it to break a deadlock with another
+      // change of the same account.
+      await retryOnDeadlock(() =>
+        this.prisma.$transaction(async (tx) => {
+          await lockOpenSession(tx, session);
+          const created = await tx.signIn.create({
+            data: {
+              userId: session.userId,
+              email,
+              password,
+              ...link,
+            },
+            select: { id: true },
+          });
+          await tx.profile.update({
+            where: { id: profile.id },
+            data: { signInId: created.id },
+          });
+        }),
+      );
     } catch (error) {
       // Two requests for the same address at once: the second finds it taken.
       if (isEmailTaken(error)) {
@@ -172,7 +166,7 @@ export class SignInsService {
     input: { profileId: string; signInId: string },
     proof: SignInProof,
   ) {
-    await this.assertProof(session, proof);
+    await this.proofs.assert(session, proof);
 
     const [profile, target] = await Promise.all([
       this.prisma.profile.findFirst({
@@ -199,23 +193,26 @@ export class SignInsService {
     }
 
     const left = profile.signInId;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.profile.update({
-        where: { id: profile.id },
-        data: { signInId: target.id },
-      });
-      // A sign-in left with no Profile goes, with its sessions, its passkeys
-      // and its second step. The one just chosen always stays.
-      if (left) {
-        await tx.signIn.deleteMany({
-          where: {
-            id: left,
-            userId: session.userId,
-            profiles: { none: {} },
-          },
+    await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockOpenSession(tx, session);
+        await tx.profile.update({
+          where: { id: profile.id },
+          data: { signInId: target.id },
         });
-      }
-    });
+        // A sign-in left with no Profile goes, with its sessions, its passkeys
+        // and its second step. The one just chosen always stays.
+        if (left) {
+          await tx.signIn.deleteMany({
+            where: {
+              id: left,
+              userId: session.userId,
+              profiles: { none: {} },
+            },
+          });
+        }
+      }),
+    );
     if (profile.signIn) {
       await this.notices.tellChanged(
         profile.signIn,
@@ -231,37 +228,6 @@ export class SignInsService {
     });
 
     return this.list(session);
-  }
-
-  // A session alone is not enough to create or remove a way to sign in.
-  private async assertProof(session: SignInSession, proof: SignInProof) {
-    if (!proof.currentPassword && !proof.passkeyAssertion) {
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_REQUIRED);
-    }
-    const signIn = await this.prisma.signIn.findFirst({
-      where: {
-        userId: session.userId,
-        ...(session.signInId && { id: session.signInId }),
-      },
-      orderBy: FIRST_SIGN_IN_ORDER,
-      select: { id: true, email: true, password: true },
-    });
-    if (!signIn) {
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
-    }
-
-    const proven = proof.currentPassword
-      ? await passwordMatches(signIn.password, proof.currentPassword)
-      : await this.passkeys.provesSignIn(
-          { userId: session.userId, signInId: signIn.id, email: signIn.email },
-          proof.passkeyAssertion,
-        );
-    if (!proven) {
-      // Not 401: the session is fine, it is the proof that is not. Not 403
-      // either: the app answers a 403 by renewing its write token and
-      // sending the request again, which would try the wrong proof twice.
-      throw AppException.BadRequest(ErrorCode.SIGN_IN_PROOF_INVALID);
-    }
   }
 
   // The answer never says whose the address is. Held in any case is held:

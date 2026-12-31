@@ -11,8 +11,13 @@ export interface PasskeyInfo {
   createdAt: string;
 }
 
+/** Who is at the session: its password or, in its place, a passkey of it. */
+export type SignInProof =
+  { currentPassword: string } | { passkeyAssertion: Record<string, unknown> };
+
 export const passkeyApi = {
-  getRegistrationOptions: () => apiClient.post('auth/passkey/register-options'),
+  getRegistrationOptions: (proof: SignInProof) =>
+    apiClient.post('auth/passkey/register-options', proof),
 
   verifyRegistration: (registrationResponse: Record<string, unknown>) =>
     apiClient.post<{ verified: boolean }>('auth/passkey/register-verify', {
@@ -33,14 +38,9 @@ export const passkeyApi = {
 
   listPasskeys: () => apiClient.get<PasskeyInfo[]>('auth/passkey'),
 
-  // Biometric or PIN confirmation required before removing a passkey.
+  // To confirm with a passkey (biometric or PIN) that one is removed.
   getStepUpOptions: () => apiClient.post('auth/passkey/step-up-options'),
 
-  deletePasskey: (
-    id: string,
-    authenticationResponse: Record<string, unknown>,
-  ) =>
-    apiClient.delete(`auth/passkey/${id}`, {
-      data: { authenticationResponse },
-    }),
+  deletePasskey: (id: string, proof: SignInProof) =>
+    apiClient.delete<{ rpId?: string }>(`auth/passkey/${id}`, { data: proof }),
 };

@@ -16,8 +16,10 @@ export default function ResetPassword() {
   const [searchParams] = useSearchParams();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [removePasskeys, setRemovePasskeys] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [passkeysKept, setPasskeysKept] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const token = searchParams.get('token');
@@ -38,9 +40,15 @@ export default function ResetPassword() {
     setError('');
 
     try {
-      await authApi.resetPassword({ token, newPassword });
+      const { data } = await authApi.resetPassword({
+        token,
+        newPassword,
+        removePasskeys,
+      });
       setSuccess(true);
-      setTimeout(() => navigate('/accounts/login'), 3000);
+      // What is left to do is read before going on.
+      if (data?.passkeysKept) setPasskeysKept(true);
+      else setTimeout(() => navigate('/accounts/login'), 3000);
     } catch (err: unknown) {
       setError(apiErrorMessage(err, t, 'auth.reset_password.default_error'));
     } finally {
@@ -65,9 +73,25 @@ export default function ResetPassword() {
           <p className="text-white/80 mb-6">
             {t('auth.reset_password.success_desc')}
           </p>
-          <p className="text-xs text-white/60">
-            {t('auth.reset_password.redirecting')}
-          </p>
+          {passkeysKept ? (
+            <>
+              <p role="alert" className="mb-6 text-sm text-white/80">
+                {t('auth.reset_password.passkeys_kept')}
+              </p>
+              <div className={BUTTON_ROW}>
+                <Button
+                  className={BUTTON_FIT}
+                  onClick={() => navigate('/accounts/login')}
+                >
+                  {t('auth.reset_password.go_to_login')}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-white/60">
+              {t('auth.reset_password.redirecting')}
+            </p>
+          )}
         </motion.div>
       </div>
     );
@@ -137,6 +161,22 @@ export default function ResetPassword() {
                 autoComplete="new-password"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="flex min-h-11 items-center gap-3 text-sm text-white">
+              <input
+                type="checkbox"
+                checked={removePasskeys}
+                onChange={(e) => setRemovePasskeys(e.target.checked)}
+                aria-describedby="removePasskeysHint"
+                className="h-5 w-5 shrink-0 accent-brand-primary"
+              />
+              {t('auth.reset_password.remove_passkeys')}
+            </label>
+            <p id="removePasskeysHint" className="pl-8 text-xs text-white/60">
+              {t('auth.reset_password.remove_passkeys_hint')}
+            </p>
           </div>
 
           {error && (

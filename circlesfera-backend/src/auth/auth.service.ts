@@ -66,6 +66,11 @@ import type {
   VerifyEmailDto,
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
+import {
+  assertSessionOpen,
+  type SignInSession,
+  sessionNotKnown,
+} from './open-session.js';
 import { hashPassword, spendPasswordCheck } from './password.util.js';
 import { PasswordChangeLimit } from './password-change-limit.js';
 import {
@@ -145,6 +150,10 @@ export const REFRESH_RETRY_GRACE_MS = 30_000;
 export const RENEWAL_ID_HEADER = 'x-renewal-id';
 const RENEWAL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// How long a passkey is a recent one (30 days), which a password reset may
+// remove although two-step verification is on. The page of the reset says it.
+const RECENT_PASSKEY_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -517,34 +526,63 @@ export class AuthService {
         'Invalid or expired reset token',
       );
     }
-    const user = { id: signIn.userId };
 
     assertNotLeakedPassword(dto.newPassword);
     const hashedPassword = await hashPassword(dto.newPassword);
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.signIn.update({
-        where: { id: signIn.id },
-        data: {
-          password: hashedPassword,
-          resetToken: null,
-          resetTokenExpires: null,
-          passwordResetRequiredAt: null,
-          passwordResetByEmailAt: new Date(),
-        },
-      });
-      // The second step is not taken off by whoever knew the old password.
-      await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
-    });
+    // The new password and the end of the sessions are written together:
+    // none of them can add a way to sign in in between.
+    const passkeysKept = await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        const { isTwoFactorEnabled } = await tx.signIn.update({
+          where: { id: signIn.id },
+          data: {
+            password: hashedPassword,
+            resetToken: null,
+            resetTokenExpires: null,
+            passwordResetRequiredAt: null,
+            passwordResetByEmailAt: new Date(),
+          },
+          select: { isTwoFactorEnabled: true },
+        });
+        // The second step is not taken off by whoever knew the old password.
+        await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+        // Nor is a passkey they had begun to add stored after this, whatever
+        // session it is answered from.
+        await tx.passkeyChallenge.deleteMany({
+          where: { signInId: signIn.id },
+        });
+        // Revoke the sessions of this sign-in to prevent hijack persistence.
+        // A stored token that names no sign-in is revoked too, never spared.
+        await deleteRefreshTokens(
+          this.prisma,
+          {
+            userId: signIn.userId,
+            OR: [{ signInId: signIn.id }, { signInId: null }],
+          },
+          tx,
+        );
+        if (!dto.removePasskeys) return false;
+        // A passkey counts as a second step, and the link only proves the
+        // email: with two-step verification on, those the person has had for
+        // long stay. The recent ones go: whoever came in may have added one
+        // and turned the second step on after it.
+        await tx.passkey.deleteMany({
+          where: {
+            signInId: signIn.id,
+            ...(isTwoFactorEnabled && {
+              createdAt: { gt: new Date(Date.now() - RECENT_PASSKEY_MS) },
+            }),
+          },
+        });
+        const kept = await tx.passkey.count({
+          where: { signInId: signIn.id },
+        });
+        return kept > 0;
+      }),
+    );
 
-    // Revoke the sessions of this sign-in to prevent hijack persistence. A
-    // stored token that names no sign-in is revoked too, never spared.
-    await deleteRefreshTokens(this.prisma, {
-      userId: user.id,
-      OR: [{ signInId: signIn.id }, { signInId: null }],
-    });
-
-    return { message: 'Password reset successfully' };
+    return { message: 'Password reset successfully', passkeysKept };
   }
 
   // Authenticate a user by email/username and password.
@@ -937,7 +975,7 @@ export class AuthService {
   // stays open, and the sign-in's email is told. The sessions of the
   // person's other sign-ins are not touched: their password did not change.
   async changePassword(
-    session: { userId: string; signInId?: string; sessionId?: string },
+    session: SignInSession,
     dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
     const { userId, signInId, sessionId } = session;
@@ -948,13 +986,8 @@ export class AuthService {
     // the password. The session strategy always names a sign-in (the
     // account's first for a token that names none); the check on it only
     // guards a caller that does not.
-    if (
-      !signInId ||
-      !sessionId ||
-      !(await this.isSessionOpen(userId, sessionId))
-    ) {
-      throw this.sessionNotKnown();
-    }
+    if (!signInId) throw sessionNotKnown();
+    await assertSessionOpen(this.prisma, session);
 
     const signIn = await this.prisma.signIn.findFirst({
       where: { id: signInId, userId },
@@ -966,9 +999,7 @@ export class AuthService {
         user: { select: { locale: true } },
       },
     });
-    if (!signIn) {
-      throw this.sessionNotKnown();
-    }
+    if (!signIn) throw sessionNotKnown();
     // A password marked as exposed proves nothing, not even to replace
     // itself: only the reset link sent to the sign-in's email does.
     if (signIn.passwordResetRequiredAt) {
@@ -981,7 +1012,8 @@ export class AuthService {
     // Every try takes its place on the sign-in's counter before the current
     // password is checked, whatever the address it comes from, so a session
     // in other hands cannot keep guessing, not even with tries sent
-    // together. Only a changed password gives the places back.
+    // together. Only the right password gives the places back: here once it
+    // is changed, elsewhere once it proves who is at the session.
     await this.passwordChangeLimit.take(signIn.id);
 
     const current = await this.checkStoredPassword(
@@ -1028,6 +1060,11 @@ export class AuthService {
         if (count === 0) return false;
         // The second step is not taken off by whoever knew the old password.
         await stopReset(tx, { signInId: signIn.id }, 'PASSWORD');
+        // Nor is a passkey they had begun to add stored after this, whatever
+        // session it is answered from.
+        await tx.passkeyChallenge.deleteMany({
+          where: { signInId: signIn.id },
+        });
         // The sessions of this sign-in but the one that asks. A stored token
         // that names no sign-in is closed too, never spared.
         await deleteRefreshTokens(
@@ -1065,35 +1102,11 @@ export class AuthService {
     return { message: 'Password changed' };
   }
 
-  private sessionNotKnown() {
-    return AppException.Conflict(
-      ErrorCode.SESSION_NOT_KNOWN,
-      'The current session is not known',
-    );
-  }
-
   private currentPasswordIncorrect() {
     return AppException.Unauthorized(
       ErrorCode.CURRENT_PASSWORD_INCORRECT,
       'The current password is not correct',
     );
-  }
-
-  // Whether the session still has a live refresh token: one that was
-  // closed (signed out, revoked, its password changed) has none.
-  private async isSessionOpen(
-    userId: string,
-    sessionId: string,
-  ): Promise<boolean> {
-    const live = await this.prisma.refreshToken.count({
-      where: {
-        userId,
-        familyId: sessionId,
-        isRevoked: false,
-        expiresAt: { gt: new Date() },
-      },
-    });
-    return live > 0;
   }
 
   // Login a user directly by ID (used for Passkey authentication).
@@ -1677,19 +1690,11 @@ export class AuthService {
   // whose session is already closed: its access token outlives it for a
   // few minutes, and must not be enough to close everyone else's.
   async revokeOtherSessions(userId: string, currentSessionId?: string) {
-    const open =
-      !!currentSessionId &&
-      (await this.prisma.refreshToken.count({
-        where: {
-          userId,
-          familyId: currentSessionId,
-          isRevoked: false,
-          expiresAt: { gt: new Date() },
-        },
-      })) > 0;
-    if (!currentSessionId || !open) {
-      throw this.sessionNotKnown();
-    }
+    if (!currentSessionId) throw sessionNotKnown();
+    await assertSessionOpen(this.prisma, {
+      userId,
+      sessionId: currentSessionId,
+    });
     await deleteRefreshTokens(this.prisma, {
       userId,
       OR: [{ familyId: null }, { familyId: { not: currentSessionId } }],

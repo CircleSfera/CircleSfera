@@ -8,6 +8,8 @@ const FIELD_OF: Record<string, SignInErrorField> = {
   SIGN_IN_EMAIL_TAKEN: 'email',
   SIGN_IN_PROOF_INVALID: 'currentPassword',
   SIGN_IN_PROOF_REQUIRED: 'currentPassword',
+  PASSWORD_TRIES_SPENT: 'currentPassword',
+  PASSWORD_RESET_REQUIRED: 'currentPassword',
 };
 
 const KNOWN = new Set([
@@ -18,6 +20,12 @@ const KNOWN = new Set([
   'SIGN_IN_NOT_FOUND',
   'SIGN_IN_LIMIT_REACHED',
   'PASSWORD_LEAKED',
+]);
+// Said the same wherever they are asked who they are.
+const SAID_EVERYWHERE = new Set([
+  'PASSWORD_TRIES_SPENT',
+  'PASSWORD_RESET_REQUIRED',
+  'SESSION_NOT_KNOWN',
 ]);
 
 /**
@@ -33,6 +41,12 @@ export function signInError(
     return {
       field: FIELD_OF[code] ?? 'form',
       message: t(`settings.signIns.errors.${code}`),
+    };
+  }
+  if (code && SAID_EVERYWHERE.has(code)) {
+    return {
+      field: FIELD_OF[code] ?? 'form',
+      message: t(`errors.codes.${code}`),
     };
   }
   return { field: 'form', message: t('settings.signIns.errors.generic') };

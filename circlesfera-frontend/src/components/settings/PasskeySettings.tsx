@@ -20,11 +20,25 @@ import { passkeyApi } from '../../services';
 import {
   MAX_PASSKEYS_PER_ACCOUNT,
   type PasskeyInfo,
+  type SignInProof,
 } from '../../services/passkey.service';
 import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { forgetPasskey } from '../../utils/forgetPasskey';
 import { logger } from '../../utils/logger';
 import { Button } from '../ui';
+import { PasskeyProofDialog } from './PasskeyProofDialog';
+
+/** The change that waits for a confirmation: a new one, or one to remove. */
+type PasskeyChange = 'add' | PasskeyInfo;
+
+/** What the browser needs to create a passkey. */
+type NewPasskey = Parameters<typeof startRegistration>[0]['optionsJSON'];
+
+/**
+ * How long creating a passkey may wait for its press. The server takes it for
+ * five minutes: this leaves one for the device to ask the person.
+ */
+const CREATE_WITHIN_MS = 4 * 60 * 1000;
 
 export const PasskeySettings: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -35,7 +49,14 @@ export const PasskeySettings: React.FC = () => {
   const [loadingPasskeys, setLoadingPasskeys] = useState(true);
   // The list could not be read: how many there are is not known.
   const [loadFailed, setLoadFailed] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  // What waits for the person to say who they are, and why it was refused.
+  const [change, setChange] = useState<PasskeyChange | null>(null);
+  const [proofError, setProofError] = useState<string | null>(null);
+  // The person is known and the new passkey is still to be created.
+  const [newPasskey, setNewPasskey] = useState<{
+    options: NewPasskey;
+    before: number;
+  } | null>(null);
   const [isBiometricSupported, setIsBiometricSupported] = useState<
     boolean | null
   >(null);
@@ -75,24 +96,46 @@ export const PasskeySettings: React.FC = () => {
     }
   }, [fetchPasskeys]);
 
+  // Stays while the answer is on its way: it is said in the dialog.
+  const closeProof = useCallback(() => {
+    if (!loading) setChange(null);
+  }, [loading]);
+
   const atLimit = passkeys.length >= MAX_PASSKEYS_PER_ACCOUNT;
 
-  const handleRegister = async () => {
-    setLoading(true);
+  const ask = (next: PasskeyChange) => {
     setError(null);
+    setProofError(null);
+    setNewPasskey(null);
     setSuccess(false);
+    setChange(next);
+  };
 
+  const beginRegister = async (
+    prove: () => Promise<SignInProof>,
+    refusal: (err: unknown) => string,
+    next: (options: NewPasskey) => unknown,
+  ) => {
+    setLoading(true);
+    setProofError(null);
     try {
-      // 1. Get options from server
-      const optionsResponse = await passkeyApi.getRegistrationOptions();
-      const options = optionsResponse.data;
+      const { data } = await passkeyApi.getRegistrationOptions(await prove());
+      await next(data as NewPasskey);
+    } catch (err: unknown) {
+      // The browser and server texts are technical and not translated.
+      logger.error('Passkey registration error:', err);
+      setProofError(refusal(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
-      // 2. Start registration in browser
-      const attestationResponse = await startRegistration({
-        optionsJSON: options,
-      });
-
-      // 3. Verify on server
+  // Its failures are said on the page: the dialog is closed by then.
+  const createPasskey = async (optionsJSON: NewPasskey) => {
+    setChange(null);
+    setLoading(true);
+    try {
+      const attestationResponse = await startRegistration({ optionsJSON });
       await passkeyApi.verifyRegistration(
         attestationResponse as unknown as Record<string, unknown>,
       );
@@ -100,52 +143,101 @@ export const PasskeySettings: React.FC = () => {
       setSuccess(true);
       fetchPasskeys();
     } catch (err: unknown) {
-      // The browser and server texts are technical and not translated.
       logger.error('Passkey registration error:', err);
-      setError(
-        apiErrorCode(err) === 'PASSKEY_LIMIT_REACHED'
-          ? t('settings.passkey_settings.limit_reached', {
-              max: MAX_PASSKEYS_PER_ACCOUNT,
-            })
-          : apiErrorMessage(err, t, 'settings.passkey_settings.register_error'),
-      );
+      setError(registerErrorOf(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async ({ id, credentialID }: PasskeyInfo) => {
-    setDeletingId(id);
-    setError(null);
-    setSuccess(false);
+  const registerErrorOf = (
+    err: unknown,
+    fallback = 'settings.passkey_settings.register_error',
+  ) =>
+    apiErrorCode(err) === 'PASSKEY_LIMIT_REACHED'
+      ? t('settings.passkey_settings.limit_reached', {
+          max: MAX_PASSKEYS_PER_ACCOUNT,
+        })
+      : apiErrorMessage(err, t, fallback);
+
+  const remove = async (
+    { id, credentialID }: PasskeyInfo,
+    prove: () => Promise<SignInProof>,
+    refusal: (err: unknown) => string,
+  ) => {
+    setLoading(true);
+    setProofError(null);
     try {
-      // Confirm with a passkey (biometric or PIN) before removing one.
-      const optionsResponse = await passkeyApi.getStepUpOptions();
-      const assertion = await startAuthentication({
-        optionsJSON: optionsResponse.data,
-      });
-      await passkeyApi.deletePasskey(
-        id,
-        assertion as unknown as Record<string, unknown>,
-      );
+      const { data } = await passkeyApi.deletePasskey(id, await prove());
+      setChange(null);
       setPasskeys((prev) => prev.filter((p) => p.id !== id));
-      void forgetPasskey(optionsResponse.data?.rpId, credentialID);
+      void forgetPasskey(data?.rpId, credentialID);
     } catch (err) {
       logger.error('Failed to delete passkey:', err);
       // Removed already, from another device: the list is read again.
-      const isGone = apiErrorCode(err) === 'PASSKEY_NOT_FOUND';
-      setError(
-        t(
-          isGone
-            ? 'errors.codes.PASSKEY_NOT_FOUND'
-            : 'settings.passkey_settings.remove_error',
-        ),
-      );
-      if (isGone) fetchPasskeys();
+      if (apiErrorCode(err) === 'PASSKEY_NOT_FOUND') {
+        setChange(null);
+        setError(t('errors.codes.PASSKEY_NOT_FOUND'));
+        fetchPasskeys();
+      } else {
+        setProofError(refusal(err));
+      }
     } finally {
-      setDeletingId(null);
+      setLoading(false);
     }
   };
+
+  const onPassword = (currentPassword: string) => {
+    const prove = async () => ({ currentPassword });
+    if (change === 'add') {
+      void beginRegister(prove, registerErrorOf, createPasskey);
+    } else if (change) {
+      void remove(change, prove, (err) =>
+        apiErrorMessage(err, t, 'settings.passkey_settings.remove_failed'),
+      );
+    }
+  };
+
+  const provePasskey = async (): Promise<SignInProof> => {
+    const options = await passkeyApi.getStepUpOptions();
+    const assertion = await startAuthentication({ optionsJSON: options.data });
+    return {
+      passkeyAssertion: assertion as unknown as Record<string, unknown>,
+    };
+  };
+
+  // A passkey refused by the device or by the server is answered the same
+  // way: trying again. Any other failure says what it is.
+  const passkeyErrorOf = (err: unknown) => {
+    const refused = 'settings.passkey_settings.proof.passkey_error';
+    if (apiErrorCode(err) === 'SIGN_IN_PROOF_INVALID') return t(refused);
+    return registerErrorOf(err, refused);
+  };
+
+  const onPasskey = () => {
+    if (change === 'add') {
+      // Browsers may ask for one passkey per press only: creating the new one
+      // takes another.
+      void beginRegister(provePasskey, passkeyErrorOf, (options) =>
+        setNewPasskey({ options, before: Date.now() + CREATE_WITHIN_MS }),
+      );
+    } else if (change) {
+      void remove(change, provePasskey, passkeyErrorOf);
+    }
+  };
+
+  // Too late, the device would keep a passkey the server refuses: who the
+  // person is gets asked again.
+  const onCreate =
+    newPasskey &&
+    (() => {
+      if (Date.now() < newPasskey.before) {
+        void createPasskey(newPasskey.options);
+      } else {
+        setNewPasskey(null);
+        setProofError(t('errors.codes.PASSKEY_NOT_ADDED'));
+      }
+    });
 
   return (
     <div className="space-y-6">
@@ -172,7 +264,7 @@ export const PasskeySettings: React.FC = () => {
         </div>
 
         <Button
-          onClick={handleRegister}
+          onClick={() => ask('add')}
           disabled={loading || loadingPasskeys || loadFailed || atLimit}
           className="button-alone"
         >
@@ -262,23 +354,29 @@ export const PasskeySettings: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => handleDelete(key)}
-                  disabled={deletingId === key.id}
-                  className="p-2 text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+                  onClick={() => ask(key)}
+                  disabled={loading}
+                  className="flex size-11 items-center justify-center rounded-lg text-white/60 transition-all hover:bg-red-500/10 hover:text-red-400"
                   title={t('settings.passkey_settings.remove')}
                   aria-label={t('settings.passkey_settings.remove')}
                 >
-                  {deletingId === key.id ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <Trash2 size={16} />
-                  )}
+                  <Trash2 size={16} />
                 </button>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      <PasskeyProofDialog
+        change={change && (change === 'add' ? 'add' : 'remove')}
+        isPending={loading}
+        error={proofError}
+        onPassword={onPassword}
+        onPasskey={passkeys.length > 0 ? onPasskey : undefined}
+        onCreate={onCreate ?? undefined}
+        onClose={closeProof}
+      />
     </div>
   );
 };

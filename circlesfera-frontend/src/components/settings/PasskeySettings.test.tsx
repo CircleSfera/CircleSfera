@@ -53,6 +53,33 @@ function catchLoggedError() {
   return logged;
 }
 
+type Words = { t: (key: string) => string };
+
+const press = (i18n: Words, key: string) =>
+  fireEvent.click(screen.getByRole('button', { name: i18n.t(key) }));
+
+/** Types the password in the dialog that asks for it, and goes on. */
+const confirmWith = (i18n: Words, password: string, action: string) => {
+  fireEvent.change(
+    screen.getByLabelText(i18n.t('settings.signIns.current_password')),
+    { target: { value: password } },
+  );
+  press(i18n, `settings.passkey_settings.proof.${action}_confirm`);
+};
+
+const startAdding = (i18n: Words) => {
+  press(i18n, 'settings.passkey_settings.add_new');
+  confirmWith(i18n, 'the-password', 'add');
+};
+
+const askToRemove = async (i18n: Words) => {
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: i18n.t('settings.passkey_settings.remove'),
+    }),
+  );
+};
+
 describe('PasskeySettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -131,23 +158,24 @@ describe('PasskeySettings', () => {
     expect(screen.queryByTitle('Eliminar Passkey')).not.toBeInTheDocument();
   });
 
-  it('confirms with the passkey before removing it', async () => {
+  it('removes one confirmed with a passkey', async () => {
     vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
     vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
       data: { challenge: 'c', rpId: 'example.com' },
     } as never);
     vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
-    vi.mocked(passkeyApi.deletePasskey).mockResolvedValue({} as never);
+    vi.mocked(passkeyApi.deletePasskey).mockResolvedValue({
+      data: { rpId: 'example.com' },
+    } as never);
 
     const { i18n } = renderWithProviders(<PasskeySettings />);
-    const remove = await screen.findByRole('button', {
-      name: i18n!.t('settings.passkey_settings.remove'),
-    });
-    fireEvent.click(remove);
+    await askToRemove(i18n!);
+    expect(passkeyApi.getStepUpOptions).not.toHaveBeenCalled();
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
 
     await waitFor(() => {
       expect(passkeyApi.deletePasskey).toHaveBeenCalledWith('pk-1', {
-        id: 'cred',
+        passkeyAssertion: { id: 'cred' },
       });
     });
     expect(startAuthentication).toHaveBeenCalledWith({
@@ -176,15 +204,12 @@ describe('PasskeySettings', () => {
     const logged = catchLoggedError();
 
     const { i18n } = renderWithProviders(<PasskeySettings />);
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: i18n!.t('settings.passkey_settings.remove'),
-      }),
-    );
+    await askToRemove(i18n!);
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
 
     expect(
       await screen.findByText(
-        i18n!.t('settings.passkey_settings.remove_error'),
+        i18n!.t('settings.passkey_settings.proof.passkey_error'),
       ),
     ).toBeInTheDocument();
     expect(passkeyApi.deletePasskey).not.toHaveBeenCalled();
@@ -209,11 +234,8 @@ describe('PasskeySettings', () => {
       );
       catchLoggedError();
       const { i18n } = renderWithProviders(<PasskeySettings />);
-      fireEvent.click(
-        await screen.findByRole('button', {
-          name: i18n!.t('settings.passkey_settings.remove'),
-        }),
-      );
+      await askToRemove(i18n!);
+      press(i18n!, 'settings.passkey_settings.proof.use_passkey');
       return i18n!;
     };
 
@@ -230,15 +252,249 @@ describe('PasskeySettings', () => {
     });
 
     it('keeps it when the passkey used to confirm is refused', async () => {
-      const i18n = await removeRefusedWith(401, 'PASSKEY_REFUSED');
+      const i18n = await removeRefusedWith(400, 'SIGN_IN_PROOF_INVALID');
 
       expect(
         await screen.findByText(
-          i18n.t('settings.passkey_settings.remove_error'),
+          i18n.t('settings.passkey_settings.proof.passkey_error'),
         ),
       ).toBeInTheDocument();
       expect(passkeyApi.listPasskeys).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('removes one with the password, for whoever has no passkey at hand', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.deletePasskey).mockResolvedValue({
+      data: { rpId: 'example.com' },
+    } as never);
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+
+    await askToRemove(i18n!);
+    confirmWith(i18n!, 'the-password', 'remove');
+
+    expect(
+      await screen.findByText(i18n!.t('settings.passkey_settings.empty')),
+    ).toBeInTheDocument();
+    expect(passkeyApi.deletePasskey).toHaveBeenCalledWith('pk-1', {
+      currentPassword: 'the-password',
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(startAuthentication).not.toHaveBeenCalled();
+    expect(forgetPasskey).toHaveBeenCalledWith(
+      'example.com',
+      'cred-abcdefghijklmnopqrstuvwxyz',
+    );
+  });
+
+  it('asks for the password before the browser is asked for a new passkey', async () => {
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
+
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.add_confirm');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t('settings.signIns.current_password_required'),
+    );
+    expect(passkeyApi.getRegistrationOptions).not.toHaveBeenCalled();
+    // None to confirm with yet.
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('settings.passkey_settings.proof.use_passkey'),
+      }),
+    ).not.toBeInTheDocument();
+
+    // What was missing is not asked for once it is being typed.
+    fireEvent.change(
+      screen.getByLabelText(i18n!.t('settings.signIns.current_password')),
+      { target: { value: 'a' } },
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('adds one confirmed with another passkey of the account', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+      data: { challenge: 's' },
+    } as never);
+    vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+    vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
+      data: { challenge: 'r' },
+    } as never);
+    vi.mocked(startRegistration).mockResolvedValue({ id: 'new' } as never);
+    vi.mocked(passkeyApi.verifyRegistration).mockResolvedValue({} as never);
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    // The browser may refuse a second passkey prompt for the same press.
+    await screen.findByText(
+      i18n!.t('settings.passkey_settings.proof.create_text'),
+    );
+    expect(startRegistration).not.toHaveBeenCalled();
+    // The button that had the focus is gone.
+    expect(
+      screen.getByRole('button', {
+        name: i18n!.t('settings.passkey_settings.proof.create_confirm'),
+      }),
+    ).toHaveFocus();
+    press(i18n!, 'settings.passkey_settings.proof.create_confirm');
+
+    await waitFor(() =>
+      expect(passkeyApi.verifyRegistration).toHaveBeenCalledWith({ id: 'new' }),
+    );
+    expect(passkeyApi.getRegistrationOptions).toHaveBeenCalledWith({
+      passkeyAssertion: { id: 'cred' },
+    });
+  });
+
+  it('asks who it is again when creating it waited too long', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockResolvedValue({
+      data: { challenge: 's' },
+    } as never);
+    vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred' } as never);
+    vi.mocked(passkeyApi.getRegistrationOptions).mockResolvedValue({
+      data: { challenge: 'r' },
+    } as never);
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+    await screen.findByText(
+      i18n!.t('settings.passkey_settings.proof.create_text'),
+    );
+
+    const later = Date.now() + 5 * 60 * 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    onTestFinished(() => clock.mockRestore());
+    press(i18n!, 'settings.passkey_settings.proof.create_confirm');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      i18n!.t('errors.codes.PASSKEY_NOT_ADDED'),
+    );
+    expect(startRegistration).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['there is no connection', { isNetworkError: true }, 'network'],
+    ['there were too many tries', { status: 429 }, 'rate_limited'],
+    ['the server fails', { status: 503 }, 'server'],
+  ])('does not blame the passkey when %s', async (_case, shape, text) => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      Object.assign(new Error('failed'), shape),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await screen.findByText('1 / 5');
+    press(i18n!, 'settings.passkey_settings.add_new');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t(`errors.generic.${text}`),
+    );
+  });
+
+  it('says why a passkey did not confirm it, also after a try with no password', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      new Error('cancelled'),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    press(i18n!, 'settings.passkey_settings.proof.remove_confirm');
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        i18n!.t('settings.passkey_settings.proof.passkey_error'),
+      ),
+    );
+  });
+
+  it.each([
+    ['add', 'getRegistrationOptions', 'SIGN_IN_PROOF_INVALID'],
+    ['add', 'getRegistrationOptions', 'PASSWORD_TRIES_SPENT'],
+    ['remove', 'deletePasskey', 'SIGN_IN_PROOF_INVALID'],
+    ['remove', 'deletePasskey', 'PASSWORD_RESET_REQUIRED'],
+  ] as const)(
+    'keeps asking and says why when the password to %s one is refused (%s, %s)',
+    async (action, call, errorCode) => {
+      vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+      vi.mocked(passkeyApi[call]).mockRejectedValue(
+        Object.assign(new Error('refused'), {
+          status: 400,
+          data: { errorCode },
+        }),
+      );
+      catchLoggedError();
+      const { i18n } = renderWithProviders(<PasskeySettings />);
+      await askToRemove(i18n!);
+      if (action === 'add') {
+        press(i18n!, 'common.cancel');
+        press(i18n!, 'settings.passkey_settings.add_new');
+      }
+      confirmWith(i18n!, 'wrong', action);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        i18n!.t(`errors.codes.${errorCode}`),
+      );
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(startRegistration).not.toHaveBeenCalled();
+      expect(screen.getByText('1 / 5')).toBeInTheDocument();
+    },
+  );
+
+  it('says to sign in again when the session was closed, also with a passkey', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    vi.mocked(passkeyApi.getStepUpOptions).mockRejectedValue(
+      Object.assign(new Error('refused'), {
+        status: 409,
+        data: { errorCode: 'SESSION_NOT_KNOWN' },
+      }),
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    press(i18n!, 'settings.passkey_settings.proof.use_passkey');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n!.t('errors.codes.SESSION_NOT_KNOWN'),
+    );
+  });
+
+  it('stays open while the answer is on its way, so a refusal is seen', async () => {
+    vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
+    let refuse: (error: Error) => void = () => undefined;
+    vi.mocked(passkeyApi.deletePasskey).mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }) as never,
+    );
+    catchLoggedError();
+    const { i18n } = renderWithProviders(<PasskeySettings />);
+    await askToRemove(i18n!);
+    confirmWith(i18n!, 'wrong', 'remove');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    refuse(
+      Object.assign(new Error('refused'), {
+        status: 400,
+        data: { errorCode: 'SIGN_IN_PROOF_INVALID' },
+      }),
+    );
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
   });
 
   it('says what to do when the server does not accept the new passkey', async () => {
@@ -256,11 +512,7 @@ describe('PasskeySettings', () => {
     const { i18n } = renderWithProviders(<PasskeySettings />);
     await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n!.t('settings.passkey_settings.add_new'),
-      }),
-    );
+    startAdding(i18n!);
 
     expect(
       await screen.findByText(i18n!.t('errors.codes.PASSKEY_NOT_ADDED')),
@@ -280,15 +532,14 @@ describe('PasskeySettings', () => {
     await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
     vi.mocked(passkeyApi.listPasskeys).mockResolvedValue(ONE_KEY as never);
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n!.t('settings.passkey_settings.add_new'),
-      }),
-    );
+    startAdding(i18n!);
 
     expect(
       await screen.findByText(i18n!.t('settings.passkey_settings.success')),
     ).toBeInTheDocument();
+    expect(passkeyApi.getRegistrationOptions).toHaveBeenCalledWith({
+      currentPassword: 'the-password',
+    });
     expect(startRegistration).toHaveBeenCalledWith({
       optionsJSON: { challenge: 'r' },
     });
@@ -311,11 +562,7 @@ describe('PasskeySettings', () => {
     const { i18n } = renderWithProviders(<PasskeySettings />);
     await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n!.t('settings.passkey_settings.add_new'),
-      }),
-    );
+    startAdding(i18n!);
 
     expect(
       await screen.findByText(
@@ -389,11 +636,7 @@ describe('PasskeySettings', () => {
     const { i18n } = renderWithProviders(<PasskeySettings />);
     await screen.findByText(i18n!.t('settings.passkey_settings.empty'));
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n!.t('settings.passkey_settings.add_new'),
-      }),
-    );
+    startAdding(i18n!);
 
     expect(
       await screen.findByText(

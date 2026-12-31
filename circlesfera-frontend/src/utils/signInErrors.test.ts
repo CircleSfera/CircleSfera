@@ -20,6 +20,23 @@ describe('signInError', () => {
     });
   });
 
+  it.each(['PASSWORD_TRIES_SPENT', 'PASSWORD_RESET_REQUIRED'])(
+    'puts %s next to the password, as it is said everywhere',
+    (code) => {
+      expect(signInError(refused(code), t)).toEqual({
+        field: 'currentPassword',
+        message: `errors.codes.${code}`,
+      });
+    },
+  );
+
+  it('says to sign in again when the session was closed', () => {
+    expect(signInError(refused('SESSION_NOT_KNOWN'), t)).toEqual({
+      field: 'form',
+      message: 'errors.codes.SESSION_NOT_KNOWN',
+    });
+  });
+
   it.each([
     ['a code it does not know', refused('SOMETHING_ELSE')],
     ['no code', refused()],

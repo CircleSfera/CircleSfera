@@ -25,14 +25,6 @@ export class GetPasskeyOptionsDto {
   email?: string;
 }
 
-// Body of DELETE /auth/passkey/:id: a fresh passkey assertion (step-up).
-export class DeletePasskeyDto {
-  @ApiProperty({ required: true, type: () => Object })
-  @IsNotEmpty()
-  @IsObject()
-  authenticationResponse!: AuthenticationResponseJSON;
-}
-
 export class AuthenticatePasskeyDto {
   // What tells this device from others, as password sign-in sends it.
   @ApiProperty({ required: false, type: () => String })
