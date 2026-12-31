@@ -7,6 +7,7 @@ import NewsletterTab from './NewsletterTab';
 vi.mock('../../services/admin.service', () => ({
   adminApi: {
     sendBroadcast: vi.fn(),
+    stopBroadcast: vi.fn(),
     getBroadcastRecipients: vi.fn(),
     sendBroadcastTest: vi.fn(),
     getBroadcastHistory: vi.fn(),
@@ -31,7 +32,7 @@ describe('NewsletterTab', () => {
 
   beforeEach(() => {
     vi.mocked(adminApi.getBroadcastRecipients).mockResolvedValue({
-      data: { count: 1240 },
+      data: { count: 1240, aDay: 150 },
     } as never);
     vi.mocked(adminApi.getBroadcastHistory).mockResolvedValue(
       sent([]) as never,
@@ -179,8 +180,9 @@ describe('NewsletterTab', () => {
         {
           id: 'b2',
           subject: 'Spring news',
+          status: 'SENT',
+          recipients: 1203,
           sent: 1200,
-          failed: 3,
           sentBy: 'Ana Staff',
           audience: ['es', 'paying', 'a code not known'],
           createdAt: '2026-03-10T11:00:00Z',
@@ -188,8 +190,9 @@ describe('NewsletterTab', () => {
         {
           id: 'b1',
           subject: 'An older one',
-          sent: null,
-          failed: null,
+          status: 'STOPPED',
+          recipients: 40,
+          sent: 7,
           sentBy: null,
           audience: [],
           createdAt: '2026-01-02T11:00:00Z',
@@ -201,7 +204,8 @@ describe('NewsletterTab', () => {
     const row = (await screen.findByText('Spring news')).closest(
       '[data-admin-row]',
     ) as HTMLElement;
-    expect(row).toHaveTextContent('1,200 delivered · 3 failed');
+    expect(row).toHaveTextContent('1,200 of 1,203 emails');
+    expect(within(row).getByText('Sent')).toBeInTheDocument();
     expect(row).toHaveTextContent('Ana Staff');
     // Who it was for, in words; a code with no word is not shown.
     expect(row).toHaveTextContent('Spanish');
@@ -210,7 +214,72 @@ describe('NewsletterTab', () => {
     const older = screen
       .getByText('An older one')
       .closest('[data-admin-row]') as HTMLElement;
-    expect(older).not.toHaveTextContent('delivered');
+    expect(older).toHaveTextContent('7 of 40 emails');
+    expect(within(older).getByText('Stopped')).toBeInTheDocument();
+    // Neither is going out any more.
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('stops one that is going out, once confirmed', async () => {
+    const going = {
+      id: 'b3',
+      subject: 'With a mistake',
+      status: 'SENDING',
+      recipients: 400,
+      sent: 150,
+      sentBy: null,
+      audience: [],
+      createdAt: '2026-03-10T11:00:00Z',
+    };
+    vi.mocked(adminApi.getBroadcastHistory).mockResolvedValue(
+      sent([going]) as never,
+    );
+    vi.mocked(adminApi.stopBroadcast).mockResolvedValueOnce({} as never);
+    renderWithProviders(<NewsletterTab onToast={onToast} />);
+    const stop = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('It will go out to nobody else.');
+      return within(dialog);
+    };
+
+    fireEvent.click((await stop()).getByRole('button', { name: 'Cancel' }));
+    expect(adminApi.stopBroadcast).not.toHaveBeenCalled();
+
+    fireEvent.click((await stop()).getByRole('button', { name: 'Stop' }));
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Newsletter stopped', 'success'),
+    );
+    expect(adminApi.stopBroadcast).toHaveBeenCalledWith('b3');
+    await waitFor(() =>
+      expect(adminApi.getBroadcastHistory).toHaveBeenCalledTimes(2),
+    );
+
+    // It ended meanwhile: the reason is said and the list read again.
+    vi.mocked(adminApi.stopBroadcast).mockRejectedValueOnce({
+      status: 409,
+      data: { errorCode: 'NEWSLETTER_NOT_SENDING' },
+    });
+    fireEvent.click((await stop()).getByRole('button', { name: 'Stop' }));
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith(
+        'That newsletter is no longer going out.',
+        'error',
+      ),
+    );
+    await waitFor(() =>
+      expect(adminApi.getBroadcastHistory).toHaveBeenCalledTimes(3),
+    );
+  });
+
+  it('says how many days it takes when it does not go out in one', async () => {
+    renderWithProviders(<NewsletterTab onToast={onToast} />);
+    await screen.findByText(/It will take about 9 days to go out\./);
+    fillRequired();
+    fireEvent.click(send());
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      /e-mailed to 1,240 people\. Up to 150 go out a day/,
+    );
   });
 
   it('counts and sends to the audience chosen, and to everyone again once it is cleared', async () => {
@@ -218,7 +287,10 @@ describe('NewsletterTab', () => {
     vi.mocked(adminApi.getBroadcastRecipients).mockImplementation(
       (audience = {}) =>
         Promise.resolve({
-          data: { count: audience.locale || audience.plan ? 85 : 1240 },
+          data: {
+            count: audience.locale || audience.plan ? 85 : 1240,
+            aDay: 150,
+          },
         }) as never,
     );
     renderWithProviders(<NewsletterTab onToast={onToast} />);
@@ -233,7 +305,8 @@ describe('NewsletterTab', () => {
     });
 
     // The number is the one of the audience, not of everyone.
-    await screen.findByText(/^It reaches 85 people:/);
+    const reach = await screen.findByText(/^It reaches 85 people:/);
+    expect(reach).not.toHaveTextContent('days');
     expect(adminApi.getBroadcastRecipients).toHaveBeenLastCalledWith({
       locale: 'es',
       plan: 'paying',
@@ -248,6 +321,7 @@ describe('NewsletterTab', () => {
 
     await waitFor(() =>
       expect(adminApi.sendBroadcast).toHaveBeenCalledWith({
+        id: expect.any(String),
         subject: 'News',
         title: 'A new feature',
         content: 'It is here.',
@@ -300,11 +374,12 @@ describe('NewsletterTab', () => {
 
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith(
-        'Newsletter sent successfully',
+        'The newsletter has started to go out',
         'success',
       ),
     );
     expect(adminApi.sendBroadcast).toHaveBeenCalledWith({
+      id: expect.any(String),
       subject: 'News',
       title: 'A new feature',
       content: 'It is here.',
@@ -317,12 +392,8 @@ describe('NewsletterTab', () => {
 
   it.each([
     ['was refused', { status: 400 }, 'Failed to send newsletter'],
-    ['failed half-way', { status: 502 }, /We don't know whether it went out/],
-    [
-      'had no answer',
-      { isNetworkError: true },
-      /We don't know whether it went out/,
-    ],
+    ['failed half-way', { status: 502 }, /nobody will get it twice/],
+    ['had no answer', { isNetworkError: true }, /nobody will get it twice/],
   ])(
     'keeps what was written and says so when the message %s',
     async (_, failure, text) => {
@@ -347,6 +418,35 @@ describe('NewsletterTab', () => {
       expect(screen.getByLabelText(/Email subject/)).toHaveValue('News');
     },
   );
+
+  it('is the same newsletter when sent again as it was, and another once changed or sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(adminApi.sendBroadcast)
+      .mockRejectedValueOnce({ isNetworkError: true })
+      .mockRejectedValueOnce({ isNetworkError: true })
+      .mockResolvedValue({} as never);
+    renderWithProviders(<NewsletterTab onToast={onToast} />);
+    const sendIt = async (times: number) => {
+      fireEvent.click(send());
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'Send',
+        }),
+      );
+      await waitFor(() => expect(onToast).toHaveBeenCalledTimes(times));
+      return vi.mocked(adminApi.sendBroadcast).mock.lastCall?.[0].id;
+    };
+
+    fillRequired();
+    const first = await sendIt(1);
+    expect(await sendIt(2)).toBe(first);
+    fill('Email subject', 'Other news');
+    const changed = await sendIt(3);
+    expect(changed).not.toBe(first);
+    fillRequired();
+    fill('Email subject', 'Other news');
+    expect(await sendIt(4)).not.toBe(changed);
+  });
 
   it('says it is sending and takes no second press meanwhile', async () => {
     vi.mocked(adminApi.sendBroadcast).mockReturnValue(new Promise(() => {}));

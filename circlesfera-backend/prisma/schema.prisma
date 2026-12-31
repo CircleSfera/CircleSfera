@@ -2828,6 +2828,7 @@ model AdminIdentity {
   blockedLinkDomains    BlockedLinkDomain[]
   illegalContentNotices IllegalContentNotice[]
   secondStepResets      SecondStepReset[]
+  newsletters           Newsletter[]
 
   @@index([linkedUserId])
   @@index([status])
@@ -2986,6 +2987,45 @@ model AdminAuditLog {
   @@index([action])
   @@index([targetId])
   @@map("admin_audit_logs")
+}
+
+/// A newsletter the team wrote. It is sent in the background, some people each
+/// day, in the order of their ids.
+model Newsletter {
+  id          String           @id @default(uuid())
+  sentById    String?
+  subject     String
+  title       String
+  content     String
+  buttonText  String?
+  buttonUrl   String?
+  /// Who it is for: one language, with or without a plan. Null is everyone.
+  locale      Locale?
+  withPlan    Boolean?
+  status      NewsletterStatus @default(SENDING)
+  /// How many people it was for when it was started.
+  recipients  Int
+  sent        Int              @default(0)
+  /// The last one it was sent to: the next ones come after it.
+  lastUserId  String?
+  /// The last day it was sent on, and how many times that day.
+  sentOn      DateTime?        @db.Date
+  sentThatDay Int              @default(0)
+  createdAt   DateTime         @default(now())
+  endedAt     DateTime?
+
+  sentBy AdminIdentity? @relation(fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([sentById])
+  @@index([sentOn])
+  @@map("newsletters")
+}
+
+enum NewsletterStatus {
+  SENDING
+  SENT
+  STOPPED
 }
 
 // Who asked to be told when they can create an account.
@@ -3713,6 +3753,7 @@ enum AdminAction {
   UPDATE_WAITLIST
   DELETE_WAITLIST
   NEWSLETTER_SENT
+  NEWSLETTER_STOPPED
   WAITLIST_TOLD_OPEN
   ACCOUNT_WARNED
   ACCOUNT_SUSPENDED

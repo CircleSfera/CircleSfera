@@ -27,6 +27,8 @@ import { AdminDisputesService } from './admin-disputes.service.js';
 import { AdminLinkDomainsController } from './admin-link-domains.controller.js';
 import { AdminLinkDomainsService } from './admin-link-domains.service.js';
 import { AdminMediaController } from './admin-media.controller.js';
+import { AdminNewslettersController } from './admin-newsletters.controller.js';
+import { AdminNewslettersService } from './admin-newsletters.service.js';
 import { AdminOperatorsController } from './admin-operators.controller.js';
 import { AdminOperatorsService } from './admin-operators.service.js';
 import { AdminOpsController } from './admin-ops.controller.js';
@@ -47,6 +49,7 @@ import { AdminSubscriptionsService } from './admin-subscriptions.service.js';
 import { AdminSystemController } from './admin-system.controller.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
+import { NewsletterSender } from './newsletter-sender.service.js';
 import { RecurringIncomeService } from './recurring-income.service.js';
 import { BulkDeleteContentUseCase } from './use-cases/content/commands/bulk-delete-content.use-case.js';
 import { DeleteCommentUseCase } from './use-cases/content/commands/delete-comment.use-case.js';
@@ -98,6 +101,7 @@ import { WhoStaysService } from './who-stays.service.js';
     AdminContentController,
     AdminLinkDomainsController,
     AdminMediaController,
+    AdminNewslettersController,
     AdminOpsController,
     AdminPlansController,
     AdminDisputesController,
@@ -115,6 +119,8 @@ import { WhoStaysService } from './who-stays.service.js';
     AdminProfileSuspensionService,
     AdminService,
     AdminLinkDomainsService,
+    AdminNewslettersService,
+    NewsletterSender,
     AdminOpsService,
     AdminPlansService,
     AdminDisputesService,

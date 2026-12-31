@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Mail, Send } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   adminApi,
   type BroadcastAudience,
   type BroadcastMessage,
+  type BroadcastSend,
 } from '../../services/admin.service';
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
@@ -15,7 +16,7 @@ import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminListRow } from './AdminList';
 import { AdminPageHeader } from './AdminPageHeader';
-import { FilterDropdown, Pagination } from './AdminTable';
+import { FilterDropdown, Pagination, StatusBadge } from './AdminTable';
 import { usePageInRange } from './usePageInRange';
 
 // The words for what narrowed a send, as the log keeps it.
@@ -25,6 +26,16 @@ const AUDIENCE_WORDS = {
   paying: 'admin.newsletter.audience_paying',
   free: 'admin.newsletter.audience_free',
 } as const;
+
+// How far a send is: the look of the badge and its words.
+const STATUS = {
+  SENDING: { look: 'pending', words: 'admin.newsletter.status_sending' },
+  SENT: { look: 'resolved', words: 'admin.newsletter.status_sent' },
+  STOPPED: { look: 'inactive', words: 'admin.newsletter.status_stopped' },
+} as const;
+
+// How often the list is read again while one is going out.
+const PROGRESS_MS = 60_000;
 
 export default function NewsletterTab({
   onToast,
@@ -47,6 +58,16 @@ export default function NewsletterTab({
   const [isSending, setIsSending] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [stopping, setStopping] = useState<BroadcastSend | null>(null);
+  // The id of what is written now. Sent again as it is, it is the same one;
+  // with anything changed, it is another.
+  const started = useRef({ written: '', id: '' });
+  const idOf = (written: string) => {
+    if (started.current.written !== written) {
+      started.current = { written, id: crypto.randomUUID() };
+    }
+    return started.current.id;
+  };
 
   const { data: recipients } = useQuery({
     queryKey: ['admin', 'broadcast', 'recipients', audience],
@@ -57,7 +78,15 @@ export default function NewsletterTab({
     queryKey: ['admin', 'broadcast', 'history', historyPage],
     queryFn: () =>
       adminApi.getBroadcastHistory(historyPage, 10).then((res) => res.data),
+    refetchInterval: ({ state }) =>
+      state.data?.data.some(({ status }) => status === 'SENDING')
+        ? PROGRESS_MS
+        : false,
   });
+  const readHistory = () =>
+    queryClient.invalidateQueries({
+      queryKey: ['admin', 'broadcast', 'history'],
+    });
   usePageInRange(
     historyPage,
     historyFetching ? undefined : history?.meta,
@@ -67,6 +96,7 @@ export default function NewsletterTab({
     recipients === undefined
       ? undefined
       : formatNumber(recipients.count, i18n.language);
+  const days = recipients ? Math.ceil(recipients.count / recipients.aDay) : 0;
 
   // The message as the server takes it: an empty button is no button.
   const message = (): BroadcastMessage => ({
@@ -99,6 +129,20 @@ export default function NewsletterTab({
       ),
   });
 
+  const stopMutation = useMutation({
+    mutationFn: (id: string) => adminApi.stopBroadcast(id),
+    onSuccess: () => onToast(t('admin.newsletter.toast_stopped'), 'success'),
+    onError: (err) =>
+      onToast(
+        apiErrorMessage(err, t, 'admin.newsletter.toast_stop_error'),
+        'error',
+      ),
+    onSettled: () => {
+      setStopping(null);
+      void readHistory();
+    },
+  });
+
   const handleSend = async () => {
     if (complete()) setConfirmOpen(true);
   };
@@ -107,7 +151,13 @@ export default function NewsletterTab({
     setConfirmOpen(false);
     setIsSending(true);
     try {
-      await adminApi.sendBroadcast({ ...message(), ...audience });
+      const written = { ...message(), ...audience };
+      await adminApi.sendBroadcast({
+        ...written,
+        id: idOf(JSON.stringify(written)),
+      });
+      // The same words written again are meant to go out again.
+      started.current = { written: '', id: '' };
       onToast(t('admin.newsletter.toast_sent'), 'success');
       setFormData({
         subject: '',
@@ -117,20 +167,14 @@ export default function NewsletterTab({
         buttonUrl: '',
       });
       setHistoryPage(1);
-      void queryClient.invalidateQueries({
-        queryKey: ['admin', 'broadcast', 'history'],
-      });
+      void readHistory();
     } catch (error) {
       console.error(error);
-      // With no answer, or a failed one, it may have gone out to some or to
-      // everyone: it must not read as an invitation to send it again.
+      // With no answer, or a failed one, it may have been started. Sending it
+      // again as it is does not start another.
       const status = apiErrorStatus(error);
       const isUnknown = status === undefined || status >= 500;
-      if (isUnknown) {
-        void queryClient.invalidateQueries({
-          queryKey: ['admin', 'broadcast', 'history'],
-        });
-      }
+      if (isUnknown) void readHistory();
       onToast(
         isUnknown
           ? t('admin.newsletter.toast_unknown')
@@ -320,6 +364,7 @@ export default function NewsletterTab({
               count: recipients?.count ?? 0,
               people,
             })}
+        {days > 1 && ` ${t('admin.newsletter.reach_days', { count: days })}`}
       </p>
 
       <div className={BUTTON_GROUP}>
@@ -367,16 +412,28 @@ export default function NewsletterTab({
         onConfirm={executeSend}
         title={t('admin.newsletter.confirm_title')}
         message={
-          people === undefined
+          recipients === undefined
             ? t('admin.newsletter.confirm_message')
-            : t('admin.newsletter.confirm_message_count', {
-                count: recipients?.count ?? 0,
+            : `${t('admin.newsletter.confirm_message_count', {
+                count: recipients.count,
                 people,
-              })
+              })} ${t('admin.newsletter.confirm_pace', {
+                people: formatNumber(recipients.aDay, i18n.language),
+              })}`
         }
         confirmText={t('admin.newsletter.confirm_send')}
         cancelText={t('admin.shared.cancel')}
         isDestructive={false}
+      />
+      <ConfirmModal
+        isOpen={stopping !== null}
+        onClose={() => setStopping(null)}
+        onConfirm={() => stopping && stopMutation.mutate(stopping.id)}
+        title={t('admin.newsletter.stop_title')}
+        message={t('admin.newsletter.stop_message')}
+        confirmText={t('admin.newsletter.stop')}
+        cancelText={t('admin.shared.cancel')}
+        isLoading={stopMutation.isPending}
       />
 
       <section className="space-y-2 pt-2">
@@ -394,13 +451,26 @@ export default function NewsletterTab({
               <AdminListRow
                 key={send.id}
                 title={send.subject || t('admin.newsletter.preview_no_subject')}
-                subtitle={
-                  send.sent === null
-                    ? undefined
-                    : t('admin.newsletter.history_counts', {
-                        sent: formatNumber(send.sent, i18n.language),
-                        failed: formatNumber(send.failed ?? 0, i18n.language),
-                      })
+                subtitle={t('admin.newsletter.history_progress', {
+                  sent: formatNumber(send.sent, i18n.language),
+                  people: formatNumber(send.recipients, i18n.language),
+                })}
+                badge={
+                  <StatusBadge
+                    status={STATUS[send.status].look}
+                    label={t(STATUS[send.status].words)}
+                  />
+                }
+                actionBeside
+                primaryAction={
+                  send.status === 'SENDING' && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => setStopping(send)}
+                    >
+                      {t('admin.newsletter.stop')}
+                    </Button>
+                  )
                 }
                 meta={
                   <>

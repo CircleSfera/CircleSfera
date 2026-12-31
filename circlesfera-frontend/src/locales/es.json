@@ -5159,7 +5159,9 @@
       "REPORT_ASSIGNEE_NOT_ACTIVE": "Esa persona del equipo no tiene acceso ahora. Elige a otra.",
       "REPORTED_MESSAGE_GONE": "El mensaje denunciado ya no existe, así que no se puede sancionar a quien lo envió desde esta denuncia.",
       "EMAIL_ALREADY_ON_WAITLIST": "Ese correo ya está en la Waitlist.",
-      "EMAIL_SENDING_OFF": "Ahora no se envían correos, así que no se ha avisado a nadie."
+      "EMAIL_SENDING_OFF": "Ahora no se envían correos, así que no se ha avisado a nadie.",
+      "NEWSLETTER_NOT_FOUND": "No hay ninguna newsletter con ese identificador. Actualiza la lista.",
+      "NEWSLETTER_NOT_SENDING": "Esa newsletter ya no se está enviando."
     },
     "generic": {
       "network": "No hay conexión o ha fallado. Compruébala e inténtalo de nuevo.",

@@ -25,10 +25,6 @@ import {
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { AdminUsersService } from './admin-users.service.js';
 import { AdminQueryDto } from './dto/admin-query.dto.js';
-import {
-  BroadcastAudienceDto,
-  BroadcastEmailDto,
-} from './dto/broadcast-email.dto.js';
 import { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import { StaffListPageDto } from './dto/staff-list-page.dto.js';
 import { CreateStaffNoteDto } from './dto/staff-note.dto.js';
@@ -42,43 +38,6 @@ export class AdminUsersController {
     @Inject(AdminUsersService)
     private readonly adminUsersService: AdminUsersService,
   ) {}
-
-  @Post('broadcast')
-  @RequireStaffPermissions('system')
-  @ApiResponse({ status: 201 })
-  async sendBroadcast(
-    @Body() dto: BroadcastEmailDto,
-    @CurrentAdmin() admin: CurrentAdminData,
-  ) {
-    return this.adminUsersService.sendBroadcastEmail(admin.adminId, dto);
-  }
-
-  @Get('broadcast/recipients')
-  @RequireStaffPermissions('system')
-  @ApiResponse({ status: 200 })
-  async countBroadcastRecipients(@Query() audience: BroadcastAudienceDto) {
-    return this.adminUsersService.countBroadcastRecipients(audience);
-  }
-
-  @Post('broadcast/test')
-  @RequireStaffPermissions('system')
-  @ApiResponse({ status: 201 })
-  async sendBroadcastTest(
-    @Body() dto: BroadcastEmailDto,
-    @CurrentAdmin() admin: CurrentAdminData,
-  ) {
-    return this.adminUsersService.sendBroadcastTest(admin.adminId, dto);
-  }
-
-  @Get('broadcast/history')
-  @RequireStaffPermissions('system')
-  @ApiResponse({ status: 200 })
-  async getBroadcastHistory(@Query() query: AdminQueryDto) {
-    return this.adminUsersService.getBroadcastHistory(
-      query.page ?? 1,
-      query.limit ?? 10,
-    );
-  }
 
   @RequireStaffPermissions('users.read')
   @Get('users/export')

@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, IsUrl } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUrl,
+  IsUUID,
+} from 'class-validator';
 
 // Who a broadcast is for, among the accounts that take e-mail: one language,
 // and with or without a plan. Nothing chosen is everyone.
@@ -46,4 +53,13 @@ export class BroadcastEmailDto extends BroadcastAudienceDto {
   @IsUrl()
   @IsOptional()
   buttonUrl?: string;
+}
+
+// One to start sending. Its id comes from the panel, so that asking again for
+// the same one, when the answer was lost, does not start it twice.
+export class StartBroadcastDto extends BroadcastEmailDto {
+  @ApiProperty({ required: false, type: () => String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
 }
