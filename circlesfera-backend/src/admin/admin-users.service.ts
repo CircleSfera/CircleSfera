@@ -1173,11 +1173,20 @@ export class AdminUsersService {
   }
 
   async deleteWaitlist(adminId: string, id: string) {
-    const deleted = await this.prisma.waitlist
-      .delete({ where: { id } })
-      .catch(waitlistEntryGone);
-    await this.logAction(adminId, AdminAction.DELETE_WAITLIST, 'waitlist', id);
-    return deleted;
+    // Together: no entry goes without its line in the log, nor the reverse.
+    const removal = this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.waitlist.delete({ where: { id } });
+      await tx.adminAuditLog.create({
+        data: {
+          adminId,
+          action: AdminAction.DELETE_WAITLIST,
+          targetType: 'waitlist',
+          targetId: id,
+        },
+      });
+      return deleted;
+    });
+    return removal.catch(waitlistEntryGone);
   }
 
   async exportUsersCSV() {

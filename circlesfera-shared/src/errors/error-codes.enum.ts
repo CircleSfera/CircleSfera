@@ -610,6 +610,8 @@ export enum ErrorCode {
   // Only who leads the team gives a request to somebody else, and only to
   // somebody who can answer it.
   TICKET_ASSIGNED_BY_LEAD = 'TICKET_ASSIGNED_BY_LEAD',
+  // Somebody else took it first.
+  TICKET_ALREADY_TAKEN = 'TICKET_ALREADY_TAKEN',
   TICKET_AGENT_NOT_AVAILABLE = 'TICKET_AGENT_NOT_AVAILABLE',
   // Too many requests without an account, from one address or from everybody.
   TICKETS_LIMIT_REACHED = 'TICKETS_LIMIT_REACHED',

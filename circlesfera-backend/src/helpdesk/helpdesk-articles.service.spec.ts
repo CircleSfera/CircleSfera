@@ -250,6 +250,18 @@ describe('HelpdeskArticlesService', () => {
   });
 
   describe('deleting', () => {
+    it('says that a draft somebody deleted first is not there', async () => {
+      store.findArticle
+        .mockResolvedValueOnce(article())
+        .mockResolvedValueOnce(null);
+      store.deleteDraftArticle.mockResolvedValue(false);
+      await expect(service.remove('admin-1', 'a-1')).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'ARTICLE_NOT_FOUND',
+      });
+      expect(staffLog.record).not.toHaveBeenCalled();
+    });
+
     it('deletes a draft and records it', async () => {
       expect(await service.remove('admin-1', 'a-1')).toEqual({ deleted: true });
       expect(staffLog.record).toHaveBeenCalledWith(

@@ -283,6 +283,35 @@ describe('ReviewReportUseCase assignee', () => {
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['closed all the same when the report went meanwhile', 'P2025'],
+    ['a failure when it could not be written', 'P1001'],
+  ])('a penalty already applied is %s', async (_name, code) => {
+    const report = {
+      id: reportId,
+      targetType: 'USER',
+      targetId: 'user-uuid',
+      reason: 'SPAM',
+      assignedAdminId: null,
+    };
+    prisma.report.findUnique.mockResolvedValue(report);
+    prisma.profile.findFirst.mockResolvedValue({ id: 'profile-uuid' });
+    const failure = Object.assign(new Error('not written'), { code });
+    prisma.report.update.mockRejectedValue(failure);
+
+    const done = useCase.resolveWithPenalty(adminId, reportId, 'BAN');
+    if (code === 'P2025') {
+      await expect(done).resolves.toMatchObject({
+        id: reportId,
+        status: ReportStatus.RESOLVED,
+        assignedAdminId: adminId,
+      });
+    } else {
+      await expect(done).rejects.toBe(failure);
+    }
+    expect(strikesService.banProfile).toHaveBeenCalled();
+  });
+
   it('IGNORE resolves the report without touching any strike', async () => {
     prisma.report.findUnique.mockResolvedValue({
       id: reportId,

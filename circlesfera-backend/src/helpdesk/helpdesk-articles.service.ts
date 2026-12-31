@@ -199,6 +199,8 @@ export class HelpdeskArticlesService {
       article.status !== 'DRAFT' ||
       !(await this.store.deleteDraftArticle(id))
     ) {
+      // Deleted by somebody else first, or published meanwhile.
+      await this.articleOrFail(id);
       throw AppException.Conflict(
         ErrorCode.ARTICLE_IS_PUBLISHED,
         'A published article is taken back before it is deleted',

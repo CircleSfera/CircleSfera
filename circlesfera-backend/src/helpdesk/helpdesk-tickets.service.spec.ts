@@ -1526,21 +1526,41 @@ describe('HelpdeskTicketsService', () => {
     });
 
     it.each([
-      ['take a ticket from someone else', 'admin-2', 'admin-1'],
-      ['give a ticket to someone else', null, 'admin-2'],
-      ['let go of a ticket of someone else', 'admin-2', null],
-    ])('does not let an agent %s', async (_case, current, wanted) => {
-      store.findTicket.mockResolvedValue({
-        ...ticket,
-        assignedAgentRef: current,
-      });
+      [
+        'take a ticket from someone else',
+        'admin-2',
+        'admin-1',
+        'TICKET_ALREADY_TAKEN',
+      ],
+      [
+        'give a ticket to someone else',
+        null,
+        'admin-2',
+        'TICKET_ASSIGNED_BY_LEAD',
+      ],
+      [
+        'let go of a ticket of someone else',
+        'admin-2',
+        null,
+        'TICKET_ASSIGNED_BY_LEAD',
+      ],
+    ])(
+      'does not let an agent %s',
+      async (_case, current, wanted, errorCode) => {
+        store.findTicket.mockResolvedValue({
+          ...ticket,
+          assignedAgentRef: current,
+        });
 
-      await expect(service.assign(agent, 't-1', wanted)).rejects.toMatchObject({
-        status: 403,
-        errorCode: 'TICKET_ASSIGNED_BY_LEAD',
-      });
-      expect(store.updateTicket).not.toHaveBeenCalled();
-    });
+        await expect(
+          service.assign(agent, 't-1', wanted),
+        ).rejects.toMatchObject({
+          status: 403,
+          errorCode,
+        });
+        expect(store.updateTicket).not.toHaveBeenCalled();
+      },
+    );
 
     it('lets who manages the team assign a ticket to anyone', async () => {
       store.findTicket.mockResolvedValue({

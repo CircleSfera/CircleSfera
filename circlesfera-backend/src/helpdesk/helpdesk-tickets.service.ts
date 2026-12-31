@@ -825,6 +825,13 @@ export class HelpdeskTicketsService {
       (agentRef === actor.ref && !current) ||
       (agentRef === null && current === actor.ref);
     if (!allowed && agentRef !== current) {
+      // Taking it for themselves, from a screen that showed nobody had it.
+      if (agentRef === actor.ref) {
+        throw AppException.Forbidden(
+          ErrorCode.TICKET_ALREADY_TAKEN,
+          'Somebody else already has this ticket',
+        );
+      }
       throw AppException.Forbidden(
         ErrorCode.TICKET_ASSIGNED_BY_LEAD,
         'Only who manages the team can assign a ticket to someone else',

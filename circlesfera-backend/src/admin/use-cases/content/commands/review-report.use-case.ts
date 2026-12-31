@@ -332,16 +332,19 @@ export class ReviewReportUseCase {
       `Resolved with penalty action: ${penaltyAction}`,
     );
 
-    return await this.prisma.report
-      .update({
-        where: { id: reportId },
-        data: {
-          status: ReportStatus.RESOLVED,
-          resolvedAt: new Date(),
-          assignedAdminId: report.assignedAdminId ?? adminId,
-        },
-      })
-      .catch(reportGone);
+    const data = {
+      status: ReportStatus.RESOLVED,
+      resolvedAt: new Date(),
+      assignedAdminId: report.assignedAdminId ?? adminId,
+    };
+    try {
+      return await this.prisma.report.update({ where: { id: reportId }, data });
+    } catch (error) {
+      // The penalty stands: a report deleted meanwhile, with the Profile that
+      // made it, has nothing left to close, and that is no failure.
+      if ((error as { code?: string } | null)?.code !== 'P2025') throw error;
+      return { ...report, ...data };
+    }
   }
 
   async bulkUpdate(adminId: string, ids: string[], status: ReportStatus) {

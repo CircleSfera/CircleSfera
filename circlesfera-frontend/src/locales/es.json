@@ -5152,6 +5152,7 @@
       "TICKET_WITHOUT_ACCOUNT": "Este ticket se envió sin cuenta, así que no se puede pasar a moderación.",
       "TICKET_ACCOUNT_GONE": "La cuenta que envió este ticket ya no existe, así que no se puede pasar a moderación.",
       "TICKET_ASSIGNED_BY_LEAD": "Solo quien lleva el equipo puede asignar un ticket a otra persona.",
+      "TICKET_ALREADY_TAKEN": "Otra persona ya lleva este ticket.",
       "TICKET_AGENT_NOT_AVAILABLE": "Esa persona no puede llevar tickets ahora.",
       "TICKETS_LIMIT_REACHED": "Demasiadas solicitudes ahora mismo. Espera un rato e inténtalo más tarde.",
       "SAVED_REPLY_NOT_FOUND": "Esa respuesta guardada ya no existe.",
