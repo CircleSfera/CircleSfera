@@ -34,6 +34,7 @@ describe('Proof to change passkeys (e2e)', () => {
   let cookies: string[];
   let owner = { userId: '', signInId: '' };
   let otherSignInId = '';
+  let passwordHash = '';
 
   const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
   const id = uniqueSuffix();
@@ -104,11 +105,11 @@ describe('Proof to change passkeys (e2e)', () => {
       .set('x-csrf-token', csrfToken)
       .send(account)
       .expect(201);
-    await signIn(account.password);
     const own = await prisma.signIn.findUniqueOrThrow({
       where: { email: account.email },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, password: true },
     });
+    passwordHash = own.password;
     owner = { userId: own.userId, signInId: own.id };
     const other = await prisma.signIn.create({
       data: {
@@ -121,9 +122,16 @@ describe('Proof to change passkeys (e2e)', () => {
     otherSignInId = other.id;
   });
 
+  // Each begins with the password of the account and a session of its own,
+  // whatever another did to them.
   beforeEach(async () => {
     await prisma.passkey.deleteMany({ where: { userId: owner.userId } });
     await app.get(PasswordChangeLimit).clear(owner.signInId);
+    await prisma.signIn.update({
+      where: { id: owner.signInId },
+      data: { password: passwordHash },
+    });
+    await signIn(account.password);
   });
 
   afterAll(async () => {
@@ -280,13 +288,12 @@ describe('Proof to change passkeys (e2e)', () => {
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
     await expect(passkeysOf(otherSignInId)).resolves.toBe(1);
 
-    await signIn('Third-Password-8');
     mail.mockRestore();
   });
 
   it('stores no passkey that is answered while a new password is being written', async () => {
     const begun = await send('post', 'passkey/register-options')
-      .send({ currentPassword: 'Third-Password-8' })
+      .send({ currentPassword: account.password })
       .expect(201);
     let answer: Promise<request.Response> | undefined;
 
@@ -311,7 +318,6 @@ describe('Proof to change passkeys (e2e)', () => {
 
     expect((await answer)?.status).toBe(409);
     await expect(passkeysOf(owner.signInId)).resolves.toBe(0);
-    await signIn('Third-Password-8');
   });
 
   // The session that changes the password stays open, so its being open does
@@ -322,12 +328,8 @@ describe('Proof to change passkeys (e2e)', () => {
   ])(
     '%s while that same session changes the password',
     async (_, path, code) => {
-      const { password } = await prisma.signIn.findUniqueOrThrow({
-        where: { id: owner.signInId },
-        select: { password: true },
-      });
       const isBeginning = path === 'passkey/register-options';
-      const proof = { currentPassword: 'Third-Password-8' };
+      const proof = { currentPassword: account.password };
       const begun = isBeginning
         ? null
         : await send('post', 'passkey/register-options')
@@ -361,10 +363,6 @@ describe('Proof to change passkeys (e2e)', () => {
         await new Promise((done) => setTimeout(done, 1000));
       });
       const res = await answer;
-      await prisma.signIn.update({
-        where: { id: owner.signInId },
-        data: { password },
-      });
 
       expect(res?.status).toBe(400);
       expect(res?.body.errorCode).toBe(code);

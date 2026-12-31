@@ -111,9 +111,16 @@ function ProofForm({
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const [isEmpty, setIsEmpty] = useState(false);
+  // What was said of a password that has been changed since: it is not said of
+  // the new one until it is tried.
+  const [pastError, setPastError] = useState<string | null>(null);
+  const alert = isEmpty
+    ? t('settings.signIns.current_password_required')
+    : error !== pastError && error;
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    setPastError(null);
     setIsEmpty(!password);
     if (password) onPassword(password);
   };
@@ -130,14 +137,15 @@ function ProofForm({
         onChange={(event) => {
           setPassword(event.target.value);
           setIsEmpty(false);
+          setPastError(error);
         }}
         autoComplete="current-password"
         maxLength={128}
         required
       />
-      {(isEmpty || error) && (
+      {alert && (
         <p role="alert" className="text-sm text-brand-secondary">
-          {isEmpty ? t('settings.signIns.current_password_required') : error}
+          {alert}
         </p>
       )}
       <div className={BUTTON_PAIR}>
@@ -164,6 +172,7 @@ function ProofForm({
             variant="ghost"
             onClick={() => {
               setIsEmpty(false);
+              setPastError(null);
               onPasskey();
             }}
             disabled={isPending}
