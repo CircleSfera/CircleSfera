@@ -1148,7 +1148,9 @@ describe('SendMessageUseCase', () => {
 
         const sent = await share({ postId: 'post-1' });
 
-        expect(sent.post).toMatchObject({ shouldBlurSensitive: blurred });
+        expect((sent as any).post).toMatchObject({
+          shouldBlurSensitive: blurred,
+        });
       },
     );
 
@@ -1243,7 +1245,10 @@ describe('SendMessageUseCase', () => {
         'post-1',
       );
 
-      expect((sent as any).post).toEqual(post);
+      expect((sent as any).post).toEqual({
+        ...post,
+        shouldBlurSensitive: false,
+      });
       const event = mockEventEmitter.emit.mock.calls.find(
         ([name]) => name === 'chat.message.sent',
       )?.[1];
