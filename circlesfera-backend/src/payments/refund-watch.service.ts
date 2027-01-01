@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { StripeService } from '../stripe/stripe.service.js';
+import { StripeRefundsService } from '../stripe/stripe-refunds.service.js';
 import { PaymentNoticesService } from './payment-notices.service.js';
 import { RefundEventsService } from './refund-events.service.js';
 
@@ -23,7 +23,7 @@ export class RefundWatchService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly stripe: StripeService,
+    private readonly stripeRefunds: StripeRefundsService,
     private readonly notices: PaymentNoticesService,
     private readonly refundEvents: RefundEventsService,
   ) {}
@@ -32,7 +32,7 @@ export class RefundWatchService {
   @Cron(CronExpression.EVERY_HOUR)
   async applyFailedRefunds(now = new Date()): Promise<void> {
     try {
-      const events = await this.stripe.listFailedRefundEvents(
+      const events = await this.stripeRefunds.listFailedRefundEvents(
         new Date(now.getTime() - LOOK_BACK_MS),
       );
       for (const event of events) {
@@ -65,11 +65,11 @@ export class RefundWatchService {
         });
         // One without a line of its own was given back by hand.
         const refund = row?.stripePaymentIntentId
-          ? await this.stripe.getRefund(row.stripePaymentIntentId)
+          ? await this.stripeRefunds.getRefund(row.stripePaymentIntentId)
           : null;
         if (refund?.status === 'failed' || refund?.status === 'canceled') {
           await this.refundEvents.handleRefundFailed(refund, (paid) =>
-            this.stripe.getRefundsOf(paid),
+            this.stripeRefunds.getRefundsOf(paid),
           );
         }
         const isWaiting =

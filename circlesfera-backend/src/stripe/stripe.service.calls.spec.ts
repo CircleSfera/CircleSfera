@@ -1,11 +1,9 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  isProviderErrorResponse,
-  RefundedOutsideError,
-  StripeService,
-} from './stripe.service.js';
+import { isProviderErrorResponse } from './stripe-errors.js';
+import { RefundedOutsideError } from './stripe-refunds.service.js';
+import { stripeServices } from './testing/stripe-services.js';
 
 // What the service asks the payment provider, and what it does with the
 // answer. The provider's client is replaced: nothing here reaches it.
@@ -44,18 +42,19 @@ const client = {
 };
 
 const serviceWith = (env: Record<string, string | undefined> = {}) => {
-  const service = new StripeService({
+  const service = stripeServices({
     get: vi.fn(
       (key: string) => ({ STRIPE_SECRET_KEY: 'sk_test_dummy', ...env })[key],
     ),
   } as unknown as ConfigService);
-  (service as unknown as { stripe: unknown }).stripe = client;
-  const warn = vi
-    .spyOn(
-      (service as unknown as { logger: { warn: () => void } }).logger,
+  (service.provider as unknown as { stripe: unknown }).stripe = client;
+  const warn = vi.fn();
+  for (const part of [service.provider, service.refunds]) {
+    vi.spyOn(
+      (part as unknown as { logger: { warn: () => void } }).logger,
       'warn',
-    )
-    .mockImplementation(() => {});
+    ).mockImplementation(warn);
+  }
   return { service, warn };
 };
 
@@ -79,7 +78,7 @@ describe('a company as a customer', () => {
     client.customers.create.mockResolvedValue({ id: 'cus_1' });
     client.customers.listTaxIds.mockReturnValue([]);
     const { service } = serviceWith();
-    expect(await service.saveCompanyCustomer(company)).toBe('cus_1');
+    expect(await service.checkout.saveCompanyCustomer(company)).toBe('cus_1');
     expect(client.customers.create).toHaveBeenCalledWith({
       name: 'Acme GmbH',
       email: 'ana@example.com',
@@ -100,12 +99,14 @@ describe('a company as a customer', () => {
     const { service } = serviceWith();
     const held = { ...company, customerId: 'cus_1' };
     client.customers.update.mockRejectedValueOnce({ code: 'resource_missing' });
-    expect(await service.saveCompanyCustomer(held)).toBe('cus_2');
+    expect(await service.checkout.saveCompanyCustomer(held)).toBe('cus_2');
 
     client.customers.create.mockClear();
     const refused = { code: 'customer_tax_location_invalid' };
     client.customers.update.mockRejectedValueOnce(refused);
-    await expect(service.saveCompanyCustomer(held)).rejects.toBe(refused);
+    await expect(service.checkout.saveCompanyCustomer(held)).rejects.toBe(
+      refused,
+    );
     expect(client.customers.create).not.toHaveBeenCalled();
   });
 
@@ -116,14 +117,17 @@ describe('a company as a customer', () => {
       { id: 'txi_same', type: 'eu_vat', value: 'DE123456789' },
     ]);
     const { service } = serviceWith();
-    await service.saveCompanyCustomer({ ...company, customerId: 'cus_1' });
+    await service.checkout.saveCompanyCustomer({
+      ...company,
+      customerId: 'cus_1',
+    });
     expect(client.customers.create).not.toHaveBeenCalled();
     expect(client.customers.deleteTaxId.mock.calls).toEqual([
       ['cus_1', 'txi_old'],
     ]);
     expect(client.customers.createTaxId).not.toHaveBeenCalled();
 
-    await service.saveCompanyCustomer({
+    await service.checkout.saveCompanyCustomer({
       ...company,
       customerId: 'cus_1',
       euVatId: null,
@@ -148,7 +152,7 @@ describe('StripeService at startup', () => {
   it('starts in production with real settings, without a word', () => {
     const { service, warn } = serviceWith(prod);
 
-    expect(() => service.onModuleInit()).not.toThrow();
+    expect(() => service.provider.onModuleInit()).not.toThrow();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -160,7 +164,9 @@ describe('StripeService at startup', () => {
     (_what, key) => {
       const { service } = serviceWith({ ...prod, STRIPE_SECRET_KEY: key });
 
-      expect(() => service.onModuleInit()).toThrow(/STRIPE_SECRET_KEY/);
+      expect(() => service.provider.onModuleInit()).toThrow(
+        /STRIPE_SECRET_KEY/,
+      );
     },
   );
 
@@ -176,14 +182,16 @@ describe('StripeService at startup', () => {
         STRIPE_WEBHOOK_SECRET: secret,
       });
 
-      expect(() => service.onModuleInit()).toThrow(/STRIPE_WEBHOOK_SECRET/);
+      expect(() => service.provider.onModuleInit()).toThrow(
+        /STRIPE_WEBHOOK_SECRET/,
+      );
     },
   );
 
   it('starts outside production with a dummy key, and says no real charge is made', () => {
     const { service, warn } = serviceWith();
 
-    expect(() => service.onModuleInit()).not.toThrow();
+    expect(() => service.provider.onModuleInit()).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('SIMULATOR'));
   });
 
@@ -193,7 +201,7 @@ describe('StripeService at startup', () => {
       STRIPE_IDENTITY_KEY: 'rk_test_1',
     });
 
-    service.onModuleInit();
+    service.provider.onModuleInit();
 
     expect(warn).not.toHaveBeenCalled();
   });
@@ -208,7 +216,7 @@ describe('StripeService checkout, customers and subscriptions', () => {
     const options = { idempotencyKey: 'key-1' };
 
     await expect(
-      service.createCheckoutSession(params, options),
+      service.checkout.createCheckoutSession(params, options),
     ).resolves.toEqual({ id: 'cs_1' });
     expect(client.checkout.sessions.create).toHaveBeenCalledWith(
       params,
@@ -219,7 +227,7 @@ describe('StripeService checkout, customers and subscriptions', () => {
   describe('while staff pause payments', () => {
     const withPayments = (enabled: boolean) => {
       const isEnabled = vi.fn().mockResolvedValue(enabled);
-      const paused = new StripeService(
+      const paused = stripeServices(
         {
           get: vi.fn((key: string) =>
             key === 'STRIPE_SECRET_KEY' ? 'sk_test_dummy' : undefined,
@@ -227,7 +235,7 @@ describe('StripeService checkout, customers and subscriptions', () => {
         } as unknown as ConfigService,
         { isEnabled } as never,
       );
-      (paused as unknown as { stripe: unknown }).stripe = client;
+      (paused.provider as unknown as { stripe: unknown }).stripe = client;
       return { paused, isEnabled };
     };
 
@@ -235,7 +243,7 @@ describe('StripeService checkout, customers and subscriptions', () => {
       const { paused, isEnabled } = withPayments(false);
 
       await expect(
-        paused.createCheckoutSession({ mode: 'payment' } as never),
+        paused.checkout.createCheckoutSession({ mode: 'payment' } as never),
       ).rejects.toMatchObject({
         errorCode: ErrorCode.PAYMENTS_PAUSED,
         status: 503,
@@ -246,10 +254,10 @@ describe('StripeService checkout, customers and subscriptions', () => {
 
     it('lets a flow ask before it reaches Stripe, and answers when payments are on', async () => {
       await expect(
-        withPayments(false).paused.assertPaymentsEnabled(),
+        withPayments(false).paused.checkout.assertPaymentsEnabled(),
       ).rejects.toMatchObject({ errorCode: ErrorCode.PAYMENTS_PAUSED });
       await expect(
-        withPayments(true).paused.assertPaymentsEnabled(),
+        withPayments(true).paused.checkout.assertPaymentsEnabled(),
       ).resolves.toBeUndefined();
     });
 
@@ -258,7 +266,7 @@ describe('StripeService checkout, customers and subscriptions', () => {
       client.checkout.sessions.create.mockResolvedValue({ id: 'cs_2' });
 
       await expect(
-        paused.createCheckoutSession({ mode: 'payment' } as never),
+        paused.checkout.createCheckoutSession({ mode: 'payment' } as never),
       ).resolves.toEqual({ id: 'cs_2' });
     });
   });
@@ -267,8 +275,12 @@ describe('StripeService checkout, customers and subscriptions', () => {
     client.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_1' });
     client.checkout.sessions.expire.mockResolvedValue({ status: 'expired' });
 
-    await service.getCheckoutSession('cs_1', { expand: ['line_items'] });
-    await expect(service.expireCheckoutSession('cs_1')).resolves.toEqual({
+    await service.checkout.getCheckoutSession('cs_1', {
+      expand: ['line_items'],
+    });
+    await expect(
+      service.checkout.expireCheckoutSession('cs_1'),
+    ).resolves.toEqual({
       status: 'expired',
     });
 
@@ -282,10 +294,10 @@ describe('StripeService checkout, customers and subscriptions', () => {
     client.customers.create.mockResolvedValue({ id: 'cus_1' });
     client.billingPortal.sessions.create.mockResolvedValue({ url: 'portal' });
 
-    await service.createCustomer('a@example.com', 'Ana', {
+    await service.checkout.createCustomer('a@example.com', 'Ana', {
       idempotencyKey: 'key-2',
     });
-    await service.createPortalSession('cus_1', 'https://app/back');
+    await service.checkout.createPortalSession('cus_1', 'https://app/back');
 
     expect(client.customers.create).toHaveBeenCalledWith(
       { email: 'a@example.com', name: 'Ana' },
@@ -300,19 +312,21 @@ describe('StripeService checkout, customers and subscriptions', () => {
   it('reads a subscription by its id', async () => {
     client.subscriptions.retrieve.mockResolvedValue({ id: 'sub_1' });
 
-    await expect(service.getSubscription('sub_1')).resolves.toEqual({
+    await expect(
+      service.subscriptions.getSubscription('sub_1'),
+    ).resolves.toEqual({
       id: 'sub_1',
     });
     expect(client.subscriptions.retrieve).toHaveBeenCalledWith('sub_1');
   });
 
   it('cancels a subscription at once unless asked to wait for the end of the period', async () => {
-    await service.cancelSubscription('sub_1');
+    await service.subscriptions.cancelSubscription('sub_1');
     expect(client.subscriptions.cancel).toHaveBeenCalledWith('sub_1');
     expect(client.subscriptions.update).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    await service.cancelSubscription('sub_1', true);
+    await service.subscriptions.cancelSubscription('sub_1', true);
     expect(client.subscriptions.update).toHaveBeenCalledWith('sub_1', {
       cancel_at_period_end: true,
     });
@@ -320,21 +334,21 @@ describe('StripeService checkout, customers and subscriptions', () => {
   });
 
   it('resumes a subscription cancelled at the end of its period', async () => {
-    await service.resumeSubscription('sub_1');
+    await service.subscriptions.resumeSubscription('sub_1');
     expect(client.subscriptions.update).toHaveBeenCalledWith('sub_1', {
       cancel_at_period_end: false,
     });
   });
 
   it('reads a subscription with its latest invoice', async () => {
-    await service.getSubscriptionWithInvoice('sub_1');
+    await service.subscriptions.getSubscriptionWithInvoice('sub_1');
     expect(client.subscriptions.retrieve).toHaveBeenCalledWith('sub_1', {
       expand: ['latest_invoice'],
     });
   });
 
   it('moves a subscription to another price now, crediting the rest of the period, and applies it only once the charge is paid', async () => {
-    await service.switchSubscriptionPrice({
+    await service.subscriptions.switchSubscriptionPrice({
       subscriptionId: 'sub_1',
       itemId: 'si_1',
       priceId: 'price_year',
@@ -363,7 +377,7 @@ describe('StripeService change of plan', () => {
     client.subscriptions.update.mockClear();
     client.invoices.createPreview.mockResolvedValue({ amount_due: 1233 });
     await expect(
-      service.previewSubscriptionPrice({
+      service.subscriptions.previewSubscriptionPrice({
         subscriptionId: 'sub_1',
         itemId: 'si_1',
         priceId: 'price_creator',
@@ -402,9 +416,11 @@ describe('StripeService change of plan', () => {
       itemId: 'si_1',
       priceId: 'price_creator',
     };
-    await expect(service.previewSubscriptionPrice(moving)).resolves.toBe(1233);
     await expect(
-      service.switchSubscriptionPrice({
+      service.subscriptions.previewSubscriptionPrice(moving),
+    ).resolves.toBe(1233);
+    await expect(
+      service.subscriptions.switchSubscriptionPrice({
         ...moving,
         metadata: {},
         idempotencyKey: 'plan_change_key',
@@ -413,7 +429,7 @@ describe('StripeService change of plan', () => {
   });
 
   it('gives another price from the next renewal, invoicing nothing now', async () => {
-    await service.setNextSubscriptionPrice({
+    await service.subscriptions.setNextSubscriptionPrice({
       subscriptionId: 'sub_1',
       itemId: 'si_1',
       priceId: 'price_plus',
@@ -440,8 +456,11 @@ describe('StripeService withdrawal from a plan', () => {
     },
   });
   const at = (iso: string) => new Date(iso).getTime() / 1000;
-  const refund = (service: StripeService, over: object = {}) =>
-    service.refundSubscriptionPayment({
+  const refund = (
+    service: ReturnType<typeof stripeServices>,
+    over: object = {},
+  ) =>
+    service.refunds.refundSubscriptionPayment({
       paymentIntentId: 'pi_1',
       amountInCents: 666,
       idempotencyKey: 'plan-withdrawal-sub_1',
@@ -482,10 +501,9 @@ describe('StripeService withdrawal from a plan', () => {
       listOf([{ id: 'cs_1' }, { id: 'cs_2' }]),
     );
 
-    await expect(service.listOpenCheckoutSessions('cus_1')).resolves.toEqual([
-      { id: 'cs_1' },
-      { id: 'cs_2' },
-    ]);
+    await expect(
+      service.checkout.listOpenCheckoutSessions('cus_1'),
+    ).resolves.toEqual([{ id: 'cs_1' }, { id: 'cs_2' }]);
     expect(client.checkout.sessions.list).toHaveBeenCalledWith({
       customer: 'cus_1',
       status: 'open',
@@ -498,7 +516,7 @@ describe('StripeService withdrawal from a plan', () => {
     client.subscriptions.update.mockResolvedValue({ id: 'sub_2' });
     client.subscriptions.cancel.mockResolvedValue({ id: 'sub_2' });
 
-    await service.endDuplicateSubscription('sub_2');
+    await service.subscriptions.endDuplicateSubscription('sub_2');
 
     expect(client.subscriptions.update).toHaveBeenCalledWith('sub_2', {
       metadata: { duplicate_plan: 'true' },
@@ -516,7 +534,7 @@ describe('StripeService withdrawal from a plan', () => {
     const { service } = serviceWith();
     client.subscriptions.cancel.mockResolvedValue({ id: 'sub_1' });
 
-    await service.endSubscriptionNow('sub_1');
+    await service.subscriptions.endSubscriptionNow('sub_1');
 
     expect(client.subscriptions.cancel).toHaveBeenCalledWith('sub_1', {
       prorate: false,
@@ -555,7 +573,9 @@ describe('StripeService withdrawal from a plan', () => {
       data: [{ amount_paid: 999, payment: { payment_intent: 'pi_1' } }],
     });
 
-    await expect(service.latestPaidInvoice('sub_1')).resolves.toEqual({
+    await expect(
+      service.subscriptions.latestPaidInvoice('sub_1'),
+    ).resolves.toEqual({
       id: 'in_1',
       totalCents: 999,
       amountPaidCents: 999,
@@ -621,7 +641,9 @@ describe('StripeService withdrawal from a plan', () => {
       data: [{ amount_paid: 8991, payment: { payment_intent: 'pi_2' } }],
     });
 
-    await expect(service.latestPaidInvoice('sub_1')).resolves.toMatchObject({
+    await expect(
+      service.subscriptions.latestPaidInvoice('sub_1'),
+    ).resolves.toMatchObject({
       totalCents: 8991,
       creditCents: 999,
       periodStart: new Date('2026-11-01T00:00:00Z'),
@@ -632,7 +654,9 @@ describe('StripeService withdrawal from a plan', () => {
   it('has no paid invoice for a subscription never paid, and no payment for an invoice that cost nothing', async () => {
     const { service } = serviceWith();
     client.invoices.list.mockResolvedValueOnce({ data: [] });
-    await expect(service.latestPaidInvoice('sub_1')).resolves.toBeNull();
+    await expect(
+      service.subscriptions.latestPaidInvoice('sub_1'),
+    ).resolves.toBeNull();
 
     client.invoices.list.mockResolvedValueOnce({
       data: [
@@ -646,7 +670,9 @@ describe('StripeService withdrawal from a plan', () => {
         },
       ],
     });
-    await expect(service.latestPaidInvoice('sub_1')).resolves.toMatchObject({
+    await expect(
+      service.subscriptions.latestPaidInvoice('sub_1'),
+    ).resolves.toMatchObject({
       amountPaidCents: 0,
       paymentIntentId: null,
     });
@@ -672,7 +698,7 @@ describe('StripeService withdrawal from a plan', () => {
       ]),
     );
 
-    const invoices = await service.paidInvoices('sub_1', 2);
+    const invoices = await service.subscriptions.paidInvoices('sub_1', 2);
 
     expect(client.invoices.list).toHaveBeenCalledWith({
       subscription: 'sub_1',
@@ -916,7 +942,9 @@ describe('StripeService withdrawal from a plan', () => {
         }),
       );
 
-    await expect(service.voidOpenInvoices('sub_1')).resolves.toBe(1);
+    await expect(service.subscriptions.voidOpenInvoices('sub_1')).resolves.toBe(
+      1,
+    );
     expect(client.invoices.list).toHaveBeenCalledWith({
       subscription: 'sub_1',
       status: 'open',
@@ -933,17 +961,19 @@ describe('StripeService withdrawal from a plan', () => {
       Object.assign(new Error('down'), { type: 'StripeAPIError' }),
     );
 
-    await expect(service.voidOpenInvoices('sub_1')).rejects.toThrow('down');
+    await expect(
+      service.subscriptions.voidOpenInvoices('sub_1'),
+    ).rejects.toThrow('down');
   });
 });
 
 describe('StripeService refund of a checkout', () => {
   const refund = (
-    service: StripeService,
+    service: ReturnType<typeof stripeServices>,
     amountInCents: number,
     extra: object = {},
   ) =>
-    service.createRefundFromCheckoutSession({
+    service.refunds.createRefundFromCheckoutSession({
       checkoutSessionId: 'cs_1',
       amountInCents,
       idempotencyKey: 'refund-key',
@@ -1134,7 +1164,7 @@ describe('StripeService refund of a checkout', () => {
       currency: 'eur',
     };
     const ask = () =>
-      serviceWith().service.refundWithCreditNote({
+      serviceWith().service.refunds.refundWithCreditNote({
         checkoutSessionId: 'cs_1',
         amountBeforeTaxCents: 3800,
         memo: 'Budget not spent',
@@ -1289,7 +1319,7 @@ describe('StripeService refund of a checkout', () => {
     it('gives its document', async () => {
       client.creditNotes.retrieve.mockResolvedValue({ pdf: 'https://pdf' });
       await expect(
-        serviceWith().service.getCreditNotePdf('cn_1'),
+        serviceWith().service.refunds.getCreditNotePdf('cn_1'),
       ).resolves.toBe('https://pdf');
     });
   });
@@ -1378,7 +1408,9 @@ describe('StripeService notices of the provider', () => {
     });
     client.webhooks.constructEvent.mockReturnValue({ id: 'evt_1' });
 
-    expect(service.constructEvent(payload, 'sig')).toEqual({ id: 'evt_1' });
+    expect(service.provider.constructEvent(payload, 'sig')).toEqual({
+      id: 'evt_1',
+    });
     expect(client.webhooks.constructEvent).toHaveBeenCalledTimes(1);
     expect(client.webhooks.constructEvent).toHaveBeenCalledWith(
       payload,
@@ -1395,14 +1427,16 @@ describe('StripeService notices of the provider', () => {
       throw new Error('no match');
     });
 
-    expect(() => service.constructEvent(payload, 'sig')).toThrow('no match');
+    expect(() => service.provider.constructEvent(payload, 'sig')).toThrow(
+      'no match',
+    );
     expect(client.webhooks.constructEvent).toHaveBeenCalledTimes(1);
   });
 
   it('refuses every notice when no secret is set, without reading it', () => {
     const { service } = serviceWith();
 
-    expect(() => service.constructEvent(payload, 'sig')).toThrow(
+    expect(() => service.provider.constructEvent(payload, 'sig')).toThrow(
       'STRIPE_WEBHOOK_SECRET is not configured',
     );
     expect(client.webhooks.constructEvent).not.toHaveBeenCalled();
@@ -1421,9 +1455,9 @@ describe('StripeService event deliveries', () => {
       to: new Date('2026-10-29T11:00:00.000Z'),
     };
 
-    await expect(service.listUndeliveredEvents(window)).resolves.toEqual([
-      { id: 'evt_1', type: 'charge.refunded' },
-    ]);
+    await expect(
+      service.provider.listUndeliveredEvents(window),
+    ).resolves.toEqual([{ id: 'evt_1', type: 'charge.refunded' }]);
     expect(client.events.list).toHaveBeenLastCalledWith({
       delivery_success: false,
       created: { gte: 1793188800, lte: 1793271600 },
@@ -1452,7 +1486,9 @@ describe('StripeService refunds that failed', () => {
       },
     });
     await expect(
-      service.listFailedRefundEvents(new Date('2026-10-28T12:00:00.000Z')),
+      service.refunds.listFailedRefundEvents(
+        new Date('2026-10-28T12:00:00.000Z'),
+      ),
     ).resolves.toEqual(events.slice(0, 2));
     expect(client.events.list).toHaveBeenLastCalledWith({
       types: ['refund.failed', 'refund.updated'],
@@ -1470,7 +1506,7 @@ describe('StripeService refunds that failed', () => {
         yield { status: 'canceled', amount: 200 };
       },
     });
-    await expect(service.getRefundsOf('pi_1')).resolves.toEqual({
+    await expect(service.refunds.getRefundsOf('pi_1')).resolves.toEqual({
       refundedCents: 350,
       someFailed: true,
     });
@@ -1482,7 +1518,9 @@ describe('StripeService refunds that failed', () => {
 
   it('reads one refund', async () => {
     client.refunds.retrieve.mockResolvedValue({ id: 're_1' });
-    await expect(service.getRefund('re_1')).resolves.toEqual({ id: 're_1' });
+    await expect(service.refunds.getRefund('re_1')).resolves.toEqual({
+      id: 're_1',
+    });
     expect(client.refunds.retrieve).toHaveBeenCalledWith('re_1');
   });
 });
@@ -1491,7 +1529,7 @@ describe('StripeService identity', () => {
   const { service } = serviceWith();
 
   it('asks for a document with a live capture and a matching selfie, tied to the person', async () => {
-    await service.createIdentityVerificationSession(
+    await service.provider.createIdentityVerificationSession(
       'user-1',
       'https://app/back',
     );
@@ -1507,7 +1545,7 @@ describe('StripeService identity', () => {
   });
 
   it('reads a verification with what was verified, without the date of birth the secret key is refused', async () => {
-    await service.getIdentityVerificationSession('vs_1');
+    await service.provider.getIdentityVerificationSession('vs_1');
 
     expect(client.identity.verificationSessions.retrieve).toHaveBeenCalledWith(
       'vs_1',
@@ -1520,15 +1558,17 @@ describe('StripeService reading the date of birth of an identity', () => {
   const reader = {
     identity: { verificationSessions: { retrieve: vi.fn() } },
   };
-  const readerOf = (service: StripeService) =>
-    (service as unknown as { identityReader: unknown }).identityReader;
+  const readerOf = (service: ReturnType<typeof stripeServices>) =>
+    (service.provider as unknown as { identityReader: unknown }).identityReader;
 
   it('asks for the date of birth by name, with the restricted identity key', async () => {
     const { service } = serviceWith({ STRIPE_IDENTITY_KEY: 'rk_test_abc' });
     expect(readerOf(service)).not.toBeNull();
-    (service as unknown as { identityReader: unknown }).identityReader = reader;
+    (
+      service.provider as unknown as { identityReader: unknown }
+    ).identityReader = reader;
 
-    await service.getIdentityVerificationSession('vs_1');
+    await service.provider.getIdentityVerificationSession('vs_1');
 
     expect(reader.identity.verificationSessions.retrieve).toHaveBeenCalledWith(
       'vs_1',
@@ -1556,7 +1596,7 @@ describe('StripeService reading the date of birth of an identity', () => {
   it('says at startup that nobody can pay without it, and not when it is set', () => {
     const real = { STRIPE_SECRET_KEY: 'sk_test_real' };
     const without = serviceWith(real);
-    without.service.onModuleInit();
+    without.service.provider.onModuleInit();
     expect(without.warn).toHaveBeenCalledWith(
       expect.stringContaining('STRIPE_IDENTITY_KEY'),
     );
@@ -1564,7 +1604,7 @@ describe('StripeService reading the date of birth of an identity', () => {
     const withKey = serviceWith({ ...real, STRIPE_IDENTITY_KEY: 'rk_test_x' });
     // One spy on the loggers' shared method: only what follows counts.
     withKey.warn.mockClear();
-    withKey.service.onModuleInit();
+    withKey.service.provider.onModuleInit();
     expect(withKey.warn).not.toHaveBeenCalled();
   });
 });

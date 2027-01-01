@@ -6,10 +6,8 @@ import { withdrawalDeadline } from '../common/consumer/withdrawal-consent.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  classifyStripeError,
-  StripeService,
-} from '../stripe/stripe.service.js';
+import { classifyStripeError } from '../stripe/stripe-errors.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import {
   type SubscriptionWithItems,
   subscriptionInterval,
@@ -39,7 +37,8 @@ export class SubscriptionSyncService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(StudioAddOnService)
@@ -54,7 +53,7 @@ export class SubscriptionSyncService {
     named: StripeSubscriptionState,
   ): Promise<StripeSubscriptionState> {
     try {
-      return (await this.stripeService.getSubscription(
+      return (await this.stripeSubscriptions.getSubscription(
         named.id,
       )) as unknown as StripeSubscriptionState;
     } catch (err) {

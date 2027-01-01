@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { StripeService } from '../stripe/stripe.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { AccountErasureService } from './account-erasure.service.js';
 import { getFinancialAuditRecords } from './data-retention.constants.js';
 import {
@@ -20,7 +20,7 @@ export class AccountDeletionProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly accountErasure: AccountErasureService,
-    private readonly stripeService: StripeService,
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue('users-processing') private readonly usersQueue: Queue,
   ) {
@@ -138,11 +138,12 @@ export class AccountDeletionProcessor extends WorkerHost {
       // Phase 2: Stripe Cleanup (only after confirming user is still scheduled for deletion)
       if (user.stripeCustomerId) {
         try {
-          const subs = await this.stripeService.listSubscriptionsForCustomer(
-            user.stripeCustomerId,
-          );
+          const subs =
+            await this.stripeSubscriptions.listSubscriptionsForCustomer(
+              user.stripeCustomerId,
+            );
           for (const sub of subs) {
-            await this.stripeService.cancelSubscription(sub.id);
+            await this.stripeSubscriptions.cancelSubscription(sub.id);
             this.logger.log(
               `Canceled Stripe subscription ${sub.id} for user ${userId}`,
             );

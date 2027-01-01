@@ -11,8 +11,8 @@ import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import {
   RefundedOutsideError,
-  StripeService,
-} from '../stripe/stripe.service.js';
+  StripeRefundsService,
+} from '../stripe/stripe-refunds.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DueChangesService } from './due-changes.service.js';
 import { EndedPromotionsService } from './ended-promotions.service.js';
@@ -146,7 +146,7 @@ describe('the jobs of maintenance', () => {
         // The real refund, with the provider mocked: what is refunded and
         // recorded is the one cancel and reject use.
         RefundPromotionUseCase,
-        { provide: StripeService, useValue: mockStripe },
+        { provide: StripeRefundsService, useValue: mockStripe },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: UploadsService, useValue: mockUploadsService },
         { provide: StoriesService, useValue: mockStories },

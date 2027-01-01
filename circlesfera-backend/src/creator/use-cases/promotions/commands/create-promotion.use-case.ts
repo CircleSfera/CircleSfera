@@ -20,6 +20,7 @@ import {
 import { promotionEndDate } from '../../../../common/promotions/promotion-end.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 
@@ -34,6 +35,8 @@ export class CreatePromotionUseCase {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
     @Inject(ConfigService) private readonly configService: ConfigService,
     @Inject(SystemSettingsService)
     private readonly systemSettings: SystemSettingsService,
@@ -145,7 +148,7 @@ export class CreatePromotionUseCase {
 
     // Paused payments are refused before a promotion waiting for payment is
     // written down.
-    await this.stripeService.assertPaymentsEnabled();
+    await this.stripeCheckout.assertPaymentsEnabled();
     const promotion = await this.prisma.promotion.create({
       data: {
         userId,
@@ -163,7 +166,7 @@ export class CreatePromotionUseCase {
     });
 
     const frontendUrl = this.configService.get<string>('FRONTEND_URL');
-    const session = await this.stripeService.createCheckoutSession({
+    const session = await this.stripeCheckout.createCheckoutSession({
       customer: user.stripeCustomerId || undefined,
       customer_email: user.stripeCustomerId ? undefined : user.email,
       ...this.stripeService.cardOnlyPaymentMethods(),

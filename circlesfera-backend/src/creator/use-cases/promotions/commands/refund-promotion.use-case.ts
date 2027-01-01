@@ -4,8 +4,8 @@ import { NOTHING_WAS_OWED } from '../../../../common/payments/refund-errors.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   RefundedOutsideError,
-  StripeService,
-} from '../../../../stripe/stripe.service.js';
+  StripeRefundsService,
+} from '../../../../stripe/stripe-refunds.service.js';
 
 export type RefundPromotionResult =
   | { refunded: true; amount: number; currency: string }
@@ -42,7 +42,8 @@ export class RefundPromotionUseCase {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
   ) {}
 
   // Refunds what a promotion did not spend, once, whoever asks (cancel,
@@ -128,10 +129,10 @@ export class RefundPromotionUseCase {
       });
 
     let refund: Awaited<
-      ReturnType<StripeService['createRefundFromCheckoutSession']>
+      ReturnType<StripeRefundsService['createRefundFromCheckoutSession']>
     >;
     try {
-      refund = await this.stripeService.createRefundFromCheckoutSession({
+      refund = await this.stripeRefunds.createRefundFromCheckoutSession({
         checkoutSessionId: promo.stripePaymentIntentId,
         amountInCents,
         // The provider answers the same to the same key for a day, errors

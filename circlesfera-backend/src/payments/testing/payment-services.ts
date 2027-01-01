@@ -2,6 +2,9 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PlanEmailsService } from '../../email/plan-emails.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StripeService } from '../../stripe/stripe.service.js';
+import type { StripeCheckoutService } from '../../stripe/stripe-checkout.service.js';
+import type { StripeRefundsService } from '../../stripe/stripe-refunds.service.js';
+import type { StripeSubscriptionsService } from '../../stripe/stripe-subscriptions.service.js';
 import type { IdentityVerificationService } from '../../users/identity-verification.service.js';
 import type { UsersService } from '../../users/users.service.js';
 import type { DisputeEventsService } from '../dispute-events.service.js';
@@ -26,34 +29,46 @@ export function paymentServices(fakes: {
   events?: unknown;
 }) {
   const prisma = fakes.prisma as PrismaService;
-  const stripe = fakes.stripe as StripeService;
+  // One fake stands for every part of the payment provider.
+  const checkout = fakes.stripe as StripeCheckoutService;
+  const refunds = fakes.stripe as StripeRefundsService;
+  const subscriptions = fakes.stripe as StripeSubscriptionsService;
   const email = fakes.email as PlanEmailsService;
   const users = fakes.users as UsersService;
-  const studioAddOn = new StudioAddOnService(prisma, stripe);
+  const studioAddOn = new StudioAddOnService(prisma, refunds, subscriptions);
   const sync = new SubscriptionSyncService(
     prisma,
-    stripe,
+    subscriptions,
     email,
     users,
     studioAddOn,
   );
-  const planStatus = new PlanStatusService(prisma, stripe, sync);
+  const planStatus = new PlanStatusService(prisma, subscriptions, sync);
   return {
     studioAddOn,
     sync,
     planStatus,
     withdrawals: new PlanWithdrawalService(
       prisma,
-      stripe,
+      refunds,
+      subscriptions,
       email,
       users,
       sync,
       planStatus,
     ),
-    changes: new PlanChangeService(prisma, stripe, sync, planStatus),
+    changes: new PlanChangeService(
+      prisma,
+      checkout,
+      subscriptions,
+      sync,
+      planStatus,
+    ),
     notices: new PaymentNoticesService(
       prisma,
-      stripe,
+      fakes.stripe as StripeService,
+      refunds,
+      subscriptions,
       email,
       users,
       fakes.identity as IdentityVerificationService,
@@ -66,7 +81,8 @@ export function paymentServices(fakes: {
     ),
     payments: new PaymentsService(
       prisma,
-      stripe,
+      checkout,
+      subscriptions,
       email,
       studioAddOn,
       sync,

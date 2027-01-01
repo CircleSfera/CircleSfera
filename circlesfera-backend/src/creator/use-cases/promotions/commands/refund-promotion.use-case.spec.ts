@@ -2,10 +2,13 @@ import { NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
 import {
   RefundedOutsideError,
-  StripeService,
-} from '../../../../stripe/stripe.service.js';
+  StripeRefundsService,
+} from '../../../../stripe/stripe-refunds.service.js';
+import { StripeSubscriptionsService } from '../../../../stripe/stripe-subscriptions.service.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
 
 const mockSentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
@@ -57,6 +60,9 @@ describe('RefundPromotionUseCase', () => {
         RefundPromotionUseCase,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StripeService, useValue: mockStripeService },
+        { provide: StripeCheckoutService, useValue: mockStripeService },
+        { provide: StripeRefundsService, useValue: mockStripeService },
+        { provide: StripeSubscriptionsService, useValue: mockStripeService },
       ],
     }).compile();
 

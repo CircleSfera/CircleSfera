@@ -4,6 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 import { CreatePromotionUseCase } from './create-promotion.use-case.js';
@@ -77,6 +78,7 @@ describe('CreatePromotionUseCase', () => {
         CreatePromotionUseCase,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StripeService, useValue: mockStripeService },
+        { provide: StripeCheckoutService, useValue: mockStripeService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: SystemSettingsService, useValue: settings },
       ],
