@@ -1602,8 +1602,6 @@ describe('StripeService reading the date of birth of an identity', () => {
     );
 
     const withKey = serviceWith({ ...real, STRIPE_IDENTITY_KEY: 'rk_test_x' });
-    // One spy on the loggers' shared method: only what follows counts.
-    withKey.warn.mockClear();
     withKey.service.provider.onModuleInit();
     expect(withKey.warn).not.toHaveBeenCalled();
   });

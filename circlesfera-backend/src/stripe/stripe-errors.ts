@@ -16,10 +16,9 @@ export function isProviderErrorResponse(error: unknown): boolean {
 
 export type StripeFailureClass = 'transient' | 'permanent';
 
-// Classifies a Stripe SDK error by retryability. Nothing in this
-// codebase previously distinguished a permanent failure (bad card, invalid
-// request, bad API key -- will fail identically on retry) from a transient
-// one (network blip, Stripe-side outage, rate limit -- worth retrying).
+// Classifies a Stripe SDK error by retryability: a permanent failure (bad
+// card, invalid request, bad API key) fails the same way when tried again; a
+// transient one (network blip, Stripe-side outage, rate limit) is worth it.
 // Exported so callers can log/branch on it without duplicating the
 // Stripe.errors class list. Note this classifies the SDK call itself;
 // Stripe's own webhook redelivery (a notice answered 5xx is sent again for
