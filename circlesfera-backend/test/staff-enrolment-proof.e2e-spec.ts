@@ -6,7 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdminOperatorsService } from '../src/admin/admin-operators.service.js';
 import { AppModule } from '../src/app.module.js';
-import { EmailService } from '../src/email/email.service.js';
+import { AccountEmailsService } from '../src/email/account-emails.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createUserWithProfile } from './factories/index.js';
 
@@ -50,7 +50,7 @@ describe('Staff access set-up (e2e)', () => {
     operators = app.get(AdminOperatorsService);
     // The link is read where the email would be sent, not from the mailbox.
     vi.spyOn(
-      app.get(EmailService),
+      app.get(AccountEmailsService),
       'sendStaffEnrolmentEmail',
     ).mockImplementation(async (_to: string, url: string) => {
       sentLinks.push(url);

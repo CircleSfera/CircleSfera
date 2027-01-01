@@ -959,3 +959,12 @@ export function fill(text: string, values: Record<string, string>): string {
     key in values ? values[key] : match,
   );
 }
+
+// How an email calls its person: by their name, or as the language calls
+// someone whose name is not known.
+export function nameOr(
+  { locale }: { locale: Locale },
+  name: string | null | undefined,
+): string {
+  return name?.trim() || EMAIL_COPY[locale].fallbackName;
+}

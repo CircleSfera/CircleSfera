@@ -16,7 +16,8 @@ import {
   REFRESH_RETRY_GRACE_MS,
 } from '../../auth/auth.service.js';
 import { AccountStateService } from '../../auth/services/account-state.service.js';
-import { MediaAuthService } from '../../media/media-auth.service.js';
+import type { MediaAuthService } from '../../media/media-auth.service.js';
+import { mediaAuth } from '../../media/testing/media-auth.js';
 import { DataExportService } from '../../users/data-export.service.js';
 import { WebrtcSignalingService } from '../../webrtc/webrtc-signaling.service.js';
 import { AppException } from '../errors/app.exception.js';
@@ -146,6 +147,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         mockPrisma,
         mockJwtService,
         mockConfigService as ConfigService,
+        mockEmailService,
         mockEmailService,
         mockQueue,
         mockSystemSettings,
@@ -444,6 +446,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         mockPrisma,
         mockJwtService,
         mockConfigService as ConfigService,
+        {} as any,
         {} as any,
         {} as any,
         {} as any,
@@ -905,7 +908,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         },
       };
 
-      mediaAuthService = new MediaAuthService(mockPrisma, {
+      mediaAuthService = mediaAuth(mockPrisma, {
         areReadableBy: async () => true,
       } as never);
     });

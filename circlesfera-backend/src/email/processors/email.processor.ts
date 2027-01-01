@@ -5,14 +5,10 @@ import {
   getWorkerOptions,
   QUEUE_NAMES,
 } from '../../common/constants/queue-policy.constants.js';
-import type { SendMailOptions } from '../email.service.js';
-import {
-  EmailService,
-  isOutOfCredits,
-  isTransientBrevoFailure,
-  maskEmail,
-} from '../email.service.js';
+import { isOutOfCredits, isTransientBrevoFailure } from '../brevo-failures.js';
+import { EmailDeliveryService } from '../email-delivery.service.js';
 import { isNewsletterTime } from '../newsletter-hours.js';
+import { maskEmail, type SendMailOptions } from '../outgoing-email.js';
 
 // An email refused because no sends are left is tried again every hour, for two
 // days: the allowance of a day comes back within one.
@@ -31,7 +27,8 @@ export class EmailProcessor extends WorkerHost {
   private readonly logger = new Logger(EmailProcessor.name);
 
   constructor(
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
   ) {
     super();
   }
@@ -52,7 +49,7 @@ export class EmailProcessor extends WorkerHost {
     }
 
     try {
-      await this.emailService.deliverMail(job.data);
+      await this.delivery.deliverMail(job.data);
     } catch (error) {
       if (
         isOutOfCredits(error) &&

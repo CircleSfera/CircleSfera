@@ -36,7 +36,7 @@ type Panel = 'details' | 'delete' | 'choose-admin' | null;
 /**
  * The chat of the address. Each has its own window: what is being written,
  * answered or changed in one, and what is on its way from it, never reaches
- * the next one opened. The text is there again on coming back.
+ * the next one opened. It is there again on coming back.
  */
 export default function ChatWindow() {
   const { id } = useParams();
@@ -95,7 +95,7 @@ function OpenChat({ id }: { id: string | undefined }) {
     setIsDeleting(true);
     try {
       await chatApi.deleteConversation(id, 'me');
-      useUnsentMessagesStore.getState().write(chatKey, '');
+      useUnsentMessagesStore.getState().forget(chatKey);
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate('/direct/inbox');
     } catch (error) {

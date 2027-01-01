@@ -7,8 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountStateService } from '../../auth/services/account-state.service.js';
 import { JwtStrategy } from '../../auth/strategies/jwt.strategy.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { AppGateway, type SocketWithAuth } from '../../socket/app.gateway.js';
+import type { SocketWithAuth } from '../../socket/realtime-gateway.js';
 import { SocketAuthService } from '../../socket/services/socket-auth.service.js';
+import { realtimeGateways } from '../../socket/testing/gateways.js';
 
 describe('Cross-Surface Account State Enforcement Policy Invariants', () => {
   let accountStateService: AccountStateService;
@@ -225,14 +226,7 @@ describe('Cross-Surface Account State Enforcement Policy Invariants', () => {
         in: vi.fn().mockReturnValue({ disconnectSockets: vi.fn() }),
       };
 
-      const gateway = new AppGateway(
-        {} as any,
-        {} as any,
-        {} as any,
-        {} as any,
-        {} as any,
-      );
-      gateway.server = mockServer as any;
+      const { app: gateway } = realtimeGateways(mockServer, {});
 
       gateway.handleUserSessionTerminate({
         userId: 'target-user',

@@ -1,10 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { AdminAction, type Prisma } from '@prisma/client';
-import {
-  EmailService,
-  type QueuedEmailState,
-} from '../../email/email.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
+import type { QueuedEmailState } from '../../email/email-delivery.service.js';
+import { EmailDeliveryService } from '../../email/email-delivery.service.js';
 import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
@@ -77,7 +76,10 @@ export class SecondStepResetDueService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
@@ -143,9 +145,7 @@ export class SecondStepResetDueService {
   // handed to the queue.
   private async finish(reset: OpenRow, now: Date): Promise<void> {
     const { id, state, confirmBy, confirmedAt } = reset;
-    const email = await this.emailService.queuedEmailState(
-      resetEmailJob(reset),
-    );
+    const email = await this.delivery.queuedEmailState(resetEmailJob(reset));
     const timeLeft = confirmBy.getTime() - now.getTime();
     if (email !== 'unknown' || timeLeft < TIME_TO_CONFIRM_AGAIN_MS) {
       await this.end(reset, email, now);
@@ -167,9 +167,7 @@ export class SecondStepResetDueService {
       return;
     }
 
-    const email = await this.emailService.queuedEmailState(
-      resetEmailJob(reset),
-    );
+    const email = await this.delivery.queuedEmailState(resetEmailJob(reset));
     if (email !== 'givenUp') {
       // The one that asks to confirm it: nothing happens without an answer.
       if (!confirmedAt) return;
@@ -197,7 +195,7 @@ export class SecondStepResetDueService {
     // left for the next run.
     if (
       email === 'waiting' &&
-      !(await this.emailService.dropQueuedEmail(resetEmailJob(reset)))
+      !(await this.delivery.dropQueuedEmail(resetEmailJob(reset)))
     ) {
       return;
     }

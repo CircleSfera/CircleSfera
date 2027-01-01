@@ -5,8 +5,9 @@ import type { InboundEmail } from './helpdesk-inbound.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
 import {
   type GuestTicketRequest,
-  HelpdeskTicketsService,
-} from './helpdesk-tickets.service.js';
+  HelpdeskRequestsService,
+} from './helpdesk-requests.service.js';
+import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 
 /**
  * What the rest of the product may ask the Help Desk: the export of a
@@ -18,8 +19,9 @@ import {
 export class HelpdeskDataPort {
   constructor(
     @Inject(HelpdeskStore) private readonly store: HelpdeskStore,
-    // The tickets service tells the team's channel, and that channel answers
-    // through this port: it is looked up when needed, not when this is built.
+    // The services of the requests tell the team's channel, and that channel
+    // answers through this port: they are looked up when needed, not when this
+    // is built.
     @Inject(ModuleRef) private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -90,7 +92,7 @@ export class HelpdeskDataPort {
     request: GuestTicketRequest,
   ): Promise<{ success: boolean; reference: number }> {
     return this.moduleRef
-      .get(HelpdeskTicketsService, { strict: false })
+      .get(HelpdeskRequestsService, { strict: false })
       .createGuestTicket(request);
   }
 }

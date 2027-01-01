@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AdminAction, IllegalNoticeStatus, type Prisma } from '@prisma/client';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { AppException } from '../common/errors/app.exception.js';
-import { EmailService } from '../email/email.service.js';
+import { ModerationEmailsService } from '../email/moderation-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateIllegalNoticeDto } from './dto/create-illegal-notice.dto.js';
 import type { DecideIllegalNoticeDto } from './dto/decide-illegal-notice.dto.js';
@@ -47,7 +47,8 @@ export class IllegalNoticesService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly email: EmailService,
+    @Inject(ModerationEmailsService)
+    private readonly email: ModerationEmailsService,
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 

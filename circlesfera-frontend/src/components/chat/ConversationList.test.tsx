@@ -223,6 +223,29 @@ describe('ConversationList', () => {
     expect(screen.queryByText(/from yesterday/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['a photo', { url: '/p.jpg', mediaType: 'image' }, 'Sent an image'],
+    ['a post', { postId: 'post-1' }, 'Shared a post'],
+    ['a deleted message', { isDeleted: true }, 'This message was deleted'],
+    ['nothing written', {}, 'Started a chat'],
+  ])('says one thing of %s sent without text', async (_name, over, text) => {
+    renderWithProviders(<ConversationList />);
+    await screen.findByText('ana');
+
+    act(() => {
+      handlers.get('receiveMessage')!({
+        id: 'm-x',
+        conversationId: 'c2',
+        content: '',
+        senderId: 'p-c2',
+        createdAt: '2026-10-01T11:00:00.000Z',
+        ...over,
+      });
+    });
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('a notice from the app is never the latest message: the inbox keeps its order and preview', async () => {
     renderWithProviders(<ConversationList />);
     await screen.findByText('ana');

@@ -11,7 +11,7 @@ import {
 import { emailForProfile } from '../common/auth/sign-in-lookup.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
@@ -77,7 +77,7 @@ export class CompanyVerificationReviewService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
-    @Inject(EmailService) private readonly email: EmailService,
+    @Inject(AccountEmailsService) private readonly email: AccountEmailsService,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
     @Inject(StripeService) private readonly stripe: StripeService,
   ) {}

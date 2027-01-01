@@ -14,11 +14,10 @@ import { AccountStateService } from '../../auth/services/account-state.service.j
 import { FeedService } from '../../feed/feed.service.js';
 import type { FeedInboxService } from '../../feed/feed-inbox.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { AppGateway, type SocketWithAuth } from '../../socket/app.gateway.js';
+import { ChatGateway } from '../../socket/chat.gateway.js';
+import type { SocketWithAuth } from '../../socket/realtime-gateway.js';
 import type { ChatRealtimeService } from '../../socket/services/chat-realtime.service.js';
-import type { LiveRealtimeService } from '../../socket/services/live-realtime.service.js';
 import { SocketAuthService } from '../../socket/services/socket-auth.service.js';
-import type { SocketPresenceService } from '../../socket/services/socket-presence.service.js';
 import type { StorageProvider } from '../../uploads/interfaces/storage-provider.interface.js';
 import type { UploadedFile } from '../../uploads/interfaces/uploaded-file.interface.js';
 import type { MediaProcessorService } from '../../uploads/media-processor.service.js';
@@ -30,7 +29,6 @@ import {
   DEFAULT_MAX_VIDEO_QUEUE_BACKLOG,
   UploadsService,
 } from '../../uploads/uploads.service.js';
-import type { WebrtcSignalingService } from '../../webrtc/webrtc-signaling.service.js';
 
 describe('Failure Injection & Recovery Invariants', () => {
   describe('Media Pipeline: Admission Control & Failure Injection', () => {
@@ -399,24 +397,14 @@ describe('Failure Injection & Recovery Invariants', () => {
         addReaction: vi.fn().mockResolvedValue({ success: false }),
       } as unknown as ChatRealtimeService;
 
-      const mockWebrtc = {} as unknown as WebrtcSignalingService;
-      const mockPresence = {} as unknown as SocketPresenceService;
-      const mockLive = {} as unknown as LiveRealtimeService;
-
-      const gateway = new AppGateway(
-        socketAuthService,
-        mockPresence,
-        mockChatRealtimeService,
-        mockWebrtc,
-        mockLive,
-      );
+      const gateway = new ChatGateway(mockChatRealtimeService);
 
       const mockEmit = vi.fn();
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       gateway.server = {
         to: mockTo,
         emit: mockEmit,
-      } as unknown as AppGateway['server'];
+      } as unknown as ChatGateway['server'];
 
       const client = {
         data: {

@@ -10,7 +10,7 @@ CircleSfera supports 1-on-1 audio and video calling directly between users over 
 
 ## Decision
 
-Use the existing NestJS `@WebSocketGateway` (`AppGateway`) in `circlesfera-backend` to handle WebRTC call signaling events under the `'events'` namespace:
+Use the existing NestJS `@WebSocketGateway` (today its part for calls, `CallsGateway`) in `circlesfera-backend` to handle WebRTC call signaling events under the `'events'` namespace:
 
 1. **Call Initiation**: Support both `call:invite` and `call:initiate` event subscriptions on the gateway, mapping `targetId` and `recipientId` to allow frontend version flexibility.
 2. **Call State Transitions**:
@@ -23,7 +23,7 @@ Use the existing NestJS `@WebSocketGateway` (`AppGateway`) in `circlesfera-backe
 
 ## Consequences
 
-- Clean separation between WebRTC peer media transport (P2P / TURN server) and WebSocket signaling (`AppGateway`).
+- Clean separation between WebRTC peer media transport (P2P / TURN server) and WebSocket signaling (`CallsGateway`).
 - Frontend components (`webrtc.service.ts`, `useCallListeners.ts`) and backend gateway stay aligned with 100% test coverage.
 - TURN/STUN server relay (e.g. Coturn) remains required for NAT traversal in production environments.
 
@@ -40,14 +40,14 @@ because "webrtc" and "signaling" both appear in a module name that does not own 
 - **`WebrtcSignalingService`, despite its name, does not relay signaling messages.** It holds the in-memory
   call state machine and authorization checks (`authorizeAndInitiateCall`, `authorizeAndAcceptCall`,
   `authorizeAndDeclineCall`, `authorizeSignal`, `authorizeAndEndCall` — blocklist checks, active-conversation
-  requirement, peer/state validation) that `AppGateway`'s `call:*` handlers call into before emitting or
+  requirement, peer/state validation) that `CallsGateway`'s `call:*` handlers call into before emitting or
   relaying anything. It never touches `Server`/`Socket` directly and has no room-broadcast responsibility.
-- **`AppGateway` (`circlesfera-backend/src/socket/app.gateway.ts`, `SocketModule`) is the sole owner of the
+- **`CallsGateway` (`circlesfera-backend/src/socket/calls.gateway.ts`, `SocketModule`) is the sole owner of the
   signaling transport** — every `call:*` event, `SDP`/ICE relay, and room-targeted emit described above.
   `WebrtcModule` is one of its dependencies, not a peer signaling implementation.
 
 Net: one call setup touches three responsibilities across two modules — ICE config (REST,
-`WebrtcModule`), call authorization/state (`WebrtcSignalingService`, injected into `AppGateway`), and the
-actual signaling relay (`AppGateway` itself). A future change to *how* SDP/ICE candidates are relayed
-belongs in `AppGateway`; a change to *whether* a call is allowed belongs in `WebrtcSignalingService`; a
+`WebrtcModule`), call authorization/state (`WebrtcSignalingService`, injected into `CallsGateway`), and the
+actual signaling relay (`CallsGateway` itself). A future change to *how* SDP/ICE candidates are relayed
+belongs in `CallsGateway`; a change to *whether* a call is allowed belongs in `WebrtcSignalingService`; a
 change to *which* TURN provider is used belongs in `WebrtcService`.

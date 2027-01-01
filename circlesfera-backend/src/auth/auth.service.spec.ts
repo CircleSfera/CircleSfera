@@ -24,7 +24,8 @@ import { AppException } from '../common/errors/app.exception.js';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
@@ -267,7 +268,8 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
-        { provide: EmailService, useValue: mockEmailService },
+        { provide: AccountEmailsService, useValue: mockEmailService },
+        { provide: EmailDeliveryService, useValue: mockEmailService },
         {
           provide: getQueueToken('users-processing'),
           useValue: mockUsersQueue,

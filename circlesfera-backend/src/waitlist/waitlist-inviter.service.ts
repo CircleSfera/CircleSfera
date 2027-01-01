@@ -5,7 +5,8 @@ import { type Locale, Prisma } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
+import { ListEmailsService } from '../email/list-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -61,7 +62,9 @@ export class WaitlistInviter {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emails: EmailService,
+    @Inject(ListEmailsService) private readonly emails: ListEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
     @Inject(SystemSettingsService)
     private readonly settings: SystemSettingsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
@@ -69,7 +72,7 @@ export class WaitlistInviter {
 
   /** Whether emails leave at all: while they do not, nobody is told. */
   get sends(): boolean {
-    return this.emails.sends;
+    return this.delivery.sends;
   }
 
   /** Whether sign-ups are open to everyone. */
@@ -196,7 +199,7 @@ export class WaitlistInviter {
       RETURNING w."toldOpenAt"`;
     if (!marked) return false;
     try {
-      await this.emails.failingWhenUnqueued(() =>
+      await this.delivery.failingWhenUnqueued(() =>
         this.emails.sendWaitlistOpenEmail(
           email,
           locale ?? DEFAULT_LOCALE,

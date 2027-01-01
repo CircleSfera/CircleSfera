@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PostDistributionService } from '../src/posts/services/post-distribution.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { ProfilesService } from '../src/profiles/profiles.service.js';
+import { ProfileNamesService } from '../src/profiles/profile-names.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
 // One /ana, whatever the case, kept by the database: a unique index
@@ -290,10 +290,11 @@ describe('One username whatever its case, kept and served by an index on lower(u
 
   describe('username lookups are served by the index', () => {
     it('a single name: the availability check and sign-in by username', async () => {
-      const profiles = app.get(ProfilesService);
       const availability = usernameLookups(
         await sent(() =>
-          profiles.checkUsernameAvailability(ana.username.toUpperCase()),
+          app
+            .get(ProfileNamesService)
+            .checkUsernameAvailability(ana.username.toUpperCase()),
         ),
       );
       const signIn = usernameLookups(

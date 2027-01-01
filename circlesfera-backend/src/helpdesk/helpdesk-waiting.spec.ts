@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HelpdeskStore } from './helpdesk.store.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import type { HelpdeskTicketUpkeep } from './helpdesk-ticket-upkeep.js';
+import type { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // A ticket that waits for its requester: one reminder after seven days,
 // solved seven days after the reminder, and an answer from either side
@@ -12,7 +15,9 @@ describe('Help Desk: tickets waiting for their requester', () => {
   const START = Date.parse('2026-01-01T00:00:00Z');
 
   let db: InMemoryHelpdeskDb;
+  let requests: HelpdeskRequestsService;
   let tickets: HelpdeskTicketsService;
+  let upkeep: HelpdeskTicketUpkeep;
   const notifier = {
     answer: vi.fn(),
     remind: vi.fn(),
@@ -26,7 +31,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
 
   // A ticket an agent answered and left waiting for its requester.
   const waitingTicket = async () => {
-    const { ticketId } = await tickets.createTicket({
+    const { ticketId } = await requests.createTicket({
       email: 'ana@example.com',
       subject: 'Help',
       message: 'I cannot sign in',
@@ -46,7 +51,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
     onDay(0);
     agents.describe.mockResolvedValue(new Map());
     db = new InMemoryHelpdeskDb();
-    tickets = new HelpdeskTicketsService(
+    ({ requests, tickets, upkeep } = ticketServices(
       new HelpdeskStore(db as never, { current: () => 'org-1' }),
       { describe: vi.fn().mockResolvedValue(new Map()) },
       { accountCard: vi.fn() },
@@ -63,7 +68,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
       { admit: vi.fn() } as never,
-    );
+    ));
   });
 
   afterEach(() => {
@@ -74,7 +79,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
     const id = await waitingTicket();
     onDay(6);
 
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
 
     expect(notifier.remind).not.toHaveBeenCalled();
     expect(row(id)?.waitingRemindedAt).toBeNull();
@@ -84,8 +89,8 @@ describe('Help Desk: tickets waiting for their requester', () => {
     const id = await waitingTicket();
     onDay(8);
 
-    expect(await tickets.remindWaitingTickets()).toBe(1);
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
 
     expect(notifier.remind).toHaveBeenCalledTimes(1);
     expect(notifier.remind).toHaveBeenCalledWith(
@@ -107,7 +112,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
 
     for (const status of ['OPEN', 'RESOLVED', 'CLOSED', 'ESCALATED']) {
       Object.assign(row(id) as object, { status });
-      expect(await tickets.remindWaitingTickets()).toBe(0);
+      expect(await upkeep.remindWaitingTickets()).toBe(0);
     }
   });
 
@@ -116,13 +121,13 @@ describe('Help Desk: tickets waiting for their requester', () => {
     onDay(8);
     notifier.remind.mockRejectedValueOnce(new Error('mail down'));
 
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
     expect(row(id)?.waitingRemindedAt).toBeNull();
 
     notifier.remind.mockRejectedValueOnce('mail down');
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
 
-    expect(await tickets.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
     expect(notifier.remind).toHaveBeenCalledTimes(3);
   });
 
@@ -135,14 +140,14 @@ describe('Help Desk: tickets waiting for their requester', () => {
     vi.spyOn(store, 'ticketsWaitingSinceBefore').mockResolvedValue(found);
     Object.assign(row(id) as object, { waitingRemindedAt: new Date() });
 
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
     expect(notifier.remind).not.toHaveBeenCalled();
   });
 
   it('starts the wait again when the agent writes again while it waits', async () => {
     const id = await waitingTicket();
     onDay(8);
-    expect(await tickets.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
 
     await tickets.addMessage('agent-1', id, {
       body: 'Are you still there?',
@@ -157,15 +162,15 @@ describe('Help Desk: tickets waiting for their requester', () => {
 
     expect(row(id)?.waitingRemindedAt).toBeNull();
     onDay(14);
-    expect(await tickets.solveUnansweredTickets()).toBe(0);
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.solveUnansweredTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
     onDay(16);
-    expect(await tickets.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
     expect(notifier.remind).toHaveBeenCalledTimes(2);
   });
 
   it('counts the wait from the change to waiting when no message came with it', async () => {
-    const { ticketId } = await tickets.createTicket({
+    const { ticketId } = await requests.createTicket({
       email: 'ana@example.com',
       subject: 'Help',
       message: 'I cannot sign in',
@@ -177,23 +182,23 @@ describe('Help Desk: tickets waiting for their requester', () => {
     Object.assign(changed as object, { createdAt: new Date(START + 5 * DAY) });
 
     onDay(8);
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
     onDay(13);
-    expect(await tickets.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
   });
 
   it('solves, as the system, a ticket reminded seven days ago and still unanswered', async () => {
     const id = await waitingTicket();
     onDay(8);
-    await tickets.remindWaitingTickets();
+    await upkeep.remindWaitingTickets();
 
     onDay(14);
-    expect(await tickets.solveUnansweredTickets()).toBe(0);
+    expect(await upkeep.solveUnansweredTickets()).toBe(0);
     expect(row(id)?.status).toBe('WAITING');
 
     onDay(16);
-    expect(await tickets.solveUnansweredTickets()).toBe(1);
-    expect(await tickets.solveUnansweredTickets()).toBe(0);
+    expect(await upkeep.solveUnansweredTickets()).toBe(1);
+    expect(await upkeep.solveUnansweredTickets()).toBe(0);
 
     expect(row(id)).toMatchObject({
       status: 'RESOLVED',
@@ -214,13 +219,13 @@ describe('Help Desk: tickets waiting for their requester', () => {
   it('a reply from the requester cancels the reminder and the solving', async () => {
     const id = await waitingTicket();
     onDay(8);
-    await tickets.remindWaitingTickets();
+    await upkeep.remindWaitingTickets();
 
-    await tickets.replyToMyTicket('ana', id, { body: 'The one I wrote from' });
+    await requests.replyToMyTicket('ana', id, { body: 'The one I wrote from' });
     onDay(30);
 
-    expect(await tickets.solveUnansweredTickets()).toBe(0);
-    expect(await tickets.remindWaitingTickets()).toBe(0);
+    expect(await upkeep.solveUnansweredTickets()).toBe(0);
+    expect(await upkeep.remindWaitingTickets()).toBe(0);
     expect(row(id)).toMatchObject({ status: 'OPEN', waitingRemindedAt: null });
   });
 });

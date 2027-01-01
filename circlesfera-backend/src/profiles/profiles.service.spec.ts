@@ -10,6 +10,9 @@ import { sealNumbers } from '../company-verification/company-numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
 import { AccountErasureService } from '../users/account-erasure.service.js';
+import { OwnProfilesService } from './own-profiles.service.js';
+import { ProfileEditingService } from './profile-editing.service.js';
+import { ProfileNamesService } from './profile-names.service.js';
 import { ProfilesService } from './profiles.service.js';
 
 // What Prisma throws, through the Postgres adapter, when a unique index
@@ -38,7 +41,10 @@ const mockStoredFiles = {
 };
 
 describe('ProfilesService', () => {
-  let service: ProfilesService;
+  let profiles: ProfilesService;
+  let names: ProfileNamesService;
+  let editing: ProfileEditingService;
+  let own: OwnProfilesService;
 
   const mockPrismaService: any = {
     $transaction: vi.fn((cb: any) => cb(mockPrismaService)),
@@ -105,6 +111,9 @@ describe('ProfilesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProfilesService,
+        ProfileNamesService,
+        ProfileEditingService,
+        OwnProfilesService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StoredFilesService, useValue: mockStoredFiles },
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
@@ -114,14 +123,13 @@ describe('ProfilesService', () => {
       ],
     }).compile();
 
-    service = module.get<ProfilesService>(ProfilesService);
+    profiles = module.get(ProfilesService);
+    names = module.get(ProfileNamesService);
+    editing = module.get(ProfileEditingService);
+    own = module.get(OwnProfilesService);
     vi.clearAllMocks();
     mockPrismaService.post.count.mockResolvedValue(0);
     mockPrismaService.follow.count.mockResolvedValue(0);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
   });
 
   describe('getProfile', () => {
@@ -129,7 +137,7 @@ describe('ProfilesService', () => {
       const cached = { id: 'p-1', username: 'cacheduser', bio: 'Cached bio' };
       mockCacheManager.get.mockResolvedValue(cached);
 
-      const result = await service.getProfile('cacheduser');
+      const result = await profiles.getProfile('cacheduser');
       expect(mockCacheManager.get).toHaveBeenCalledWith('profile:cacheduser');
       // The company mark is read fresh, never from the cache.
       expect(result).toEqual({
@@ -157,7 +165,7 @@ describe('ProfilesService', () => {
         _count: { posts: 0, followers: 0, following: 0, strikes: 0 },
       });
 
-      await service.getProfile('ANA');
+      await profiles.getProfile('ANA');
 
       expect(mockCacheManager.get).toHaveBeenCalledWith('profile:ana');
       expect(mockCacheManager.set).toHaveBeenCalledWith(
@@ -171,7 +179,7 @@ describe('ProfilesService', () => {
       mockCacheManager.get.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
 
-      await expect(service.getProfile('nonexistent')).rejects.toThrow(
+      await expect(profiles.getProfile('nonexistent')).rejects.toThrow(
         AppException,
       );
     });
@@ -182,7 +190,7 @@ describe('ProfilesService', () => {
       mockPrismaService.block.findFirst.mockResolvedValue({ id: 'block-1' });
 
       await expect(
-        service.getProfile('cacheduser', 'p-viewer'),
+        profiles.getProfile('cacheduser', 'p-viewer'),
       ).rejects.toThrow(AppException);
       expect(mockPrismaService.block.findFirst).toHaveBeenCalledWith({
         where: {
@@ -210,7 +218,7 @@ describe('ProfilesService', () => {
       mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
       mockPrismaService.block.findFirst.mockResolvedValue({ id: 'block-2' });
 
-      await expect(service.getProfile('dbuser', 'p-viewer')).rejects.toThrow(
+      await expect(profiles.getProfile('dbuser', 'p-viewer')).rejects.toThrow(
         AppException,
       );
       expect(mockCacheManager.set).not.toHaveBeenCalled();
@@ -232,7 +240,7 @@ describe('ProfilesService', () => {
         _count: { posts: 0, followers: 0, following: 0, strikes: 0 },
       });
 
-      const result = (await service.getProfile('dbuser')) as unknown as {
+      const result = (await profiles.getProfile('dbuser')) as unknown as {
         emailConfirmed: boolean;
       };
 
@@ -284,7 +292,7 @@ describe('ProfilesService', () => {
         _count: { posts: 3, followers: 4, following: 5, strikes: 1 },
       });
 
-      const result = await service.getProfile('dbuser');
+      const result = await profiles.getProfile('dbuser');
 
       for (const hidden of [
         'userId',
@@ -355,7 +363,7 @@ describe('ProfilesService', () => {
         mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
         mockPrismaService.profile.findFirst.mockResolvedValue(row('BUSINESS'));
 
-        const result = await service.getProfile('shop');
+        const result = await profiles.getProfile('shop');
 
         expect(result).toMatchObject({
           businessCategory: 'CAFE_BAKERY',
@@ -375,7 +383,7 @@ describe('ProfilesService', () => {
             row(accountType),
           );
 
-          const result = await service.getProfile('shop');
+          const result = await profiles.getProfile('shop');
 
           expect(result).toMatchObject({
             businessCategory: null,
@@ -400,7 +408,7 @@ describe('ProfilesService', () => {
             row(accountType),
           );
 
-          const result = await service.getProfile('shop');
+          const result = await profiles.getProfile('shop');
 
           expect(result).toMatchObject({ creatorCategory: shown });
         },
@@ -417,7 +425,7 @@ describe('ProfilesService', () => {
         _count: { posts: 1, followers: 2, following: 3, strikes: 1 },
       });
 
-      await expect(service.getProfile('cacheduser')).resolves.toEqual({
+      await expect(profiles.getProfile('cacheduser')).resolves.toEqual({
         id: 'p-target',
         username: 'cacheduser',
         _count: { posts: 0, followers: 0, following: 0 },
@@ -438,7 +446,7 @@ describe('ProfilesService', () => {
           Promise.resolve(where.followingId ? 5 : 6),
       );
 
-      const result = await service.getProfile('cacheduser');
+      const result = await profiles.getProfile('cacheduser');
 
       expect(result._count).toEqual({ posts: 4, followers: 5, following: 6 });
       expect(result.strikeCount).toBe(1);
@@ -463,7 +471,7 @@ describe('ProfilesService', () => {
       mockCacheManager.get.mockResolvedValue(cached);
       mockPrismaService.block.findFirst.mockResolvedValue(null);
 
-      const result = await service.getProfile('cacheduser', 'p-viewer');
+      const result = await profiles.getProfile('cacheduser', 'p-viewer');
       expect(result).toEqual({
         ...cached,
         verifiedCompany: false,
@@ -475,7 +483,7 @@ describe('ProfilesService', () => {
       const cached = { id: 'p-self', username: 'cacheduser' };
       mockCacheManager.get.mockResolvedValue(cached);
 
-      const result = await service.getProfile('cacheduser', 'p-self');
+      const result = await profiles.getProfile('cacheduser', 'p-self');
       expect(result).toEqual({
         ...cached,
         verifiedCompany: false,
@@ -488,7 +496,7 @@ describe('ProfilesService', () => {
       const cached = { id: 'p-target', username: 'cacheduser' };
       mockCacheManager.get.mockResolvedValue(cached);
 
-      const result = await service.getProfile('cacheduser');
+      const result = await profiles.getProfile('cacheduser');
       expect(result).toEqual({
         ...cached,
         verifiedCompany: false,
@@ -502,7 +510,7 @@ describe('ProfilesService', () => {
     it('should return available true if username is free and valid', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
 
-      const result = await service.checkUsernameAvailability('newuser');
+      const result = await names.checkUsernameAvailability('newuser');
       expect(result).toEqual({
         available: true,
         message: 'Username is available',
@@ -512,7 +520,7 @@ describe('ProfilesService', () => {
     it('should return available false if username exists', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'p-1' });
 
-      const result = await service.checkUsernameAvailability('existinguser');
+      const result = await names.checkUsernameAvailability('existinguser');
       expect(result).toEqual({
         available: false,
         message: 'This username is already taken',
@@ -520,7 +528,7 @@ describe('ProfilesService', () => {
     });
 
     it('should return available false if username format is invalid', async () => {
-      const result = await service.checkUsernameAvailability('a');
+      const result = await names.checkUsernameAvailability('a');
       expect(result.available).toBe(false);
     });
 
@@ -529,7 +537,7 @@ describe('ProfilesService', () => {
     it.each(['explore', 'Pricing', 'api', 'robots.txt'])(
       'says %s is reserved without reading the database',
       async (name) => {
-        const result = await service.checkUsernameAvailability(name);
+        const result = await names.checkUsernameAvailability(name);
         expect(result).toEqual({
           available: false,
           message: 'This username is reserved',
@@ -543,7 +551,7 @@ describe('ProfilesService', () => {
     it.each(['.ana', 'ana.', 'an..a'])(
       'says %s is not valid without reading the database',
       async (name) => {
-        const result = await service.checkUsernameAvailability(name);
+        const result = await names.checkUsernameAvailability(name);
         expect(result).toEqual({
           available: false,
           message: NEW_USERNAME_RULE_MESSAGE,
@@ -555,7 +563,7 @@ describe('ProfilesService', () => {
     it('says an.a is available', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
 
-      const result = await service.checkUsernameAvailability('an.a');
+      const result = await names.checkUsernameAvailability('an.a');
       expect(result.available).toBe(true);
     });
   });
@@ -568,7 +576,7 @@ describe('ProfilesService', () => {
       });
 
       await expect(
-        service.updateProfile('p-1', { username: 'Explore' }),
+        editing.updateProfile('p-1', { username: 'Explore' }),
       ).rejects.toMatchObject({
         status: 400,
         errorCode: 'USERNAME_RESERVED',
@@ -589,7 +597,7 @@ describe('ProfilesService', () => {
       );
 
       await expect(
-        service.updateProfile('p-1', {
+        editing.updateProfile('p-1', {
           username: 'explore',
           avatar: '/uploads/new.jpg',
         }),
@@ -620,7 +628,7 @@ describe('ProfilesService', () => {
         // The database holds ana, of another Profile.
         mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'p-2' });
 
-        const refusal = await service
+        const refusal = await editing
           .updateProfile('p-1', { username: 'ANA' })
           .catch((error: unknown) => error);
 
@@ -654,7 +662,7 @@ describe('ProfilesService', () => {
           .mockImplementationOnce(onlyAna);
         mockPrismaService.profile.update.mockResolvedValue(savedAs('Ana'));
 
-        const result = await service.updateProfile('p-1', { username: 'Ana' });
+        const result = await editing.updateProfile('p-1', { username: 'Ana' });
 
         expect(result.username).toBe('Ana');
         expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
@@ -677,7 +685,7 @@ describe('ProfilesService', () => {
           .mockResolvedValueOnce({ id: 'p-2' });
 
         await expect(
-          service.updateProfile('p-1', { username: 'ana' }),
+          editing.updateProfile('p-1', { username: 'ana' }),
         ).rejects.toMatchObject({ message: 'This username is already taken' });
         expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
         expect(
@@ -697,7 +705,7 @@ describe('ProfilesService', () => {
           .mockResolvedValueOnce({ id: 'p-2' });
 
         await expect(
-          service.updateProfile('p-1', { username: 'ana', isPrivate: true }),
+          editing.updateProfile('p-1', { username: 'ana', isPrivate: true }),
         ).rejects.toMatchObject({ message: 'This username is already taken' });
         // The privacy is not written before the name is checked under the
         // lock, so the refusal leaves the Profile as it was.
@@ -725,7 +733,7 @@ describe('ProfilesService', () => {
           },
         );
 
-        await service.updateProfile('p-1', {
+        await editing.updateProfile('p-1', {
           username: 'ana',
           isPrivate: true,
         });
@@ -744,7 +752,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.findFirst.mockResolvedValue(null);
         mockPrismaService.profile.update.mockResolvedValue(savedAs('Bea'));
 
-        const result = await service.updateProfile('p-1', { username: 'Bea' });
+        const result = await editing.updateProfile('p-1', { username: 'Bea' });
 
         expect(result.username).toBe('Bea');
         expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
@@ -773,7 +781,7 @@ describe('ProfilesService', () => {
           );
 
           await expect(
-            service.updateProfile('p-1', { username: 'Bea' }),
+            editing.updateProfile('p-1', { username: 'Bea' }),
           ).rejects.toMatchObject({
             errorCode: 'USERNAME_TAKEN',
             message: 'This username is already taken',
@@ -792,7 +800,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.update.mockRejectedValueOnce(other);
 
         await expect(
-          service.updateProfile('p-1', { username: 'Bea' }),
+          editing.updateProfile('p-1', { username: 'Bea' }),
         ).rejects.toBe(other);
       });
     });
@@ -806,7 +814,7 @@ describe('ProfilesService', () => {
         });
 
         await expect(
-          service.updateProfile('p-1', { username }),
+          editing.updateProfile('p-1', { username }),
         ).rejects.toMatchObject({ message: NEW_USERNAME_RULE_MESSAGE });
         expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
       },
@@ -824,7 +832,7 @@ describe('ProfilesService', () => {
       mockPrismaService.$queryRaw.mockResolvedValueOnce([{ username: 'bea' }]);
 
       await expect(
-        service.updateProfile('p-1', { username: 'ana.', fullName: 'Ana' }),
+        editing.updateProfile('p-1', { username: 'ana.', fullName: 'Ana' }),
       ).rejects.toMatchObject({ message: NEW_USERNAME_RULE_MESSAGE });
       expect(mockPrismaService.$queryRaw.mock.calls[0][0].join('?')).toContain(
         'FOR UPDATE',
@@ -841,7 +849,7 @@ describe('ProfilesService', () => {
       mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
 
       await expect(
-        service.updateProfile('p-1', { username: 'ana' }),
+        editing.updateProfile('p-1', { username: 'ana' }),
       ).rejects.toMatchObject({ message: 'Profile not found' });
       expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
     });
@@ -859,7 +867,7 @@ describe('ProfilesService', () => {
         privacyLevel: 'PUBLIC',
       });
 
-      await service.updateProfile('p-1', { username: 'ana.' });
+      await editing.updateProfile('p-1', { username: 'ana.' });
 
       expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -880,7 +888,7 @@ describe('ProfilesService', () => {
       );
 
       await expect(
-        service.updateProfile('p-1', {
+        editing.updateProfile('p-1', {
           username: 'ana.',
           avatar: '/uploads/new.jpg',
         }),
@@ -898,7 +906,7 @@ describe('ProfilesService', () => {
       );
 
       await expect(
-        service.updateProfile('p-1', { avatar: '/uploads/theirs.jpg' }),
+        editing.updateProfile('p-1', { avatar: '/uploads/theirs.jpg' }),
       ).rejects.toThrow('FILE_NOT_OWNED');
       expect(mockStoredFiles.assertOwnedBy).toHaveBeenCalledWith('p-1', [
         '/uploads/theirs.jpg',
@@ -947,7 +955,7 @@ describe('ProfilesService', () => {
           mockPrismaService.profile.update.mockClear();
 
           await expect(
-            service.updateProfile('p-1', { accentColor: 'teal' }),
+            editing.updateProfile('p-1', { accentColor: 'teal' }),
           ).rejects.toMatchObject({ status: 403 });
           expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
         },
@@ -959,7 +967,7 @@ describe('ProfilesService', () => {
           mockPrismaService.profile.findUnique.mockResolvedValue(stored(level));
           mockPrismaService.profile.update.mockResolvedValue(saved);
 
-          await service.updateProfile('p-1', { accentColor: 'teal' });
+          await editing.updateProfile('p-1', { accentColor: 'teal' });
 
           expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
             expect.objectContaining({
@@ -973,7 +981,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.findUnique.mockResolvedValue(stored('BASIC'));
         mockPrismaService.profile.update.mockResolvedValue(saved);
 
-        await service.updateProfile('p-1', { accentColor: null });
+        await editing.updateProfile('p-1', { accentColor: null });
 
         expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
           expect.objectContaining({
@@ -1018,7 +1026,7 @@ describe('ProfilesService', () => {
         );
         mockPrismaService.profile.update.mockClear();
 
-        await expect(service.updateProfile('p-1', dto)).rejects.toMatchObject({
+        await expect(editing.updateProfile('p-1', dto)).rejects.toMatchObject({
           status: 403,
         });
         expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
@@ -1030,7 +1038,7 @@ describe('ProfilesService', () => {
         );
         mockPrismaService.profile.update.mockResolvedValue(saved);
 
-        await service.updateProfile('p-1', {
+        await editing.updateProfile('p-1', {
           businessCategory: null,
           contactEmail: null,
           contactPhone: null,
@@ -1058,7 +1066,7 @@ describe('ProfilesService', () => {
           count: 0,
         });
 
-        await service.updateProfile('p-1', {
+        await editing.updateProfile('p-1', {
           accountType: 'BUSINESS',
           businessCategory: 'SHOP',
         });
@@ -1110,7 +1118,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.findUnique.mockResolvedValue(
           stored('CREATOR'),
         );
-        await service.updateProfile('p-1', { creatorCategory: 'MUSICIAN' });
+        await editing.updateProfile('p-1', { creatorCategory: 'MUSICIAN' });
         expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({ creatorCategory: 'MUSICIAN' }),
@@ -1120,7 +1128,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.findUnique.mockResolvedValue(
           stored('PERSONAL'),
         );
-        await service.updateProfile('p-1', {
+        await editing.updateProfile('p-1', {
           accountType: 'CREATOR',
           creatorCategory: 'PHOTOGRAPHER',
         });
@@ -1138,11 +1146,11 @@ describe('ProfilesService', () => {
           stored('BUSINESS'),
         );
         await expect(
-          service.updateProfile('p-1', { creatorCategory: 'ARTIST' }),
+          editing.updateProfile('p-1', { creatorCategory: 'ARTIST' }),
         ).rejects.toMatchObject({ status: 403 });
         expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
 
-        await service.updateProfile('p-1', { creatorCategory: null });
+        await editing.updateProfile('p-1', { creatorCategory: null });
         expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({ creatorCategory: null }),
@@ -1161,7 +1169,7 @@ describe('ProfilesService', () => {
         });
         mockPrismaService.profile.update.mockResolvedValue(saved);
 
-        await service.updateProfile('p-1', {
+        await editing.updateProfile('p-1', {
           contactEmail: '  hola@shop.es ',
           businessPlace: place,
         });
@@ -1184,7 +1192,7 @@ describe('ProfilesService', () => {
         mockPrismaService.place.upsert.mockClear();
         mockPrismaService.profile.update.mockResolvedValue(saved);
 
-        await service.updateProfile('p-1', { bio: 'New' });
+        await editing.updateProfile('p-1', { bio: 'New' });
 
         expect(mockPrismaService.place.upsert).not.toHaveBeenCalled();
         const { data } = mockPrismaService.profile.update.mock.lastCall[0];
@@ -1213,7 +1221,7 @@ describe('ProfilesService', () => {
         count: 0,
       });
 
-      const result = await service.updateProfile('p-1', {
+      const result = await editing.updateProfile('p-1', {
         accountType: 'CREATOR',
         bio: 'New bio',
       });
@@ -1256,7 +1264,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', { bio: '' });
+      await editing.updateProfile('p-1', { bio: '' });
 
       expect(mockAiQueue.add).not.toHaveBeenCalled();
     });
@@ -1279,7 +1287,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', {
+      await editing.updateProfile('p-1', {
         isPrivate: true,
       });
 
@@ -1292,7 +1300,7 @@ describe('ProfilesService', () => {
 
     it('should throw NotFoundException if profile does not exist when updating', async () => {
       mockPrismaService.profile.findUnique.mockResolvedValue(null);
-      await expect(service.updateProfile('p-missing', {})).rejects.toThrow(
+      await expect(editing.updateProfile('p-missing', {})).rejects.toThrow(
         AppException,
       );
     });
@@ -1316,7 +1324,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', {
+      await editing.updateProfile('p-1', {
         avatar: 'https://cdn.example.com/avatar.jpg',
         fullName: 'Avatar User',
       });
@@ -1340,7 +1348,7 @@ describe('ProfilesService', () => {
       // Verify catch handler when aiQueue.add rejects
       mockAiQueue.add.mockRejectedValueOnce(new Error('Queue failure'));
       await expect(
-        service.updateProfile('p-1', { bio: 'Another bio' }),
+        editing.updateProfile('p-1', { bio: 'Another bio' }),
       ).resolves.toBeDefined();
     });
 
@@ -1362,7 +1370,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', {
+      await editing.updateProfile('p-1', {
         avatar: 'https://cdn.example.com/new-avatar.jpg',
       });
 
@@ -1397,7 +1405,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', { bio: 'just a bio change' });
+      await editing.updateProfile('p-1', { bio: 'just a bio change' });
 
       expect(mockPrismaService.media.create).not.toHaveBeenCalled();
     });
@@ -1418,7 +1426,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0 },
       });
 
-      await service.updateProfile('p-1', { avatar: null as unknown as string });
+      await editing.updateProfile('p-1', { avatar: null as unknown as string });
 
       expect(mockPrismaService.media.create).not.toHaveBeenCalled();
       expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
@@ -1462,7 +1470,7 @@ describe('ProfilesService', () => {
           .mockResolvedValue([{ plan: { features: ['verified_badge'] } }]),
       };
 
-      const res: any = await service.getProfile('dbuser');
+      const res: any = await profiles.getProfile('dbuser');
       expect(res.username).toBe('dbuser');
       expect(res.isVerified).toBe(true);
       expect(res.identityVerified).toBe(true);
@@ -1502,7 +1510,7 @@ describe('ProfilesService', () => {
             ),
         };
 
-        const res: any = await service.getProfile('colouruser');
+        const res: any = await profiles.getProfile('colouruser');
         expect(res.accentColor).toBe(shown);
       },
     );
@@ -1537,7 +1545,7 @@ describe('ProfilesService', () => {
       };
       mockPrismaService.profile.findFirst.mockResolvedValue(company());
       const mark = async () =>
-        ((await service.getProfile('companyuser')) as any).verifiedCompany;
+        ((await profiles.getProfile('companyuser')) as any).verifiedCompany;
 
       holds(acme, null);
       expect(await mark()).toBe(true);
@@ -1598,7 +1606,7 @@ describe('ProfilesService', () => {
       // Only whether the mark shows leaves: never a number, in the clear or
       // sealed.
       holds(sealNumbers(crypto, sole), null);
-      const shown = JSON.stringify(await service.getProfile('companyuser'));
+      const shown = JSON.stringify(await profiles.getProfile('companyuser'));
       expect(shown).toContain('"verifiedCompany":true');
       expect(shown).not.toMatch(/750102001801|taxId|registrationNumber/);
       holds(null, null);
@@ -1641,7 +1649,7 @@ describe('ProfilesService', () => {
         findMany: vi.fn().mockResolvedValue([]),
       };
 
-      const res: any = await service.getProfile('eliteuser');
+      const res: any = await profiles.getProfile('eliteuser');
       expect(res.isVerified).toBe(true);
       expect(res.user).toBeUndefined();
     });
@@ -1649,7 +1657,7 @@ describe('ProfilesService', () => {
 
   describe('searchProfiles', () => {
     it('returns empty array when query is empty', async () => {
-      const res = await service.searchProfiles('', 'viewer-1');
+      const res = await profiles.searchProfiles('', 'viewer-1');
       expect(res).toEqual([]);
     });
 
@@ -1660,7 +1668,7 @@ describe('ProfilesService', () => {
           { id: 'p-1', username: 'alice', fullName: 'Alice Wonderland' },
         ]);
 
-      const res = await service.searchProfiles('alice', 'viewer-1');
+      const res = await profiles.searchProfiles('alice', 'viewer-1');
       expect(res).toHaveLength(1);
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1672,7 +1680,7 @@ describe('ProfilesService', () => {
     it('never returns deactivated accounts', async () => {
       mockPrismaService.profile.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.searchProfiles('alice', 'viewer-1');
+      await profiles.searchProfiles('alice', 'viewer-1');
 
       const { where } = mockPrismaService.profile.findMany.mock.calls[0][0];
       expect(where.user).toEqual({ deactivatedAt: null, isActive: true });
@@ -1681,7 +1689,7 @@ describe('ProfilesService', () => {
     it('hides Profiles in a block relation with the viewer, in both directions', async () => {
       mockPrismaService.profile.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.searchProfiles('alice', 'viewer-1');
+      await profiles.searchProfiles('alice', 'viewer-1');
 
       const { where } = mockPrismaService.profile.findMany.mock.calls[0][0];
       expect(where.user).toEqual({ deactivatedAt: null, isActive: true });
@@ -1695,7 +1703,7 @@ describe('ProfilesService', () => {
     it('never returns banned or suspended Profiles, as the people search', async () => {
       mockPrismaService.profile.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.searchProfiles('alice', 'viewer-1');
+      await profiles.searchProfiles('alice', 'viewer-1');
 
       const { where } = mockPrismaService.profile.findMany.mock.calls[0][0];
       expect(where.isAccountBanned).toBe(false);
@@ -1711,9 +1719,7 @@ describe('ProfilesService', () => {
   describe('getMyProfile', () => {
     it('throws NotFound if profile not found', async () => {
       mockPrismaService.profile.findUnique.mockResolvedValue(null);
-      await expect(service.getMyProfile('p-missing')).rejects.toThrow(
-        AppException,
-      );
+      await expect(own.getMyProfile('p-missing')).rejects.toThrow(AppException);
     });
 
     it('returns own profile with subscription check and flattened settings', async () => {
@@ -1750,7 +1756,7 @@ describe('ProfilesService', () => {
         }),
       };
 
-      const res = await service.getMyProfile('p-me');
+      const res = await own.getMyProfile('p-me');
       expect(res.username).toBe('myuser');
       expect(res.isPrivate).toBe(true);
       expect(res.isVerified).toBe(true);
@@ -1800,7 +1806,7 @@ describe('ProfilesService', () => {
         }),
       };
 
-      const res = await service.getMyProfile('p-shop', 'sign-in-own');
+      const res = await own.getMyProfile('p-shop', 'sign-in-own');
 
       // Looked for inside the account of the Profile.
       expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
@@ -1849,7 +1855,7 @@ describe('ProfilesService', () => {
           }),
         };
 
-        const res = await service.getMyProfile('p-me');
+        const res = await own.getMyProfile('p-me');
 
         expect(res.user?.legalNoticeSeenVersion).toBe(version);
         expect(res.user?.legalNoticeSeen).toBe(seen);
@@ -1868,7 +1874,7 @@ describe('ProfilesService', () => {
         isActive: false,
       });
 
-      const res = await service.deactivateAccount('u-1', 'p-1');
+      const res = await own.deactivateAccount('u-1', 'p-1');
       expect(res.isActive).toBe(false);
       // Regression: the profile id used to be passed where a user id belongs.
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
@@ -1892,7 +1898,7 @@ describe('ProfilesService', () => {
       const scheduledDate = new Date('2026-10-15T00:00:00.000Z');
       mockAccountErasure.scheduleDeletion.mockResolvedValue(scheduledDate);
 
-      const res = await service.deleteAccount('u-del', 'p-del');
+      const res = await own.deleteAccount('u-del', 'p-del');
       expect(res.success).toBe(true);
       expect(mockAccountErasure.scheduleDeletion).toHaveBeenCalledWith('u-del');
       expect(res.scheduled_deletion_at).toBe(scheduledDate.toISOString());
@@ -1920,7 +1926,7 @@ describe('ProfilesService', () => {
           },
         ]);
 
-        const profiles = await service.getMyProfiles('u-1');
+        const profiles = await own.getMyProfiles('u-1');
 
         expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
           where: { userId: 'u-1' },
@@ -1946,7 +1952,7 @@ describe('ProfilesService', () => {
           username: 'new_one',
         });
 
-        await service.createProfile('u-1', {
+        await editing.createProfile('u-1', {
           username: 'new_one',
           avatar: '/uploads/face.jpg',
         } as never);
@@ -1967,7 +1973,7 @@ describe('ProfilesService', () => {
         );
 
         await expect(
-          service.createProfile('u-1', {
+          editing.createProfile('u-1', {
             username: 'new_one',
             avatar: '/uploads/face.jpg',
           } as never),
@@ -1990,7 +1996,7 @@ describe('ProfilesService', () => {
           bio: 'Artist and designer',
         });
 
-        const res = await service.createProfile('u-1', {
+        const res = await editing.createProfile('u-1', {
           username: 'persona_creative',
           fullName: 'Creative Persona',
           bio: 'Artist and designer',
@@ -2034,7 +2040,7 @@ describe('ProfilesService', () => {
           accountType: 'BUSINESS',
         });
 
-        const res = await service.createProfile('u-1', {
+        const res = await editing.createProfile('u-1', {
           username: 'acme_corp',
           fullName: 'Acme Corporation',
           bio: 'Official brand presence',
@@ -2067,7 +2073,7 @@ describe('ProfilesService', () => {
           username: 'profile_six',
         });
 
-        await service.createProfile('u-1', { username: 'profile_six' });
+        await editing.createProfile('u-1', { username: 'profile_six' });
 
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -2085,7 +2091,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.create.mockClear();
 
         await expect(
-          service.createProfile('u-1', { username: 'profile_eleven' }),
+          editing.createProfile('u-1', { username: 'profile_eleven' }),
         ).rejects.toThrow(
           expect.objectContaining({
             message: expect.stringContaining('Maximum limit of 10 profiles'),
@@ -2100,7 +2106,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.create.mockClear();
 
         await expect(
-          service.createProfile('u-1', { username: 'profile_six' }),
+          editing.createProfile('u-1', { username: 'profile_six' }),
         ).rejects.toThrow(
           expect.objectContaining({
             message: expect.stringContaining('Maximum limit of 5 profiles'),
@@ -2116,7 +2122,7 @@ describe('ProfilesService', () => {
         });
 
         await expect(
-          service.createProfile('u-1', { username: 'taken_user' }),
+          editing.createProfile('u-1', { username: 'taken_user' }),
         ).rejects.toMatchObject({
           status: 400,
           errorCode: 'USERNAME_TAKEN',
@@ -2139,7 +2145,7 @@ describe('ProfilesService', () => {
           mockPrismaService.profile.create.mockClear();
 
           await expect(
-            service.createProfile('u-1', { username }),
+            editing.createProfile('u-1', { username }),
           ).rejects.toMatchObject({ status: 400, errorCode, message });
           expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
         },
@@ -2155,7 +2161,7 @@ describe('ProfilesService', () => {
 
         try {
           await expect(
-            service.createProfile('u-1', { username: 'Ana' }),
+            editing.createProfile('u-1', { username: 'Ana' }),
           ).rejects.toMatchObject({
             message: 'This username is already taken',
           });
@@ -2186,7 +2192,7 @@ describe('ProfilesService', () => {
 
         try {
           await expect(
-            service.createProfile('u-1', { username: 'Ana' }),
+            editing.createProfile('u-1', { username: 'Ana' }),
           ).rejects.toMatchObject({
             errorCode: 'USERNAME_TAKEN',
             message: 'This username is already taken',
@@ -2201,7 +2207,7 @@ describe('ProfilesService', () => {
         mockPrismaService.profile.count.mockResolvedValue(1);
 
         await expect(
-          service.createProfile('u-1', {
+          editing.createProfile('u-1', {
             username: 'invalid name with spaces',
           }),
         ).rejects.toThrow();
@@ -2220,7 +2226,7 @@ describe('ProfilesService', () => {
         };
         mockPrismaService.profile.findUnique.mockResolvedValue(targetProfile);
 
-        const res = await service.switchProfile('u-1', 'p-2');
+        const res = await own.switchProfile('u-1', 'p-2');
 
         expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith({
           where: { id: 'p-2' },
@@ -2239,9 +2245,9 @@ describe('ProfilesService', () => {
         mockPrismaService.profileMember.findUnique.mockResolvedValueOnce({
           status: 'ACTIVE',
         });
-        await expect(
-          service.switchProfile('u-1', 'p-shop'),
-        ).resolves.toMatchObject({ id: 'p-shop' });
+        await expect(own.switchProfile('u-1', 'p-shop')).resolves.toMatchObject(
+          { id: 'p-shop' },
+        );
         expect(mockPrismaService.profileMember.findUnique).toHaveBeenCalledWith(
           {
             where: { profileId_userId: { profileId: 'p-shop', userId: 'u-1' } },
@@ -2253,7 +2259,7 @@ describe('ProfilesService', () => {
           mockPrismaService.profileMember.findUnique.mockResolvedValueOnce({
             status,
           });
-          await expect(service.switchProfile('u-1', 'p-shop')).rejects.toThrow(
+          await expect(own.switchProfile('u-1', 'p-shop')).rejects.toThrow(
             expect.objectContaining({
               message: expect.stringContaining('does not belong'),
             }),
@@ -2266,10 +2272,10 @@ describe('ProfilesService', () => {
           username: 'shop',
         });
         const spy = vi
-          .spyOn(service, 'getProfile')
+          .spyOn(profiles, 'getProfile')
           .mockResolvedValue({ id: 'p-shop', username: 'shop' } as never);
 
-        const view = await service.getMemberProfile('p-shop', 'EDITOR');
+        const view = await profiles.getMemberProfile('p-shop', 'EDITOR');
 
         expect(spy).toHaveBeenCalledWith('shop', 'p-shop');
         expect(view).toEqual({
@@ -2297,7 +2303,7 @@ describe('ProfilesService', () => {
         ]);
 
         try {
-          const view = await service.getMemberProfile('p-qa', 'EDITOR');
+          const view = await profiles.getMemberProfile('p-qa', 'EDITOR');
 
           expect(view).toMatchObject({
             id: 'p-qa',
@@ -2312,7 +2318,7 @@ describe('ProfilesService', () => {
       it('a team Profile that is gone is not found', async () => {
         mockPrismaService.profile.findUnique.mockResolvedValue(null);
         await expect(
-          service.getMemberProfile('p-gone', 'EDITOR'),
+          profiles.getMemberProfile('p-gone', 'EDITOR'),
         ).rejects.toMatchObject({ errorCode: 'PROFILE_NOT_FOUND' });
       });
 
@@ -2324,7 +2330,7 @@ describe('ProfilesService', () => {
           isAccountBanned: false,
         });
 
-        await expect(service.switchProfile('u-1', 'p-other')).rejects.toThrow(
+        await expect(own.switchProfile('u-1', 'p-other')).rejects.toThrow(
           expect.objectContaining({
             message: expect.stringContaining(
               'Profile not found or does not belong to this account',
@@ -2342,7 +2348,7 @@ describe('ProfilesService', () => {
           accountBanReason: 'Severe terms violation',
         });
 
-        await expect(service.switchProfile('u-1', 'p-banned')).rejects.toThrow(
+        await expect(own.switchProfile('u-1', 'p-banned')).rejects.toThrow(
           expect.objectContaining({
             message: expect.stringContaining('Target profile is banned'),
           }),
@@ -2359,9 +2365,7 @@ describe('ProfilesService', () => {
           suspendedUntil: futureDate,
         });
 
-        await expect(
-          service.switchProfile('u-1', 'p-suspended'),
-        ).rejects.toThrow(
+        await expect(own.switchProfile('u-1', 'p-suspended')).rejects.toThrow(
           expect.objectContaining({
             message: expect.stringContaining('Target profile is suspended'),
           }),

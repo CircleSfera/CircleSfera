@@ -121,6 +121,7 @@ vi.mock('./MessageBubble', () => ({
   }) => (
     <div data-testid={`message-${msg.id}`} data-mine={isMe} data-read={isRead}>
       <span>{msg.isDeleted ? 'deleted message' : msg.content}</span>
+      {msg.url && <img src={msg.url} alt={`of ${msg.id}`} />}
       {msg.replyTo && <q>{msg.replyTo.content}</q>}
       <span data-testid={`reactions-${msg.id}`}>
         {(msg.reactions ?? [])
@@ -355,7 +356,7 @@ describe('ChatWindow', () => {
     socketState.userStatuses = {};
     Element.prototype.scrollTo = vi.fn();
     useAuthStore.setState({ profile: ME as never });
-    useUnsentMessagesStore.setState({ texts: {} });
+    useUnsentMessagesStore.setState({ messages: {} });
     vi.mocked(chatApi.getMessages).mockResolvedValue({
       data: HISTORY,
     } as never);
@@ -792,6 +793,39 @@ describe('ChatWindow', () => {
       expect(box(i18n)).toHaveValue('otra cosa');
     });
 
+    it('still answers the same message on coming back', async () => {
+      const i18n = await renderTwoChats();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      typeMessage(i18n, 'a medias');
+      await openNextChat();
+      await comeBack();
+
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ content: 'a medias', replyToId: 'm1' }),
+        ),
+      );
+    });
+
+    it('does not put what could not be sent under an answer chosen on coming back', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'no llegó');
+      send(i18n);
+      await openNextChat();
+      await comeBack();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      await act(async () => refuse(new Error('down')));
+
+      expect(box(i18n)).toHaveValue('');
+    });
+
     it('finds nothing of what was sent', async () => {
       const i18n = await renderTwoChats();
       typeMessage(i18n, 'enviado');
@@ -1211,6 +1245,20 @@ describe('ChatWindow', () => {
       expect(screen.getByText('deleted message')).toBeInTheDocument();
       expect(screen.queryByText('hola')).not.toBeInTheDocument();
     });
+
+    it('takes the photo of a deleted message off the screen at once', async () => {
+      await renderLoadedChat();
+      emit('receiveMessage', {
+        ...message('m9', 'p2', ''),
+        url: 'https://cdn.example.com/photo.jpg',
+        mediaType: 'image',
+      });
+      expect(screen.getByAltText('of m9')).toBeInTheDocument();
+
+      emit('message_deleted', { messageId: 'm9' });
+
+      expect(screen.queryByAltText('of m9')).not.toBeInTheDocument();
+    });
   });
 
   describe('message requests', () => {
@@ -1359,7 +1407,7 @@ describe('ChatWindow', () => {
           expect(mockNavigate).toHaveBeenCalledWith('/direct/inbox'),
         );
         expect(chatApi.deleteConversation).toHaveBeenCalledWith('c1', mode);
-        expect(useUnsentMessagesStore.getState().texts).toEqual({});
+        expect(useUnsentMessagesStore.getState().messages).toEqual({});
       },
     );
 

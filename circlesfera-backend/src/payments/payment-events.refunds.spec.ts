@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaymentEventsService } from './payment-events.service.js';
+import { paymentEventServices } from './testing/payment-event-services.js';
 
 const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
 vi.mock('@sentry/nestjs', async (original) => ({
@@ -18,7 +18,7 @@ const PAYMENT = {
   createdAt: new Date('2026-12-01T00:00:00Z'),
 };
 
-describe('PaymentEventsService: refunds and disputes', () => {
+describe('What the provider tells of refunds and disputes', () => {
   const prisma = {
     transaction: {
       findUnique: vi.fn(),
@@ -45,7 +45,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.
-  let service: PaymentEventsService;
+  let events: ReturnType<typeof paymentEventServices>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,7 +53,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     prisma.paymentDispute.findUnique.mockResolvedValue(null);
     prisma.paymentDispute.findMany.mockResolvedValue([]);
     prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
-    service = new PaymentEventsService(prisma as never);
+    events = paymentEventServices(prisma as never);
   });
 
   describe('handleRefundFailed', () => {
@@ -66,7 +66,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       metadata: Record<string, string> = {},
       failure_reason = 'declined',
     ) =>
-      service.handleRefundFailed(
+      events.refunds.handleRefundFailed(
         { id: 're_1', payment_intent: 'pi_1', metadata, failure_reason },
         async () => ({ refundedCents: standing, someFailed: true }),
       );
@@ -197,7 +197,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
     it('leaves to staff one the dispute stopped whose payment is not told, once', async () => {
       const comes = () =>
-        service.handleRefundFailed(
+        events.refunds.handleRefundFailed(
           {
             id: 're_1',
             payment_intent: null,
@@ -300,7 +300,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       standing = 400;
       await failed();
       const read = vi.fn();
-      await service.handleRefundFailed(
+      await events.refunds.handleRefundFailed(
         { id: 're_1', payment_intent: null, metadata: null },
         read,
       );
@@ -311,7 +311,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
     it('changes nothing when the provider does not say what stands, and is tried again', async () => {
       await expect(
-        service.handleRefundFailed(
+        events.refunds.handleRefundFailed(
           { id: 're_1', payment_intent: 'pi_1', metadata: {} },
           () => Promise.reject(new Error('no answer')),
         ),
@@ -323,7 +323,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
   describe('handleChargeRefunded', () => {
     const refund = (amount_refunded: number) =>
-      service.handleChargeRefunded({
+      events.refunds.handleChargeRefunded({
         payment_intent: { id: 'pi_1' },
         amount: 1000,
         amount_refunded,
@@ -355,7 +355,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       'a notice that comes late %s',
       async (_case, refundedCents, someFailed, counted) => {
         const read = vi.fn().mockResolvedValue({ refundedCents, someFailed });
-        await service.handleChargeRefunded(
+        await events.refunds.handleChargeRefunded(
           { payment_intent: 'pi_1', amount: 1000, amount_refunded: 500 },
           read,
         );
@@ -469,7 +469,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     });
 
     it('takes a full refund from what the payment recorded when the notice leaves out the charge', async () => {
-      await service.handleChargeRefunded({
+      await events.refunds.handleChargeRefunded({
         payment_intent: 'pi_1',
         amount_refunded: 1000,
       });
@@ -520,8 +520,8 @@ describe('PaymentEventsService: refunds and disputes', () => {
     });
 
     it('does nothing for a notice with no payment, nothing refunded or an unknown payment', async () => {
-      await service.handleChargeRefunded({ amount_refunded: 500 });
-      await service.handleChargeRefunded({ payment_intent: 'pi_1' });
+      await events.refunds.handleChargeRefunded({ amount_refunded: 500 });
+      await events.refunds.handleChargeRefunded({ payment_intent: 'pi_1' });
       expect(prisma.transaction.findUnique).not.toHaveBeenCalled();
 
       prisma.transaction.findUnique.mockResolvedValue(null);
@@ -533,7 +533,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
   describe('handleChargeRefunded, of a promotion', () => {
     const refund = (amount_refunded: number, type = 'PROMOTION') =>
-      service.handleChargeRefunded({
+      events.refunds.handleChargeRefunded({
         payment_intent: 'pi_1',
         amount: 1000,
         amount_refunded,
@@ -572,7 +572,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
   describe('applyDisputeToPayment', () => {
     const dispute = (status: string) =>
-      service.applyDisputeToPayment({
+      events.disputes.applyDisputeToPayment({
         id: 'dp_1',
         amount: 1000,
         status,
@@ -736,7 +736,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           prisma.promotion.findMany.mockResolvedValue([]);
           prisma.adCampaignPayment.findMany.mockResolvedValue([]);
 
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
 
           expect(prisma.transaction.update).toHaveBeenCalledTimes(times);
           if (times) {
@@ -966,7 +966,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
             { id: 'promo_1', status: 'ACTIVE', disputedAt: null },
           ]);
 
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
 
           expect(prisma.promotion.updateMany.mock.calls).toEqual([
             [held],
@@ -982,7 +982,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           ]);
           prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
 
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
 
           expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(3);
         });
@@ -1016,7 +1016,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
               },
             ]);
 
-            await service.applyMissedDisputes();
+            await events.disputes.applyMissedDisputes();
 
             expect(prisma.$transaction).toHaveBeenCalledTimes(times);
             // Staff are asked for the rest.
@@ -1060,7 +1060,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
             },
           ]);
 
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
 
           expect(prisma.$transaction).toHaveBeenCalledTimes(times);
           if (times) {
@@ -1074,7 +1074,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
         it('asks nothing more when no dispute was lost', async () => {
           prisma.paymentDispute.findMany.mockResolvedValue([]);
 
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
 
           expect(prisma.promotion.findMany).not.toHaveBeenCalled();
         });
@@ -1106,7 +1106,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
         it('is let go of later', async () => {
           disputes('won', 'won');
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
           expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
           expect(prisma.transaction.updateMany).toHaveBeenCalledWith(released);
         });
@@ -1117,7 +1117,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           ['none is known', []],
         ])('stays held while %s', async (_case, statuses) => {
           disputes(...statuses);
-          await service.applyMissedDisputes();
+          await events.disputes.applyMissedDisputes();
           expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
         });
       });
@@ -1159,12 +1159,12 @@ describe('PaymentEventsService: refunds and disputes', () => {
     });
 
     it('does nothing for a dispute with no id, no payment or an unknown payment', async () => {
-      await service.applyDisputeToPayment({ payment_intent: 'pi_1' });
-      await service.applyDisputeToPayment({ id: 'dp_1' });
+      await events.disputes.applyDisputeToPayment({ payment_intent: 'pi_1' });
+      await events.disputes.applyDisputeToPayment({ id: 'dp_1' });
       expect(prisma.transaction.findUnique).not.toHaveBeenCalled();
 
       prisma.transaction.findUnique.mockResolvedValue(null);
-      await service.applyDisputeToPayment({
+      await events.disputes.applyDisputeToPayment({
         id: 'dp_1',
         payment_intent: 'pi_1',
       });
@@ -1173,7 +1173,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     });
 
     it('holds the payment of a dispute that names no state yet', async () => {
-      await service.applyDisputeToPayment({
+      await events.disputes.applyDisputeToPayment({
         id: 'dp_1',
         payment_intent: 'pi_1',
       });

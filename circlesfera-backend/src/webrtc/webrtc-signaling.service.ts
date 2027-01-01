@@ -1,7 +1,7 @@
 // Despite the name, this service does not relay signaling messages — it
 // holds call state and authorization only. The actual signal transport
-// (SDP/ICE relay, room-targeted emits) is owned by AppGateway
-// (src/socket/app.gateway.ts).
+// (SDP/ICE relay, room-targeted emits) is owned by CallsGateway
+// (src/socket/calls.gateway.ts).
 import * as crypto from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';

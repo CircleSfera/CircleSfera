@@ -3,10 +3,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import * as Sentry from '@sentry/nestjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  isOneTimeCheckoutType,
-  PaymentEventsService,
-} from './payment-events.service.js';
+import { DisputeEventsService } from './dispute-events.service.js';
+import { isOneTimeCheckoutType } from './one-time-payments.js';
+import { PaymentEventsService } from './payment-events.service.js';
+import { paymentEventServices } from './testing/payment-event-services.js';
 
 vi.mock('@sentry/nestjs', () => ({ captureMessage: vi.fn() }));
 
@@ -19,6 +19,7 @@ describe('PaymentEventsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentEventsService,
+        DisputeEventsService,
         {
           provide: PrismaService,
           useValue: {
@@ -315,7 +316,7 @@ describe('PaymentEventsService', () => {
     });
 
     it('records the promotion without telling staff when nobody listens for alerts', async () => {
-      const quiet = new PaymentEventsService(prisma);
+      const { payments: quiet } = paymentEventServices(prisma);
 
       await quiet.handleCheckoutSessionCompleted({
         id: 'cs_promo_q',
