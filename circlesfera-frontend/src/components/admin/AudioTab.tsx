@@ -52,7 +52,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
   const queryClient = useQueryClient();
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['admin', 'audio', page, debouncedSearch],
+    queryKey: queryKeys.admin('audio', page, debouncedSearch),
     queryFn: async () => {
       const res = await adminApi.getAudio(
         page,
@@ -75,7 +75,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
   const hasSelection = isCreating || !!editingTrack;
 
   const invalidateAudio = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin', 'audio'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin('audio') });
     queryClient.invalidateQueries({ queryKey: queryKeys.audio() });
   };
 

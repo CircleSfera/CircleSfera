@@ -9,6 +9,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
@@ -59,7 +60,7 @@ export default function ModerationTab({ onToast }: Props) {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminModerationItem>
   >({
-    queryKey: ['admin', 'moderation', page, typeFilter, debouncedSearch],
+    queryKey: queryKeys.admin('moderation', page, typeFilter, debouncedSearch),
     queryFn: () =>
       adminApi
         .getModerationQueue(
@@ -76,6 +77,13 @@ export default function ModerationTab({ onToast }: Props) {
   const [selectedKeys, setSelectedKeys] = useShownSelection(items.map(itemKey));
   const selectedItem = items.find((i) => itemKey(i) === selectedItemKey);
 
+  // The queue, the posts it is about and the totals.
+  const refreshModeration = () => {
+    for (const section of ['moderation', 'posts', 'stats'] as const) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin(section) });
+    }
+  };
+
   const moderationMutation = useMutation({
     mutationFn: ({
       id,
@@ -89,9 +97,7 @@ export default function ModerationTab({ onToast }: Props) {
       note?: string;
     }) => adminApi.updateModerationStatus(entityType, id, status, note),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'moderation'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'posts'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      refreshModeration();
       setActionItem(null);
 
       if (selectedItemKey) {
@@ -138,7 +144,7 @@ export default function ModerationTab({ onToast }: Props) {
       return Promise.all(promises);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'moderation'] });
+      refreshModeration();
       const count = selectedKeys.size;
       setSelectedKeys(new Set());
       const toastKey =

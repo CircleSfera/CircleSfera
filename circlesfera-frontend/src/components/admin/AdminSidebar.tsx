@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { queryKeys } from '../../utils/queryKeys';
 import {
   ADMIN_TAB_PERMISSIONS,
   type AdminTab,
@@ -58,7 +59,7 @@ export default function AdminSidebar({ activeTab, onTabChange }: Props) {
   };
 
   const { data: trustQueue } = useQuery({
-    queryKey: ['admin', 'trust-queue'],
+    queryKey: queryKeys.admin('trust-queue'),
     queryFn: () => adminApi.getTrustQueue().then((r) => r.data),
     refetchInterval: 60_000,
     // Asked only by who may read the queue.

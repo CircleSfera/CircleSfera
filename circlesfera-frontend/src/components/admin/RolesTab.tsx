@@ -27,6 +27,7 @@ import {
   apiErrorStatus,
 } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button, Input } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -112,14 +113,14 @@ export default function RolesTab({ onToast }: Props) {
   );
 
   const { data: rolesCatalog } = useQuery({
-    queryKey: ['admin', 'operator-roles'],
+    queryKey: queryKeys.admin('operator-roles'),
     queryFn: () => adminApi.getOperatorRoles().then((r) => r.data),
   });
 
   const { data, isLoading, isError, isFetching } = useQuery<
     PaginatedResponse<AdminOperator>
   >({
-    queryKey: ['admin', 'operators', page, debouncedSearch, statusFilter],
+    queryKey: queryKeys.admin('operators', page, debouncedSearch, statusFilter),
     queryFn: () =>
       adminApi
         .getOperators(
@@ -149,7 +150,7 @@ export default function RolesTab({ onToast }: Props) {
   }, [issuedCode, selectedId]);
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ['admin', 'operators'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin('operators') });
 
   const runWithStepUp = async (action: () => Promise<unknown>) => {
     try {

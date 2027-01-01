@@ -24,6 +24,7 @@ import {
   type OperationsWarehouse,
 } from '../../services/admin.service';
 import { formatDateTime, formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminPageHeader } from './AdminPageHeader';
 
@@ -702,33 +703,33 @@ function LivesBody({ data }: { data: OperationsLives }) {
 export default function OperationsTab() {
   const { t, i18n } = useTranslation();
   const resources = useQuery({
-    queryKey: ['admin', 'operations', 'resources'],
+    queryKey: queryKeys.admin('operations', 'resources'),
     queryFn: adminApi.getOperationsResources,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
   const warehouse = useQuery({
-    queryKey: ['admin', 'operations', 'warehouse'],
+    queryKey: queryKeys.admin('operations', 'warehouse'),
     queryFn: adminApi.getOperationsWarehouse,
   });
   const lives = useQuery({
-    queryKey: ['admin', 'operations', 'lives'],
+    queryKey: queryKeys.admin('operations', 'lives'),
     queryFn: adminApi.getOperationsLives,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
   const backups = useQuery({
-    queryKey: ['admin', 'operations', 'backups'],
+    queryKey: queryKeys.admin('operations', 'backups'),
     queryFn: adminApi.getOperationsBackups,
   });
   const csp = useQuery({
-    queryKey: ['admin', 'operations', 'csp'],
+    queryKey: queryKeys.admin('operations', 'csp'),
     queryFn: adminApi.getOperationsCsp,
   });
   // It reads every stored file and every row that names one: asked only
   // when staff press its button. The server keeps its last answer a while.
   const orphans = useQuery({
-    queryKey: ['admin', 'operations', 'orphan-files'],
+    queryKey: queryKeys.admin('operations', 'orphan-files'),
     queryFn: adminApi.getOperationsOrphanFiles,
     enabled: false,
     staleTime: Number.POSITIVE_INFINITY,

@@ -14,6 +14,7 @@ import {
 } from '../../services/illegalNotices.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { Textarea } from '../ui/Textarea';
@@ -44,7 +45,7 @@ export default function IllegalNoticesTab() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['admin', 'illegal-notices', status],
+    queryKey: queryKeys.admin('illegal-notices', status),
     queryFn: ({ pageParam }) =>
       illegalNoticesApi
         .page(status, pageParam || undefined)
@@ -68,7 +69,7 @@ export default function IllegalNoticesTab() {
           date={formatDay(notice.createdAt, i18n.language)}
           onDecided={() =>
             queryClient.invalidateQueries({
-              queryKey: ['admin', 'illegal-notices'],
+              queryKey: queryKeys.admin('illegal-notices'),
             })
           }
         />

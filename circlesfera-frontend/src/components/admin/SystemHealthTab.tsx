@@ -20,6 +20,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatTime } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -91,7 +92,7 @@ export default function SystemHealthTab() {
     isLoading: webhooksLoading,
     isFetching: webhooksFetching,
   } = useQuery<PaginatedResponse<AdminWebhookEvent>>({
-    queryKey: ['admin', 'webhooks', webhookPage, webhookStatusFilter],
+    queryKey: queryKeys.admin('webhooks', webhookPage, webhookStatusFilter),
     queryFn: () =>
       adminApi
         .getWebhookEvents(webhookPage, 20, webhookStatusFilter || undefined)
@@ -115,7 +116,7 @@ export default function SystemHealthTab() {
   const replayMutation = useMutation({
     mutationFn: (id: string) => adminApi.replayWebhookEvent(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'webhooks'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('webhooks') });
       queryClient.invalidateQueries({ queryKey: ['systemHealth'] });
     },
     onError: (err) => {

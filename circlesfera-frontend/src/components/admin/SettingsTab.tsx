@@ -7,6 +7,7 @@ import {
   adminApi,
 } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminPageHeader } from './AdminPageHeader';
@@ -21,7 +22,7 @@ export default function SettingsTab({ onToast }: Props) {
   const queryClient = useQueryClient();
 
   const { data: settings, isLoading } = useQuery<AdminSystemSetting[]>({
-    queryKey: ['admin', 'settings'],
+    queryKey: queryKeys.admin('settings'),
     queryFn: adminApi.getSystemSettings,
   });
 
@@ -42,7 +43,7 @@ export default function SettingsTab({ onToast }: Props) {
       adminApi.updateSystemSettings(updates),
     onSuccess: () => {
       onToast(t('admin.settings.saved_success'), 'success');
-      queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('settings') });
     },
     onError: (err) => {
       onToast(apiErrorMessage(err, t, 'admin.settings.saved_error'), 'error');

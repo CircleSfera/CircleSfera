@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_FIT } from '../ui/buttonWidth';
@@ -33,7 +34,7 @@ export default function WaitlistOpening() {
   const [isConfirming, setIsConfirming] = useState(false);
   const [chosen, setChosen] = useState<number>();
   const { data, errorUpdateCount, isFetching, refetch } = useQuery({
-    queryKey: ['admin', 'waitlist', 'opening'],
+    queryKey: queryKeys.admin('waitlist', 'opening'),
     queryFn: () => adminApi.getWaitlistOpening().then((res) => res.data),
   });
 
@@ -56,7 +57,7 @@ export default function WaitlistOpening() {
       ),
     onSettled: () => {
       setIsConfirming(false);
-      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('waitlist') });
     },
   });
 

@@ -28,6 +28,7 @@ import type {
 } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { formatDateTime } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import SafeResponsiveContainer from '../common/SafeResponsiveContainer';
 import UserAvatar from '../UserAvatar';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -40,18 +41,18 @@ export default function StatsTab() {
   const { t, i18n } = useTranslation();
 
   const { data: stats, isLoading } = useQuery<EnhancedStats>({
-    queryKey: ['admin', 'stats', 'enhanced'],
+    queryKey: queryKeys.admin('stats', 'enhanced'),
     queryFn: () => adminApi.getEnhancedStats(),
     refetchInterval: 30_000,
   });
 
   const { data: chartData } = useQuery<ActivityChartDay[]>({
-    queryKey: ['admin', 'stats', 'activity-chart'],
+    queryKey: queryKeys.admin('stats', 'activity-chart'),
     queryFn: () => adminApi.getActivityChart().then((r) => r.data),
   });
 
   const { data: topUsers } = useQuery<TopUser[]>({
-    queryKey: ['admin', 'stats', 'top-users'],
+    queryKey: queryKeys.admin('stats', 'top-users'),
     queryFn: () => adminApi.getTopUsers().then((r) => r.data),
   });
 

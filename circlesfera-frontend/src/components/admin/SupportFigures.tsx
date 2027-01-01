@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AdminServiceFigures } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
+import { queryKeys } from '../../utils/queryKeys';
 import { shortDuration } from '../../utils/ticketTarget';
 import { Button, Dialog } from '../ui';
 import { AdminSegmentedControl } from './AdminSegmentedControl';
@@ -24,7 +25,7 @@ export function SupportFigures() {
   const [days, setDays] = useState<7 | 30>(7);
 
   const { data, isError } = useQuery({
-    queryKey: ['admin', 'support-figures', days],
+    queryKey: queryKeys.admin('support-figures', days),
     queryFn: () => adminApi.getSupportFigures(days).then((res) => res.data),
     enabled: open,
   });

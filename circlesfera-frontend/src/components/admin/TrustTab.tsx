@@ -20,6 +20,7 @@ import {
 } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { formatWaiting } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { buttonLook } from '../ui/buttonLook';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
@@ -124,7 +125,7 @@ export default function TrustTab() {
   const canOpenModeration = hasPermission(ADMIN_TAB_PERMISSIONS.moderation);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'trust-queue'],
+    queryKey: queryKeys.admin('trust-queue'),
     queryFn: () => adminApi.getTrustQueue().then((r) => r.data),
     refetchInterval: 60_000,
   });

@@ -8,6 +8,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -31,7 +32,7 @@ export default function HashtagsTab() {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminHashtag>
   >({
-    queryKey: ['admin', 'hashtags', page, debouncedSearch, hiddenOnly],
+    queryKey: queryKeys.admin('hashtags', page, debouncedSearch, hiddenOnly),
     queryFn: () =>
       adminApi
         .getHashtags(page, 20, debouncedSearch || undefined, hiddenOnly)
@@ -52,7 +53,9 @@ export default function HashtagsTab() {
         ),
         'success',
       );
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'hashtags'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('hashtags'),
+      });
     },
     onError: (err) =>
       adminToast(

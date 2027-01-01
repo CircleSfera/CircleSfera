@@ -21,6 +21,7 @@ import {
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatWaiting } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -65,12 +66,12 @@ export default function SpamReviewTab() {
   } | null>(null);
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['admin', 'risk-cases', status, page],
+    queryKey: queryKeys.admin('risk-cases', status, page),
     queryFn: () => adminApi.getRiskCases(status, page),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
   const { data: stats } = useQuery({
-    queryKey: ['admin', 'risk-cases', 'stats'],
+    queryKey: queryKeys.admin('risk-cases', 'stats'),
     queryFn: adminApi.getRiskCaseStats,
   });
 
@@ -86,8 +87,12 @@ export default function SpamReviewTab() {
       // The case is decided: it closes, so it cannot be decided twice from
       // the copy the list still holds.
       setSelectedId(null);
-      queryClient.invalidateQueries({ queryKey: ['admin', 'risk-cases'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('risk-cases'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('trust-queue'),
+      });
     },
     onError: (err) =>
       adminToast(

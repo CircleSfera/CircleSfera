@@ -7,6 +7,7 @@ import { type AdminSubscription, adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { UserAvatar } from '../index';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -61,7 +62,13 @@ export default function SubscriptionsTab() {
   const [planId, setPlanId] = useState('');
 
   const { data, isLoading, isError, isFetching } = useQuery({
-    queryKey: ['admin', 'subscriptions', page, debouncedSearch, status, planId],
+    queryKey: queryKeys.admin(
+      'subscriptions',
+      page,
+      debouncedSearch,
+      status,
+      planId,
+    ),
     queryFn: () =>
       adminApi
         .getSubscriptions({
@@ -79,7 +86,7 @@ export default function SubscriptionsTab() {
   // without it get no filter and no refused request.
   const canReadPlans = useAdminAuthStore((s) => s.hasPermission('plans'));
   const { data: catalogue } = useQuery({
-    queryKey: ['admin', 'plans'],
+    queryKey: queryKeys.admin('plans'),
     queryFn: () => adminApi.getPlans().then((res) => res.data),
     enabled: canReadPlans,
     retry: false,

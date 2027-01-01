@@ -1,5 +1,64 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+/** What the staff panel keeps, by section. */
+type AdminSection =
+  | 'ad-retention'
+  | 'appeals'
+  | 'audio'
+  | 'audit-logs'
+  | 'broadcast'
+  | 'comments'
+  | 'company-verifications'
+  | 'creatives'
+  | 'disputes'
+  | 'experiments'
+  | 'feature-flags'
+  | 'firewall'
+  | 'firewall-rules'
+  | 'hashtags'
+  | 'illegal-notices'
+  | 'link-domains'
+  | 'linked-accounts'
+  | 'livestreams'
+  | 'moderation'
+  | 'monetization'
+  | 'open-sessions'
+  | 'operations'
+  | 'operator-roles'
+  | 'operators'
+  | 'overview'
+  | 'passkeys'
+  | 'plans'
+  | 'posts'
+  | 'promotions'
+  | 'refunds'
+  | 'reports'
+  | 'review'
+  | 'risk-cases'
+  | 'search'
+  | 'settings'
+  | 'sign-ins'
+  | 'staff-notes'
+  | 'stats'
+  | 'stories'
+  | 'subscriptions'
+  | 'support-account'
+  | 'support-agents'
+  | 'support-articles'
+  | 'support-figures'
+  | 'support-saved-replies'
+  | 'support-ticket'
+  | 'support-tickets'
+  | 'transactions'
+  | 'trust-queue'
+  | 'trust-score'
+  | 'user-detail'
+  | 'users'
+  | 'users-autocomplete'
+  | 'verification'
+  | 'waitlist'
+  | 'webhooks';
+
 /**
  * The names under which what several screens share is kept. Every screen that
  * reads one of them, and every change that refreshes it, takes it from here: a
@@ -103,6 +162,9 @@ export const queryKeys = {
     ['liveRecording', streamId] as const,
   liveRecordings: (...of: [list?: 'mine', profileId?: string]) =>
     ['liveRecordings', ...of] as const,
+
+  admin: (section: AdminSection, ...of: unknown[]) =>
+    ['admin', section, ...of] as const,
 
   // Who a story can mention.
   mentionPeople: (search: string) => ['mentionPeople', search] as const,

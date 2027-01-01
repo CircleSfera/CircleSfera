@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { creativeReviewApi } from '../../services/creativeReview.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatWaiting } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import { Button } from '../ui';
 import AdAccessWithdrawals from './AdAccessWithdrawals';
@@ -28,7 +29,7 @@ import CreativeCase, { CreativeState } from './CreativeCase';
 import { usePageInRange } from './usePageInRange';
 
 const PAGE_SIZE = 20;
-const QUERY_KEY = ['admin', 'creatives'];
+const QUERY_KEY = queryKeys.admin('creatives');
 // Next to the states of the ads, the advertisers with no access.
 const NO_ACCESS = 'NO_ACCESS';
 

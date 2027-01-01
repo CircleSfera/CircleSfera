@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { AdminSavedReply } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button, Dialog, Input, Switch, Textarea } from '../ui';
 import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { FilterDropdown } from './AdminTable';
@@ -34,13 +35,13 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const { data: replies = [] } = useQuery({
-    queryKey: ['admin', 'support-saved-replies'],
+    queryKey: queryKeys.admin('support-saved-replies'),
     queryFn: () => adminApi.getSavedReplies().then((res) => res.data),
     staleTime: 60 * 1000,
   });
   const done = (message: string) => {
     queryClient.invalidateQueries({
-      queryKey: ['admin', 'support-saved-replies'],
+      queryKey: queryKeys.admin('support-saved-replies'),
     });
     setForm(null);
     setDeleting(null);

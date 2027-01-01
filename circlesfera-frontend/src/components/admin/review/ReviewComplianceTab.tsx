@@ -12,6 +12,7 @@ import {
   reviewApi,
 } from '../../../services/review.service';
 import { formatDay } from '../../../utils/format';
+import { queryKeys } from '../../../utils/queryKeys';
 import { AdminEmptyState } from '../AdminEmptyState';
 import {
   ADMIN_PAGE_LIST_STATE,
@@ -43,7 +44,7 @@ export default function ReviewComplianceTab() {
   const summary = useReviewSummary();
 
   const { data, isLoading, isError, isFetching } = useQuery({
-    queryKey: ['admin', 'review', 'enforcement', kind, page],
+    queryKey: queryKeys.admin('review', 'enforcement', kind, page),
     queryFn: () =>
       reviewApi
         .enforcement({ kind, page, limit: PAGE_SIZE })

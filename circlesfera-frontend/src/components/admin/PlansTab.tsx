@@ -13,6 +13,7 @@ import {
   apiErrorStatus,
 } from '../../utils/apiErrorMessage';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button, Input, Switch } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -65,7 +66,7 @@ export default function PlansTab({ onToast }: Props) {
   const [code, setCode] = useState('');
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['admin', 'plans'],
+    queryKey: queryKeys.admin('plans'),
     queryFn: () => adminApi.getPlans().then((res) => res.data),
   });
 
@@ -73,7 +74,7 @@ export default function PlansTab({ onToast }: Props) {
     setDrafts(({ [id]: _saved, ...rest }) => rest);
     setPending(null);
     setCode('');
-    void queryClient.invalidateQueries({ queryKey: ['admin', 'plans'] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin('plans') });
     onToast(t('admin.plans.toast_saved'), 'success');
   };
 

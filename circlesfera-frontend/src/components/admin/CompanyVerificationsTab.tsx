@@ -11,6 +11,7 @@ import {
 import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { countryName } from '../../utils/countries';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -61,7 +62,7 @@ export default function CompanyVerificationsTab() {
 function WaitingCompanies() {
   const { t } = useTranslation();
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['admin', 'company-verifications'],
+    queryKey: queryKeys.admin('company-verifications'),
     queryFn: () => companyVerificationStaffApi.queue(),
   });
   const items = data?.items ?? [];
@@ -208,7 +209,7 @@ function ApplicationCard({
         'success',
       );
       queryClient.invalidateQueries({
-        queryKey: ['admin', 'company-verifications'],
+        queryKey: queryKeys.admin('company-verifications'),
       });
     },
     onError: (err) =>

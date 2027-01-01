@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../../services/admin.service';
 import { renderWithProviders } from '../../test/test-utils';
+import { queryKeys } from '../../utils/queryKeys';
 import ModerationTab from './ModerationTab';
 
 vi.mock('../../services/admin.service', () => ({
@@ -364,8 +365,10 @@ describe('ModerationTab', () => {
         item('3'),
       ]) as never,
     );
-    show();
+    const { queryClient } = show();
     const first = await waitFor(() => rowOf('Caption 1'));
+    const shown = [queryKeys.admin('posts'), queryKeys.admin('stats')];
+    for (const key of shown) queryClient.setQueryData(key, {});
 
     fireEvent.click(within(first).getByRole('checkbox'));
     fireEvent.click(within(rowOf('Caption 2')).getByRole('checkbox'));
@@ -391,6 +394,10 @@ describe('ModerationTab', () => {
       'VISIBLE',
       'Batch approved',
     );
+    // What shows those pieces elsewhere in the panel is read again.
+    for (const key of shown) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
     await waitFor(() =>
       expect(screen.queryByText('1 selected')).not.toBeInTheDocument(),
     );

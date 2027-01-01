@@ -10,6 +10,7 @@ import {
 } from '../../services/admin.service';
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Textarea } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -70,12 +71,12 @@ export default function NewsletterTab({
   };
 
   const { data: recipients } = useQuery({
-    queryKey: ['admin', 'broadcast', 'recipients', audience],
+    queryKey: queryKeys.admin('broadcast', 'recipients', audience),
     queryFn: () =>
       adminApi.getBroadcastRecipients(audience).then((res) => res.data),
   });
   const { data: history, isFetching: historyFetching } = useQuery({
-    queryKey: ['admin', 'broadcast', 'history', historyPage],
+    queryKey: queryKeys.admin('broadcast', 'history', historyPage),
     queryFn: () =>
       adminApi.getBroadcastHistory(historyPage, 10).then((res) => res.data),
     refetchInterval: ({ state }) =>
@@ -85,7 +86,7 @@ export default function NewsletterTab({
   });
   const readHistory = () =>
     queryClient.invalidateQueries({
-      queryKey: ['admin', 'broadcast', 'history'],
+      queryKey: queryKeys.admin('broadcast', 'history'),
     });
   usePageInRange(
     historyPage,

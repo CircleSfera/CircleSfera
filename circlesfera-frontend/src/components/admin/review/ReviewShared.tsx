@@ -6,6 +6,7 @@ import { reviewApi } from '../../../services/review.service';
 import { useAdminAuthStore } from '../../../stores/adminAuthStore';
 import { platformOrigin } from '../../../utils/adminPanel';
 import { formatDay } from '../../../utils/format';
+import { queryKeys } from '../../../utils/queryKeys';
 
 // The public rules the review area points to, on the participant site.
 const POLICY_LINKS = [
@@ -17,7 +18,7 @@ const POLICY_LINKS = [
 // The summary both review sections start from.
 export function useReviewSummary() {
   return useQuery({
-    queryKey: ['admin', 'review', 'summary'],
+    queryKey: queryKeys.admin('review', 'summary'),
     queryFn: () => reviewApi.summary().then((res) => res.data),
   });
 }

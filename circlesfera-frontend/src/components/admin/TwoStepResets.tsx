@@ -11,6 +11,7 @@ import {
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { adminToast } from './adminToast';
 import { StartTwoStepResetDialog } from './StartTwoStepResetDialog';
@@ -74,7 +75,7 @@ export default function TwoStepResets({ userId }: { userId: string }) {
   const canWrite = useAdminAuthStore((s) => s.hasPermission('users.write'));
   const stepUp = useAdminStepUp();
   const [starting, setStarting] = useState<AdminSignIn | null>(null);
-  const key = ['admin', 'sign-ins', userId];
+  const key = queryKeys.admin('sign-ins', userId);
   const { data, isError } = useQuery({
     queryKey: key,
     queryFn: () => adminApi.getUserSignIns(userId).then((res) => res.data),

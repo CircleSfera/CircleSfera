@@ -10,6 +10,7 @@ import {
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
@@ -40,7 +41,7 @@ export default function RefundsTab({
   const [settling, setSettling] = useState<AdminHandRefund | null>(null);
 
   const { data, isLoading, isError, isFetching } = useQuery({
-    queryKey: ['admin', 'refunds', page],
+    queryKey: queryKeys.admin('refunds', page),
     queryFn: () => adminApi.getHandRefunds(page, 20).then((res) => res.data),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
@@ -67,9 +68,11 @@ export default function RefundsTab({
     },
     // Read again also when it failed: somebody else may have settled it.
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'refunds'] });
       void queryClient.invalidateQueries({
-        queryKey: ['admin', 'overview', 'refunds'],
+        queryKey: queryKeys.admin('refunds'),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('overview', 'refunds'),
       });
     },
   });

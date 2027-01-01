@@ -249,6 +249,8 @@ describe('UserVerificationTab', () => {
     );
 
     await waitFor(() => expect(api.syncUserKYC).toHaveBeenCalledWith('a'));
+    // The totals at the top follow.
+    await waitFor(() => expect(api.getKycStats).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith(
         'Synced: identity verified',
@@ -373,6 +375,7 @@ describe('UserVerificationTab', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
 
     await waitFor(() => expect(api.revokeUserKYC).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(api.getKycStats).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith(
         'Identity verification revoked',

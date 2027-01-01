@@ -20,6 +20,7 @@ import { platformOrigin } from '../../utils/adminPanel';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
@@ -86,7 +87,12 @@ export default function PromotionsTab({ onToast }: Props) {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminPromotion>
   >({
-    queryKey: ['admin', 'promotions', page, debouncedSearch, statusFilter],
+    queryKey: queryKeys.admin(
+      'promotions',
+      page,
+      debouncedSearch,
+      statusFilter,
+    ),
     queryFn: () =>
       adminApi
         .getPromotions(
@@ -128,7 +134,9 @@ export default function PromotionsTab({ onToast }: Props) {
       reason: string;
     }) => adminApi.rejectPromotion(id, rule, reason),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'promotions'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('promotions'),
+      });
 
       // Auto-advance
       if (selectedPromoId) {
