@@ -161,6 +161,11 @@ describe('What the provider tells of disputes', () => {
   it('closes a dispute: no due day any more and the closing time set', async () => {
     await events.disputes.syncDispute({ ...dispute, status: 'lost' });
 
+    // The first notice of a dispute may already close it.
+    expect(created()).toMatchObject({
+      status: 'lost',
+      closedAt: expect.any(Date),
+    });
     // Whatever state another notice left it in.
     expect(changed().where).toEqual({ stripeDisputeId: 'dp_1' });
     expect(changed().data.status).toBe('lost');
