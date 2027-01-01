@@ -48,7 +48,9 @@ export function buildProfileAttributes(
 }
 
 /**
- * Create and persist a Profile linked to an existing User.
+ * Create and persist a Profile linked to an existing User. It is always later
+ * than the ones the User has: two made in the same millisecond would leave
+ * which is the first one to their random ids.
  */
 export async function createProfile(
   prisma: PrismaClient,
@@ -56,9 +58,15 @@ export async function createProfile(
   overrides: ProfileFactoryOverrides = {},
 ): Promise<Profile> {
   const data = buildProfileAttributes(userId, overrides);
-  return prisma.profile.create({
-    data,
+  const last = await prisma.profile.findFirst({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
   });
+  const createdAt = last
+    ? new Date(Math.max(Date.now(), last.createdAt.getTime() + 1))
+    : undefined;
+  return prisma.profile.create({ data: { ...data, createdAt } });
 }
 
 /**

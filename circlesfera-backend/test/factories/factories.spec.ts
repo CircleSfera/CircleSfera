@@ -169,6 +169,7 @@ describe('Test Data Factories & Scenario Seeder', () => {
         },
         profile: {
           create: vi.fn(),
+          findFirst: vi.fn().mockResolvedValue(null),
         },
         post: {
           create: vi.fn(),
@@ -283,6 +284,17 @@ describe('Test Data Factories & Scenario Seeder', () => {
           username: 'prof2',
         }),
       });
+    });
+
+    it('makes a second profile later than the first, within one millisecond too', async () => {
+      // The first one is as late as the clock, or later.
+      const first = new Date(Date.now() + 60_000);
+      mockPrisma.profile.findFirst.mockResolvedValue({ createdAt: first });
+
+      await createProfile(mockPrisma as unknown as PrismaClient, 'u2');
+
+      const { data } = mockPrisma.profile.create.mock.calls[0][0];
+      expect(data.createdAt.getTime()).toBe(first.getTime() + 1);
     });
 
     it('creates post with media items and hashtags', async () => {
@@ -425,6 +437,7 @@ describe('Test Data Factories & Scenario Seeder', () => {
             userId: args.data.userId,
             username: args.data.username,
           })),
+          findFirst: vi.fn().mockResolvedValue(null),
         },
         follow: {
           upsert: vi.fn().mockResolvedValue({ id: 'follow-1' }),
