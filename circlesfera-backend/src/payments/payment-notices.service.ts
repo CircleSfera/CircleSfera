@@ -6,10 +6,10 @@ import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  classifyStripeError,
-  StripeService,
-} from '../stripe/stripe.service.js';
+import { StripeService } from '../stripe/stripe.service.js';
+import { classifyStripeError } from '../stripe/stripe-errors.js';
+import { StripeRefundsService } from '../stripe/stripe-refunds.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import {
   type SubscriptionWithItems,
   subscriptionPeriod,
@@ -57,6 +57,10 @@ export class PaymentNoticesService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(IdentityVerificationService)
@@ -191,7 +195,9 @@ export class PaymentNoticesService {
           }
 
           const subscriptionRaw =
-            await this.stripeService.getSubscription(stripeSubscriptionId);
+            await this.stripeSubscriptions.getSubscription(
+              stripeSubscriptionId,
+            );
           const stripeSubscription = subscriptionRaw as unknown as {
             id: string;
             status: string;
@@ -354,7 +360,7 @@ export class PaymentNoticesService {
       case 'charge.refunded': {
         await this.refundEvents.handleChargeRefunded(
           data.object as StripeRefundedCharge,
-          (paid) => this.stripeService.getRefundsOf(paid),
+          (paid) => this.stripeRefunds.getRefundsOf(paid),
         );
         break;
       }
@@ -365,7 +371,7 @@ export class PaymentNoticesService {
         // One cancelled comes as a change; no other change matters here.
         if (type === 'refund.updated' && refund.status !== 'canceled') break;
         await this.refundEvents.handleRefundFailed(refund, (paid) =>
-          this.stripeService.getRefundsOf(paid),
+          this.stripeRefunds.getRefundsOf(paid),
         );
         break;
       }
@@ -432,12 +438,14 @@ export class PaymentNoticesService {
     }
 
     if (subscription.status !== 'canceled') {
-      await this.stripeService.endDuplicateSubscription(stripeSubscriptionId);
+      await this.stripeSubscriptions.endDuplicateSubscription(
+        stripeSubscriptionId,
+      );
     }
     const invoice =
-      await this.stripeService.latestPaidInvoice(stripeSubscriptionId);
+      await this.stripeSubscriptions.latestPaidInvoice(stripeSubscriptionId);
     if (invoice?.paymentIntentId) {
-      await this.stripeService.refundSubscriptionPayment({
+      await this.stripeRefunds.refundSubscriptionPayment({
         paymentIntentId: invoice.paymentIntentId,
         amountInCents: invoice.paidCents,
         idempotencyKey: `duplicate_plan_${stripeSubscriptionId}`,

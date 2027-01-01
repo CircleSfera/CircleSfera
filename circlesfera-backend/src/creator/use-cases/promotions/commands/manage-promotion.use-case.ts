@@ -7,7 +7,7 @@ import { AppException } from '../../../../common/errors/app.exception.js';
 import { endWithStory } from '../../../../common/promotions/promotion-end.js';
 import { PAID_ONCE_ENDED } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
 import { refundOfEnded } from '../own-promotion.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
 
@@ -23,7 +23,8 @@ type PromotionRow = Awaited<
 export class ManagePromotionUseCase {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
     @Inject(RefundPromotionUseCase)
     private readonly refundPromotionUseCase: RefundPromotionUseCase,
   ) {}
@@ -178,7 +179,7 @@ export class ManagePromotionUseCase {
       promo.stripePaymentIntentId
     ) {
       try {
-        await this.stripeService.expireCheckoutSession(
+        await this.stripeCheckout.expireCheckoutSession(
           promo.stripePaymentIntentId,
         );
       } catch (_err) {

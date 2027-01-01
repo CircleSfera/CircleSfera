@@ -1,7 +1,9 @@
 import type { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
-import { classifyStripeError, StripeService } from './stripe.service.js';
+import { StripeService } from './stripe.service.js';
+import { classifyStripeError } from './stripe-errors.js';
+import { stripeServices } from './testing/stripe-services.js';
 
 /** A minimal async-iterable stand-in for Stripe's paginated ApiListPromise. */
 function fakePaginatedList<T>(items: T[]): AsyncIterable<T> {
@@ -71,28 +73,28 @@ describe('StripeService.listSubscriptionsForCustomer', () => {
     // Regression test: Stripe's subscriptions.list
     // defaults to 10 per page; this must auto-paginate so a customer with
     // 10+ subscriptions doesn't leave some uncanceled after account deletion.
-    const service = new StripeService(mockConfigService);
+    const { provider, subscriptions: read } = stripeServices(mockConfigService);
     const subscriptions = Array.from({ length: 23 }, (_, i) => ({
       id: `sub_${i}`,
     }));
-    (service.stripe.subscriptions as unknown as { list: unknown }).list = vi
+    (provider.stripe.subscriptions as unknown as { list: unknown }).list = vi
       .fn()
       .mockReturnValue(fakePaginatedList(subscriptions));
 
-    return service.listSubscriptionsForCustomer('cus_123').then((result) => {
+    return read.listSubscriptionsForCustomer('cus_123').then((result) => {
       expect(result).toHaveLength(23);
       expect(result.map((s) => s.id)).toEqual(subscriptions.map((s) => s.id));
     });
   });
 
   it('returns an empty array when the customer has no subscriptions', async () => {
-    const service = new StripeService(mockConfigService);
-    (service.stripe.subscriptions as unknown as { list: unknown }).list = vi
+    const { provider, subscriptions } = stripeServices(mockConfigService);
+    (provider.stripe.subscriptions as unknown as { list: unknown }).list = vi
       .fn()
       .mockReturnValue(fakePaginatedList([]));
 
     await expect(
-      service.listSubscriptionsForCustomer('cus_none'),
+      subscriptions.listSubscriptionsForCustomer('cus_none'),
     ).resolves.toEqual([]);
   });
 });

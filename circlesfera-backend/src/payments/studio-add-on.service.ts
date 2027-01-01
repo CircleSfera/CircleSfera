@@ -4,11 +4,12 @@ import { SubscriptionStatus } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { classifyStripeError } from '../stripe/stripe-errors.js';
 import {
-  classifyStripeError,
-  StripeService,
+  StripeRefundsService,
   type SubscriptionPaymentRefund,
-} from '../stripe/stripe.service.js';
+} from '../stripe/stripe-refunds.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { endAtProvider } from './stripe-subscription.js';
 import {
   refundRefusedForGood,
@@ -44,7 +45,10 @@ export class StudioAddOnService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
   ) {}
 
   // Whether the running plan (not an add-on) of a Profile gives the
@@ -246,8 +250,8 @@ export class StudioAddOnService {
     // counted apart: an outage of the provider never spends the refund's.
     const endAttempt = (addOn.endedInPlanEndAttempts ?? 0) + 1;
     try {
-      await endAtProvider(this.stripeService, stripeSubscriptionId);
-      await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
+      await endAtProvider(this.stripeSubscriptions, stripeSubscriptionId);
+      await this.stripeSubscriptions.voidOpenInvoices(stripeSubscriptionId);
     } catch (err) {
       if (endAttempt === ADD_ON_END_TRIES) {
         const message = `Add-on ${stripeSubscriptionId} of profile ${addOn.profileId} ended beside a plan that includes it could not be ended at the provider after ${endAttempt} tries; staff must end it there (it is still tried every hour)`;
@@ -295,7 +299,7 @@ export class StudioAddOnService {
         };
         if (part.refundCents > 0 && part.paymentIntentId) {
           try {
-            partRefunded = await this.stripeService.refundSubscriptionPayment({
+            partRefunded = await this.stripeRefunds.refundSubscriptionPayment({
               paymentIntentId: part.paymentIntentId,
               amountInCents: part.refundCents,
               idempotencyKey: addOnInPlanRefundKey(
@@ -389,7 +393,7 @@ export class StudioAddOnService {
     },
     endedAt: number,
   ): Promise<UnusedPart[]> {
-    const latest = await this.stripeService.latestPaidInvoice(
+    const latest = await this.stripeSubscriptions.latestPaidInvoice(
       addOn.stripeSubscriptionId,
     );
     // Not charged since it ended: the period last paid held its end.
@@ -397,7 +401,7 @@ export class StudioAddOnService {
       return [unusedPartOfInvoice(latest, addOn, endedAt)];
     }
     const parts: UnusedPart[] = [];
-    for (const invoice of await this.stripeService.paidInvoices(
+    for (const invoice of await this.stripeSubscriptions.paidInvoices(
       addOn.stripeSubscriptionId,
     )) {
       const start = invoice.periodStart.getTime();

@@ -16,7 +16,8 @@ import { recordAdPayment } from '../src/payments/ad-campaign-checkout.js';
 import { PaymentNoticesService } from '../src/payments/payment-notices.service.js';
 import { PostEditingService } from '../src/posts/post-editing.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { StripeService } from '../src/stripe/stripe.service.js';
+import { StripeCheckoutService } from '../src/stripe/stripe-checkout.service.js';
+import { StripeRefundsService } from '../src/stripe/stripe-refunds.service.js';
 import { SYSTEM_SETTING_KEYS } from '../src/system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { AccountDataService } from '../src/users/account-data.service.js';
@@ -486,9 +487,9 @@ describe('Ad campaigns (e2e)', () => {
   });
 
   it('is paid once, whatever is asked or told at the same moment', async () => {
-    const stripe = app.get(StripeService);
+    const stripe = app.get(StripeCheckoutService);
     let pages = 0;
-    vi.spyOn(stripe, 'getRefundsOf').mockResolvedValue({
+    vi.spyOn(app.get(StripeRefundsService), 'getRefundsOf').mockResolvedValue({
       refundedCents: 0,
       someFailed: false,
     });

@@ -2,7 +2,8 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PromotionStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
+import { StripeRefundsService } from '../../../../stripe/stripe-refunds.service.js';
 import { ManagePromotionUseCase } from './manage-promotion.use-case.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
 
@@ -44,7 +45,8 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       providers: [
         ManagePromotionUseCase,
         { provide: PrismaService, useValue: mockPrismaService },
-        { provide: StripeService, useValue: mockStripeService },
+        { provide: StripeCheckoutService, useValue: mockStripeService },
+        { provide: StripeRefundsService, useValue: mockStripeService },
         {
           provide: RefundPromotionUseCase,
           useValue: mockRefundPromotionUseCase,

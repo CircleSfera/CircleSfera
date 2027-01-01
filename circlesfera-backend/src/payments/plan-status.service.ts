@@ -6,7 +6,7 @@ import {
 } from '../common/constants/plan-features.constants.js';
 import { withdrawalDeadline } from '../common/consumer/withdrawal-consent.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { StripeService } from '../stripe/stripe.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { canChangePlan, canSwitchToYearly } from './plan-change-rules.js';
 import { SubscriptionSyncService } from './subscription-sync.service.js';
 import { withdrawalOpen } from './withdrawal-rules.js';
@@ -18,7 +18,8 @@ export class PlanStatusService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(SubscriptionSyncService)
     private readonly sync: SubscriptionSyncService,
   ) {}
@@ -181,7 +182,7 @@ export class PlanStatusService {
     id: string;
     stripeSubscriptionId: string;
   }): Promise<Date> {
-    const provider = await this.stripeService.getSubscription(
+    const provider = await this.stripeSubscriptions.getSubscription(
       subscription.stripeSubscriptionId,
     );
     const startedAt = new Date(provider.start_date * 1000);

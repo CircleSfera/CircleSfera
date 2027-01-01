@@ -1,7 +1,7 @@
 import type { Queue } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import type { StripeService } from '../stripe/stripe.service.js';
+import type { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { AccountDeletionProcessor } from './account-deletion.processor.js';
 import type { AccountErasureService } from './account-erasure.service.js';
 
@@ -47,7 +47,7 @@ describe('AccountDeletionProcessor', () => {
     processor = new AccountDeletionProcessor(
       mockPrisma as unknown as PrismaService,
       mockAccountErasure as unknown as AccountErasureService,
-      mockStripeService as unknown as StripeService,
+      mockStripeService as unknown as StripeSubscriptionsService,
       mockEventEmitter,
       mockQueue as unknown as Queue,
     );

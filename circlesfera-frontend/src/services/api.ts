@@ -60,7 +60,7 @@ export type { RenewalPath };
 
 // One session renewal at a time. Each renewal replaces the refresh cookie,
 // and the server takes a second use of the old one as theft and ends every
-// session of that sign-in (auth.service refresh, "reuse detected"). So the
+// session of that sign-in (auth-sessions.service refresh, "reuse detected"). So the
 // requests that fail together and the live connection share one renewal, and
 // other tabs wait for it (Web Locks), then renew with the cookie it set.
 // `forced` is set once a caller that must have a renewal (a refused request)

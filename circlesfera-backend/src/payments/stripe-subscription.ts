@@ -1,5 +1,5 @@
 import { SubscriptionStatus } from '@prisma/client';
-import { StripeService } from '../stripe/stripe.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import {
   type SubscriptionWithItems,
   subscriptionInterval,
@@ -91,18 +91,18 @@ export function mapStripeStatus(stripeStatus: string): SubscriptionStatus {
 // Ends a subscription at the provider now. One the provider already holds
 // as ended counts as done; any other refusal is thrown.
 export async function endAtProvider(
-  stripeService: StripeService,
+  subscriptions: StripeSubscriptionsService,
   stripeSubscriptionId: string,
 ): Promise<StripeSubscriptionState> {
   try {
-    return (await stripeService.endSubscriptionNow(
+    return (await subscriptions.endSubscriptionNow(
       stripeSubscriptionId,
     )) as unknown as StripeSubscriptionState;
   } catch (err) {
     if ((err as { type?: string })?.type !== 'StripeInvalidRequestError') {
       throw err;
     }
-    const current = (await stripeService.getSubscription(
+    const current = (await subscriptions.getSubscription(
       stripeSubscriptionId,
     )) as unknown as StripeSubscriptionState;
     if (!ENDED_AT_PROVIDER.includes(current?.status)) throw err;

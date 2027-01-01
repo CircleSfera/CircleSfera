@@ -21,7 +21,10 @@ import {
 import { MEMBER_ALLOWED } from '../team/member-allowed.decorator.js';
 import { AuthController, changePasswordPerMinute } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { AuthSessionsService } from './auth-sessions.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { PasswordsService } from './passwords.service.js';
+import { RegistrationService } from './registration.service.js';
 
 const ABUSE_HEADERS = {
   'User-Agent': 'Vitest',
@@ -71,7 +74,13 @@ describe('AuthController', () => {
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: mockService }],
+      // One mock stands for every part.
+      providers: [
+        AuthService,
+        AuthSessionsService,
+        PasswordsService,
+        RegistrationService,
+      ].map((part) => ({ provide: part, useValue: mockService })),
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });

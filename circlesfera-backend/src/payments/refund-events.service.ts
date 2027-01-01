@@ -10,7 +10,7 @@ import {
 } from '../common/payments/payment-disputes.js';
 import { refundFailedReason } from '../common/payments/refund-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { REFUND_STOPPED_BY_DISPUTE } from '../stripe/stripe.service.js';
+import { REFUND_STOPPED_BY_DISPUTE } from '../stripe/stripe-refunds.service.js';
 import { followAdPayment, undoAdRefund } from './ad-campaign-checkout.js';
 import {
   endRefundedPromotion,

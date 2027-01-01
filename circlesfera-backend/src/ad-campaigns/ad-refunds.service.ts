@@ -22,8 +22,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type CreditedRefund,
   RefundedOutsideError,
-  StripeService,
-} from '../stripe/stripe.service.js';
+  StripeRefundsService,
+} from '../stripe/stripe-refunds.service.js';
 import { dayOf } from './ad-schedule.js';
 
 // How long a try holds a refund: one that stopped half-way is taken over.
@@ -66,7 +66,8 @@ export class AdRefundsService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripe: StripeService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
   ) {}
 
   @Cron(CronExpression.EVERY_30_MINUTES)
@@ -188,7 +189,7 @@ export class AdRefundsService {
     }
     let made: CreditedRefund;
     try {
-      made = await this.stripe.refundWithCreditNote({
+      made = await this.stripeRefunds.refundWithCreditNote({
         // Written with the payment when it is paid.
         checkoutSessionId: payment.checkoutSessionId ?? '',
         amountBeforeTaxCents: payment.refundBudgetCents ?? 0,

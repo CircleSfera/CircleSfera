@@ -13,7 +13,8 @@ import {
 } from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { StripeService } from '../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../stripe/stripe-checkout.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import {
   type SubscriptionWithItems,
   subscriptionInterval,
@@ -70,7 +71,10 @@ export class PlanChangeService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(SubscriptionSyncService)
     private readonly sync: SubscriptionSyncService,
     @Inject(PlanStatusService) private readonly planStatus: PlanStatusService,
@@ -123,7 +127,7 @@ export class PlanChangeService {
     await assertRealMoneyAllowed(this.prisma, userId);
     await assertPayerOfAge(this.prisma, userId);
     await assertNothingTakenBack(this.prisma, userId);
-    await this.stripeService.assertPaymentsEnabled();
+    await this.stripeCheckout.assertPaymentsEnabled();
 
     const waiting = await this.holdingMove(subscription, async (claimedAt) => {
       const stripeSubscriptionId = subscription.stripeSubscriptionId;
@@ -146,7 +150,7 @@ export class PlanChangeService {
       // The key names this claim: the library's own retries of this request
       // reuse it, and a later request (an earlier charge left unpaid and
       // expired) makes a new one.
-      const updated = (await this.stripeService
+      const updated = (await this.stripeSubscriptions
         .switchSubscriptionPrice({
           subscriptionId: stripeSubscriptionId,
           itemId: held.itemId,
@@ -209,7 +213,7 @@ export class PlanChangeService {
     await this.assertPeriodPaid(held);
     return {
       ...preview,
-      amountDueCents: await this.stripeService.previewSubscriptionPrice({
+      amountDueCents: await this.stripeSubscriptions.previewSubscriptionPrice({
         subscriptionId: subscription.stripeSubscriptionId,
         itemId: held.itemId,
         priceId,
@@ -269,7 +273,7 @@ export class PlanChangeService {
       await this.dropWaitingMove(held.current);
       const idempotencyKey = `plan_change_${subscription.stripeSubscriptionId}_${plan.id}_${claimedAt.getTime()}`;
       if (change.direction === 'down') {
-        const updated = await this.stripeService
+        const updated = await this.stripeSubscriptions
           .setNextSubscriptionPrice({
             subscriptionId: subscription.stripeSubscriptionId,
             itemId: held.itemId,
@@ -297,9 +301,10 @@ export class PlanChangeService {
         itemId: held.itemId,
         priceId: change.priceId,
       };
-      const owedNow = await this.stripeService.previewSubscriptionPrice(moving);
+      const owedNow =
+        await this.stripeSubscriptions.previewSubscriptionPrice(moving);
       if (owedNow > (asked.amountDueCents ?? -1)) this.refuseOutdatedChange();
-      const updated = (await this.stripeService
+      const updated = (await this.stripeSubscriptions
         .switchSubscriptionPrice({
           ...moving,
           metadata: {
@@ -351,7 +356,7 @@ export class PlanChangeService {
         return;
       }
       this.assertNotRenewing(held.periodEnd * 1000);
-      const updated = await this.stripeService
+      const updated = await this.stripeSubscriptions
         .setNextSubscriptionPrice({
           subscriptionId: subscription.stripeSubscriptionId,
           itemId: held.itemId,
@@ -442,14 +447,14 @@ export class PlanChangeService {
       await assertRealMoneyAllowed(this.prisma, userId);
       await assertPayerOfAge(this.prisma, userId);
       await assertNothingTakenBack(this.prisma, userId);
-      await this.stripeService.assertPaymentsEnabled();
+      await this.stripeCheckout.assertPaymentsEnabled();
     }
     return { subscription, plan, priceId, priceCents, direction };
   }
 
   // The subscription as the provider holds it, with the item its price is on.
   private async subscriptionToChange(stripeSubscriptionId: string) {
-    const current = (await this.stripeService
+    const current = (await this.stripeSubscriptions
       .getSubscriptionWithInvoice(stripeSubscriptionId)
       .catch((err: unknown) =>
         this.sync.refusedByProvider(stripeSubscriptionId, err),
@@ -521,7 +526,7 @@ export class PlanChangeService {
   // payment of that invoice may still go through.
   private async dropWaitingMove(current: SwitchedSubscription): Promise<void> {
     if (!current.pending_update) return;
-    await this.stripeService.voidOpenInvoices(current.id);
+    await this.stripeSubscriptions.voidOpenInvoices(current.id);
     const { current: now } = await this.subscriptionToChange(current.id);
     const priceOf = (subscription: SubscriptionWithItems) =>
       subscription.items?.data?.[0]?.price?.id;
@@ -563,7 +568,9 @@ export class PlanChangeService {
     current: SwitchedSubscription;
     periodEnd: number;
   }) {
-    const paid = await this.stripeService.latestPaidInvoice(held.current.id);
+    const paid = await this.stripeSubscriptions.latestPaidInvoice(
+      held.current.id,
+    );
     if (paid && paid.periodEnd.getTime() + DAY_MS >= held.periodEnd * 1000) {
       return;
     }
@@ -620,7 +627,7 @@ export class PlanChangeService {
     err: unknown,
   ): Promise<never> {
     if ((err as { type?: string })?.type === 'StripeInvalidRequestError') {
-      const still = await this.stripeService
+      const still = await this.stripeSubscriptions
         .getSubscription(stripeSubscriptionId)
         .catch(() => null);
       if (still && !ENDED_AT_PROVIDER.includes(still.status)) {

@@ -28,6 +28,8 @@ import {
 import { PaymentEventsService } from '../payments/payment-events.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../stripe/stripe-checkout.service.js';
+import { StripeRefundsService } from '../stripe/stripe-refunds.service.js';
 import {
   addressRefusal,
   type BilledCompany,
@@ -129,6 +131,10 @@ export class AdPaymentsService {
     @Inject(AdCampaignsService)
     private readonly campaigns: AdCampaignsService,
     @Inject(StripeService) private readonly stripe: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
     @Inject(AdRefundsService) private readonly refunds: AdRefundsService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
     @Inject(ConfigService) private readonly config: ConfigService,
@@ -177,7 +183,7 @@ export class AdPaymentsService {
     if (await hasUnsettledAdDispute(this.prisma, who.userId)) {
       throw paymentDisputed();
     }
-    await this.stripe.assertPaymentsEnabled();
+    await this.stripeCheckout.assertPaymentsEnabled();
     await this.assertOwn(who, campaignId);
 
     const company = await billedCompany(
@@ -246,7 +252,7 @@ export class AdPaymentsService {
     sessionId: string | undefined,
   ): Promise<boolean> {
     if (sessionId) {
-      return this.stripe.expireCheckoutSession(sessionId).then(
+      return this.stripeCheckout.expireCheckoutSession(sessionId).then(
         () => true,
         () => false,
       );
@@ -301,7 +307,7 @@ export class AdPaymentsService {
         'The credit note is not ready yet',
       );
     }
-    return { url: await this.stripe.getCreditNotePdf(creditNoteId) };
+    return { url: await this.stripeRefunds.getCreditNotePdf(creditNoteId) };
   }
 
   private async paidPayment(
@@ -334,7 +340,7 @@ export class AdPaymentsService {
     paymentId: string,
   ): Promise<AdInvoiceLink> {
     const payment = await this.paidPayment(who, campaignId, paymentId);
-    const { invoice } = await this.stripe.getCheckoutSession(
+    const { invoice } = await this.stripeCheckout.getCheckoutSession(
       payment.checkoutSessionId,
       { expand: ['invoice'] },
     );
@@ -412,18 +418,18 @@ export class AdPaymentsService {
       // A request stopped half-way: its page may have been made without
       // being written down.
       if (!open.customerId) return;
-      const sessions = await this.stripe.listOpenCheckoutSessions(
+      const sessions = await this.stripeCheckout.listOpenCheckoutSessions(
         open.customerId,
       );
       for (const session of sessions) {
         if (session.metadata?.adPaymentId === open.id) {
-          await this.stripe.expireCheckoutSession(session.id);
+          await this.stripeCheckout.expireCheckoutSession(session.id);
         }
       }
       return;
     }
     try {
-      await this.stripe.expireCheckoutSession(open.checkoutSessionId);
+      await this.stripeCheckout.expireCheckoutSession(open.checkoutSessionId);
     } catch (error) {
       // One the provider does not know is a page nobody can pay on.
       if ((error as { code?: string })?.code === 'resource_missing') {
@@ -432,7 +438,7 @@ export class AdPaymentsService {
       }
       // The provider refuses to close one that is not open: it was paid, or
       // it had expired.
-      const session = await this.stripe.getCheckoutSession(
+      const session = await this.stripeCheckout.getCheckoutSession(
         open.checkoutSessionId,
       );
       if (session.status === 'complete') {
@@ -599,7 +605,7 @@ export class AdPaymentsService {
         select: { customerId: true },
       }),
     ]);
-    const customerId = await this.stripe.saveCompanyCustomer({
+    const customerId = await this.stripeCheckout.saveCompanyCustomer({
       customerId: last?.customerId ?? null,
       name: company.legalName,
       email: user.email,
@@ -642,7 +648,7 @@ export class AdPaymentsService {
       adTermsVersion: AD_TERMS_VERSION,
     };
     const page = `${this.config.get<string>('FRONTEND_URL')}/creator/ads`;
-    return this.stripe.createCheckoutSession(
+    return this.stripeCheckout.createCheckoutSession(
       {
         mode: 'payment',
         // The VAT is worked out for the address saved on the customer, in
