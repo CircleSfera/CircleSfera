@@ -4,7 +4,7 @@ import { verifySync } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
-import { AuthService } from './auth.service.js';
+import { authServices } from './testing/auth-services.js';
 import {
   TwoFactorTries,
   WRONG_CODES_PER_WINDOW,
@@ -22,7 +22,7 @@ const wrongCode = {
 // Signing in with a recovery code in the place of the code of the
 // authenticator app.
 describe('AuthService.login with a recovery code', () => {
-  let service: AuthService;
+  let service: ReturnType<typeof authServices>;
   let password: string;
   let signIn: Record<string, unknown>;
 
@@ -48,7 +48,7 @@ describe('AuthService.login with a recovery code', () => {
   const deviceSignals = { recordLogin: vi.fn() };
 
   const login = (given: object = {}) =>
-    service.login({
+    service.signIn.login({
       identifier: 'own@example.com',
       password: PASSWORD,
       ...given,
@@ -83,24 +83,17 @@ describe('AuthService.login with a recovery code', () => {
     prisma.recoveryCode.count.mockResolvedValue(9);
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
     emailService.sendRecoveryCodeUsedEmail.mockResolvedValue(undefined);
-    service = new AuthService(
-      prisma as never,
-      { sign: () => 'a-token' } as never,
-      { getOrThrow: () => 'a-secret' } as never,
-      emailService as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      { assertValid: vi.fn() } as never,
-      deviceSignals as never,
-      {} as never,
-      crypto,
-      {} as never,
-      {} as never,
-      {} as never,
-      new TwoFactorTries(new FakeRedis() as never),
-      notices as never,
-    );
+    service = authServices({
+      prisma: prisma,
+      jwt: { sign: () => 'a-token' },
+      config: { getOrThrow: () => 'a-secret' },
+      emails: emailService,
+      turnstile: { assertValid: vi.fn() },
+      devices: deviceSignals,
+      crypto: crypto,
+      codeTries: new TwoFactorTries(new FakeRedis() as never),
+      notices: notices,
+    });
   });
 
   it('checks no more codes after ten wrong ones, of either kind, right or not', async () => {

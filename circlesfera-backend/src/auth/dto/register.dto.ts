@@ -38,7 +38,7 @@ export class RegisterDto implements IRegisterDto {
   password!: string;
 
   // The same rule as creating or renaming a Profile (usernames.ts, shared).
-  // A reserved name is refused in AuthService, with its own code.
+  // A reserved name is refused in RegistrationService, with its own code.
   @ApiProperty({
     required: true,
     type: () => String,
@@ -58,7 +58,7 @@ export class RegisterDto implements IRegisterDto {
   @MaxLength(50)
   fullName?: string;
 
-  // ISO date (YYYY-MM-DD). Must be 16+ (enforced in AuthService).
+  // ISO date (YYYY-MM-DD). Must be 16+ (enforced in RegistrationService).
   @ApiProperty({ required: true, type: () => String })
   @IsDateString()
   dateOfBirth!: string;

@@ -49,7 +49,7 @@ describe('hashPassword', () => {
         !file.endsWith('.spec.ts') &&
         file !== 'password.util.ts',
     );
-    expect(sources).toContain('auth.service.ts');
+    expect(sources).toContain('passwords.service.ts');
     expect(sources).toContain(join('sign-ins', 'sign-ins.service.ts'));
     for (const file of sources) {
       const source = readFileSync(join(import.meta.dirname, file), 'utf8');

@@ -157,7 +157,7 @@ describe('The emails', () => {
     it('swallows a Redis/BullMQ enqueue failure instead of throwing', async () => {
       mockEmailQueue.add.mockRejectedValueOnce(new Error('Redis unreachable'));
 
-      // Caller (e.g. AuthService) already committed its own DB mutation --
+      // Caller (e.g. RegistrationService) already committed its own DB mutation --
       // an enqueue failure must not fail the HTTP response on top of that.
       await expect(
         account.sendVerificationEmail('test@example.com', 'token'),

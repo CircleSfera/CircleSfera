@@ -12,12 +12,12 @@ import {
   vi,
 } from 'vitest';
 import { adminUserServices } from '../src/admin/testing/admin-user-services.js';
-import { AuthService } from '../src/auth/auth.service.js';
 import { PasskeyService } from '../src/auth/passkey/passkey.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
 import { PasswordChangeLimit } from '../src/auth/password-change-limit.js';
 import { SignInProofs } from '../src/auth/sign-ins/sign-in-proofs.js';
 import { SignInsService } from '../src/auth/sign-ins/sign-ins.service.js';
+import { authServices } from '../src/auth/testing/auth-services.js';
 import { SecondStepResetService } from '../src/auth/two-factor/second-step-reset.service.js';
 import { SecondStepResetDueService } from '../src/auth/two-factor/second-step-reset-due.service.js';
 import {
@@ -119,24 +119,19 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     resets,
     { tellChanged: vi.fn() } as never,
   );
-  const auth = new AuthService(
-    prisma,
-    new JwtService({}),
-    config,
-    sent as never,
-    sent as never,
-    {} as never,
-    {} as never,
-    { assertValid: vi.fn() } as never,
-    { recordLogin: vi.fn() } as never,
-    {} as never,
-    crypto,
-    {} as never,
-    passwordTries,
-    {} as never,
-    tries,
-    { tellNewDevice: vi.fn() } as never,
-  );
+  const auth = authServices({
+    prisma: prisma,
+    jwt: new JwtService({}),
+    config: config,
+    emails: sent,
+    delivery: sent,
+    turnstile: { assertValid: vi.fn() },
+    devices: { recordLogin: vi.fn() },
+    crypto: crypto,
+    passwordTries: passwordTries,
+    codeTries: tries,
+    notices: { tellNewDevice: vi.fn() },
+  });
 
   const proofs = new SignInProofs(
     prisma,
@@ -338,7 +333,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     expect([await done(), await doneEmails()]).toEqual([1, 1]);
     // From then on the password is enough.
     await expect(
-      auth.login({ identifier: email, password: PASSWORD }),
+      auth.signIn.login({ identifier: email, password: PASSWORD }),
     ).resolves.toHaveProperty('accessToken');
   });
 
@@ -465,7 +460,11 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
         await turnedOn();
         await waiting();
         const [opened] = await Promise.allSettled([
-          auth.login({ identifier: email, password: PASSWORD, ...given() }),
+          auth.signIn.login({
+            identifier: email,
+            password: PASSWORD,
+            ...given(),
+          }),
           otherDue.run(over()),
         ]);
 
@@ -502,7 +501,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       'signing in with a code of the app',
       'SECOND_STEP',
       () =>
-        auth.login({
+        auth.signIn.login({
           identifier: email,
           password: PASSWORD,
           twoFactorCode: appCode(),
@@ -512,7 +511,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       'signing in with a recovery code',
       'SECOND_STEP',
       () =>
-        auth.login({
+        auth.signIn.login({
           identifier: email,
           password: PASSWORD,
           recoveryCode: codes[0],
@@ -521,7 +520,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     [
       'signing in with a passkey',
       'SECOND_STEP',
-      () => auth.loginById(userId, {}, signInId),
+      () => auth.signIn.loginById(userId, {}, signInId),
     ],
     [
       'making new recovery codes',
@@ -546,7 +545,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
           where: { signInId },
           select: { familyId: true },
         });
-        await auth.changePassword(
+        await auth.passwords.changePassword(
           { userId, signInId, sessionId: familyId ?? undefined },
           { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
         );
@@ -563,7 +562,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
             resetTokenExpires: new Date(Date.now() + HOUR),
           },
         });
-        await auth.resetPassword({
+        await auth.passwords.resetPassword({
           token: `reset-${id}`,
           newPassword: NEW_PASSWORD,
         });
@@ -588,10 +587,10 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       {},
     ]) {
       await expect(
-        auth.login({ identifier: email, password: PASSWORD, ...given }),
+        auth.signIn.login({ identifier: email, password: PASSWORD, ...given }),
       ).rejects.toThrow();
     }
-    await auth.login({
+    await auth.signIn.login({
       identifier: otherEmail,
       password: PASSWORD,
       twoFactorCode: appCode(),
@@ -613,7 +612,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       await start();
       await Promise.allSettled([
         resets.confirm(lastToken(), PASSWORD),
-        auth.resetPassword({
+        auth.passwords.resetPassword({
           token: `reset-${id}-${round}`,
           newPassword: NEW_PASSWORD,
         }),
@@ -680,7 +679,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
         resetTokenExpires: new Date(Date.now() + HOUR),
       },
     });
-    await auth.resetPassword({
+    await auth.passwords.resetPassword({
       token: `mailbox-${id}`,
       newPassword: NEW_PASSWORD,
     });
@@ -1057,7 +1056,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   it('removes the passkeys of its sign-in only, and what a passkey session does meanwhile does not stop it', async () => {
     const [passkeyId] = await givePasskeys();
     await removing();
-    await auth.loginById(userId, {}, signInId, passkeyId);
+    await auth.signIn.loginById(userId, {}, signInId, passkeyId);
     await twoFactor.makeRecoveryCodes(userId, appCode(), signInId);
     // Not even with the second step off.
     await prisma.signIn.update({
@@ -1106,9 +1105,11 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     });
     const given = { identifier: email, password: PASSWORD };
 
-    await expect(auth.login(given)).rejects.toMatchObject({ status: 401 });
+    await expect(auth.signIn.login(given)).rejects.toMatchObject({
+      status: 401,
+    });
     expect(await isActive()).toBe(false);
-    await auth.login({ ...given, twoFactorCode: appCode() });
+    await auth.signIn.login({ ...given, twoFactorCode: appCode() });
     expect(await isActive()).toBe(true);
   });
 
@@ -1152,14 +1153,14 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       // Nothing comes back for whoever proves only half of it.
       await expect(
         withPasskey
-          ? auth.loginById(userId, {}, signInId, 'gone')
-          : auth.login(given),
+          ? auth.signIn.loginById(userId, {}, signInId, 'gone')
+          : auth.signIn.login(given),
       ).rejects.toMatchObject({ status: withPasskey ? 400 : 401 });
       expect(await read()).toMatchObject({ isActive: false });
       await expect(
         withPasskey
-          ? auth.loginById(userId, {}, signInId, passkeyId)
-          : auth.login({ ...given, twoFactorCode: appCode() }),
+          ? auth.signIn.loginById(userId, {}, signInId, passkeyId)
+          : auth.signIn.login({ ...given, twoFactorCode: appCode() }),
       ).rejects.toMatchObject({ response: { message: 'ACCOUNT_SUSPENDED' } });
 
       expect(await read()).toEqual({
@@ -1329,7 +1330,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   it('is stopped by whoever signs in with the password and a code', async () => {
     await givePasskeys();
     await removing();
-    await auth.login({
+    await auth.signIn.login({
       identifier: email,
       password: PASSWORD,
       twoFactorCode: appCode(),
@@ -1414,7 +1415,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       where: { signInId },
       select: { familyId: true },
     });
-    await auth.changePassword(
+    await auth.passwords.changePassword(
       { userId, signInId, sessionId: familyId ?? undefined },
       { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
     );
@@ -1430,7 +1431,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       const [passkeyId] = await givePasskeys();
       await removing();
       const [opened] = await Promise.allSettled([
-        auth.loginById(userId, {}, signInId, passkeyId),
+        auth.signIn.loginById(userId, {}, signInId, passkeyId),
         otherDue.run(over()),
       ]);
       expect(await last()).toMatchObject({ state: 'DONE' });
@@ -1450,7 +1451,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
       >`SELECT pg_backend_pid() AS pid`;
       await holdSignIn(tx, signInId);
       await tx.passkey.deleteMany({ where: { signInId } });
-      opened = auth.loginById(userId, {}, signInId, passkeyId).then(
+      opened = auth.signIn.loginById(userId, {}, signInId, passkeyId).then(
         () => 'opened',
         (error) => error,
       );

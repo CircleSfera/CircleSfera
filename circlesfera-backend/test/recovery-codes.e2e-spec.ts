@@ -10,8 +10,8 @@ import {
   it,
   vi,
 } from 'vitest';
-import { AuthService } from '../src/auth/auth.service.js';
 import { hashPassword } from '../src/auth/password.util.js';
+import { authServices } from '../src/auth/testing/auth-services.js';
 import { takeRecoveryCodeOnce } from '../src/auth/two-factor/recovery-codes.js';
 import { TwoFactorService } from '../src/auth/two-factor/two-factor.service.js';
 import { TwoFactorTries } from '../src/auth/two-factor/two-factor-tries.js';
@@ -59,24 +59,17 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     } as never,
     { tellChanged: vi.fn() } as never,
   );
-  const auth = new AuthService(
-    prisma,
-    new JwtService({}),
-    config,
-    notices as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    { assertValid: vi.fn() } as never,
-    { recordLogin: vi.fn() } as never,
-    {} as never,
-    crypto,
-    {} as never,
-    {} as never,
-    {} as never,
-    tries,
-    { tellNewDevice: vi.fn() } as never,
-  );
+  const auth = authServices({
+    prisma: prisma,
+    jwt: new JwtService({}),
+    config: config,
+    emails: notices,
+    turnstile: { assertValid: vi.fn() },
+    devices: { recordLogin: vi.fn() },
+    crypto: crypto,
+    codeTries: tries,
+    notices: { tellNewDevice: vi.fn() },
+  });
 
   let userId = '';
   let signInId = '';
@@ -122,7 +115,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     );
   };
   const signIn = (recoveryCode: string, identifier = email) =>
-    auth.login({ identifier, password: PASSWORD, recoveryCode });
+    auth.signIn.login({ identifier, password: PASSWORD, recoveryCode });
   const turnOff = (recoveryCode: string) =>
     twoFactor.turnOffTwoFactorAuthentication(
       userId,
