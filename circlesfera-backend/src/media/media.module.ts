@@ -7,7 +7,10 @@ import { UploadsModule } from '../uploads/uploads.module.js';
 import { MediaController } from './media.controller.js';
 import { MediaAuthService } from './media-auth.service.js';
 import { MediaGrantService } from './media-grant.service.js';
+import { MediaStaffAccess } from './media-staff-access.js';
 import { MediaStaffViewerService } from './media-staff-viewer.service.js';
+import { MediaUsesService } from './media-uses.service.js';
+import { MediaViewerAccess } from './media-viewer-access.js';
 import { MemberFilesInterceptor } from './member-files.interceptor.js';
 
 // AccountStateService, which MediaGrantService reads a viewer's standing
@@ -22,6 +25,9 @@ import { MemberFilesInterceptor } from './member-files.interceptor.js';
   controllers: [MediaController],
   providers: [
     MediaAuthService,
+    MediaUsesService,
+    MediaViewerAccess,
+    MediaStaffAccess,
     MediaStaffViewerService,
     MediaGrantService,
     // Every route: a team member names only files they may open.

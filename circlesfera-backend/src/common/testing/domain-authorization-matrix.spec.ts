@@ -7,7 +7,8 @@ import { AdCampaignsService } from '../../ad-campaigns/ad-campaigns.service.js';
 import { AdminGuard } from '../../auth/guards/admin.guard.js';
 import { IdentityVerifiedGuard } from '../../auth/guards/identity-verified.guard.js';
 import { OwnershipGuard } from '../../auth/guards/ownership.guard.js';
-import { MediaAuthService } from '../../media/media-auth.service.js';
+import type { MediaAuthService } from '../../media/media-auth.service.js';
+import { mediaAuth } from '../../media/testing/media-auth.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { FakeAdCampaigns } from './fake-ad-campaigns.js';
 
@@ -268,7 +269,7 @@ describe('Domain Authorization Policy Matrix (15 Domains)', () => {
         follow: { findUnique: vi.fn(), findFirst: vi.fn() },
         closeFriend: { findUnique: vi.fn(), findFirst: vi.fn() },
       };
-      mediaAuthService = new MediaAuthService(
+      mediaAuthService = mediaAuth(
         mockPrisma as unknown as PrismaService,
         {
           areReadableBy: async () => true,
