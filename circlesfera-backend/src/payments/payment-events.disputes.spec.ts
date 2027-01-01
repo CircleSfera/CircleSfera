@@ -7,7 +7,7 @@ describe('What the provider tells of disputes', () => {
   const prisma = {
     paymentDispute: {
       findUnique: vi.fn(),
-      upsert: vi.fn(),
+      createMany: vi.fn(),
       updateMany: vi.fn(),
     },
     transaction: { findUnique: vi.fn() },
@@ -26,7 +26,8 @@ describe('What the provider tells of disputes', () => {
     payment_intent: { id: 'pi_1' },
     evidence_details: { due_by: 1_790_600_000 },
   };
-  const saved = () => prisma.paymentDispute.upsert.mock.calls[0][0];
+  const saved = () => prisma.paymentDispute.createMany.mock.calls[0][0];
+  const created = () => saved().data[0];
   const changed = () => prisma.paymentDispute.updateMany.mock.calls[0][0];
 
   beforeEach(() => {
@@ -43,8 +44,7 @@ describe('What the provider tells of disputes', () => {
       where: { stripePaymentIntentId: 'pi_1' },
       select: { id: true, senderId: true },
     });
-    expect(saved().where).toEqual({ stripeDisputeId: 'dp_1' });
-    expect(saved().create).toEqual({
+    expect(created()).toEqual({
       stripeDisputeId: 'dp_1',
       openedAt: new Date(1_790_000_000 * 1000),
       stripeChargeId: 'ch_1',
@@ -64,8 +64,8 @@ describe('What the provider tells of disputes', () => {
 
     await events.disputes.syncDispute(dispute);
 
-    expect(saved().create.transactionId).toBeNull();
-    expect(saved().create.stripePaymentIntentId).toBe('pi_1');
+    expect(created().transactionId).toBeNull();
+    expect(created().stripePaymentIntentId).toBe('pi_1');
   });
 
   it('says whose a dispute is from who sent its payment, without asking the provider', async () => {
@@ -77,9 +77,9 @@ describe('What the provider tells of disputes', () => {
 
     await events.disputes.syncDispute(dispute, findCustomerId);
 
-    expect(saved().create.userId).toBe('user-1');
+    expect(created().userId).toBe('user-1');
     // Made by another notice at the same moment, it is left as it is.
-    expect(saved().update).toEqual({});
+    expect(saved().skipDuplicates).toBe(true);
     expect(findCustomerId).not.toHaveBeenCalled();
   });
 
@@ -93,7 +93,7 @@ describe('What the provider tells of disputes', () => {
       where: { stripeCustomerId: 'cus_9' },
       select: { id: true },
     });
-    expect(saved().create.userId).toBe('user-2');
+    expect(created().userId).toBe('user-2');
   });
 
   it('keeps a dispute with no account when the customer is not known or is nobody here', async () => {
@@ -103,11 +103,15 @@ describe('What the provider tells of disputes', () => {
     await events.disputes.syncDispute(dispute, async () => undefined);
     await events.disputes.syncDispute(dispute, async () => 'cus_nobody');
 
-    expect(prisma.paymentDispute.upsert).toHaveBeenCalledTimes(2);
-    for (const [call] of prisma.paymentDispute.upsert.mock.calls) {
-      expect(call.create).not.toHaveProperty('userId');
-      // Nothing is written over an account another notice may have set.
-      expect(call.update).not.toHaveProperty('userId');
+    const { createMany, updateMany } = prisma.paymentDispute;
+    expect(createMany).toHaveBeenCalledTimes(2);
+    for (const [call] of createMany.mock.calls) {
+      expect(call.data[0]).not.toHaveProperty('userId');
+    }
+    // Nothing is written over an account another notice may have set.
+    expect(updateMany).toHaveBeenCalledTimes(2);
+    for (const [call] of updateMany.mock.calls) {
+      expect(call.data).not.toHaveProperty('userId');
     }
   });
 
@@ -135,7 +139,7 @@ describe('What the provider tells of disputes', () => {
 
     await events.disputes.syncDispute({ ...dispute, status: 'under_review' });
 
-    expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
+    expect(prisma.paymentDispute.createMany).not.toHaveBeenCalled();
     // Unless it was closed since it was read.
     expect(changed().where).toEqual({
       stripeDisputeId: 'dp_1',
@@ -157,9 +161,16 @@ describe('What the provider tells of disputes', () => {
   it('closes a dispute: no due day any more and the closing time set', async () => {
     await events.disputes.syncDispute({ ...dispute, status: 'lost' });
 
-    expect(saved().update.status).toBe('lost');
-    expect(saved().update.evidenceDueBy).toBeNull();
-    expect(saved().update.closedAt).toBeInstanceOf(Date);
+    // The first notice of a dispute may already close it.
+    expect(created()).toMatchObject({
+      status: 'lost',
+      closedAt: expect.any(Date),
+    });
+    // Whatever state another notice left it in.
+    expect(changed().where).toEqual({ stripeDisputeId: 'dp_1' });
+    expect(changed().data.status).toBe('lost');
+    expect(changed().data.evidenceDueBy).toBeNull();
+    expect(changed().data.closedAt).toBeInstanceOf(Date);
   });
 
   it('does not reopen a closed dispute when an older update arrives late', async () => {
@@ -167,7 +178,7 @@ describe('What the provider tells of disputes', () => {
 
     await events.disputes.syncDispute({ ...dispute, status: 'needs_response' });
 
-    expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
+    expect(prisma.paymentDispute.createMany).not.toHaveBeenCalled();
     expect(prisma.paymentDispute.updateMany).not.toHaveBeenCalled();
   });
 
@@ -175,6 +186,6 @@ describe('What the provider tells of disputes', () => {
     await events.disputes.syncDispute({ status: 'needs_response' });
     await events.disputes.syncDispute({ id: 'dp_2' });
 
-    expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
+    expect(prisma.paymentDispute.createMany).not.toHaveBeenCalled();
   });
 });
