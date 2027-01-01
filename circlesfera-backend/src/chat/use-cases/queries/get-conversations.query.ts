@@ -1,6 +1,10 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import {
+  loadViewerContent,
+  type ViewerContent,
+} from '../../../common/content/viewer-content.js';
 import { AppException } from '../../../common/errors/app.exception.js';
 import {
   decodeKeysetCursor,
@@ -11,6 +15,7 @@ import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { conversationsFor, SHOWN_MEMBERS } from '../../conversation-members.js';
+import { isMature, withPostBlur } from '../../shared-post.js';
 
 // Hard cap on the conversation list — this endpoint returns a plain array
 // (not createPaginatedResult) to keep the existing API contract, so bounding
@@ -268,8 +273,8 @@ export class GetConversationsQuery {
   // deleted one shows no file, whatever its row may still name. A post it
   // shares that moderation removed is kept for its appeal and shown to
   // nobody, and one its author deleted is in their Recently deleted: the
-  // message stays, without the post. So does one whose post its reader may no
-  // longer open.
+  // message stays, without the post. So does a deleted one, and one whose
+  // post its reader may no longer open.
   private async withReadablePreviews<
     T extends {
       messages: {
@@ -290,7 +295,15 @@ export class GetConversationsQuery {
         return post ? [post.id] : [];
       }),
     );
-    return conversations.map((conv) => this.withReadablePreview(conv, open));
+    const content = await loadViewerContent(
+      this.prisma,
+      conversations.some((conv) => isMature(conv.messages?.[0]))
+        ? viewerProfileId
+        : null,
+    );
+    return conversations.map((conv) =>
+      this.withReadablePreview(conv, open, content, viewerProfileId),
+    );
   }
 
   private withReadablePreview<
@@ -304,7 +317,12 @@ export class GetConversationsQuery {
         } | null;
       }[];
     },
-  >(conv: T, open: Set<string>): T {
+  >(
+    conv: T,
+    open: Set<string>,
+    content: ViewerContent,
+    viewerProfileId: string,
+  ): T {
     const lastMsg = conv.messages?.[0] as
       | (T['messages'][number] & {
           isDeleted?: boolean;
@@ -327,9 +345,14 @@ export class GetConversationsQuery {
     }
     if (
       lastMsg?.post &&
-      (isUnlisted(lastMsg.post) || !open.has(lastMsg.post.id))
+      (lastMsg.isDeleted ||
+        isUnlisted(lastMsg.post) ||
+        !open.has(lastMsg.post.id))
     ) {
       (lastMsg as { post: unknown }).post = null;
+    }
+    if (lastMsg) {
+      conv.messages[0] = withPostBlur(lastMsg, content, viewerProfileId);
     }
     return conv;
   }

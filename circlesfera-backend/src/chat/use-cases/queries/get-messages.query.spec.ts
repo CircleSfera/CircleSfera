@@ -453,6 +453,24 @@ describe('GetMessagesQuery', () => {
     expect(m.sender.username).toBe('dan');
   });
 
+  it('shows nothing of the post of a deleted message', async () => {
+    mockPrisma.participant.findFirst.mockResolvedValue({});
+    mockPrisma.message.findMany.mockResolvedValue([
+      {
+        id: 'm1',
+        content: '',
+        senderId: 'me',
+        isDeleted: true,
+        postId: 'post-1',
+        post: { id: 'post-1', profileId: 'me', moderationStatus: 'VISIBLE' },
+      },
+    ]);
+
+    const [message] = (await query.execute('conv-1', 50, 'me')) as any[];
+
+    expect(message.post).toBeNull();
+  });
+
   describe('a story shared in a message', () => {
     const HOUR = 3_600_000;
     const sharing = (id: string, over: object = {}) => ({

@@ -1133,6 +1133,27 @@ describe('SendMessageUseCase', () => {
       expect(storyViewers).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['friend-1', true],
+      ['sender-1', false],
+    ])(
+      'answers a mature post of %s blurred: %s',
+      async (profileId, blurred) => {
+        mockTx.message.create.mockResolvedValue({
+          id: 'm1',
+          conversationId: 'conv-1',
+          sender: { id: 'sender-1', username: 'sender_user' },
+          post: { id: 'post-1', profileId, contentRating: 'MATURE' },
+        });
+
+        const sent = await share({ postId: 'post-1' });
+
+        expect((sent as any).post).toMatchObject({
+          shouldBlurSensitive: blurred,
+        });
+      },
+    );
+
     it('refuses, as not found, a post the sender cannot see', async () => {
       vi.mocked(assertCanAccessPost).mockRejectedValueOnce(
         new Error('Post not found'),
@@ -1224,7 +1245,10 @@ describe('SendMessageUseCase', () => {
         'post-1',
       );
 
-      expect((sent as any).post).toEqual(post);
+      expect((sent as any).post).toEqual({
+        ...post,
+        shouldBlurSensitive: false,
+      });
       const event = mockEventEmitter.emit.mock.calls.find(
         ([name]) => name === 'chat.message.sent',
       )?.[1];

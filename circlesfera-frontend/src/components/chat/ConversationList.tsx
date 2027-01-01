@@ -4,7 +4,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { TFunction } from 'i18next';
 import { BellOff, ChevronLeft, Edit, Pin, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -496,25 +495,12 @@ export default function ConversationList() {
                           <p
                             className={`truncate max-w-[85%] ${isActive ? 'text-white/80' : isUnread ? 'text-white font-bold' : 'text-white/60'}`}
                           >
-                            {lastMsg ? (
-                              <>
-                                {lastMsg.senderId === me?.id && (
-                                  <span className="mr-1 opacity-70">
-                                    {t('chat.you')}
-                                  </span>
-                                )}
-                                {renderMessageContent(lastMsg, t)}
-                              </>
-                            ) : (
-                              <span className="italic opacity-50">
-                                {t('chat.draft')}
+                            {lastMsg && lastMsg.senderId === me?.id && (
+                              <span className="mr-1 opacity-70">
+                                {t('chat.you')}
                               </span>
                             )}
-                            {!lastMsg?.content &&
-                              lastMsg?.url &&
-                              t('chat.media_attachment')}
-                            {!lastMsg?.content &&
-                              !lastMsg?.url &&
+                            {(lastMsg && getMessagePreviewText(lastMsg, t)) ||
                               t('chat.started_chat')}
                           </p>
                           {isUnread && !isActive && (
@@ -550,9 +536,4 @@ function getTimeString(dateStr: string | Date, locale: string) {
     return date.toLocaleDateString(locale, { weekday: 'short' });
   }
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-}
-
-function renderMessageContent(msg: Message, t: TFunction) {
-  const preview = getMessagePreviewText(msg, t);
-  return preview;
 }

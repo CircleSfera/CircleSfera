@@ -57,6 +57,20 @@ describe('SharedPost', () => {
     expect(screen.getByAltText(i18n!.t('common.alt.post'))).toBeInTheDocument();
   });
 
+  it.each([
+    ['photo', 'photo.jpg', 'img'],
+    ['video', 'clip.mp4', 'video'],
+  ])('blurs a sensitive %s, and no other', (_name, file, tag) => {
+    const media = [{ url: `https://cdn.example.com/${file}` }] as Post['media'];
+    const picture = (shouldBlurSensitive: boolean) =>
+      renderWithProviders(
+        <SharedPost post={buildPost({ media, shouldBlurSensitive })} />,
+      ).container.querySelector(`.aspect-4\\/5 ${tag}`);
+
+    expect(picture(true)).toHaveClass('blur-xl');
+    expect(picture(false)).not.toHaveClass('blur-xl');
+  });
+
   it('uses the caption as alt when the author wrote one', () => {
     renderWithProviders(
       <SharedPost post={buildPost({ caption: 'Sunset at the pier' })} />,
