@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { chatApi } from '../../services/index';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_ROW } from '../ui/buttonWidth';
 
@@ -27,8 +28,8 @@ export default function MessageRequest({
       await chatApi.acceptRequest(conversationId);
       onAccepted();
       await chatApi.markAsRead(conversationId);
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      queryClient.invalidateQueries({ queryKey: ['unreadMessages'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.unreadMessages() });
       toast.success(t('chat.request_accepted'));
     } catch (err) {
       logger.error('Failed to accept message request', err);
@@ -39,7 +40,7 @@ export default function MessageRequest({
   const decline = async () => {
     try {
       await chatApi.declineRequest(conversationId);
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       toast.success(t('chat.request_declined'));
       navigate('/direct/inbox');
     } catch (err) {

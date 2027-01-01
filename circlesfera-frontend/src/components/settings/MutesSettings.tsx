@@ -36,19 +36,19 @@ export default function MutesSettings() {
   const queryClient = useQueryClient();
 
   const { data: blockedUsersData, refetch: refetchBlocked } = useQuery({
-    queryKey: ['blockedUsers'],
+    queryKey: queryKeys.blockedUsers(),
     queryFn: () => followsApi.getBlocked(),
   });
   const blockedUsers = blockedUsersData?.data || [];
 
   const { data: mutedUsersData, refetch: refetchMuted } = useQuery({
-    queryKey: ['mutedUsers'],
+    queryKey: queryKeys.mutedUsers(),
     queryFn: () => followsApi.getMuted(),
   });
   const mutedEntries = mutedUsersData?.data || [];
 
   const { data: restrictedData, refetch: refetchRestricted } = useQuery({
-    queryKey: ['restrictedUsers'],
+    queryKey: queryKeys.restrictedUsers(),
     queryFn: () => followsApi.getRestricted(),
   });
   const restrictedUsers = restrictedData?.data || [];

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { type ChatGif, gifsApi } from '../../services/gifs.service';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button, Dialog } from '../ui';
 
 interface GifPickerProps {
@@ -26,7 +27,7 @@ export function GifPicker({ isOpen, onClose, onPick }: GifPickerProps) {
   const words = useDebouncedValue(query.trim(), 300);
 
   const gifs = useInfiniteQuery({
-    queryKey: ['gifs', words],
+    queryKey: queryKeys.gifs(words),
     enabled: isOpen,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>

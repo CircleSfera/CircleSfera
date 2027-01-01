@@ -7,6 +7,7 @@ import { chatApi } from '../../services/index';
 import { useAuthStore } from '../../stores/authStore';
 import type { Message, Participant } from '../../types';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import ChatDetailsModal from './ChatDetailsModal';
 import ChatHeader from './ChatHeader';
@@ -89,7 +90,7 @@ function OpenChat({ id }: { id: string | undefined }) {
     setIsDeleting(true);
     try {
       await chatApi.deleteConversation(id, 'me');
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate('/direct/inbox');
     } catch (error) {
       logger.error('Failed to delete conversation', error);

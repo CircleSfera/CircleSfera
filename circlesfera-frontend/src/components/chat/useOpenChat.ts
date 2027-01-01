@@ -7,6 +7,7 @@ import { chatApi } from '../../services/index';
 import { useSocketStore } from '../../stores/socketStore';
 import type { Conversation, Message, Participant } from '../../types';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { isLeftBehind, useTabLeftBehind } from '../../utils/sharedSession';
 import { isStillIn, withGroupChange } from './conversationCache';
 import { isNotice } from './groupAdmins';
@@ -62,7 +63,9 @@ export function useOpenChat(id: string | undefined, viewerId: string) {
       chatApi
         .markAsRead(conversationId)
         .then(() => {
-          queryClient.invalidateQueries({ queryKey: ['unreadMessages'] });
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.unreadMessages(),
+          });
         })
         .catch((err) => {
           logger.error('Failed to mark conversation as read', err);

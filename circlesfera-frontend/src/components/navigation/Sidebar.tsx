@@ -24,6 +24,7 @@ import { chatApi, notificationsApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
 import { useNotificationsStore } from '../../stores/notificationsStore';
 import { useUIStore } from '../../stores/uiStore';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { CountBadge } from '../ui/CountBadge';
 
@@ -55,29 +56,31 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
   );
   const { t } = useTranslation();
 
-  const { data: unreadData } = useQuery({
-    queryKey: ['unreadNotifications'],
+  // A count is put in place again each time it is read, equal to the last one
+  // or not: what came live since then may have changed what is shown.
+  const { data: unreadData, dataUpdatedAt: unreadReadAt } = useQuery({
+    queryKey: queryKeys.unreadNotifications(),
     queryFn: () => notificationsApi.getUnreadCount(),
     enabled: isAuthenticated,
   });
 
   useEffect(() => {
-    if (unreadData?.data) {
+    if (unreadReadAt && unreadData?.data) {
       setUnreadCount(unreadData.data.count);
     }
-  }, [unreadData, setUnreadCount]);
+  }, [unreadData, unreadReadAt, setUnreadCount]);
 
-  const { data: unreadMessagesData } = useQuery({
-    queryKey: ['unreadMessages'],
+  const { data: unreadMessagesData, dataUpdatedAt: messagesReadAt } = useQuery({
+    queryKey: queryKeys.unreadMessages(),
     queryFn: () => chatApi.getUnreadCount(),
     enabled: isAuthenticated,
   });
 
   useEffect(() => {
-    if (unreadMessagesData?.data) {
+    if (messagesReadAt && unreadMessagesData?.data) {
       setUnreadMessagesCount(unreadMessagesData.data.count);
     }
-  }, [unreadMessagesData, setUnreadMessagesCount]);
+  }, [unreadMessagesData, messagesReadAt, setUnreadMessagesCount]);
 
   const profileUrl = profile?.username ? `/${profile.username}` : '/';
   const isProfileActive = profile?.username && path === `/${profile.username}`;

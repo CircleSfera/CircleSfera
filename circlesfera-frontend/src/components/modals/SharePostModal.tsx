@@ -6,6 +6,7 @@ import { chatApi } from '../../services';
 import type { Conversation, Participant, Post } from '../../types';
 import { sanitizeUrl } from '../../utils/apiUtils';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { isUnavailable } from '../chat/unavailable';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import FrameBottomSheet from '../frames/FrameBottomSheet';
@@ -73,7 +74,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const { data: conversationsData, isLoading } = useQuery({
-    queryKey: ['conversations'],
+    queryKey: queryKeys.conversations(),
     queryFn: () => chatApi.getConversations(),
   });
 

@@ -343,7 +343,7 @@ export default function CommentList({
       queryClient.invalidateQueries({
         queryKey: queryKeys.restriction(comment.profile.username),
       });
-      queryClient.invalidateQueries({ queryKey: ['restrictedUsers'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.restrictedUsers() });
     },
     onError: () => toast.error(t('restrict.error')),
   });

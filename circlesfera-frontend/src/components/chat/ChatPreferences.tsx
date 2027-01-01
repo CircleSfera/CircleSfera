@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { chatApi } from '../../services/chat.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { CREATE_PANEL } from '../create-post/createStyles';
 import { Switch } from '../ui/Switch';
 
@@ -66,7 +67,7 @@ export default function ChatPreferences({
     try {
       const { data } = await call();
       onChange(data);
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
     } catch (error) {
       toast.error(apiErrorMessage(error, t, errorKey));
     } finally {
