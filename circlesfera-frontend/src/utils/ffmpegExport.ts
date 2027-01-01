@@ -101,7 +101,9 @@ function awaitUnlessAborted<T>(
       },
       (err) => {
         signal.removeEventListener('abort', onAbort);
-        reject(err);
+        // Stopping the encoder fails what it was doing.
+        if (signal.aborted) onAbort();
+        else reject(err);
       },
     );
   });
@@ -264,18 +266,21 @@ export async function exportStudioProject(
       if (!clip.cutout) continue;
       const done = cutoutInputs.size;
       cliInputs.push(
-        ...(await writeCutoutMasks(
-          ffmpeg,
-          clip,
-          {
-            input: `in_${idx}.${isImage ? 'img' : 'mp4'}`,
-            masks: `cutout_${idx}.gray`,
-          },
-          fps,
-          (share) => {
-            throwIfAborted(signal);
-            tell(((done + share) / cutouts) * before);
-          },
+        ...(await awaitUnlessAborted(
+          writeCutoutMasks(
+            ffmpeg,
+            clip,
+            {
+              input: `in_${idx}.${isImage ? 'img' : 'mp4'}`,
+              masks: `cutout_${idx}`,
+            },
+            fps,
+            (share) => {
+              throwIfAborted(signal);
+              tell(((done + share) / cutouts) * before);
+            },
+          ),
+          signal,
         )),
       );
       cutoutInputs.set(clip.id, inputIndex);

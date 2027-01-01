@@ -3736,6 +3736,7 @@
     "export_errors": {
       "no_clips": "Add a video or image clip before exporting",
       "load_failed": "Could not load the video encoder. Refresh and try again",
+      "cutout_failed": "The cut-out could not be prepared. Check your connection and try again",
       "encode_failed": "Video encoding failed. Try fewer clips or shorter media",
       "cancelled": "Export cancelled",
       "pro_failed": "The video could not be made at this size. Try a smaller size or 30 fps"

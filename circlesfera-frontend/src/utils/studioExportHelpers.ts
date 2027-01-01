@@ -339,6 +339,7 @@ export type StudioExportErrorCode =
   | 'studio.export_errors.no_clips'
   | 'studio.export_errors.load_failed'
   | 'studio.export_errors.encode_failed'
+  | 'studio.export_errors.cutout_failed'
   | 'studio.export_errors.cancelled';
 
 export type FfmpegEncodePreset = 'ultrafast' | 'veryfast' | 'fast';

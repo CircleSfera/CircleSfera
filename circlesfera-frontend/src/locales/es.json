@@ -3737,6 +3737,7 @@
       "no_clips": "Añade un clip de vídeo o imagen antes de exportar",
       "load_failed": "No se pudo cargar el codificador. Recarga e inténtalo de nuevo",
       "encode_failed": "Falló la codificación. Prueba con menos clips o medios más cortos",
+      "cutout_failed": "No se pudo preparar el recorte. Comprueba tu conexión e inténtalo de nuevo",
       "cancelled": "Exportación cancelada",
       "pro_failed": "No se pudo crear el vídeo a este tamaño. Prueba un tamaño menor o 30 fps"
     },

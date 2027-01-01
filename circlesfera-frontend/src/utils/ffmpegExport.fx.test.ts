@@ -276,7 +276,7 @@ describe('exporting transitions, effects and adjustments', () => {
           }),
         ]),
       ]);
-    const masksRead = ['-f', 'rawvideo', '-i', 'cutout_1.gray'];
+    const masksRead = ['-f', 'concat', '-i', 'cutout_1.txt'];
 
     it('is joined with its masks after its colours, before its shape', async () => {
       vi.mocked(writeCutoutMasks).mockResolvedValue(masksRead);
@@ -285,13 +285,13 @@ describe('exporting transitions, effects and adjustments', () => {
       expect(writeCutoutMasks).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ id: 'b' }),
-        { input: 'in_1.mp4', masks: 'cutout_1.gray' },
+        { input: 'in_1.mp4', masks: 'cutout_1' },
         30,
         expect.any(Function),
       );
       // The masks are the input after the clips.
       const inputs = command.filter((_, i) => command[i - 1] === '-i');
-      expect(inputs).toEqual(['in_0.mp4', 'in_1.mp4', 'cutout_1.gray']);
+      expect(inputs).toEqual(['in_0.mp4', 'in_1.mp4', 'cutout_1.txt']);
       const at = (part: string) => graph().indexOf(part);
       expect(at('[2:v]fps=30')).toBeGreaterThan(at('colorchannelmixer'));
       expect(at('[2:v]fps=30')).toBeLessThan(at('[s1b]alphaextract'));
@@ -316,6 +316,34 @@ describe('exporting transitions, effects and adjustments', () => {
       encoded({ progress: 0.2 });
       encoded({ progress: 2 });
       expect(told).toEqual([25, 50, 50, 75, 75, 100]);
+    });
+
+    it.each([
+      [
+        'the encoder is stopped in the middle of its work',
+        () => Promise.reject(new Error('called FFmpeg.terminate()')),
+      ],
+      ['the model never comes', () => new Promise<string[]>(() => undefined)],
+    ])('is cancelled at once when %s', async (_when, work) => {
+      const control = new AbortController();
+      vi.mocked(writeCutoutMasks).mockImplementation(() => {
+        queueMicrotask(() => control.abort());
+        return new Promise((ok) => setTimeout(ok, 0)).then(work);
+      });
+      await expect(
+        exportStudioProject(packMainTrack(cut()), { signal: control.signal }),
+      ).rejects.toThrow('studio.export_errors.cancelled');
+    });
+
+    it('says it was cancelled, not that it failed, whichever comes first', async () => {
+      const control = new AbortController();
+      vi.mocked(writeCutoutMasks).mockImplementation(async () => {
+        control.abort();
+        throw new Error('called FFmpeg.terminate()');
+      });
+      await expect(
+        exportStudioProject(packMainTrack(cut()), { signal: control.signal }),
+      ).rejects.toThrow('studio.export_errors.cancelled');
     });
 
     it('stops when the export is cancelled', async () => {

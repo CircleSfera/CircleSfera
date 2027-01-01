@@ -78,6 +78,6 @@ export function cutoutFilter(
     `fps=${fps},format=rgba[${tag}a]`,
     `[${maskInput}:v]${mask}[${tag}b]`,
     `[${tag}b][${tag}a]scale2ref=flags=bicubic[${tag}c][${tag}d]`,
-    `[${tag}d][${tag}c]alphamerge`,
+    `[${tag}d][${tag}c]alphamerge=shortest=1`,
   ].join(';');
 }

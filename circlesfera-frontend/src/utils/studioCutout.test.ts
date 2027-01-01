@@ -54,7 +54,7 @@ describe('the mask of a picture', () => {
 describe('taking the background out in the export', () => {
   it('joins the clip and its masks at one rate, the masks the size of the clip', () => {
     expect(cutoutFilter({ duration: 4 }, 3, 'k1', 60)).toBe(
-      'fps=60,format=rgba[k1a];[3:v]fps=60,tpad=stop_mode=clone:stop_duration=5[k1b];[k1b][k1a]scale2ref=flags=bicubic[k1c][k1d];[k1d][k1c]alphamerge',
+      'fps=60,format=rgba[k1a];[3:v]fps=60,tpad=stop_mode=clone:stop_duration=5[k1b];[k1b][k1a]scale2ref=flags=bicubic[k1c][k1d];[k1d][k1c]alphamerge=shortest=1',
     );
   });
 

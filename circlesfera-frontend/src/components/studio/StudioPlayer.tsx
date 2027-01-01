@@ -20,6 +20,7 @@ import {
   warmPicture,
 } from '../../utils/studioCanvasFx';
 import { type Cutout, CutoutFrames } from '../../utils/studioCutoutFrames';
+import { useCutoutModel } from '../../utils/studioCutoutModel';
 import {
   activeColor,
   colorAmounts,
@@ -281,6 +282,22 @@ function clipBox(
   return { x: cx - half, y: cy - half, w: half * 2, h: half * 2 };
 }
 
+// The address each player was given: what it says back may be written in
+// another way.
+const shownFiles = new WeakMap<HTMLMediaElement, string>();
+
+/**
+ * Gives a player its file. The uploaded copy of the file it already has
+ * changes nothing, so that it does not load again while it plays.
+ */
+function showFile(el: HTMLMediaElement, url: string) {
+  const shown = shownFiles.get(el);
+  if (shown === url) return;
+  shownFiles.set(el, url);
+  const { uploadedFrom } = useStudioStore.getState();
+  if (shown === undefined || uploadedFrom[url] !== shown) el.src = url;
+}
+
 /** The sharpened still frames, the last few kept. */
 class SharpCache {
   private readonly frames = new Map<string, HTMLCanvasElement>();
@@ -373,11 +390,11 @@ export default function StudioPlayer() {
           // Read like the thumbnails are, so the preview can work on its
           // pixels (sharpening) without the canvas being shut to it.
           videoEl.crossOrigin = 'anonymous';
-          videoEl.src = clip.fileUrl;
           videoEl.style.display = 'none';
           document.body.appendChild(videoEl);
           videoElementsRef.current[clip.id] = videoEl;
         }
+        showFile(videoEl, clip.fileUrl);
 
         const parentTrack = videoTracks.find((tr) =>
           tr.clips.some((c) => c.id === clip.id),
@@ -437,10 +454,10 @@ export default function StudioPlayer() {
       if (!audioEl) {
         audioEl = document.createElement('audio');
         audioEl.preload = 'auto';
-        audioEl.src = clip.fileUrl;
         document.body.appendChild(audioEl);
         audioElementsRef.current[clip.id] = audioEl;
       }
+      showFile(audioEl, clip.fileUrl);
 
       const overlappingAudio =
         playhead >= clip.startAt && playhead < clip.startAt + clip.duration;
@@ -520,11 +537,12 @@ export default function StudioPlayer() {
             if (!clip.cutout) return { video, image };
             cutoutIds.add(clip.id);
             const source = clip.type === 'video' ? video : image;
-            return {
-              video,
-              image,
-              cutout: cutouts.of(clip, source),
-            };
+            const cutout = cutouts.of(clip, source);
+            // With the model here the first picture is a moment away: until
+            // then nothing shows, rather than a flash of the background.
+            return cutout || useCutoutModel.getState().state !== 'ready'
+              ? { video, image, cutout }
+              : { video: undefined, image: undefined };
           };
           const main = mainTrackOf(proj);
 

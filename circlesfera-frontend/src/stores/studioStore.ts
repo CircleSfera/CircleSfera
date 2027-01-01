@@ -63,6 +63,8 @@ interface StudioState {
   setPickingColor: (on: boolean) => void;
   /** Files a project was made with on this device, for the editor to upload. */
   pendingUploads: { file: File; localUrl: string }[];
+  /** The file on this device each uploaded copy was made of, by address. */
+  uploadedFrom: Record<string, string>;
   setPendingUploads: (files: { file: File; localUrl: string }[]) => void;
 
   past: StudioProject[];
@@ -227,6 +229,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   pickingColor: false,
   setPickingColor: (on) => set({ pickingColor: on }),
   pendingUploads: [],
+  uploadedFrom: {},
   setPendingUploads: (files) => set({ pendingUploads: files }),
 
   past: [],
@@ -721,6 +724,7 @@ export const useStudioStore = create<StudioState>((set) => ({
         project: swap(state.project),
         past: state.past.map(swap),
         future: state.future.map(swap),
+        uploadedFrom: { ...state.uploadedFrom, [to]: from },
       };
     }),
 
