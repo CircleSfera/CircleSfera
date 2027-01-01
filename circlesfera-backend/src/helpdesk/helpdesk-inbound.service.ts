@@ -13,7 +13,7 @@ import {
   isAutomatedMail,
 } from './helpdesk-inbound.js';
 import { HelpdeskReplyAddress } from './helpdesk-reply-address.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import { HelpdeskRequestsService } from './helpdesk-requests.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // What is kept of the text of an email; a message of a ticket is shorter.
@@ -41,8 +41,8 @@ export class HelpdeskInboundService {
     @Inject(HelpdeskStore) private readonly store: HelpdeskStore,
     @Inject(HelpdeskReplyAddress)
     private readonly replyAddress: HelpdeskReplyAddress,
-    @Inject(HelpdeskTicketsService)
-    private readonly tickets: HelpdeskTicketsService,
+    @Inject(HelpdeskRequestsService)
+    private readonly requests: HelpdeskRequestsService,
     @Inject(REQUESTER_NOTIFIER) private readonly notifier: RequesterNotifier,
     @Inject(TEAM_CHANNEL) private readonly teamChannel: TeamChannel,
   ) {}
@@ -151,10 +151,10 @@ export class HelpdeskInboundService {
     if (!(await this.store.decideInboundEmail(id, 'MATCHED', ticket.id)))
       return;
     try {
-      const holder = await this.tickets.replyByEmail(ticket.id, text);
+      const holder = await this.requests.replyByEmail(ticket.id, text);
       if (holder && email.attachmentCount > 0) {
         // A key the agent's screen writes in its own language.
-        await this.tickets.addSystemNote(
+        await this.requests.addSystemNote(
           holder,
           `inbound.attachments:${email.attachmentCount}`,
         );

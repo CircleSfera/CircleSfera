@@ -3,8 +3,9 @@ import { HelpdeskStore } from './helpdesk.store.js';
 import { cutQuotedText } from './helpdesk-inbound.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
 import { HelpdeskReplyAddress } from './helpdesk-reply-address.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // What becomes of an email that arrives: the real store, reply address,
 // tickets service and inbound service, on rows in memory.
@@ -12,7 +13,7 @@ describe('Help Desk: matching an email to its ticket', () => {
   let db: InMemoryHelpdeskDb;
   let organization: string;
   let addresses: HelpdeskReplyAddress;
-  let tickets: HelpdeskTicketsService;
+  let requests: HelpdeskRequestsService;
   let inbound: HelpdeskInboundService;
   const notifier = {
     answer: vi.fn(),
@@ -68,7 +69,7 @@ describe('Help Desk: matching an email to its ticket', () => {
       } as never,
       scope,
     );
-    tickets = new HelpdeskTicketsService(
+    ({ requests } = ticketServices(
       store,
       { describe: vi.fn().mockResolvedValue(new Map()) },
       { accountCard: vi.fn() },
@@ -84,16 +85,16 @@ describe('Help Desk: matching an email to its ticket', () => {
       addresses,
       { levelOf: async () => 'STANDARD' as const },
       guestLimit as never,
-    );
+    ));
     inbound = new HelpdeskInboundService(
       store,
       addresses,
-      tickets,
+      requests,
       notifier,
       teamChannel,
     );
     ticketId = (
-      await tickets.createTicket({
+      await requests.createTicket({
         email: 'ana@example.com',
         subject: 'Help',
         message: 'I cannot get paid',
@@ -300,7 +301,7 @@ describe('Help Desk: matching an email to its ticket', () => {
 
     it('for the address of a ticket signed for another ticket', async () => {
       const other = (
-        await tickets.createTicket({
+        await requests.createTicket({
           email: 'ana@example.com',
           subject: 'Other',
           message: 'x',
@@ -431,7 +432,7 @@ describe('Help Desk: matching an email to its ticket', () => {
     });
 
     it('leaves the email to be looked at again when its message cannot be written', async () => {
-      vi.spyOn(tickets, 'replyByEmail').mockRejectedValueOnce(
+      vi.spyOn(requests, 'replyByEmail').mockRejectedValueOnce(
         new Error('db down'),
       );
 
@@ -453,7 +454,7 @@ describe('Help Desk: matching an email to its ticket', () => {
       for (const kept of [first, second]) {
         Object.assign(kept, { outcome: 'RECEIVED', ticketId: null });
       }
-      vi.spyOn(tickets, 'replyByEmail')
+      vi.spyOn(requests, 'replyByEmail')
         .mockRejectedValueOnce(new Error('db down'))
         .mockRejectedValueOnce('db down');
 
@@ -462,7 +463,7 @@ describe('Help Desk: matching an email to its ticket', () => {
     });
 
     it('does nothing with an answer whose ticket went away in between', async () => {
-      vi.spyOn(tickets, 'replyByEmail').mockResolvedValueOnce(null);
+      vi.spyOn(requests, 'replyByEmail').mockResolvedValueOnce(null);
 
       const kept = await arrive({ attachmentCount: 2 });
 

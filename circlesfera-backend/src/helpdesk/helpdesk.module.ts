@@ -14,8 +14,11 @@ import { HelpdeskHelpCentreService } from './helpdesk-help-centre.service.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
 import { HelpdeskReplyAddress } from './helpdesk-reply-address.js';
 import { HelpdeskRequesterController } from './helpdesk-requester.controller.js';
+import { HelpdeskRequestsService } from './helpdesk-requests.service.js';
 import { HelpdeskSavedRepliesController } from './helpdesk-saved-replies.controller.js';
 import { HelpdeskSavedRepliesService } from './helpdesk-saved-replies.service.js';
+import { HelpdeskTicketChanges } from './helpdesk-ticket-changes.js';
+import { HelpdeskTicketUpkeep } from './helpdesk-ticket-upkeep.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 
 @Module({})
@@ -42,6 +45,9 @@ export function helpdeskFor(host: Type<unknown>): DynamicModule {
     providers: [
       HelpdeskStore,
       HelpdeskTicketsService,
+      HelpdeskRequestsService,
+      HelpdeskTicketUpkeep,
+      HelpdeskTicketChanges,
       HelpdeskSavedRepliesService,
       HelpdeskFiguresService,
       HelpdeskGuestLimit,

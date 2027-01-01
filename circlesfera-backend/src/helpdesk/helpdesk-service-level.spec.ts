@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HelpdeskStore } from './helpdesk.store.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import type { HelpdeskTicketUpkeep } from './helpdesk-ticket-upkeep.js';
+import type { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // What a ticket is measured by: its service level, its due times, the first
 // response and the pauses of its clock. The real store and service on rows
@@ -14,7 +17,9 @@ describe('Help Desk: service level and due times', () => {
 
   let db: InMemoryHelpdeskDb;
   let organization: string;
+  let requests: HelpdeskRequestsService;
   let tickets: HelpdeskTicketsService;
+  let upkeep: HelpdeskTicketUpkeep;
   const serviceLevels = { levelOf: vi.fn() };
   const handover = { open: vi.fn(), withdraw: vi.fn(), cases: vi.fn() };
 
@@ -22,7 +27,7 @@ describe('Help Desk: service level and due times', () => {
     db.tickets.find((t) => t.id === id) as Record<string, unknown>;
   const open = async (requester = 'ana') =>
     (
-      await tickets.createTicket({
+      await requests.createTicket({
         email: `${requester}@example.com`,
         subject: 'Help',
         message: 'I cannot get paid',
@@ -65,7 +70,7 @@ describe('Help Desk: service level and due times', () => {
     serviceLevels.levelOf.mockResolvedValue('STANDARD');
     handover.open.mockResolvedValue({ caseRef: 'case-1' });
     handover.cases.mockResolvedValue(new Map());
-    tickets = new HelpdeskTicketsService(
+    ({ requests, tickets, upkeep } = ticketServices(
       new HelpdeskStore(db as never, { current: () => organization }),
       { describe: vi.fn().mockResolvedValue(new Map()) },
       { accountCard: vi.fn() },
@@ -87,7 +92,7 @@ describe('Help Desk: service level and due times', () => {
       { for: () => undefined } as never,
       serviceLevels,
       { admit: vi.fn() } as never,
-    );
+    ));
   });
 
   afterEach(() => {
@@ -155,7 +160,7 @@ describe('Help Desk: service level and due times', () => {
       serviceLevels.levelOf.mockResolvedValue('PRIORITY');
       atHour(100);
 
-      await tickets.replyToMyTicket('ana', id, { body: 'Again' });
+      await requests.replyToMyTicket('ana', id, { body: 'Again' });
 
       const continued = db.tickets.find((t) => t.previousTicketId === id);
       expect(continued).toMatchObject({
@@ -167,7 +172,7 @@ describe('Help Desk: service level and due times', () => {
       // A requester the host no longer knows is standard, without asking.
       Object.assign(continued as object, { status: 'CLOSED', userId: null });
       serviceLevels.levelOf.mockClear();
-      await tickets.replyByEmail(continued?.id as string, 'Once more');
+      await requests.replyByEmail(continued?.id as string, 'Once more');
       expect(serviceLevels.levelOf).not.toHaveBeenCalled();
       expect(db.tickets.at(-1)).toMatchObject({ serviceLevel: 'STANDARD' });
     });
@@ -191,7 +196,7 @@ describe('Help Desk: service level and due times', () => {
         body: 'A note',
         visibility: 'INTERNAL',
       });
-      await tickets.replyToMyTicket('ana', id, { body: 'Any news?' });
+      await requests.replyToMyTicket('ana', id, { body: 'Any news?' });
 
       expect(row(id).firstRespondedAt).toBeNull();
     });
@@ -219,7 +224,7 @@ describe('Help Desk: service level and due times', () => {
       });
 
       atHour(40);
-      await tickets.replyToMyTicket('ana', id, { body: 'Here it is' });
+      await requests.replyToMyTicket('ana', id, { body: 'Here it is' });
 
       expect(row(id)).toMatchObject({
         status: 'OPEN',
@@ -235,11 +240,11 @@ describe('Help Desk: service level and due times', () => {
       atHour(10);
       await answer(id, 'WAITING');
       atHour(15);
-      await tickets.replyToMyTicket('ana', id, { body: 'One' });
+      await requests.replyToMyTicket('ana', id, { body: 'One' });
       atHour(20);
       await answer(id, 'WAITING');
       atHour(30);
-      await tickets.replyToMyTicket('ana', id, { body: 'Two' });
+      await requests.replyToMyTicket('ana', id, { body: 'Two' });
 
       expect(row(id).resolutionDueAt).toEqual(at(72 + 5 + 10));
     });
@@ -251,7 +256,7 @@ describe('Help Desk: service level and due times', () => {
       expect(row(id).pausedAt).toEqual(at(5));
 
       atHour(25);
-      await tickets.replyToMyTicket('ana', id, { body: 'Not fixed' });
+      await requests.replyToMyTicket('ana', id, { body: 'Not fixed' });
 
       expect(row(id)).toMatchObject({
         pausedAt: null,
@@ -265,7 +270,7 @@ describe('Help Desk: service level and due times', () => {
       await answer(id, 'WAITING');
       atHour(24 * 15);
       Object.assign(row(id), { waitingRemindedAt: at(24 * 7) });
-      await tickets.solveUnansweredTickets();
+      await upkeep.solveUnansweredTickets();
 
       expect(row(id)).toMatchObject({ status: 'RESOLVED', pausedAt: at(10) });
     });
@@ -277,7 +282,7 @@ describe('Help Desk: service level and due times', () => {
       expect(row(id)).toMatchObject({ status: 'ESCALATED', pausedAt: at(8) });
 
       atHour(20);
-      expect(await tickets.returnDecidedHandovers()).toBe(1);
+      expect(await upkeep.returnDecidedHandovers()).toBe(1);
 
       expect(row(id)).toMatchObject({
         status: 'OPEN',
@@ -311,7 +316,7 @@ describe('Help Desk: service level and due times', () => {
       atHour(5);
       await answer(id, 'WAITING');
       atHour(9);
-      await tickets.replyToMyTicket('ana', id, { body: 'Here' });
+      await requests.replyToMyTicket('ana', id, { body: 'Here' });
 
       expect(row(id)).toMatchObject({
         status: 'OPEN',
