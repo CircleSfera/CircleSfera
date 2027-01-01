@@ -15,7 +15,7 @@ Audit notes flagged `ProfileEmbedding` (`profile_embeddings`) as an orphan model
 
 Keep the `ProfileEmbedding` model and the semantic search read path.
 
-**Writer (implemented):** on profile update (`username` / `fullName` / `bio`), `ProfilesService` enqueues `generate-profile-embedding` on the `ai-processing` queue; `AIProcessor` upserts into `profile_embeddings`.
+**Writer (implemented):** on profile update (`username` / `fullName` / `bio`), `ProfileEditingService` enqueues `generate-profile-embedding` on the `ai-processing` queue; `AIProcessor` upserts into `profile_embeddings`.
 
 Historical backfill of existing profiles remains available via:
 

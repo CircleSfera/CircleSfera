@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { Post } from '../../types';
 import { sanitizeUrl } from '../../utils/apiUtils';
+import { SENSITIVE_BLUR } from '../post/SensitiveCover';
 import UserAvatar from '../UserAvatar';
 
 interface SharedPostProps {
@@ -22,6 +23,11 @@ export default function SharedPost({ post }: SharedPostProps) {
     (media?.url && !isVideoUrl(media.url) ? media.url : undefined);
   const videoUrl = media?.url ? sanitizeUrl(media.url) : undefined;
   const imageUrl = thumb ? sanitizeUrl(thumb) : undefined;
+  // A sensitive post shows blurred here too; it is lifted on the post itself,
+  // which the card opens.
+  const mediaClass = `w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity${
+    post.shouldBlurSensitive ? ` ${SENSITIVE_BLUR}` : ''
+  }`;
 
   return (
     <Link
@@ -46,7 +52,7 @@ export default function SharedPost({ post }: SharedPostProps) {
         {isVideo && videoUrl ? (
           <video
             src={videoUrl}
-            className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+            className={mediaClass}
             muted
             playsInline
             preload="metadata"
@@ -57,7 +63,7 @@ export default function SharedPost({ post }: SharedPostProps) {
           <img
             src={imageUrl}
             alt={post.caption || t('common.alt.post')}
-            className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+            className={mediaClass}
           />
         ) : null}
       </div>

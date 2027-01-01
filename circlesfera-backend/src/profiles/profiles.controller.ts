@@ -34,6 +34,9 @@ import { MemberAllowed } from '../team/member-allowed.decorator.js';
 import { RecordsActivity } from '../team/records-activity.decorator.js';
 import { CreateProfileDto } from './dto/create-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { OwnProfilesService } from './own-profiles.service.js';
+import { ProfileEditingService } from './profile-editing.service.js';
+import { ProfileNamesService } from './profile-names.service.js';
 import { ProfilesService } from './profiles.service.js';
 
 // REST controller for user profiles, username validation, multi-profile management, and account lifecycle.
@@ -42,6 +45,10 @@ import { ProfilesService } from './profiles.service.js';
 export class ProfilesController {
   constructor(
     @Inject(ProfilesService) private readonly profilesService: ProfilesService,
+    @Inject(OwnProfilesService) private readonly own: OwnProfilesService,
+    @Inject(ProfileEditingService)
+    private readonly editing: ProfileEditingService,
+    @Inject(ProfileNamesService) private readonly names: ProfileNamesService,
     @Inject(AuthService) private readonly authService: AuthService,
   ) {}
 
@@ -63,7 +70,7 @@ export class ProfilesController {
   @MemberAllowed('session')
   @ApiResponse({ status: 200 })
   async getMyProfiles(@CurrentUser() user: CurrentUserData) {
-    return this.profilesService.getMyProfiles(user.userId);
+    return this.own.getMyProfiles(user.userId);
   }
 
   // Create an additional profile under the authenticated user identity (max 5 per identity).
@@ -74,7 +81,7 @@ export class ProfilesController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: CreateProfileDto,
   ) {
-    return this.profilesService.createProfile(user.userId, dto);
+    return this.editing.createProfile(user.userId, dto);
   }
 
   // Switch the active session profile and reissue authentication cookies.
@@ -88,10 +95,7 @@ export class ProfilesController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const activeProfile = await this.profilesService.switchProfile(
-      user.userId,
-      profileId,
-    );
+    const activeProfile = await this.own.switchProfile(user.userId, profileId);
 
     const cookies = req.cookies as Record<string, string> | undefined;
     const tokens = await this.authService.switchSessionProfile(
@@ -134,14 +138,14 @@ export class ProfilesController {
         user.memberRole,
       );
     }
-    return this.profilesService.getMyProfile(user.profileId, user.signInId);
+    return this.own.getMyProfile(user.profileId, user.signInId);
   }
 
   // Check if a username is available and valid.
   @Get('check-username/:username')
   @ApiResponse({ status: 200 })
   checkUsername(@Param('username') username: string) {
-    return this.profilesService.checkUsernameAvailability(username);
+    return this.names.checkUsernameAvailability(username);
   }
 
   // Get a profile by username, to a signed-in viewer. Hidden from
@@ -175,10 +179,7 @@ export class ProfilesController {
         'Only the owner changes the kind of this profile',
       );
     }
-    const updated = await this.profilesService.updateProfile(
-      user.profileId,
-      dto,
-    );
+    const updated = await this.editing.updateProfile(user.profileId, dto);
     // A member gets the Profile as a member sees it: the answer of the
     // update carries the owner's account (email, role).
     if (user.memberRole) {
@@ -195,7 +196,7 @@ export class ProfilesController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 201 })
   async deactivateAccount(@CurrentUser() user: CurrentUserData) {
-    return this.profilesService.deactivateAccount(user.userId, user.profileId);
+    return this.own.deactivateAccount(user.userId, user.profileId);
   }
 
   // Schedule deletion of the authenticated user's account (30-day grace).
@@ -203,6 +204,6 @@ export class ProfilesController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async deleteAccount(@CurrentUser() user: CurrentUserData) {
-    return this.profilesService.deleteAccount(user.userId, user.profileId);
+    return this.own.deleteAccount(user.userId, user.profileId);
   }
 }

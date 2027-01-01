@@ -85,7 +85,7 @@ pagination.
 ### 3. Bounded, not paginated — for lists that are self-limiting by nature
 
 A safety `take` cap with no pagination metadata at all, when the collection isn't a growing "history" in
-the first place. Applied to `LiveService.getActiveStreams` (`take: 200`) — concurrent live streams
+the first place. Applied to `LiveViewingService.getActiveStreams` (`take: 200`) — concurrent live streams
 platform-wide are bounded by how many creators can be live at once, not by an ever-growing log; a full
 keyset implementation would be effort disproportionate to the actual risk. This is a deliberate,
 narrower category than "unbounded" — it must not be used for anything that can grow with content or
@@ -103,7 +103,7 @@ unbounded or unvalidated limit.
 | --- | --- |
 | Keyset-paginate the hybrid feed directly on `final_score` | Technically imprecise: the cursor's captured score value and a freshly-computed page-2 score are evaluated against different `NOW()` values. The time-decay factor is a uniform multiplier per query execution, so relative ordering is *usually* preserved in practice over a short scroll session, but "usually" is not the same guarantee the acceptance criterion asks for ("stable"), and the failure mode (a boundary post skipped or duplicated) is exactly the bug being fixed. The frozen-snapshot approach removes the ambiguity entirely rather than relying on the decay factor's typical behavior. |
 | Full keyset pagination for `CommentsService.findByPost`, dropping page-number support | Would be a breaking API contract change with no currently-known caller requiring page-jump semantics, but no caller was confirmed to *not* need it either (the frontend's post-detail view only ever requests page 1 today; other API consumers are not fully enumerable). The hybrid page/cursor approach delivers the stability improvement without a compatibility risk that wasn't independently confirmed. |
-| Full keyset pagination for `LiveService.getActiveStreams` | Disproportionate: concurrent live streams are bounded by real-world concurrency, not by accumulating history — a `take` cap closes the "no unbounded result endpoints" gap at a fraction of the implementation cost. |
+| Full keyset pagination for `LiveViewingService.getActiveStreams` | Disproportionate: concurrent live streams are bounded by real-world concurrency, not by accumulating history — a `take` cap closes the "no unbounded result endpoints" gap at a fraction of the implementation cost. |
 | Leave `createPaginatedResult` as the only pagination primitive, add cursor support to it directly | `nextCursor` already existed unused in its shape, but the function has no way to know which underlying query strategy produced its `data` — cursor resolution (looking up the cursor row, building the keyset WHERE clause) is inherently query-specific. A shared response-shape helper plus a shared keyset-WHERE helper (`keyset.util.ts`) does not need to be one function. |
 
 ## Consequences
@@ -140,7 +140,7 @@ but a real UX limitation if a future requirement needs full pagination there.
   pagination applied to the two confirmed-unbounded findings.
 - `circlesfera-backend/src/comments/comments.service.ts` — hybrid page/cursor `findByPost`.
 - `circlesfera-backend/src/feed/feed.service.ts` — `getHybridFeed`'s `asOf` snapshot.
-- `circlesfera-backend/src/live/live.service.ts` — `getActiveStreams`'s safety cap.
+- `circlesfera-backend/src/live/live-viewing.service.ts` — `getActiveStreams`'s safety cap.
 - `circlesfera-frontend/src/pages/Profile.tsx`, `src/components/FollowersModal.tsx`,
   `src/components/chat/NewChatModal.tsx`, `src/components/StoryViewer.tsx`, `src/pages/Home.tsx` —
   frontend consumers updated for the new response shapes.

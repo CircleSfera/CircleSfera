@@ -7,8 +7,12 @@ import {
   HelpdeskGuestLimit,
 } from './helpdesk-guest-limit.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
+import { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import { HelpdeskTicketChanges } from './helpdesk-ticket-changes.js';
+import { HelpdeskTicketUpkeep } from './helpdesk-ticket-upkeep.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // Two organizations on one database. Every operation of the Help Desk, the
 // ones behind each route and the ones the rest of the product may ask, is
@@ -22,7 +26,9 @@ describe('Help Desk: isolation between two organizations', () => {
   let db: InMemoryHelpdeskDb;
   let current: 'org-a' | 'org-b';
   let store: HelpdeskStore;
+  let requests: HelpdeskRequestsService;
   let tickets: HelpdeskTicketsService;
+  let upkeep: HelpdeskTicketUpkeep;
   let port: HelpdeskDataPort;
   let inbound: HelpdeskInboundService;
   let guestLimit: HelpdeskGuestLimit;
@@ -89,7 +95,7 @@ describe('Help Desk: isolation between two organizations', () => {
 
   const open = async (requester: string, subject: string) =>
     (
-      await tickets.createTicket({
+      await requests.createTicket({
         email: `${requester}@example.com`,
         subject,
         message: `${subject}: first message`,
@@ -127,7 +133,7 @@ describe('Help Desk: isolation between two organizations', () => {
       { ref: 'agent-b', name: 'B' },
     ]);
     accountCards.accountCard.mockResolvedValue({ plan: 'secret of org a' });
-    tickets = new HelpdeskTicketsService(
+    ({ requests, tickets, upkeep } = ticketServices(
       store,
       { describe: vi.fn().mockResolvedValue(new Map()) },
       accountCards,
@@ -144,7 +150,7 @@ describe('Help Desk: isolation between two organizations', () => {
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
       guestLimit,
-    );
+    ));
     inbound = new HelpdeskInboundService(
       store,
       {
@@ -159,7 +165,7 @@ describe('Help Desk: isolation between two organizations', () => {
         },
         signed: () => true,
       } as never,
-      tickets,
+      requests,
       notifier,
       {
         ticketOpened: vi.fn(),
@@ -170,7 +176,11 @@ describe('Help Desk: isolation between two organizations', () => {
     );
     port = new HelpdeskDataPort(store, {
       get: (wanted: unknown) =>
-        wanted === HelpdeskInboundService ? inbound : tickets,
+        new Map<unknown, unknown>([
+          [HelpdeskInboundService, inbound],
+          [HelpdeskRequestsService, requests],
+          [HelpdeskTicketsService, tickets],
+        ]).get(wanted),
     } as never);
 
     as('org-a');
@@ -294,12 +304,12 @@ describe('Help Desk: isolation between two organizations', () => {
       return { leaked: ticket(id)?.organizationId !== 'org-b' };
     },
     listMyTickets: async () => {
-      const { data } = await tickets.listMyTickets('shared', 1, 100);
+      const { data } = await requests.listMyTickets('shared', 1, 100);
       return { leaked: data.length !== 1 || idsOf(data).some(ofOrgA) };
     },
     // --- behind the support form without a session ---
     createGuestTicket: async () => {
-      const { reference } = await tickets.createGuestTicket({
+      const { reference } = await requests.createGuestTicket({
         email: 'shared@example.com',
         subject: 'B without an account',
         message: 'Written without signing in',
@@ -310,13 +320,13 @@ describe('Help Desk: isolation between two organizations', () => {
       };
     },
     getMyTicket: async () => ({
-      leaked: await tickets.getMyTicket('shared', a.shared).then(
+      leaked: await requests.getMyTicket('shared', a.shared).then(
         () => true,
         (error) => error.status !== 404,
       ),
     }),
     replyToMyTicket: async () => ({
-      leaked: await tickets
+      leaked: await requests
         .replyToMyTicket('shared', a.shared, { body: 'hello' })
         .then(
           () => true,
@@ -325,7 +335,7 @@ describe('Help Desk: isolation between two organizations', () => {
     }),
 
     rateMyTicket: async () => ({
-      leaked: await tickets
+      leaked: await requests
         .rateMyTicket('shared', a.shared, { score: 'BAD' })
         .then(
           () => true,
@@ -335,10 +345,10 @@ describe('Help Desk: isolation between two organizations', () => {
     // An answer by email for a ticket of the first organization, arriving
     // at the second: there is no such ticket there.
     replyByEmail: async () => ({
-      leaked: (await tickets.replyByEmail(a.open, 'hello')) !== null,
+      leaked: (await requests.replyByEmail(a.open, 'hello')) !== null,
     }),
     addSystemNote: async () => ({
-      leaked: await tickets.addSystemNote(a.open, 'note').then(
+      leaked: await requests.addSystemNote(a.open, 'note').then(
         () => true,
         (error) => error.code !== 'P2025',
       ),
@@ -346,22 +356,22 @@ describe('Help Desk: isolation between two organizations', () => {
 
     // --- on a schedule ---
     closeSolvedTickets: async () => {
-      const closed = await tickets.closeSolvedTickets();
+      const closed = await upkeep.closeSolvedTickets();
       return {
         leaked: closed !== 1 || ticket(a.solved)?.status !== 'RESOLVED',
       };
     },
     remindWaitingTickets: async () => ({
       leaked:
-        (await tickets.remindWaitingTickets()) !== 0 ||
+        (await upkeep.remindWaitingTickets()) !== 0 ||
         notifier.remind.mock.calls.length !== 0,
     }),
     solveUnansweredTickets: async () => ({
-      leaked: (await tickets.solveUnansweredTickets()) !== 0,
+      leaked: (await upkeep.solveUnansweredTickets()) !== 0,
     }),
     returnDecidedHandovers: async () => ({
       leaked:
-        (await tickets.returnDecidedHandovers()) !== 0 ||
+        (await upkeep.returnDecidedHandovers()) !== 0 ||
         ticket(a.handed)?.status !== 'ESCALATED',
     }),
 
@@ -447,7 +457,7 @@ describe('Help Desk: isolation between two organizations', () => {
     expect(snapshot()).toBe(before);
   });
 
-  it('covers every operation of the tickets service and of the data port', () => {
+  it('covers every operation of the services of the tickets and of the data port', () => {
     const publicMethods = (prototype: object) =>
       Object.getOwnPropertyNames(prototype).filter(
         (name) =>
@@ -456,8 +466,9 @@ describe('Help Desk: isolation between two organizations', () => {
             'function',
       );
     // TypeScript's `private` is still a method at run time: the ones the
-    // service keeps for itself are named here, so a new public operation
-    // without a case above fails this test.
+    // services keep for themselves are named here, with what every change of a
+    // ticket goes through, so a new public operation without a case above
+    // fails this test.
     const internal = new Set([
       'change',
       'requesterView',
@@ -469,8 +480,16 @@ describe('Help Desk: isolation between two organizations', () => {
       'addRequesterMessage',
       'measuresFor',
     ]);
+    const ofTickets = [
+      HelpdeskTicketsService,
+      HelpdeskRequestsService,
+      HelpdeskTicketUpkeep,
+      HelpdeskTicketChanges,
+    ].flatMap((service) => publicMethods(service.prototype));
+    // One name in two of them would hide behind the case of the other.
+    expect(ofTickets).toEqual([...new Set(ofTickets)]);
     const all = [
-      ...publicMethods(HelpdeskTicketsService.prototype),
+      ...ofTickets,
       ...publicMethods(HelpdeskDataPort.prototype),
     ].filter((name) => !internal.has(name));
 
@@ -487,15 +506,15 @@ describe('Help Desk: isolation between two organizations', () => {
       'INTERNAL',
     ]);
     expect(own.events.map((e) => e.kind)).toEqual(['PRIORITY']);
-    expect((await tickets.listMyTickets('shared', 1, 100)).data).toHaveLength(
+    expect((await requests.listMyTickets('shared', 1, 100)).data).toHaveLength(
       1,
     );
     expect(await port.exportForRequester('shared')).toHaveLength(1);
     expect((await port.openTickets(100)).total).toBe(2);
-    expect(await tickets.returnDecidedHandovers()).toBe(1);
-    expect(await tickets.closeSolvedTickets()).toBe(1);
-    expect(await tickets.solveUnansweredTickets()).toBe(1);
-    expect(await tickets.remindWaitingTickets()).toBe(1);
+    expect(await upkeep.returnDecidedHandovers()).toBe(1);
+    expect(await upkeep.closeSolvedTickets()).toBe(1);
+    expect(await upkeep.solveUnansweredTickets()).toBe(1);
+    expect(await upkeep.remindWaitingTickets()).toBe(1);
   });
 
   it('would catch a query that forgets the organization', async () => {

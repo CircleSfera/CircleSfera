@@ -199,8 +199,9 @@ export default memo(function MessageBubble({
             )}
 
             {/* Shared Post Content */}
-            {msg.post && (
-              <div className="mb-2 -mx-1">
+            {msg.post && !msg.isDeleted && (
+              // Room below for the time: a shared post has no text under it.
+              <div className="mb-4 -mx-1">
                 <SharedPost post={msg.post} />
               </div>
             )}

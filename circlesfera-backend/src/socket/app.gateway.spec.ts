@@ -22,6 +22,7 @@ interface ServiceOverrides {
     addReaction: ReturnType<typeof vi.fn>;
     membersOf?: ReturnType<typeof vi.fn>;
     blocksAmong?: ReturnType<typeof vi.fn>;
+    contentOf?: ReturnType<typeof vi.fn>;
     restricts?: ReturnType<typeof vi.fn>;
   };
   webrtcSignalingService?: {
@@ -2351,8 +2352,67 @@ describe('AppGateway payload bounds and authorization', () => {
 
       expect(mockEmit).toHaveBeenCalledWith(
         'receiveMessage',
-        expect.objectContaining({ post }),
+        expect.objectContaining({
+          post: { ...post, shouldBlurSensitive: false },
+        }),
       );
+    });
+
+    describe('a post rated mature', () => {
+      const members = ['author', 'blurs', 'sees'];
+      const blurredFor = async (contentOf: () => Promise<unknown>) => {
+        const shown: Record<string, boolean> = {};
+        const gateway = gatewayWithServer(
+          {
+            to: (room: string) => ({
+              emit: (_event: string, m: any) => {
+                shown[room.replace('user:', '')] = m.post.shouldBlurSensitive;
+              },
+            }),
+            sockets: new Map(),
+          },
+          {
+            chatRealtimeService: {
+              addReaction: vi.fn(),
+              blocksAmong: vi.fn(async () => new Map()),
+              contentOf: vi.fn(contentOf),
+            },
+          },
+        );
+        await gateway.handleChatMessageSent({
+          participants: members.map((profileId) => ({ profileId })),
+          payload: {
+            id: 'm',
+            conversationId: 'c-1',
+            senderId: 'sees',
+            post: { id: 'p', profileId: 'author', contentRating: 'MATURE' },
+          },
+        });
+        return shown;
+      };
+
+      it('goes blurred to who asked for it, and to nobody else', async () => {
+        const asked = async () => (id: string) => ({
+          allowMature: true,
+          blurSensitiveContent: id !== 'sees',
+        });
+        expect(await blurredFor(asked)).toEqual({
+          author: false,
+          blurs: true,
+          sees: false,
+        });
+      });
+
+      it('goes blurred to all but its author when what they asked for cannot be read', async () => {
+        const failing = async () => {
+          throw new Error('down');
+        };
+        expect(await blurredFor(failing)).toEqual({
+          author: false,
+          blurs: true,
+          sees: true,
+        });
+      });
     });
 
     it('dispatches chat.message.deleted to participants', async () => {
