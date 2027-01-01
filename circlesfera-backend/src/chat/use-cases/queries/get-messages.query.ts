@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MediaStatus, Message, Participant, Prisma } from '@prisma/client';
+import { loadViewerContent } from '../../../common/content/viewer-content.js';
 import { openPostIds } from '../../../common/policies/post-access.policy.js';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
 import { openStories } from '../../../common/policies/story-access.policy.js';
@@ -8,6 +9,7 @@ import { CryptoService } from '../../../common/services/crypto.service.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { blockedWithViewer, maskMessage } from '../../blocked-participants.js';
 import { ChatAuthorizationService } from '../../services/chat-authorization.service.js';
+import { isMature, withPostBlur } from '../../shared-post.js';
 import { SHARED_STORY } from '../../shared-story.js';
 
 // How many messages a conversation shows at first, and how many more each
@@ -125,6 +127,11 @@ export class GetMessagesQuery {
           (messages as any[]).flatMap((m: any) => (m.post ? [m.post.id] : [])),
         )
       : null;
+    // One rated mature says whether its reader sees it blurred.
+    const content = await loadViewerContent(
+      this.prisma,
+      (messages as any[]).some(isMature) ? profileId : null,
+    );
     // Nor one shared as a story: it ended and no highlight holds it, or its
     // reader is no longer among those it is for. With no reader, none is.
     const stories = await openStories(
@@ -135,7 +142,7 @@ export class GetMessagesQuery {
         : [],
     );
     const shown = (messages as any[]).map((input: any) => {
-      const m = maskMessage(input, blocked, profileId);
+      let m = maskMessage(input, blocked, profileId);
       if (m.content) {
         m.content = this.cryptoService.decrypt(m.content);
       }
@@ -153,10 +160,15 @@ export class GetMessagesQuery {
       // A shared post that moderation removed is kept for its appeal and
       // shown to nobody, one its author deleted is in their Recently
       // deleted, and one they archived is in their archive: the message
-      // stays, without the post (shown as unavailable).
-      if (m.post && (isUnlisted(m.post) || open?.has(m.post.id) === false)) {
+      // stays, without the post (shown as unavailable). Nor does a deleted
+      // message show what it shared.
+      if (
+        m.post &&
+        (m.isDeleted || isUnlisted(m.post) || open?.has(m.post.id) === false)
+      ) {
         m.post = null;
       }
+      m = withPostBlur(m, content, profileId);
       // The message keeps saying that it shared a story, with nothing of it.
       // One the reader may see says whether it stays open past its end: a
       // chat may be open then, and the app closes the card by itself.

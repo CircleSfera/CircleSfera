@@ -205,6 +205,16 @@ describe('MessageBubble', () => {
     expect(screen.getByText('Hello there')).toBeInTheDocument();
   });
 
+  it('shows nothing of the post of a deleted message', () => {
+    const post = { id: 'post-1' } as Message['post'];
+    const { unmount } = renderBubble({ post });
+    expect(screen.getByTestId('shared-post')).toBeInTheDocument();
+    unmount();
+
+    renderBubble({ post, isDeleted: true });
+    expect(screen.queryByTestId('shared-post')).not.toBeInTheDocument();
+  });
+
   it('shows nothing of the story of a deleted message', () => {
     renderBubble({
       storyId: 'story-1',
