@@ -16,7 +16,7 @@ import {
   TEST_USER,
 } from '../common/testing/http-controller.js';
 import { HelpdeskRequesterController } from './helpdesk-requester.controller.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import { HelpdeskRequestsService } from './helpdesk-requests.service.js';
 
 describe('HelpdeskRequesterController', () => {
   let app: INestApplication;
@@ -32,7 +32,7 @@ describe('HelpdeskRequesterController', () => {
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [HelpdeskRequesterController],
-      providers: [{ provide: HelpdeskTicketsService, useValue: mockService }],
+      providers: [{ provide: HelpdeskRequestsService, useValue: mockService }],
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });

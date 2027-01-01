@@ -5,7 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SubscriptionStatus } from '@prisma/client';
 import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailService } from '../email/email.service.js';
+import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { IdentityVerificationService } from '../users/identity-verification.service.js';
@@ -183,7 +183,7 @@ describe('PaymentsService', () => {
           useValue: { emit: vi.fn() },
         },
         {
-          provide: EmailService,
+          provide: PlanEmailsService,
           useValue: {
             sendSubscriptionStartedEmail: vi.fn(),
             sendSubscriptionReceipt: vi.fn().mockResolvedValue(undefined),
@@ -238,7 +238,7 @@ describe('PaymentsService', () => {
     studioAddOn = module.get(StudioAddOnService);
     prisma = module.get<PrismaService>(PrismaService);
     eventEmitter = module.get(EventEmitter2);
-    emailService = module.get<EmailService>(EmailService);
+    emailService = module.get<PlanEmailsService>(PlanEmailsService);
     stripeService = module.get<StripeService>(StripeService);
     usersService = module.get<UsersService>(UsersService);
     identity = module.get(IdentityVerificationService);

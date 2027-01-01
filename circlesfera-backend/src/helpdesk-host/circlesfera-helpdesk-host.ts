@@ -9,7 +9,8 @@ import {
   primaryProfileIdForUser,
   withPrimaryProfile,
 } from '../common/utils/user-profile-shape.util.js';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
+import { SupportEmailsService } from '../email/support-emails.service.js';
 import type {
   AccountCardProvider,
   AgentDirectory,
@@ -241,7 +242,9 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
   private readonly logger = new Logger(CircleSferaRequesterNotifier.name);
 
   constructor(
-    @Inject(EmailService) private readonly email: EmailService,
+    @Inject(SupportEmailsService) private readonly email: SupportEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
   ) {}
@@ -279,7 +282,7 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
       if (!recipientId) return;
       // Its listeners go on on their own: an email they send is never the
       // answer's to fail for.
-      this.email.asUsual(() =>
+      this.delivery.asUsual(() =>
         this.eventEmitter.emit('notification.create', {
           recipientId,
           type: 'SYSTEM',

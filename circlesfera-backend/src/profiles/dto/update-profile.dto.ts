@@ -33,8 +33,8 @@ import { PlaceInputDto } from '../../common/dto/place-input.dto.js';
 export class UpdateProfileDto {
   // What every username is made of, the Profile's own old name included,
   // which the settings form sends back as it is. A new name must also follow
-  // the rule of a new one (NEW_USERNAME_PATTERN): ProfilesService checks it
-  // only when the name changes, as it does reserved names.
+  // the rule of a new one (NEW_USERNAME_PATTERN): ProfileNamesService
+  // checks it only when the name changes, as it does reserved names.
   @ApiProperty({
     required: false,
     type: () => String,

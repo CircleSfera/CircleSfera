@@ -13,13 +13,18 @@ import {
 } from 'vitest';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccountEmailsService } from './account-emails.service.js';
+import { isTransientBrevoFailure } from './brevo-failures.js';
 import {
-  EmailService,
-  isTransientBrevoFailure,
+  EmailDeliveryService,
   MAX_EMAILS_PER_RECIPIENT_WINDOW,
-  maskEmail,
-} from './email.service.js';
+} from './email-delivery.service.js';
+import { ListEmailsService } from './list-emails.service.js';
+import { ModerationEmailsService } from './moderation-emails.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { maskEmail } from './outgoing-email.js';
+import { PlanEmailsService } from './plan-emails.service.js';
+import { SupportEmailsService } from './support-emails.service.js';
 import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 // No account owns these addresses, so emails use the default language.
@@ -58,13 +63,40 @@ vi.mock('@getbrevo/brevo', () => {
   };
 });
 
-describe('EmailService', () => {
-  let service: EmailService;
+describe('The emails', () => {
+  let delivery: EmailDeliveryService;
+  let account: AccountEmailsService;
+  let lists: ListEmailsService;
+  let moderation: ModerationEmailsService;
+  let support: SupportEmailsService;
+  let plans: PlanEmailsService;
   let mockConfigService: { get: Mock };
   let mockEmailQueue: { add: Mock; getJob: Mock; getJobCounts: Mock };
   let mBrevoInstance: {
     transactionalEmails: { sendTransacEmail: Mock };
   };
+
+  // The services of the emails, joined as the module joins them.
+  const emailModule = (): Promise<TestingModule> =>
+    Test.createTestingModule({
+      providers: [
+        EmailDeliveryService,
+        AccountEmailsService,
+        ListEmailsService,
+        ModerationEmailsService,
+        SupportEmailsService,
+        PlanEmailsService,
+        { provide: ConfigService, useValue: mockConfigService },
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
+        { provide: WaitlistLeave, useValue: waitlistTokens },
+        { provide: WaitlistInvitation, useValue: invitationTokens },
+        {
+          provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
+          useValue: mockEmailQueue,
+        },
+      ],
+    }).compile();
 
   beforeEach(async () => {
     mockConfigService = {
@@ -86,22 +118,14 @@ describe('EmailService', () => {
       getJobCounts: vi.fn(),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        EmailService,
-        { provide: ConfigService, useValue: mockConfigService },
-        { provide: PrismaService, useValue: mockPrisma },
-        { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-        { provide: WaitlistLeave, useValue: waitlistTokens },
-        { provide: WaitlistInvitation, useValue: invitationTokens },
-        {
-          provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
-          useValue: mockEmailQueue,
-        },
-      ],
-    }).compile();
+    const module = await emailModule();
 
-    service = module.get<EmailService>(EmailService);
+    delivery = module.get(EmailDeliveryService);
+    account = module.get(AccountEmailsService);
+    lists = module.get(ListEmailsService);
+    moderation = module.get(ModerationEmailsService);
+    support = module.get(SupportEmailsService);
+    plans = module.get(PlanEmailsService);
     // Since BrevoClient is instantiated inside, we mock its shape
     const { BrevoClient } = await import('@getbrevo/brevo');
     mBrevoInstance = new BrevoClient({ apiKey: 'dummy' }) as unknown as {
@@ -114,35 +138,19 @@ describe('EmailService', () => {
   });
 
   describe('Instantiation', () => {
-    it('should be defined', () => {
-      expect(service).toBeDefined();
-    });
-
     it('should initialize without brevo API key and skip enqueueing', async () => {
       mockConfigService.get.mockImplementation((key: string) => {
         if (key === 'BREVO_API_KEY') return undefined;
         return null;
       });
-      const module = await Test.createTestingModule({
-        providers: [
-          EmailService,
-          { provide: ConfigService, useValue: mockConfigService },
-          { provide: PrismaService, useValue: mockPrisma },
-          { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: waitlistTokens },
-          { provide: WaitlistInvitation, useValue: invitationTokens },
-          {
-            provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
-            useValue: mockEmailQueue,
-          },
-        ],
-      }).compile();
-      const devService = module.get<EmailService>(EmailService);
-      expect(devService.sends).toBe(false);
-      expect(service.sends).toBe(true);
+      const module = await emailModule();
+      expect(module.get(EmailDeliveryService).sends).toBe(false);
+      expect(delivery.sends).toBe(true);
 
       // Attempting to send an email without API key should exit early without error
-      await devService.sendWaitlistOpenEmail('test@example.com', 'en', true);
+      await module
+        .get(ListEmailsService)
+        .sendWaitlistOpenEmail('test@example.com', 'en', true);
       expect(mockEmailQueue.add).not.toHaveBeenCalled();
     });
 
@@ -152,7 +160,7 @@ describe('EmailService', () => {
       // Caller (e.g. AuthService) already committed its own DB mutation --
       // an enqueue failure must not fail the HTTP response on top of that.
       await expect(
-        service.sendVerificationEmail('test@example.com', 'token'),
+        account.sendVerificationEmail('test@example.com', 'token'),
       ).resolves.toBeUndefined();
     });
 
@@ -161,8 +169,8 @@ describe('EmailService', () => {
       mockEmailQueue.add.mockRejectedValue(unreachable);
 
       await expect(
-        service.failingWhenUnqueued(() =>
-          service.sendSupportGuestReplyEmail(
+        delivery.failingWhenUnqueued(() =>
+          support.sendSupportGuestReplyEmail(
             'guest@example.com',
             'en',
             42,
@@ -172,15 +180,15 @@ describe('EmailService', () => {
         ),
       ).rejects.toBe(unreachable);
       await expect(
-        service.failingWhenUnqueued(async () => {
+        delivery.failingWhenUnqueued(async () => {
           // Across the awaits of the caller's own work too.
           await Promise.resolve();
-          await service.sendSupportUnmatchedEmail('someone@example.com');
+          await support.sendSupportUnmatchedEmail('someone@example.com');
         }),
       ).rejects.toBe(unreachable);
       // Outside it, and once it has ended, the failure is logged as before.
       await expect(
-        service.sendSupportUnmatchedEmail('someone@example.com'),
+        support.sendSupportUnmatchedEmail('someone@example.com'),
       ).resolves.toBeUndefined();
     });
 
@@ -189,9 +197,9 @@ describe('EmailService', () => {
       mockEmailQueue.add.mockRejectedValue(unreachable);
 
       await expect(
-        service.failingWhenUnqueued(() =>
-          service.asUsual(() =>
-            service.sendSupportUnmatchedEmail('someone@example.com'),
+        delivery.failingWhenUnqueued(() =>
+          delivery.asUsual(() =>
+            support.sendSupportUnmatchedEmail('someone@example.com'),
           ),
         ),
       ).resolves.toBeUndefined();
@@ -199,8 +207,8 @@ describe('EmailService', () => {
 
     it('answers a caller that asked to know as usual when its email is queued', async () => {
       await expect(
-        service.failingWhenUnqueued(async () => {
-          await service.sendSupportUnmatchedEmail('someone@example.com');
+        delivery.failingWhenUnqueued(async () => {
+          await support.sendSupportUnmatchedEmail('someone@example.com');
           return 'answered';
         }),
       ).resolves.toBe('answered');
@@ -242,7 +250,7 @@ describe('EmailService', () => {
 
   describe('Email Sending (enqueues, never calls Brevo directly)', () => {
     it('tells the Waitlist that accounts can be created, with the way in and the way out', async () => {
-      await service.sendWaitlistOpenEmail('test@example.com', 'en', false);
+      await lists.sendWaitlistOpenEmail('test@example.com', 'en', false);
       const mail = mockEmailQueue.add.mock.calls[0][1];
       expect(mail).toMatchObject({
         to: 'test@example.com',
@@ -265,7 +273,7 @@ describe('EmailService', () => {
     });
 
     it('says to the Waitlist that it comes in before everyone, while it does', async () => {
-      await service.sendWaitlistOpenEmail('test@example.com', 'es', true);
+      await lists.sendWaitlistOpenEmail('test@example.com', 'es', true);
       const { html } = mockEmailQueue.add.mock.calls[0][1];
       expect(html).toContain('Te toca entrar');
       expect(html).toContain('antes de que abramos a todo el mundo');
@@ -273,7 +281,7 @@ describe('EmailService', () => {
     });
 
     it('should enqueue a verification email', async () => {
-      await service.sendVerificationEmail('test@example.com', 'randomToken123');
+      await account.sendVerificationEmail('test@example.com', 'randomToken123');
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
         expect.objectContaining({
@@ -284,7 +292,7 @@ describe('EmailService', () => {
     });
 
     it('should enqueue a password reset email', async () => {
-      await service.sendPasswordResetEmail(
+      await account.sendPasswordResetEmail(
         'reset@example.com',
         'resetTokenABC',
       );
@@ -298,7 +306,7 @@ describe('EmailService', () => {
     });
 
     it('queues the password changed notice in the language it is given, linking to the reset request page and never to a token', async () => {
-      await service.sendPasswordChangedEmail('own-sign-in@example.com', 'en');
+      await account.sendPasswordChangedEmail('own-sign-in@example.com', 'en');
 
       // The address may be a sign-in's own: the language is not looked up by it.
       expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
@@ -323,14 +331,14 @@ describe('EmailService', () => {
       [
         'a recovery code used to sign in',
         () =>
-          service.sendRecoveryCodeUsedEmail('own-sign-in@example.com', 'en', 4),
+          account.sendRecoveryCodeUsedEmail('own-sign-in@example.com', 'en', 4),
         'One of your CircleSfera recovery codes was used',
         'Codes you have left: 4.',
       ],
       [
         'a recovery code used to turn two-step verification off',
         () =>
-          service.sendRecoveryCodeUsedEmail(
+          account.sendRecoveryCodeUsedEmail(
             'own-sign-in@example.com',
             'en',
             null,
@@ -341,14 +349,14 @@ describe('EmailService', () => {
       [
         'recovery codes made again',
         () =>
-          service.sendRecoveryCodesMadeEmail('own-sign-in@example.com', 'en'),
+          account.sendRecoveryCodesMadeEmail('own-sign-in@example.com', 'en'),
         'You have new CircleSfera recovery codes',
         'The ones you had no longer work.',
       ],
       [
         'a new device',
         () =>
-          service.sendNewSignInEmail('own-sign-in@example.com', 'en', {
+          account.sendNewSignInEmail('own-sign-in@example.com', 'en', {
             userAgent: 'Windows Firefox/146.0',
             at: new Date('2026-01-05T10:30:00.000Z'),
           }),
@@ -358,7 +366,7 @@ describe('EmailService', () => {
       [
         'a new passkey',
         () =>
-          service.sendSignInChangedEmail(
+          account.sendSignInChangedEmail(
             'own-sign-in@example.com',
             'en',
             'passkeyAdded',
@@ -392,7 +400,7 @@ describe('EmailService', () => {
     ] as const)(
       'queues the email of a second step reset %s with its link, never held back',
       async (step, endsAt, subject) => {
-        await service.sendSecondStepResetEmail(
+        await account.sendSecondStepResetEmail(
           'own-sign-in@example.com',
           'en',
           step,
@@ -426,7 +434,7 @@ describe('EmailService', () => {
       'answers the email of a second step reset %s, without a token, for the caller to keep',
       (step, subject, page) => {
         mockEmailQueue.add.mockClear();
-        const mail = service.secondStepResetOutcomeMail(
+        const mail = account.secondStepResetOutcomeMail(
           'own-sign-in@example.com',
           'en',
           step,
@@ -455,13 +463,13 @@ describe('EmailService', () => {
       mockEmailQueue.getJob.mockResolvedValueOnce({
         getState: async () => state,
       });
-      await expect(service.queuedEmailState('the-job')).resolves.toBe(said);
+      await expect(delivery.queuedEmailState('the-job')).resolves.toBe(said);
       expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
     });
 
     it('does not take an email the queue does not know as gone', async () => {
       mockEmailQueue.getJob.mockResolvedValueOnce(undefined);
-      await expect(service.queuedEmailState('the-job')).resolves.toBe(
+      await expect(delivery.queuedEmailState('the-job')).resolves.toBe(
         'unknown',
       );
     });
@@ -469,19 +477,19 @@ describe('EmailService', () => {
     it('takes an email out of the queue, and says when it is not, for one that is leaving', async () => {
       const remove = vi.fn().mockResolvedValue(undefined);
       mockEmailQueue.getJob.mockResolvedValue({ remove });
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
+      await expect(delivery.dropQueuedEmail('the-job')).resolves.toBe(true);
       expect(mockEmailQueue.getJob).toHaveBeenLastCalledWith('the-job');
       expect(remove).toHaveBeenCalledTimes(1);
 
       remove.mockRejectedValue(new Error('locked'));
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(false);
+      await expect(delivery.dropQueuedEmail('the-job')).resolves.toBe(false);
       mockEmailQueue.getJob.mockResolvedValue(undefined);
-      await expect(service.dropQueuedEmail('the-job')).resolves.toBe(true);
+      await expect(delivery.dropQueuedEmail('the-job')).resolves.toBe(true);
     });
 
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
-      await service.sendCompanyDomainCode(
+      await account.sendCompanyDomainCode(
         'info@acme.es',
         '123456',
         'ana@example.com',
@@ -498,7 +506,7 @@ describe('EmailService', () => {
       );
 
       // Without the person's address, the language of the address itself.
-      await service.sendCompanyDomainCode('info@acme.es', '123456');
+      await account.sendCompanyDomainCode('info@acme.es', '123456');
       expect(mockPrisma.user.findUnique).toHaveBeenLastCalledWith(
         expect.objectContaining({ where: { email: 'info@acme.es' } }),
       );
@@ -506,7 +514,7 @@ describe('EmailService', () => {
 
     it('sends the company decision in the person language, with the notice as its text', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
-      await service.sendCompanyVerificationDecided('ana@example.com', {
+      await account.sendCompanyVerificationDecided('ana@example.com', {
         key: 'company_rejected',
         reason: 'DOCUMENTS_UNREADABLE',
       });
@@ -518,7 +526,7 @@ describe('EmailService', () => {
           html: expect.stringContaining('The documents could not be read.'),
         }),
       );
-      await service.sendCompanyVerificationDecided('ana@example.com', {
+      await account.sendCompanyVerificationDecided('ana@example.com', {
         key: 'company_verified',
       });
       expect(mockEmailQueue.add).toHaveBeenLastCalledWith(
@@ -530,7 +538,7 @@ describe('EmailService', () => {
     });
 
     it('enqueues the link that enrols a staff authenticator, with the link as its button', async () => {
-      await service.sendStaffEnrolmentEmail(
+      await account.sendStaffEnrolmentEmail(
         'staff@example.com',
         'https://admin.example.test/login?enrol=tok123',
       );
@@ -547,7 +555,7 @@ describe('EmailService', () => {
     });
 
     it('should enqueue a broadcast email with and without button', async () => {
-      await service.sendBroadcastEmail(
+      await lists.sendBroadcastEmail(
         'user@example.com',
         'Special Announcement',
         'Hello World',
@@ -555,7 +563,7 @@ describe('EmailService', () => {
         'View Updates',
         'https://circlesfera.com/updates',
       );
-      await service.sendBroadcastEmail(
+      await lists.sendBroadcastEmail(
         'user@example.com',
         'No Button Update',
         'Quick note',
@@ -565,7 +573,7 @@ describe('EmailService', () => {
     });
 
     it('a newsletter to an account carries its unsubscribe link and the one-click headers', async () => {
-      await service.sendBroadcastEmail(
+      await lists.sendBroadcastEmail(
         'user@example.com',
         'News',
         'Title',
@@ -596,7 +604,7 @@ describe('EmailService', () => {
         active: 1,
         delayed: 5,
       });
-      expect(await service.waitingEmails()).toBe(8);
+      expect(await delivery.waitingEmails()).toBe(8);
       expect(mockEmailQueue.getJobCounts).toHaveBeenCalledWith(
         'wait',
         'active',
@@ -605,7 +613,7 @@ describe('EmailService', () => {
     });
 
     it('a staff test copy has no account, no unsubscribe link and no headers', async () => {
-      await service.sendBroadcastEmail('staff@example.com', 'S', 'T', 'B');
+      await lists.sendBroadcastEmail('staff@example.com', 'S', 'T', 'B');
 
       const [, mail, job] = mockEmailQueue.add.mock.calls[0];
       expect(job).toBeUndefined();
@@ -616,7 +624,7 @@ describe('EmailService', () => {
     it('writes the under-16 notice in the language of the account, for the caller to keep', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'es' });
 
-      const mail = await service.underMinimumAgeMail('kid@example.com', 'Kid');
+      const mail = await account.underMinimumAgeMail('kid@example.com', 'Kid');
 
       expect(mail).toMatchObject({
         to: 'kid@example.com',
@@ -632,13 +640,13 @@ describe('EmailService', () => {
     });
 
     it("sends the receipt and the decision of a notice in the notifier's language", async () => {
-      await service.sendNoticeReceivedEmail(
+      await moderation.sendNoticeReceivedEmail(
         'ana@example.com',
         'en',
         'https://circlesfera.com/p/1',
         'ABCD1234',
       );
-      await service.sendNoticeDecidedEmail(
+      await moderation.sendNoticeDecidedEmail(
         'ana@example.com',
         'es',
         'https://circlesfera.com/p/1',
@@ -666,7 +674,7 @@ describe('EmailService', () => {
     it('uses the language of the account that owns the address', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
 
-      await service.sendPasswordResetEmail('en@example.com', 'tok');
+      await account.sendPasswordResetEmail('en@example.com', 'tok');
 
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
         where: { email: 'en@example.com' },
@@ -681,7 +689,7 @@ describe('EmailService', () => {
     it('falls back to the default language when the lookup fails', async () => {
       mockPrisma.user.findUnique.mockRejectedValueOnce(new Error('db down'));
 
-      await service.sendPasswordResetEmail('x@example.com', 'tok');
+      await account.sendPasswordResetEmail('x@example.com', 'tok');
 
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
@@ -692,11 +700,19 @@ describe('EmailService', () => {
     });
 
     it('should enqueue the moderation emails', async () => {
-      await service.sendAccountBannedEmail('banned@example.com', 'John');
-      await service.sendPostRemovedEmail('poster@example.com', 'John', 'Spam');
-      await service.sendPostsRemovedEmail('poster@example.com', 'John', 12);
-      await service.sendAppealDecisionEmail('appeal@example.com', 'John', true);
-      await service.sendDataExportReadyEmail(
+      await moderation.sendAccountBannedEmail('banned@example.com', 'John');
+      await moderation.sendPostRemovedEmail(
+        'poster@example.com',
+        'John',
+        'Spam',
+      );
+      await moderation.sendPostsRemovedEmail('poster@example.com', 'John', 12);
+      await moderation.sendAppealDecisionEmail(
+        'appeal@example.com',
+        'John',
+        true,
+      );
+      await account.sendDataExportReadyEmail(
         'export@example.com',
         null,
         'https://circlesfera.com/export?token=x',
@@ -714,7 +730,7 @@ describe('EmailService', () => {
     });
 
     it('should enqueue a support reply email', async () => {
-      await service.sendSupportReplyEmail(
+      await support.sendSupportReplyEmail(
         'support-asker@example.com',
         'Billing inquiry',
         'Here is the response line 1\nHere is line 2',
@@ -729,7 +745,7 @@ describe('EmailService', () => {
     });
 
     it('links a support reply to the page of its request', async () => {
-      await service.sendSupportReplyEmail(
+      await support.sendSupportReplyEmail(
         'support-asker@example.com',
         'Billing inquiry',
         'Here is the response',
@@ -744,7 +760,7 @@ describe('EmailService', () => {
     });
 
     it('reminds a requester the team is waiting, with a link to the request', async () => {
-      await service.sendSupportReminderEmail(
+      await support.sendSupportReminderEmail(
         'support-asker@example.com',
         'Billing inquiry',
         42,
@@ -766,14 +782,14 @@ describe('EmailService', () => {
     it('queues a support email with the address to answer to, and without one when there is none', async () => {
       const replyTo = 'ticket+42.0123456789abcdef@reply.example.com';
 
-      await service.sendSupportReplyEmail(
+      await support.sendSupportReplyEmail(
         'a@example.com',
         'Help',
         'Fixed.',
         't-1',
         replyTo,
       );
-      await service.sendSupportReminderEmail(
+      await support.sendSupportReminderEmail(
         'a@example.com',
         'Help',
         42,
@@ -781,7 +797,7 @@ describe('EmailService', () => {
         7,
         replyTo,
       );
-      await service.sendSupportReplyEmail(
+      await support.sendSupportReplyEmail(
         'a@example.com',
         'Help',
         'Fixed.',
@@ -801,14 +817,14 @@ describe('EmailService', () => {
     it('writes to a requester without an account in the language of the request, never the one of an account with that address', async () => {
       mockPrisma.user.findUnique.mockClear();
 
-      await service.sendSupportGuestReceivedEmail('ana@example.com', 'en', 42);
-      await service.sendSupportGuestReplyEmail(
+      await support.sendSupportGuestReceivedEmail('ana@example.com', 'en', 42);
+      await support.sendSupportGuestReplyEmail(
         'ana@example.com',
         'en',
         42,
         'You can reset your password from the sign-in page.',
       );
-      await service.sendSupportGuestReminderEmail(
+      await support.sendSupportGuestReminderEmail(
         'ana@example.com',
         null,
         42,
@@ -850,7 +866,7 @@ describe('EmailService', () => {
     });
 
     it('tells an unmatched sender where requests are opened, with no address to answer to', async () => {
-      await service.sendSupportUnmatchedEmail('mallory@example.com');
+      await support.sendSupportUnmatchedEmail('mallory@example.com');
 
       const [, job] = mockEmailQueue.add.mock.calls.at(-1) as [
         string,
@@ -862,7 +878,7 @@ describe('EmailService', () => {
     });
 
     it('enqueues the email of a cancelled plan', async () => {
-      await service.sendPlanCancelledEmail(
+      await plans.sendPlanCancelledEmail(
         'subscriber@example.com',
         'Pro Creator',
         'ana',
@@ -878,7 +894,7 @@ describe('EmailService', () => {
     });
 
     it('enqueues the email of a withdrawn plan, with the amount refunded', async () => {
-      await service.sendPlanWithdrawnEmail(
+      await plans.sendPlanWithdrawnEmail(
         'subscriber@example.com',
         'Pro Creator',
         'ana',
@@ -896,7 +912,7 @@ describe('EmailService', () => {
     });
 
     it('enqueues the email of a withdrawn plan with the part the team returns', async () => {
-      await service.sendPlanWithdrawnEmail(
+      await plans.sendPlanWithdrawnEmail(
         'subscriber@example.com',
         'Pro Creator',
         'ana',
@@ -919,12 +935,12 @@ describe('EmailService', () => {
         priceCents: 1499,
         currency: 'EUR',
       };
-      await service.sendPlanChangedEmail('subscriber@example.com', {
+      await plans.sendPlanChangedEmail('subscriber@example.com', {
         ...change,
         renewsAt: new Date('2026-12-11T00:00:00.000Z'),
         withdrawableUntil: new Date('2026-11-25T00:00:00.000Z'),
       });
-      await service.sendPlanChangeComingEmail('subscriber@example.com', {
+      await plans.sendPlanChangeComingEmail('subscriber@example.com', {
         ...change,
         nextPlanName: 'Plus',
         startsAt: new Date('2026-12-01T00:00:00.000Z'),
@@ -935,7 +951,7 @@ describe('EmailService', () => {
     });
 
     it('enqueues the email of a resumed plan', async () => {
-      await service.sendPlanResumedEmail(
+      await plans.sendPlanResumedEmail(
         'subscriber@example.com',
         'Pro Creator',
         'ana',
@@ -951,7 +967,7 @@ describe('EmailService', () => {
     });
 
     it('should enqueue a subscription receipt email', async () => {
-      await service.sendSubscriptionReceipt(
+      await plans.sendSubscriptionReceipt(
         'subscriber@example.com',
         'Pro Creator',
         '$19.99/month',
@@ -972,22 +988,9 @@ describe('EmailService', () => {
         return null;
       });
 
-      const module = await Test.createTestingModule({
-        providers: [
-          EmailService,
-          { provide: ConfigService, useValue: mockConfigService },
-          { provide: PrismaService, useValue: mockPrisma },
-          { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: waitlistTokens },
-          { provide: WaitlistInvitation, useValue: invitationTokens },
-          {
-            provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
-            useValue: mockEmailQueue,
-          },
-        ],
-      }).compile();
+      const module = await emailModule();
 
-      const devService = module.get<EmailService>(EmailService);
+      const devService = module.get(AccountEmailsService);
       await devService.sendVerificationEmail('dev@example.com', 'devtoken');
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
@@ -1008,7 +1011,7 @@ describe('EmailService', () => {
         mockPrisma.user.findFirst.mockResolvedValueOnce(row(takes));
         mockPrisma.newsletter.findFirst.mockResolvedValueOnce(row(goes));
 
-        await service.deliverMail({
+        await delivery.deliverMail({
           to: 'reader@example.com',
           subject: 'News',
           html: '<p>News</p>',
@@ -1022,13 +1025,13 @@ describe('EmailService', () => {
     it('sends the address to answer to with the email, and none when there is none', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
 
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'reply-a@example.com',
         subject: 's',
         html: '<p>h</p>',
         replyTo: 'ticket+42.0123456789abcdef@reply.example.com',
       });
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'reply-b@example.com',
         subject: 's',
         html: '<p>h</p>',
@@ -1047,13 +1050,13 @@ describe('EmailService', () => {
     it('passes the headers of an email to Brevo, and none when it has none', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
 
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'news-a@example.com',
         subject: 's',
         html: '<p>h</p>',
         headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       });
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'news-b@example.com',
         subject: 's',
         html: '<p>h</p>',
@@ -1071,7 +1074,7 @@ describe('EmailService', () => {
 
     it('should call Brevo with the expected payload', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'test@example.com',
         subject: 'Subject',
         html: '<p>hi</p>',
@@ -1093,7 +1096,7 @@ describe('EmailService', () => {
       );
 
       await expect(
-        service.deliverMail({
+        delivery.deliverMail({
           to: 'error@example.com',
           subject: 'x',
           html: 'y',
@@ -1106,21 +1109,8 @@ describe('EmailService', () => {
         if (key === 'BREVO_API_KEY') return undefined;
         return null;
       });
-      const module = await Test.createTestingModule({
-        providers: [
-          EmailService,
-          { provide: ConfigService, useValue: mockConfigService },
-          { provide: PrismaService, useValue: mockPrisma },
-          { provide: NewsletterUnsubscribe, useValue: newsletterTokens },
-          { provide: WaitlistLeave, useValue: waitlistTokens },
-          { provide: WaitlistInvitation, useValue: invitationTokens },
-          {
-            provide: getQueueToken(QUEUE_NAMES.EMAIL_PROCESSING),
-            useValue: mockEmailQueue,
-          },
-        ],
-      }).compile();
-      const devService = module.get<EmailService>(EmailService);
+      const module = await emailModule();
+      const devService = module.get(EmailDeliveryService);
 
       // One that something is done after fails: skipped, it would count as gone.
       await expect(
@@ -1148,7 +1138,7 @@ describe('EmailService', () => {
         .mockImplementation(() => undefined);
 
       for (let i = 0; i < 5; i++) {
-        await service.deliverMail({
+        await delivery.deliverMail({
           to: recipient,
           subject: `token-${i}`,
           html: 'h',
@@ -1161,7 +1151,7 @@ describe('EmailService', () => {
       // 6th call should be suppressed due to recipient quota -- and must not throw,
       // since a suppression is not a failure worth retrying.
       await expect(
-        service.deliverMail({ to: recipient, subject: 'token-6', html: 'h' }),
+        delivery.deliverMail({ to: recipient, subject: 'token-6', html: 'h' }),
       ).resolves.toBeUndefined();
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
@@ -1174,7 +1164,7 @@ describe('EmailService', () => {
       warn.mockRestore();
 
       // A different recipient should still be allowed
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'other@example.com',
         subject: 'token-other',
         html: 'h',
@@ -1197,25 +1187,25 @@ describe('EmailService', () => {
         mockEmailQueue.add.mock.calls.at(-1)?.[1] as Record<string, unknown>;
 
       for (let i = 0; i < MAX_EMAILS_PER_RECIPIENT_WINDOW; i++) {
-        await service.sendSupportGuestReceivedEmail(recipient, 'en', i);
-        await service.deliverMail(queued() as never);
+        await support.sendSupportGuestReceivedEmail(recipient, 'en', i);
+        await delivery.deliverMail(queued() as never);
       }
       const send = mBrevoInstance.transactionalEmails.sendTransacEmail;
       expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW);
 
       // One more receipt: held back.
-      await service.sendSupportGuestReceivedEmail(recipient, 'en', 99);
-      await service.deliverMail(queued() as never);
+      await support.sendSupportGuestReceivedEmail(recipient, 'en', 99);
+      await delivery.deliverMail(queued() as never);
       expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW);
 
       // The answer: sent, and the mark that let it through is not sent on.
-      await service.sendSupportGuestReplyEmail(
+      await support.sendSupportGuestReplyEmail(
         recipient,
         'en',
         42,
         'You can reset your password from the sign-in page.',
       );
-      await service.deliverMail(queued() as never);
+      await delivery.deliverMail(queued() as never);
       expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW + 1);
       expect(JSON.stringify(send.mock.calls.at(-1))).toContain(
         'You can reset your password from the sign-in page.',
@@ -1225,8 +1215,8 @@ describe('EmailService', () => {
       );
 
       // A reminder is held back like a receipt.
-      await service.sendSupportGuestReminderEmail(recipient, 'en', 42, 7);
-      await service.deliverMail(queued() as never);
+      await support.sendSupportGuestReminderEmail(recipient, 'en', 42, 7);
+      await delivery.deliverMail(queued() as never);
       expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW + 1);
       warn.mockRestore();
     });
@@ -1234,7 +1224,9 @@ describe('EmailService', () => {
     it('should clean up recipientSendTimestamps when size exceeds 5000', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
       const map = (
-        service as unknown as { recipientSendTimestamps: Map<string, number[]> }
+        delivery as unknown as {
+          recipientSendTimestamps: Map<string, number[]>;
+        }
       ).recipientSendTimestamps;
 
       const now = Date.now();
@@ -1244,7 +1236,7 @@ describe('EmailService', () => {
       }
 
       expect(map.size).toBe(5002);
-      await service.deliverMail({
+      await delivery.deliverMail({
         to: 'trigger-prune@example.com',
         subject: 'Pruner',
         html: 'h',

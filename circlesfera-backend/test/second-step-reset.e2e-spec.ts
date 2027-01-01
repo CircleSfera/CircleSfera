@@ -95,13 +95,19 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   const resets = new SecondStepResetService(
     prisma,
     sent as never,
+    sent as never,
     notifications as never,
     passwordTries,
     outboxOf(prisma),
     cache as never,
   );
   const serverOf = (db: PrismaService) =>
-    new SecondStepResetDueService(db, sent as never, outboxOf(db));
+    new SecondStepResetDueService(
+      db,
+      sent as never,
+      sent as never,
+      outboxOf(db),
+    );
   const due = serverOf(prisma);
   const otherDue = serverOf(otherPrisma);
   const twoFactor = new TwoFactorService(
@@ -117,6 +123,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
     prisma,
     new JwtService({}),
     config,
+    sent as never,
     sent as never,
     {} as never,
     {} as never,
@@ -935,6 +942,7 @@ describe('Taking a second step off for whoever lost it (e2e)', () => {
   it('takes only one of two wrong dates that arrive at once when one is left, on two servers and two sign-ins', async () => {
     const otherResets = new SecondStepResetService(
       otherPrisma,
+      sent as never,
       sent as never,
       notifications as never,
       passwordTries,

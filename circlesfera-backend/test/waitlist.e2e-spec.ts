@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WaitlistOpeningService } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AuthService } from '../src/auth/auth.service.js';
-import { EmailService } from '../src/email/email.service.js';
+import { AccountEmailsService } from '../src/email/account-emails.service.js';
+import { EmailDeliveryService } from '../src/email/email-delivery.service.js';
+import { ListEmailsService } from '../src/email/list-emails.service.js';
 import {
   WaitlistInvitation,
   WaitlistLeave,
@@ -45,10 +47,10 @@ describe('Waitlist (e2e)', () => {
 
   it('keeps an email once, in the language it was first left in', async () => {
     const invite = vi
-      .spyOn(app.get(EmailService), 'sendWaitlistOpenEmail')
+      .spyOn(app.get(ListEmailsService), 'sendWaitlistOpenEmail')
       .mockResolvedValue(undefined);
     const sends = vi
-      .spyOn(app.get(EmailService), 'sends', 'get')
+      .spyOn(app.get(EmailDeliveryService), 'sends', 'get')
       .mockReturnValue(true);
     const waitlist = app.get(WaitlistService);
     // What the form does.
@@ -132,7 +134,7 @@ describe('Waitlist (e2e)', () => {
       .spyOn(app.get(SystemSettingsService), 'isEnabled')
       .mockResolvedValue(false);
     const verification = vi
-      .spyOn(app.get(EmailService), 'sendVerificationEmail')
+      .spyOn(app.get(AccountEmailsService), 'sendVerificationEmail')
       .mockResolvedValue(undefined);
     const invitationToken = app
       .get(WaitlistInvitation)
@@ -172,7 +174,7 @@ describe('Waitlist (e2e)', () => {
     const address = (name: string) => `waitlist_${name}_${suffix}@example.com`;
     const sent: string[] = [];
     const told = vi
-      .spyOn(app.get(EmailService), 'sendWaitlistOpenEmail')
+      .spyOn(app.get(ListEmailsService), 'sendWaitlistOpenEmail')
       .mockImplementation(async (to) => {
         sent.push(to);
       });
@@ -180,7 +182,7 @@ describe('Waitlist (e2e)', () => {
       .spyOn(app.get(SystemSettingsService), 'isEnabled')
       .mockResolvedValue(true);
     const sends = vi
-      .spyOn(app.get(EmailService), 'sends', 'get')
+      .spyOn(app.get(EmailDeliveryService), 'sends', 'get')
       .mockReturnValue(true);
     const started = new Date();
     const opening = app.get(WaitlistOpeningService);

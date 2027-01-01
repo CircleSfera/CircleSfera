@@ -14,7 +14,7 @@ import { CompanyVerificationStatus, type Prisma } from '@prisma/client';
 import { fileTypeFromBuffer } from 'file-type';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasTeamPlan } from '../team/team-plan.js';
 import { askVies, hasDnsProof, hasMetaProof } from './company-checks.js';
@@ -100,7 +100,7 @@ export class CompanyVerificationService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
-    @Inject(EmailService) private readonly email: EmailService,
+    @Inject(AccountEmailsService) private readonly email: AccountEmailsService,
   ) {}
 
   // Whether the Profile in use can apply, and its latest application.

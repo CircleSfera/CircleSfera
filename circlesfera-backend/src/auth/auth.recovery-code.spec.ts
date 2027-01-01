@@ -90,6 +90,7 @@ describe('AuthService.login with a recovery code', () => {
       emailService as never,
       {} as never,
       {} as never,
+      {} as never,
       { assertValid: vi.fn() } as never,
       deviceSignals as never,
       {} as never,

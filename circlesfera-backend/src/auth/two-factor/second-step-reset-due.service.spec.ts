@@ -4,7 +4,7 @@ import {
   getQueuePolicy,
   QUEUE_NAMES,
 } from '../../common/constants/queue-policy.constants.js';
-import type { SecondStepResetOutcome } from '../../email/email.service.js';
+import type { SecondStepResetOutcome } from '../../email/account-emails.service.js';
 import {
   OPEN_RESETS_PER_RUN,
   SecondStepResetDueService,
@@ -119,6 +119,7 @@ describe('SecondStepResetDueService', () => {
     tx.refreshToken.deleteMany.mockResolvedValue({ count: 0 });
     service = new SecondStepResetDueService(
       prisma as never,
+      email as never,
       email as never,
       outbox as never,
     );

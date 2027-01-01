@@ -21,6 +21,9 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
+import { OwnProfilesService } from './own-profiles.service.js';
+import { ProfileEditingService } from './profile-editing.service.js';
+import { ProfileNamesService } from './profile-names.service.js';
 import { ProfilesController } from './profiles.controller.js';
 import { ProfilesService } from './profiles.service.js';
 
@@ -50,6 +53,9 @@ describe('ProfilesController', () => {
       controllers: [ProfilesController],
       providers: [
         { provide: ProfilesService, useValue: mockService },
+        { provide: ProfileNamesService, useValue: mockService },
+        { provide: ProfileEditingService, useValue: mockService },
+        { provide: OwnProfilesService, useValue: mockService },
         { provide: AuthService, useValue: mockAuthService },
       ],
       guards: [

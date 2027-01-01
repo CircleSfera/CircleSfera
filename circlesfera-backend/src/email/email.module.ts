@@ -4,9 +4,14 @@ import {
   getRegisterQueueOptions,
   QUEUE_NAMES,
 } from '../common/constants/queue-policy.constants.js';
-import { EmailService } from './email.service.js';
+import { AccountEmailsService } from './account-emails.service.js';
+import { EmailDeliveryService } from './email-delivery.service.js';
+import { ListEmailsService } from './list-emails.service.js';
+import { ModerationEmailsService } from './moderation-emails.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
+import { PlanEmailsService } from './plan-emails.service.js';
 import { EmailProcessor } from './processors/email.processor.js';
+import { SupportEmailsService } from './support-emails.service.js';
 import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
 
 @Module({
@@ -16,14 +21,24 @@ import { WaitlistInvitation, WaitlistLeave } from './waitlist-leave.js';
     ),
   ],
   providers: [
-    EmailService,
+    AccountEmailsService,
+    ListEmailsService,
+    ModerationEmailsService,
+    SupportEmailsService,
+    PlanEmailsService,
+    EmailDeliveryService,
     EmailProcessor,
     NewsletterUnsubscribe,
     WaitlistLeave,
     WaitlistInvitation,
   ],
   exports: [
-    EmailService,
+    AccountEmailsService,
+    ListEmailsService,
+    ModerationEmailsService,
+    SupportEmailsService,
+    PlanEmailsService,
+    EmailDeliveryService,
     NewsletterUnsubscribe,
     WaitlistLeave,
     WaitlistInvitation,

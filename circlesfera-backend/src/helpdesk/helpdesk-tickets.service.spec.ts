@@ -5,13 +5,16 @@ import {
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HelpdeskStore, TicketStateChangedError } from './helpdesk.store.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import type { HelpdeskTicketUpkeep } from './helpdesk-ticket-upkeep.js';
+import type { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // Tickets of the Help Desk. The database is behind the store and the host
 // behind its contracts: what is proven here is what the service asks of
 // them and the rules it applies itself.
-describe('HelpdeskTicketsService', () => {
+describe('The tickets of the Help Desk', () => {
   const store = {
     openTicket: vi.fn(),
     findTicket: vi.fn(),
@@ -48,7 +51,9 @@ describe('HelpdeskTicketsService', () => {
   const replyAddress = { for: vi.fn() };
   const serviceLevels = { levelOf: vi.fn() };
   const guestLimit = { admit: vi.fn() };
-  let service: HelpdeskTicketsService;
+  let requests: HelpdeskRequestsService;
+  let tickets: HelpdeskTicketsService;
+  let upkeep: HelpdeskTicketUpkeep;
 
   const ticket = {
     id: 't-1',
@@ -103,7 +108,7 @@ describe('HelpdeskTicketsService', () => {
       { ref: 'admin-1', name: 'Ana' },
       { ref: 'admin-3', name: 'Carla' },
     ]);
-    service = new HelpdeskTicketsService(
+    ({ requests, tickets, upkeep } = ticketServices(
       store as never,
       requesters,
       accountCards,
@@ -115,7 +120,7 @@ describe('HelpdeskTicketsService', () => {
       replyAddress as never,
       serviceLevels,
       guestLimit as never,
-    );
+    ));
   });
 
   describe('opening a ticket', () => {
@@ -130,7 +135,7 @@ describe('HelpdeskTicketsService', () => {
       const created = { id: 'ticket-1', ...dto };
       store.openTicket.mockResolvedValue(created);
 
-      const result = await service.createTicket(dto);
+      const result = await requests.createTicket(dto);
 
       expect(store.openTicket).toHaveBeenCalledWith({
         requesterRef: 'user-1',
@@ -153,7 +158,7 @@ describe('HelpdeskTicketsService', () => {
     it('stores the topic the requester chose', async () => {
       store.openTicket.mockResolvedValue({ id: 't-2' });
 
-      await service.createTicket({ ...dto, category: 'PAYMENTS' });
+      await requests.createTicket({ ...dto, category: 'PAYMENTS' });
 
       expect(store.openTicket).toHaveBeenCalledWith(
         expect.objectContaining({ category: 'PAYMENTS' }),
@@ -163,7 +168,7 @@ describe('HelpdeskTicketsService', () => {
     it('never passes a null topic on to the store', async () => {
       store.openTicket.mockResolvedValue({ id: 't-3' });
 
-      await service.createTicket({ ...dto, category: null as never });
+      await requests.createTicket({ ...dto, category: null as never });
 
       expect(store.openTicket.mock.calls[0][0]).toHaveProperty(
         'category',
@@ -178,7 +183,7 @@ describe('HelpdeskTicketsService', () => {
       ['with a null topic', { category: null as never }],
     ])('files a ticket %s under OTHER', async (_, topic) => {
       const db = new InMemoryHelpdeskDb();
-      const stored = new HelpdeskTicketsService(
+      const { requests: stored } = ticketServices(
         new HelpdeskStore(db as never, { current: () => 'org-a' }),
         requesters,
         accountCards,
@@ -215,7 +220,7 @@ describe('HelpdeskTicketsService', () => {
     });
 
     it('is stored with no account behind it, in the language it was written in, and the team is told', async () => {
-      const result = await service.createGuestTicket(form);
+      const result = await requests.createGuestTicket(form);
 
       expect(store.openTicket).toHaveBeenCalledWith({
         // The address is not proof of an account: none is looked up.
@@ -237,7 +242,7 @@ describe('HelpdeskTicketsService', () => {
     });
 
     it('confirms by email with the reference only: nothing the sender wrote goes back out', async () => {
-      await service.createGuestTicket(form);
+      await requests.createGuestTicket(form);
 
       expect(notifier.guestReceived).toHaveBeenCalledWith({
         address: 'ana@example.com',
@@ -257,7 +262,7 @@ describe('HelpdeskTicketsService', () => {
       ]) {
         guestLimit.admit.mockRejectedValueOnce(refusal);
 
-        await expect(service.createGuestTicket(form)).rejects.toBe(refusal);
+        await expect(requests.createGuestTicket(form)).rejects.toBe(refusal);
       }
 
       expect(guestLimit.admit).toHaveBeenCalledWith('ana@example.com');
@@ -267,7 +272,7 @@ describe('HelpdeskTicketsService', () => {
     });
 
     it('files a request with a null topic under the default topic, never as null', async () => {
-      await service.createGuestTicket({ ...form, category: null as never });
+      await requests.createGuestTicket({ ...form, category: null as never });
 
       expect(store.openTicket).toHaveBeenCalledWith(
         expect.objectContaining({ category: undefined }),
@@ -278,7 +283,7 @@ describe('HelpdeskTicketsService', () => {
     it('keeps the request when its confirmation could not be sent', async () => {
       notifier.guestReceived.mockRejectedValue(new Error('mail down'));
 
-      await expect(service.createGuestTicket(form)).resolves.toEqual({
+      await expect(requests.createGuestTicket(form)).resolves.toEqual({
         success: true,
         reference: 42,
       });
@@ -293,8 +298,8 @@ describe('HelpdeskTicketsService', () => {
       });
       requesters.describe.mockResolvedValue(new Map([['u-1', ana]]));
 
-      const one = await service.getTicket('g-1');
-      const list = await service.listTickets();
+      const one = await tickets.getTicket('g-1');
+      const list = await tickets.listTickets();
 
       expect(one.user).toBeNull();
       expect(one.withoutAccount).toBe(true);
@@ -316,7 +321,7 @@ describe('HelpdeskTicketsService', () => {
 
       // An answer to an address nobody confirmed tells nothing of any
       // account: only how to go on.
-      await service.addMessage('admin-1', 'g-1', {
+      await tickets.addMessage('admin-1', 'g-1', {
         body: 'You can reset your password from the sign-in page.',
         visibility: 'PUBLIC',
       });
@@ -337,7 +342,7 @@ describe('HelpdeskTicketsService', () => {
 
   describe('listing tickets', () => {
     it('puts the open ticket waiting longest first, and the newest first in any other list', async () => {
-      await service.listTickets(1, 20, 'OPEN');
+      await tickets.listTickets(1, 20, 'OPEN');
       expect(store.listTickets).toHaveBeenLastCalledWith(
         { status: 'OPEN' },
         1,
@@ -345,7 +350,7 @@ describe('HelpdeskTicketsService', () => {
         true,
       );
 
-      await service.listTickets(1, 20, 'RESOLVED');
+      await tickets.listTickets(1, 20, 'RESOLVED');
       expect(store.listTickets).toHaveBeenLastCalledWith(
         { status: 'RESOLVED' },
         1,
@@ -353,14 +358,14 @@ describe('HelpdeskTicketsService', () => {
         false,
       );
 
-      await service.listTickets();
+      await tickets.listTickets();
       expect(store.listTickets).toHaveBeenLastCalledWith({}, 1, 20, false);
     });
 
     it('asks for the open tickets past their target as of now, whatever state was asked for', async () => {
       const before = Date.now();
 
-      await service.listTickets(1, 20, 'RESOLVED', undefined, {
+      await tickets.listTickets(1, 20, 'RESOLVED', undefined, {
         target: 'past',
       });
 
@@ -371,12 +376,12 @@ describe('HelpdeskTicketsService', () => {
       expect((moment as Date).getTime()).toBeGreaterThanOrEqual(before);
 
       // Any other value is not a filter.
-      await service.listTickets(1, 20, undefined, undefined, { target: 'x' });
+      await tickets.listTickets(1, 20, undefined, undefined, { target: 'x' });
       expect(store.listTickets).toHaveBeenLastCalledWith({}, 1, 20, false);
     });
 
     it('filters by what the ticket is about and ignores values that do not exist', async () => {
-      await service.listTickets(1, 20, undefined, 'PAYMENTS');
+      await tickets.listTickets(1, 20, undefined, 'PAYMENTS');
       expect(store.listTickets).toHaveBeenLastCalledWith(
         { category: 'PAYMENTS' },
         1,
@@ -384,12 +389,12 @@ describe('HelpdeskTicketsService', () => {
         false,
       );
 
-      await service.listTickets(1, 20, 'nonsense', 'nonsense');
+      await tickets.listTickets(1, 20, 'nonsense', 'nonsense');
       expect(store.listTickets).toHaveBeenLastCalledWith({}, 1, 20, false);
     });
 
     it('filters by the waiting state too', async () => {
-      await service.listTickets(1, 20, 'WAITING');
+      await tickets.listTickets(1, 20, 'WAITING');
 
       expect(store.listTickets).toHaveBeenLastCalledWith(
         { status: 'WAITING' },
@@ -402,7 +407,7 @@ describe('HelpdeskTicketsService', () => {
     it('lists the tickets of the agent, the ones nobody has, or all', async () => {
       const team = { agentRef: 'admin-1' };
 
-      await service.listTickets(1, 20, undefined, undefined, {
+      await tickets.listTickets(1, 20, undefined, undefined, {
         ...team,
         assignment: 'mine',
       });
@@ -410,7 +415,7 @@ describe('HelpdeskTicketsService', () => {
         assignedAgentRef: 'admin-1',
       });
 
-      await service.listTickets(1, 20, undefined, undefined, {
+      await tickets.listTickets(1, 20, undefined, undefined, {
         ...team,
         assignment: 'unassigned',
       });
@@ -418,19 +423,19 @@ describe('HelpdeskTicketsService', () => {
         assignedAgentRef: null,
       });
 
-      await service.listTickets(1, 20, undefined, undefined, team);
+      await tickets.listTickets(1, 20, undefined, undefined, team);
       expect(store.listTickets.mock.calls.at(-1)?.[0]).toEqual({});
     });
 
     it('filters by priority and ignores one that does not exist', async () => {
-      await service.listTickets(1, 20, undefined, undefined, {
+      await tickets.listTickets(1, 20, undefined, undefined, {
         priority: 'HIGH',
       });
       expect(store.listTickets.mock.calls.at(-1)?.[0]).toEqual({
         priority: 'HIGH',
       });
 
-      await service.listTickets(1, 20, undefined, undefined, {
+      await tickets.listTickets(1, 20, undefined, undefined, {
         priority: 'URGENT',
       });
       expect(store.listTickets.mock.calls.at(-1)?.[0]).toEqual({});
@@ -453,7 +458,7 @@ describe('HelpdeskTicketsService', () => {
       requesters.describe.mockResolvedValue(new Map([['u-1', ana]]));
       handover.cases.mockResolvedValue(caseOf('PENDING'));
 
-      const result = await service.listTickets();
+      const result = await tickets.listTickets();
 
       expect(requesters.describe).toHaveBeenCalledWith(['u-1']);
       expect(handover.cases).toHaveBeenCalledWith(['r-1']);
@@ -486,7 +491,7 @@ describe('HelpdeskTicketsService', () => {
       store.events.mockResolvedValue(events);
       requesters.describe.mockResolvedValue(new Map([['u-1', ana]]));
 
-      const result = await service.getTicket('t-1');
+      const result = await tickets.getTicket('t-1');
 
       // No visibility filter: this is the agent's view.
       expect(store.messages).toHaveBeenCalledWith('t-1');
@@ -500,7 +505,7 @@ describe('HelpdeskTicketsService', () => {
     it('says so when the ticket does not exist', async () => {
       store.findTicket.mockResolvedValue(null);
 
-      await expect(service.getTicket('missing')).rejects.toMatchObject({
+      await expect(tickets.getTicket('missing')).rejects.toMatchObject({
         status: 404,
         errorCode: 'TICKET_NOT_FOUND',
       });
@@ -517,14 +522,14 @@ describe('HelpdeskTicketsService', () => {
     it('takes nothing from an email with no text, or for a ticket that is gone', async () => {
       store.findTicket.mockResolvedValue(null);
 
-      expect(await service.replyByEmail('t-1', '   ')).toBeNull();
+      expect(await requests.replyByEmail('t-1', '   ')).toBeNull();
       expect(store.findTicket).not.toHaveBeenCalled();
-      expect(await service.replyByEmail('gone', 'Hello')).toBeNull();
+      expect(await requests.replyByEmail('gone', 'Hello')).toBeNull();
       expect(store.updateTicket).not.toHaveBeenCalled();
     });
 
     it('writes a note of the system that only agents see', async () => {
-      await service.addSystemNote('t-1', 'inbound.attachments:2');
+      await requests.addSystemNote('t-1', 'inbound.attachments:2');
 
       expect(store.updateTicket).toHaveBeenCalledWith(
         't-1',
@@ -545,7 +550,7 @@ describe('HelpdeskTicketsService', () => {
         'ticket+42.0123456789abcdef@reply.example.com',
       );
 
-      await service.addMessage('admin-1', 't-1', answer);
+      await tickets.addMessage('admin-1', 't-1', answer);
 
       expect(replyAddress.for).toHaveBeenCalledWith(
         expect.objectContaining({ id: 't-1', reference: 42 }),
@@ -566,7 +571,7 @@ describe('HelpdeskTicketsService', () => {
         status: 'RESOLVED',
       });
 
-      await service.addMessage('admin-1', 't-1', answer);
+      await tickets.addMessage('admin-1', 't-1', answer);
 
       expect(store.updateTicket).toHaveBeenCalledWith(
         't-1',
@@ -618,7 +623,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.addMessage('admin-1', 't-1', { ...answer, status: 'OPEN' });
+      await tickets.addMessage('admin-1', 't-1', { ...answer, status: 'OPEN' });
 
       expect(store.updateTicket.mock.calls[0][1]).toMatchObject({
         status: 'OPEN',
@@ -639,7 +644,7 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.addMessage('admin-1', 't-1', {
+      await tickets.addMessage('admin-1', 't-1', {
         ...answer,
         status: 'WAITING',
       });
@@ -661,7 +666,7 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.addMessage('admin-1', 't-1', answer);
+      await tickets.addMessage('admin-1', 't-1', answer);
 
       expect(store.updateTicket.mock.calls[0][1]).not.toHaveProperty(
         'assignedAgentRef',
@@ -676,7 +681,7 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.addMessage('admin-1', 't-1', { ...answer, status: 'OPEN' });
+      await tickets.addMessage('admin-1', 't-1', { ...answer, status: 'OPEN' });
 
       expect(store.updateTicket.mock.calls[0][1]).toMatchObject({
         status: 'OPEN',
@@ -690,7 +695,7 @@ describe('HelpdeskTicketsService', () => {
     it('adds an internal note: no email, no change of state', async () => {
       store.findTicket.mockResolvedValue(ticket);
 
-      await service.addMessage('admin-1', 't-1', {
+      await tickets.addMessage('admin-1', 't-1', {
         ...note,
         // A state sent with a note is ignored.
         status: 'RESOLVED',
@@ -711,7 +716,7 @@ describe('HelpdeskTicketsService', () => {
 
     it('accepts a note on a closed ticket and on one that is with another team', async () => {
       store.findTicket.mockResolvedValue({ ...ticket, status: 'CLOSED' });
-      await service.addMessage('admin-1', 't-1', note);
+      await tickets.addMessage('admin-1', 't-1', note);
 
       store.findTicket.mockResolvedValue({
         ...ticket,
@@ -719,7 +724,7 @@ describe('HelpdeskTicketsService', () => {
         escalatedReportId: 'r-1',
       });
       handover.cases.mockResolvedValue(caseOf('PENDING'));
-      await service.addMessage('admin-1', 't-1', note);
+      await tickets.addMessage('admin-1', 't-1', note);
 
       expect(store.updateTicket).toHaveBeenCalledTimes(2);
       expect(notifier.answer).not.toHaveBeenCalled();
@@ -729,7 +734,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue({ ...ticket, status: 'CLOSED' });
 
       await expect(
-        service.addMessage('admin-1', 't-1', answer),
+        tickets.addMessage('admin-1', 't-1', answer),
       ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_CLOSED' });
       expect(store.updateTicket).not.toHaveBeenCalled();
       expect(notifier.answer).not.toHaveBeenCalled();
@@ -746,7 +751,7 @@ describe('HelpdeskTicketsService', () => {
         handover.cases.mockResolvedValue(caseOf(status));
 
         await expect(
-          service.addMessage('admin-1', 't-1', answer),
+          tickets.addMessage('admin-1', 't-1', answer),
         ).rejects.toMatchObject({
           status: 409,
           errorCode: 'TICKET_WITH_MODERATION',
@@ -757,7 +762,7 @@ describe('HelpdeskTicketsService', () => {
 
     it('refuses a message that is only spaces', async () => {
       await expect(
-        service.addMessage('admin-1', 't-1', { ...answer, body: '   ' }),
+        tickets.addMessage('admin-1', 't-1', { ...answer, body: '   ' }),
       ).rejects.toMatchObject({
         status: 400,
         errorCode: 'TICKET_MESSAGE_EMPTY',
@@ -769,7 +774,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(null);
 
       await expect(
-        service.addMessage('admin-1', 'missing', answer),
+        tickets.addMessage('admin-1', 'missing', answer),
       ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
@@ -801,7 +806,7 @@ describe('HelpdeskTicketsService', () => {
         total: 1,
       });
 
-      const result = await service.listMyTickets('u-1');
+      const result = await requests.listMyTickets('u-1');
 
       expect(store.listRequesterTickets).toHaveBeenCalledWith('u-1', 1, 20);
       // No organization, no case with another team, no email, no old fields.
@@ -823,7 +828,7 @@ describe('HelpdeskTicketsService', () => {
         },
       ]);
 
-      const result = await service.getMyTicket('u-1', 't-1');
+      const result = await requests.getMyTicket('u-1', 't-1');
 
       expect(store.findRequesterTicket).toHaveBeenCalledWith('t-1', 'u-1');
       // Internal notes are left out by the query, not by this code.
@@ -847,12 +852,12 @@ describe('HelpdeskTicketsService', () => {
     it('treats a ticket of someone else as one that does not exist', async () => {
       store.findRequesterTicket.mockResolvedValue(null);
 
-      await expect(service.getMyTicket('u-2', 't-1')).rejects.toMatchObject({
+      await expect(requests.getMyTicket('u-2', 't-1')).rejects.toMatchObject({
         status: 404,
         errorCode: 'TICKET_NOT_FOUND',
       });
       await expect(
-        service.replyToMyTicket('u-2', 't-1', { body: 'Hello' }),
+        requests.replyToMyTicket('u-2', 't-1', { body: 'Hello' }),
       ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
       expect(store.messages).not.toHaveBeenCalled();
       expect(store.updateTicket).not.toHaveBeenCalled();
@@ -861,7 +866,7 @@ describe('HelpdeskTicketsService', () => {
     it('adds their reply to an open ticket without touching its state', async () => {
       store.findRequesterTicket.mockResolvedValue(stored);
 
-      await service.replyToMyTicket('u-1', 't-1', { body: '  On the 2nd.  ' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: '  On the 2nd.  ' });
 
       expect(store.updateTicket).toHaveBeenCalledWith(
         't-1',
@@ -884,7 +889,7 @@ describe('HelpdeskTicketsService', () => {
         resolvedAt: new Date('2026-09-03'),
       });
 
-      await service.replyToMyTicket('u-1', 't-1', { body: 'Still happening' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'Still happening' });
 
       expect(store.updateTicket.mock.calls[0][1]).toEqual({
         status: 'OPEN',
@@ -902,7 +907,7 @@ describe('HelpdeskTicketsService', () => {
         status: 'WAITING',
       });
 
-      await service.replyToMyTicket('u-1', 't-1', { body: 'Here it is' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'Here it is' });
 
       expect(store.updateTicket.mock.calls[0][1]).toMatchObject({
         status: 'OPEN',
@@ -918,7 +923,7 @@ describe('HelpdeskTicketsService', () => {
         status: 'ESCALATED',
       });
 
-      await service.replyToMyTicket('u-1', 't-1', { body: 'More detail' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'More detail' });
 
       expect(store.updateTicket.mock.calls[0][1]).toEqual({});
     });
@@ -936,7 +941,7 @@ describe('HelpdeskTicketsService', () => {
         .mockResolvedValueOnce(continued);
       store.openTicket.mockResolvedValue(continued);
 
-      const result = await service.replyToMyTicket('u-1', 't-1', {
+      const result = await requests.replyToMyTicket('u-1', 't-1', {
         body: '  It happened again.  ',
       });
 
@@ -964,7 +969,7 @@ describe('HelpdeskTicketsService', () => {
         status: 'CLOSED',
         subject: 'Re: Help',
       });
-      await service.replyToMyTicket('u-1', 't-1', { body: 'Again' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'Again' });
       expect(store.openTicket.mock.calls[0][0].subject).toBe('Re: Help');
 
       store.findRequesterTicket.mockResolvedValue({
@@ -972,13 +977,13 @@ describe('HelpdeskTicketsService', () => {
         status: 'CLOSED',
         subject: 'x'.repeat(100),
       });
-      await service.replyToMyTicket('u-1', 't-1', { body: 'Again' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'Again' });
       expect(store.openTicket.mock.calls[1][0].subject).toHaveLength(100);
     });
 
     it('refuses a reply that is only spaces', async () => {
       await expect(
-        service.replyToMyTicket('u-1', 't-1', { body: '   ' }),
+        requests.replyToMyTicket('u-1', 't-1', { body: '   ' }),
       ).rejects.toMatchObject({
         status: 400,
         errorCode: 'TICKET_MESSAGE_EMPTY',
@@ -989,7 +994,7 @@ describe('HelpdeskTicketsService', () => {
     it('tells the team about their reply, and not the requester or the staff log', async () => {
       store.findRequesterTicket.mockResolvedValue(stored);
 
-      await service.replyToMyTicket('u-1', 't-1', { body: 'Hello' });
+      await requests.replyToMyTicket('u-1', 't-1', { body: 'Hello' });
 
       expect(teamChannel.requesterReplied).toHaveBeenCalledWith({
         id: 't-1',
@@ -1007,7 +1012,7 @@ describe('HelpdeskTicketsService', () => {
       teamChannel.requesterReplied.mockRejectedValue(new Error('channel down'));
 
       await expect(
-        service.replyToMyTicket('u-1', 't-1', { body: 'Hello' }),
+        requests.replyToMyTicket('u-1', 't-1', { body: 'Hello' }),
       ).resolves.toBeDefined();
       expect(store.updateTicket).toHaveBeenCalledTimes(1);
     });
@@ -1024,7 +1029,7 @@ describe('HelpdeskTicketsService', () => {
         escalatedReportId: 'r-1',
       });
 
-      const result = await service.handOver('admin-1', 't-1');
+      const result = await tickets.handOver('admin-1', 't-1');
 
       expect(handover.open).toHaveBeenCalledWith({
         id: 't-1',
@@ -1067,7 +1072,7 @@ describe('HelpdeskTicketsService', () => {
       handover.open.mockResolvedValue({ caseRef: 'r-1' });
       store.updateTicket.mockRejectedValue(new Error('db down'));
 
-      await expect(service.handOver('admin-1', 't-1')).rejects.toThrow(
+      await expect(tickets.handOver('admin-1', 't-1')).rejects.toThrow(
         'db down',
       );
       // Another agent may be linking the same case at this moment; handing
@@ -1081,7 +1086,7 @@ describe('HelpdeskTicketsService', () => {
       handover.open.mockResolvedValue({ caseRef: 'r-2' });
       store.updateTicket.mockRejectedValue(new TicketStateChangedError());
 
-      await expect(service.handOver('admin-2', 't-1')).rejects.toMatchObject({
+      await expect(tickets.handOver('admin-2', 't-1')).rejects.toMatchObject({
         status: 409,
         errorCode: 'TICKET_NOT_OPEN',
       });
@@ -1094,7 +1099,7 @@ describe('HelpdeskTicketsService', () => {
       async (status) => {
         store.findTicket.mockResolvedValue({ ...ticket, status });
 
-        await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
+        await expect(tickets.handOver('admin-1', 't-1')).rejects.toMatchObject({
           status: 409,
           errorCode: 'TICKET_NOT_OPEN',
         });
@@ -1106,7 +1111,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       handover.open.mockResolvedValue(null);
 
-      await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
+      await expect(tickets.handOver('admin-1', 't-1')).rejects.toMatchObject({
         status: 409,
         errorCode: 'TICKET_ACCOUNT_GONE',
         message: 'The account that wrote this ticket no longer exists',
@@ -1118,7 +1123,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue({ ...ticket, userId: null });
       handover.open.mockResolvedValue(null);
 
-      await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
+      await expect(tickets.handOver('admin-1', 't-1')).rejects.toMatchObject({
         status: 409,
         errorCode: 'TICKET_WITHOUT_ACCOUNT',
         message:
@@ -1136,7 +1141,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(null);
 
       await expect(
-        service.handOver('admin-1', 'missing'),
+        tickets.handOver('admin-1', 'missing'),
       ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
@@ -1149,7 +1154,7 @@ describe('HelpdeskTicketsService', () => {
       ]);
       const before = Date.now();
 
-      expect(await service.closeSolvedTickets()).toBe(2);
+      expect(await upkeep.closeSolvedTickets()).toBe(2);
 
       const after = Date.now();
 
@@ -1200,7 +1205,7 @@ describe('HelpdeskTicketsService', () => {
         ]),
       );
 
-      expect(await service.returnDecidedHandovers()).toBe(1);
+      expect(await upkeep.returnDecidedHandovers()).toBe(1);
 
       expect(store.updateTicket).toHaveBeenCalledTimes(1);
       expect(store.updateTicket).toHaveBeenCalledWith(
@@ -1224,7 +1229,7 @@ describe('HelpdeskTicketsService', () => {
         held('t-2', null),
       ]);
 
-      expect(await service.returnDecidedHandovers()).toBe(2);
+      expect(await upkeep.returnDecidedHandovers()).toBe(2);
 
       expect(store.updateTicket.mock.calls.map((call) => call[2].body)).toEqual(
         ['handover.decided:GONE', 'handover.decided:GONE'],
@@ -1234,7 +1239,7 @@ describe('HelpdeskTicketsService', () => {
     it('does nothing, and asks the host nothing, when no ticket is with another team', async () => {
       store.ticketsWithOtherTeam.mockResolvedValue([]);
 
-      expect(await service.returnDecidedHandovers()).toBe(0);
+      expect(await upkeep.returnDecidedHandovers()).toBe(0);
       expect(handover.cases).not.toHaveBeenCalled();
       expect(store.updateTicket).not.toHaveBeenCalled();
     });
@@ -1250,7 +1255,7 @@ describe('HelpdeskTicketsService', () => {
       });
 
       expect(
-        await service.answerFromTeamChannel('t-1', '  Fixed.  ', 'admin-1'),
+        await tickets.answerFromTeamChannel('t-1', '  Fixed.  ', 'admin-1'),
       ).toBe(true);
 
       expect(store.updateTicket).toHaveBeenCalledWith(
@@ -1287,7 +1292,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(found);
 
       expect(
-        await service.answerFromTeamChannel('t-1', 'Fixed.', 'admin-1'),
+        await tickets.answerFromTeamChannel('t-1', 'Fixed.', 'admin-1'),
       ).toBe(false);
       expect(store.updateTicket).not.toHaveBeenCalled();
       expect(notifier.answer).not.toHaveBeenCalled();
@@ -1302,13 +1307,13 @@ describe('HelpdeskTicketsService', () => {
       handover.cases.mockResolvedValue(caseOf('PENDING'));
 
       expect(
-        await service.answerFromTeamChannel('t-1', 'Fixed.', 'admin-1'),
+        await tickets.answerFromTeamChannel('t-1', 'Fixed.', 'admin-1'),
       ).toBe(false);
       expect(store.updateTicket).not.toHaveBeenCalled();
     });
 
     it('refuses an answer that is only spaces without looking for the ticket', async () => {
-      expect(await service.answerFromTeamChannel('t-1', '   ', 'admin-1')).toBe(
+      expect(await tickets.answerFromTeamChannel('t-1', '   ', 'admin-1')).toBe(
         false,
       );
       expect(store.findTicket).not.toHaveBeenCalled();
@@ -1329,7 +1334,7 @@ describe('HelpdeskTicketsService', () => {
         handover.cases.mockResolvedValue(caseOf(status));
 
         await expect(
-          service.updateTicket('admin-1', 't-1', { status: 'CLOSED' }),
+          tickets.updateTicket('admin-1', 't-1', { status: 'CLOSED' }),
         ).rejects.toMatchObject({
           status: 409,
           errorCode: 'TICKET_WITH_MODERATION',
@@ -1347,7 +1352,7 @@ describe('HelpdeskTicketsService', () => {
         status: 'RESOLVED',
       });
 
-      await service.updateTicket('admin-1', 't-1', {
+      await tickets.updateTicket('admin-1', 't-1', {
         reply: 'Moderation has acted on it.',
       });
 
@@ -1370,7 +1375,7 @@ describe('HelpdeskTicketsService', () => {
           status: 'RESOLVED',
         });
 
-        await service.updateTicket('admin-1', 't-1', {
+        await tickets.updateTicket('admin-1', 't-1', {
           status: 'RESOLVED',
           reply: 'Moderation has acted on it.',
         });
@@ -1384,7 +1389,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue({ ...ticket, status: 'RESOLVED' });
 
-      await service.updateTicket('admin-1', 't-1', { reply: '  Fixed.  ' });
+      await tickets.updateTicket('admin-1', 't-1', { reply: '  Fixed.  ' });
 
       const [, changes, message] = store.updateTicket.mock.calls[0];
       expect(changes).toEqual({
@@ -1414,7 +1419,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue({ ...ticket, status: 'CLOSED' });
 
-      await service.updateTicket('admin-1', 't-1', { status: 'CLOSED' });
+      await tickets.updateTicket('admin-1', 't-1', { status: 'CLOSED' });
 
       expect(store.updateTicket.mock.calls[0][2]).toBeUndefined();
       expect(notifier.answer).not.toHaveBeenCalled();
@@ -1425,7 +1430,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.updateTicket('admin-1', 't-1', { reply: '   ' });
+      await tickets.updateTicket('admin-1', 't-1', { reply: '   ' });
 
       expect(store.updateTicket.mock.calls[0]).toEqual([
         't-1',
@@ -1440,7 +1445,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(null);
 
       await expect(
-        service.updateTicket('admin-1', 'missing', { status: 'CLOSED' }),
+        tickets.updateTicket('admin-1', 'missing', { status: 'CLOSED' }),
       ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     });
   });
@@ -1450,7 +1455,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.updateTicket('admin-1', 't-1', {
+      await tickets.updateTicket('admin-1', 't-1', {
         priority: 'HIGH',
         category: 'PAYMENTS',
       });
@@ -1479,7 +1484,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.updateTicket('admin-1', 't-1', { priority: 'NORMAL' });
+      await tickets.updateTicket('admin-1', 't-1', { priority: 'NORMAL' });
 
       expect(store.updateTicket.mock.calls[0][3]).toEqual([]);
     });
@@ -1500,7 +1505,7 @@ describe('HelpdeskTicketsService', () => {
         assignedAgentRef: 'admin-1',
       });
 
-      await service.assign(agent, 't-1', 'admin-1');
+      await tickets.assign(agent, 't-1', 'admin-1');
 
       expect(store.updateTicket).toHaveBeenCalledWith(
         't-1',
@@ -1518,7 +1523,7 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.assign(agent, 't-1', null);
+      await tickets.assign(agent, 't-1', null);
 
       expect(store.updateTicket.mock.calls[0][3]).toEqual([
         assignment('admin-1', null),
@@ -1553,7 +1558,7 @@ describe('HelpdeskTicketsService', () => {
         });
 
         await expect(
-          service.assign(agent, 't-1', wanted),
+          tickets.assign(agent, 't-1', wanted),
         ).rejects.toMatchObject({
           status: 403,
           errorCode,
@@ -1569,7 +1574,7 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.assign(
+      await tickets.assign(
         { ref: 'admin-1', canManage: true },
         't-1',
         'admin-3',
@@ -1584,7 +1589,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
 
       await expect(
-        service.assign({ ref: 'admin-1', canManage: true }, 't-1', 'u-1'),
+        tickets.assign({ ref: 'admin-1', canManage: true }, 't-1', 'u-1'),
       ).rejects.toMatchObject({
         status: 400,
         errorCode: 'TICKET_AGENT_NOT_AVAILABLE',
@@ -1599,13 +1604,13 @@ describe('HelpdeskTicketsService', () => {
       });
       store.updateTicket.mockResolvedValue(ticket);
 
-      await service.assign(agent, 't-1', null);
+      await tickets.assign(agent, 't-1', null);
 
       expect(agents.assignable).not.toHaveBeenCalled();
     });
 
     it('lists the agents a ticket can be given to, as the host names them', async () => {
-      expect(await service.assignableAgents()).toEqual([
+      expect(await tickets.assignableAgents()).toEqual([
         { ref: 'admin-1', name: 'Ana' },
         { ref: 'admin-3', name: 'Carla' },
       ]);
@@ -1622,7 +1627,7 @@ describe('HelpdeskTicketsService', () => {
       });
       agents.describe.mockResolvedValue(new Map([['admin-1', 'Ana']]));
 
-      const result = await service.listTickets();
+      const result = await tickets.listTickets();
 
       expect(agents.describe).toHaveBeenCalledWith(['admin-1']);
       expect(result.agents).toEqual({ 'admin-1': 'Ana' });
@@ -1662,7 +1667,7 @@ describe('HelpdeskTicketsService', () => {
         ]),
       );
 
-      const result = await service.getTicket('t-1');
+      const result = await tickets.getTicket('t-1');
 
       // The requester is never asked of the agent directory.
       expect(agents.describe).toHaveBeenCalledWith([
@@ -1681,7 +1686,7 @@ describe('HelpdeskTicketsService', () => {
     it('asks nobody for names when a ticket mentions no agent', async () => {
       store.findTicket.mockResolvedValue(ticket);
 
-      expect((await service.getTicket('t-1')).agents).toEqual({});
+      expect((await tickets.getTicket('t-1')).agents).toEqual({});
       expect(agents.describe).not.toHaveBeenCalled();
     });
 
@@ -1689,7 +1694,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(null);
 
       await expect(
-        service.assign(agent, 'missing', 'admin-1'),
+        tickets.assign(agent, 'missing', 'admin-1'),
       ).rejects.toMatchObject({
         status: 404,
         errorCode: 'TICKET_NOT_FOUND',
@@ -1702,7 +1707,7 @@ describe('HelpdeskTicketsService', () => {
       store.findTicket.mockResolvedValue(ticket);
       accountCards.accountCard.mockResolvedValue({ userId: 'u-1' });
 
-      expect(await service.accountCard('t-1')).toEqual({ userId: 'u-1' });
+      expect(await tickets.accountCard('t-1')).toEqual({ userId: 'u-1' });
       expect(accountCards.accountCard).toHaveBeenCalledWith('u-1');
       expect(store.updateTicket).not.toHaveBeenCalled();
       expect(staffLog.record).not.toHaveBeenCalled();
@@ -1711,14 +1716,14 @@ describe('HelpdeskTicketsService', () => {
     it('is empty for a ticket whose account no longer exists', async () => {
       store.findTicket.mockResolvedValue({ ...ticket, userId: null });
 
-      expect(await service.accountCard('t-1')).toBeNull();
+      expect(await tickets.accountCard('t-1')).toBeNull();
       expect(accountCards.accountCard).not.toHaveBeenCalled();
     });
 
     it('says so when the ticket does not exist', async () => {
       store.findTicket.mockResolvedValue(null);
 
-      await expect(service.accountCard('missing')).rejects.toMatchObject({
+      await expect(tickets.accountCard('missing')).rejects.toMatchObject({
         status: 404,
         errorCode: 'TICKET_NOT_FOUND',
       });

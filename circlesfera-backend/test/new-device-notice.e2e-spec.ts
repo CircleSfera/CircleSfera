@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DeviceSignalService } from '../src/abuse/device-signal.service.js';
 import { AppModule } from '../src/app.module.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
-import { EmailService } from '../src/email/email.service.js';
+import { AccountEmailsService } from '../src/email/account-emails.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -60,7 +60,11 @@ describe('Notice of a sign-in from a new device (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     devices = app.get(DeviceSignalService);
-    app.get(EmailService).sendNewSignInEmail = async (to, _locale, from) => {
+    app.get(AccountEmailsService).sendNewSignInEmail = async (
+      to,
+      _locale,
+      from,
+    ) => {
       told.push({ to, userAgent: from.userAgent });
     };
 

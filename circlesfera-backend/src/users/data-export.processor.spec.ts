@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AccountDataService } from './account-data.service.js';
@@ -112,7 +112,7 @@ describe('DataExportProcessor', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ConfigService, useValue: configService },
         { provide: AccountDataService, useValue: accountData },
-        { provide: EmailService, useValue: emailService },
+        { provide: AccountEmailsService, useValue: emailService },
         { provide: DataExportService, useValue: dataExportService },
         { provide: HelpdeskDataPort, useValue: helpdeskData },
       ],
