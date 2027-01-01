@@ -5,11 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ROLE_ACTIONS } from '../team/profile-actions.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
-import {
-  canonicalUploadPath,
-  loggableUploadUri,
-  MediaAuthService,
-} from './media-auth.service.js';
+import { MediaAuthService } from './media-auth.service.js';
+import { MediaStaffAccess } from './media-staff-access.js';
+import { MediaUsesService } from './media-uses.service.js';
+import { MediaViewerAccess } from './media-viewer-access.js';
+import { canonicalUploadPath, loggableUploadUri } from './upload-path.js';
 
 // No file is detached unless a test says so.
 const mockStoredFiles = {
@@ -145,6 +145,9 @@ describe('MediaAuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MediaAuthService,
+        MediaUsesService,
+        MediaViewerAccess,
+        MediaStaffAccess,
         {
           provide: PrismaService,
           useValue: {

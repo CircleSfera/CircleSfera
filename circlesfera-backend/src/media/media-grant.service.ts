@@ -10,7 +10,7 @@ import type { ProfileMemberRole } from '@prisma/client';
 import { AccountStateService } from '../auth/services/account-state.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
-import { STREAM_FOLDER } from './media-auth.service.js';
+import { STREAM_FOLDER } from './upload-path.js';
 
 /** The person a grant was issued to, as their session named them. */
 export interface MediaGrantViewer {
