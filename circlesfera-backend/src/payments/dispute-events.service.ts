@@ -565,20 +565,20 @@ export class DisputeEventsService {
       openedAt: dispute.created ? new Date(dispute.created * 1000) : new Date(),
       ...data,
     };
+    if (!existing) {
+      // Several notices of a new dispute may arrive at once: one of them
+      // writes the row, and the others find it there.
+      await this.prisma.paymentDispute.createMany({
+        data: [made],
+        skipDuplicates: true,
+      });
+    }
     if (closed) {
-      await this.prisma.paymentDispute.upsert({
+      await this.prisma.paymentDispute.updateMany({
         where: { stripeDisputeId: dispute.id },
-        create: made,
-        update: data,
+        data,
       });
       return;
-    }
-    if (!existing) {
-      await this.prisma.paymentDispute.upsert({
-        where: { stripeDisputeId: dispute.id },
-        create: made,
-        update: {},
-      });
     }
     // Another notice may have written it since it was read: closed, it stays
     // closed, and an inquiry never takes the place of a dispute.
