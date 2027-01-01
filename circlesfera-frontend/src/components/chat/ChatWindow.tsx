@@ -5,6 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { chatApi } from '../../services/index';
 import { useAuthStore } from '../../stores/authStore';
+import {
+  unsentKey,
+  useUnsentMessagesStore,
+} from '../../stores/unsentMessagesStore';
 import type { Message, Participant } from '../../types';
 import { logger } from '../../utils/logger';
 import { queryKeys } from '../../utils/queryKeys';
@@ -32,7 +36,7 @@ type Panel = 'details' | 'delete' | 'choose-admin' | null;
 /**
  * The chat of the address. Each has its own window: what is being written,
  * answered or changed in one, and what is on its way from it, never reaches
- * the next one opened.
+ * the next one opened. It is there again on coming back.
  */
 export default function ChatWindow() {
   const { id } = useParams();
@@ -50,7 +54,8 @@ function OpenChat({ id }: { id: string | undefined }) {
   const { conversation, setConversation } = chat;
   const sender = useMessageSender(id, profile, chat.setMessages);
   const group = useGroupChanges(id, setConversation);
-  const draft = useMessageDraft();
+  const chatKey = unsentKey(viewerId, id ?? '');
+  const draft = useMessageDraft(chatKey);
   const [panel, setPanel] = useState<Panel>(null);
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -90,6 +95,7 @@ function OpenChat({ id }: { id: string | undefined }) {
     setIsDeleting(true);
     try {
       await chatApi.deleteConversation(id, 'me');
+      useUnsentMessagesStore.getState().forget(chatKey);
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate('/direct/inbox');
     } catch (error) {

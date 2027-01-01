@@ -12,6 +12,7 @@ import { Link, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi, uploadApi } from '../../services/index';
 import { useAuthStore } from '../../stores/authStore';
+import { useUnsentMessagesStore } from '../../stores/unsentMessagesStore';
 import { renderWithProviders } from '../../test/test-utils';
 import type { Message } from '../../types';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
@@ -355,6 +356,7 @@ describe('ChatWindow', () => {
     socketState.userStatuses = {};
     Element.prototype.scrollTo = vi.fn();
     useAuthStore.setState({ profile: ME as never });
+    useUnsentMessagesStore.setState({ messages: {} });
     vi.mocked(chatApi.getMessages).mockResolvedValue({
       data: HISTORY,
     } as never);
@@ -758,6 +760,7 @@ describe('ChatWindow', () => {
       const view = renderWithProviders(
         <>
           <Link to="/direct/t/c2">next chat</Link>
+          <Link to="/direct/t/c1">first chat</Link>
           <Routes>
             <Route path="/direct/t/:id" element={<ChatWindow />} />
           </Routes>
@@ -772,6 +775,92 @@ describe('ChatWindow', () => {
       fireEvent.click(screen.getByText('next chat'));
       await screen.findByText('otro chat');
     }
+
+    async function comeBack() {
+      fireEvent.click(screen.getByText('first chat'));
+      await screen.findByText('hola');
+    }
+
+    it('finds what was being written on coming back, each text in its chat', async () => {
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'a medias');
+      await openNextChat();
+      typeMessage(i18n, 'otra cosa');
+
+      await comeBack();
+      expect(box(i18n)).toHaveValue('a medias');
+      await openNextChat();
+      expect(box(i18n)).toHaveValue('otra cosa');
+    });
+
+    it('still answers the same message on coming back', async () => {
+      const i18n = await renderTwoChats();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      typeMessage(i18n, 'a medias');
+      await openNextChat();
+      await comeBack();
+
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ content: 'a medias', replyToId: 'm1' }),
+        ),
+      );
+    });
+
+    it('does not put what could not be sent under an answer chosen on coming back', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'no llegó');
+      send(i18n);
+      await openNextChat();
+      await comeBack();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      await act(async () => refuse(new Error('down')));
+
+      expect(box(i18n)).toHaveValue('');
+    });
+
+    it('finds nothing of what was sent', async () => {
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'enviado');
+      send(i18n);
+      await openNextChat();
+      await comeBack();
+      expect(box(i18n)).toHaveValue('');
+    });
+
+    it('shows nobody else what one Profile was writing', async () => {
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'solo mío');
+      await openNextChat();
+      act(() => useAuthStore.setState({ profile: ANA as never }));
+      await comeBack();
+      expect(box(i18n)).toHaveValue('');
+    });
+
+    it('finds the message that could not be sent after leaving the chat', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'no llegó');
+      send(i18n);
+      await openNextChat();
+      await act(async () => refuse(new Error('down')));
+      expect(box(i18n)).toHaveValue('');
+
+      await comeBack();
+      expect(box(i18n)).toHaveValue('no llegó');
+    });
 
     it('leaves in its chat what was being written and answered', async () => {
       const i18n = await renderTwoChats();
@@ -993,6 +1082,49 @@ describe('ChatWindow', () => {
       expect(await screen.findByText('hola a todos')).toBeInTheDocument();
       expect(screen.getByTestId('reactions-m1')).toHaveTextContent('p2:🔥');
       expect(screen.getByText('buenas')).toBeInTheDocument();
+    });
+
+    it('brings back what was being written once a message is changed, or not', async () => {
+      vi.mocked(chatApi.editMessage)
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValueOnce({
+          data: message('m2', 'me', 'cambiado'),
+        } as never);
+      const i18n = await renderLoadedChat();
+      const box = screen.getByPlaceholderText(i18n.t('chat.type_message'));
+      typeMessage(i18n, 'a medias');
+
+      fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('chat.cancel_edit') }),
+      );
+      expect(box).toHaveValue('a medias');
+
+      // Refused, the change is in the box again; accepted, what was before it.
+      fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
+      typeMessage(i18n, 'cambiado');
+      send(i18n);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(box).toHaveValue('cambiado');
+      send(i18n);
+      await screen.findByText('cambiado');
+      expect(box).toHaveValue('a medias');
+    });
+
+    it('answering a message stops changing another', async () => {
+      const i18n = await renderLoadedChat();
+      fireEvent.click(screen.getByRole('button', { name: 'edit m2' }));
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      expect(screen.queryByText(i18n.t('chat.editing_message'))).toBeNull();
+
+      typeMessage(i18n, 'respuesta');
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ content: 'respuesta', replyToId: 'm1' }),
+        ),
+      );
+      expect(chatApi.editMessage).not.toHaveBeenCalled();
     });
 
     it('leaves editing without changing the message', async () => {
@@ -1259,6 +1391,7 @@ describe('ChatWindow', () => {
       async (key, mode, titleKey) => {
         vi.mocked(chatApi.deleteConversation).mockResolvedValue({} as never);
         const i18n = await openMenu();
+        typeMessage(i18n, 'a medias');
 
         fireEvent.click(screen.getByRole('button', { name: i18n.t(key) }));
 
@@ -1274,6 +1407,7 @@ describe('ChatWindow', () => {
           expect(mockNavigate).toHaveBeenCalledWith('/direct/inbox'),
         );
         expect(chatApi.deleteConversation).toHaveBeenCalledWith('c1', mode);
+        expect(useUnsentMessagesStore.getState().messages).toEqual({});
       },
     );
 
