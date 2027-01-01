@@ -72,6 +72,12 @@ export default function ConversationList() {
   const unreadCount = useNotificationsStore(
     (state) => state.unreadMessagesCount,
   );
+  // Counted again on opening the list, in case one came and its count failed.
+  useEffect(() => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.unreadMessages(),
+    });
+  }, [queryClient]);
 
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const me = useAuthStore((state) => state.profile);
