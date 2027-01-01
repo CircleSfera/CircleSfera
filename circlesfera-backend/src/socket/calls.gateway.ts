@@ -10,6 +10,8 @@ import {
   type CallPeer,
   WebrtcSignalingService,
 } from '../webrtc/webrtc-signaling.service.js';
+// Imported as values: the validation reads each message's class when the
+// server runs, and a type-only import leaves it none, which refuses them all.
 import {
   CallAcceptDeclineDto,
   CallHangupDto,

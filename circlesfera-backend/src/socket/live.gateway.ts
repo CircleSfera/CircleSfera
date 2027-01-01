@@ -7,6 +7,8 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { isEliteLiveReaction } from '../common/constants/live-reactions.constants.js';
+// Imported as values: the validation reads each message's class when the
+// server runs, and a type-only import leaves it none, which refuses them all.
 import {
   LiveAskQuestionDto,
   LiveChatDto,

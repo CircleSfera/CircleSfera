@@ -92,6 +92,8 @@ describe('a realtime message, over a real socket', () => {
   let authorizeSignal: ReturnType<typeof vi.spyOn>;
   let hangUp: ReturnType<typeof vi.spyOn>;
   const getChatAuthor = vi.fn();
+  const setUserOnline = vi.fn(async () => undefined);
+  const setUserOffline = vi.fn(async () => ({ lastSeenAt: new Date() }));
   // The live they are in, as the database has it: Hugo's, with Gael on air.
   let live: { hostId: string; status: string; viewerCount: number };
   const onAirGuest = 'gael';
@@ -172,8 +174,8 @@ describe('a realtime message, over a real socket', () => {
           provide: SocketPresenceService,
           useValue: {
             getFollowPresenceRooms: async () => [],
-            setUserOnline: async () => undefined,
-            setUserOffline: async () => ({ lastSeenAt: new Date() }),
+            setUserOnline,
+            setUserOffline,
           },
         },
         { provide: ChatRealtimeService, useValue: {} },
@@ -634,6 +636,18 @@ describe('a realtime message, over a real socket', () => {
     authorizeSignal.mockClear();
     bea.emit('call:signal', { ...signal, targetId: 'ana' });
     await vi.waitFor(() => expect(authorizeSignal).toHaveBeenCalledTimes(1));
+  });
+
+  it('comes and goes once, however many parts the channel has', async () => {
+    const ana = await join('ana');
+    await settle();
+    expect(setUserOnline).toHaveBeenCalledTimes(1);
+
+    ana.close();
+
+    await vi.waitFor(() => expect(setUserOffline).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(setUserOffline).toHaveBeenCalledTimes(1);
   });
 
   it('spends one allowance, whatever part of the app its messages are for', async () => {

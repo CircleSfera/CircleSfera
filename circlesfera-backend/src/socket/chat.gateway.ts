@@ -20,6 +20,8 @@ import {
 import { isMature, withPostBlur } from '../chat/shared-post.js';
 import type { ViewerContent } from '../common/content/viewer-content.js';
 import { noticesRoom } from './chat-notices.js';
+// Imported as values: the validation reads each message's class when the
+// server runs, and a type-only import leaves it none, which refuses them all.
 import {
   MarkReadDto,
   SendReactionDto,
