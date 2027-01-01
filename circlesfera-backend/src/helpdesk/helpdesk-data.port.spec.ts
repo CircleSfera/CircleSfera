@@ -41,7 +41,7 @@ describe('HelpdeskDataPort', () => {
 
   it('hands an answer from the team channel to the tickets service, found when it is needed', async () => {
     tickets.answerFromTeamChannel.mockResolvedValue(true);
-    // Not looked up while the port is built: the two depend on each other.
+    // Not looked up while the port is built: the channel depends on it too.
     expect(moduleRef.get).not.toHaveBeenCalled();
 
     expect(await port.answerFromTeamChannel('t-1', 'Fixed.', 'admin-1')).toBe(

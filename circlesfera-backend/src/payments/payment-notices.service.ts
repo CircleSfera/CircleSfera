@@ -17,11 +17,15 @@ import {
 import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
 import {
-  isOneTimeCheckoutType,
-  PaymentEventsService,
+  DisputeEventsService,
   type StripeDisputePayload,
+} from './dispute-events.service.js';
+import { isOneTimeCheckoutType } from './one-time-payments.js';
+import { PaymentEventsService } from './payment-events.service.js';
+import {
+  RefundEventsService,
   type StripeRefundedCharge,
-} from './payment-events.service.js';
+} from './refund-events.service.js';
 import {
   mapStripeStatus,
   providerInterval,
@@ -59,6 +63,10 @@ export class PaymentNoticesService {
     private readonly identity: IdentityVerificationService,
     @Inject(PaymentEventsService)
     private readonly paymentEvents: PaymentEventsService,
+    @Inject(RefundEventsService)
+    private readonly refundEvents: RefundEventsService,
+    @Inject(DisputeEventsService)
+    private readonly disputeEvents: DisputeEventsService,
     @Inject(StudioAddOnService)
     private readonly studioAddOn: StudioAddOnService,
     @Inject(SubscriptionSyncService)
@@ -344,7 +352,7 @@ export class PaymentNoticesService {
       }
 
       case 'charge.refunded': {
-        await this.paymentEvents.handleChargeRefunded(
+        await this.refundEvents.handleChargeRefunded(
           data.object as StripeRefundedCharge,
           (paid) => this.stripeService.getRefundsOf(paid),
         );
@@ -356,7 +364,7 @@ export class PaymentNoticesService {
         const refund = data.object as Stripe.Refund;
         // One cancelled comes as a change; no other change matters here.
         if (type === 'refund.updated' && refund.status !== 'canceled') break;
-        await this.paymentEvents.handleRefundFailed(refund, (paid) =>
+        await this.refundEvents.handleRefundFailed(refund, (paid) =>
           this.stripeService.getRefundsOf(paid),
         );
         break;
@@ -367,7 +375,7 @@ export class PaymentNoticesService {
       case 'charge.dispute.closed': {
         const dispute = data.object as StripeDisputePayload;
         await this.syncDispute(dispute);
-        await this.paymentEvents.applyDisputeToPayment(dispute);
+        await this.disputeEvents.applyDisputeToPayment(dispute);
         // Settled before it counted, which is done by giving the money back:
         // the charge says how much, without waiting for another notice.
         const paid = dispute.payment_intent;
@@ -375,7 +383,7 @@ export class PaymentNoticesService {
           const refunded = await this.stripeService.getChargeOfPayment(
             typeof paid === 'string' ? paid : paid.id,
           );
-          if (refunded) await this.paymentEvents.handleChargeRefunded(refunded);
+          if (refunded) await this.refundEvents.handleChargeRefunded(refunded);
         }
         break;
       }
@@ -504,7 +512,7 @@ export class PaymentNoticesService {
   private async syncDispute(dispute: StripeDisputePayload) {
     const chargeId =
       typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
-    await this.paymentEvents.syncDispute(dispute, async () => {
+    await this.disputeEvents.syncDispute(dispute, async () => {
       if (!chargeId) return undefined;
       try {
         return await this.stripeService.getChargeCustomerId(chargeId);

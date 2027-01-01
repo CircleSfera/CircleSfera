@@ -15,6 +15,7 @@ import { FollowsService } from '../src/follows/follows.service.js';
 import { PostCollaboratorsService } from '../src/posts/post-collaborators.service.js';
 import { PostDistributionService } from '../src/posts/services/post-distribution.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { ProfileNamesService } from '../src/profiles/profile-names.service.js';
 import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { SearchService } from '../src/search/search.service.js';
 import { TeamService } from '../src/team/team.service.js';
@@ -139,13 +140,13 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
     });
 
     it('tells a username is free when only a pattern of it is taken', async () => {
-      const profilesService = app.get(ProfilesService);
+      const names = app.get(ProfileNamesService);
       // `j__` would match ja. and jax.
       await expect(
-        profilesService.checkUsernameAvailability(`j__${id}`),
+        names.checkUsernameAvailability(`j__${id}`),
       ).resolves.toMatchObject({ available: true });
       await expect(
-        profilesService.checkUsernameAvailability(`JA.${id}`),
+        names.checkUsernameAvailability(`JA.${id}`),
       ).resolves.toMatchObject({ available: false });
     });
   });

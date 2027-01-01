@@ -5,14 +5,17 @@ import {
   GUEST_ADMISSION_DEADLINE_MS,
   HelpdeskGuestLimit,
 } from './helpdesk-guest-limit.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import type { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // A request sent without signing in gives an address nobody confirmed. It
 // must never become a ticket of the account that has that address: whoever
 // knows someone's email could otherwise put a ticket in their account.
 describe('Help Desk: a request without an account', () => {
   let db: InMemoryHelpdeskDb;
+  let requests: HelpdeskRequestsService;
   let tickets: HelpdeskTicketsService;
   const notifier = {
     answer: vi.fn(),
@@ -28,9 +31,9 @@ describe('Help Desk: a request without an account', () => {
     guestCeilingReached: vi.fn(),
   };
 
-  // The tickets service on rows in memory, its limit on this Redis.
+  // The services of the tickets on rows in memory, its limit on this Redis.
   const build = (redis: unknown) =>
-    new HelpdeskTicketsService(
+    ticketServices(
       new HelpdeskStore(db as never, { current: () => 'org-a' }),
       requesters,
       { accountCard: vi.fn() },
@@ -52,7 +55,7 @@ describe('Help Desk: a request without an account', () => {
     vi.resetAllMocks();
     db = new InMemoryHelpdeskDb();
     requesters.describe.mockResolvedValue(new Map());
-    tickets = build(new FakeRedis());
+    ({ requests, tickets } = build(new FakeRedis()));
   });
 
   it('keeps nothing when Redis answers after the deadline: the request was already refused', async () => {
@@ -72,9 +75,9 @@ describe('Help Desk: a request without an account', () => {
             ),
           ),
       };
-      tickets = build({ multi: () => chain });
+      ({ requests } = build({ multi: () => chain }));
 
-      const result = tickets
+      const result = requests
         .createGuestTicket({
           email: 'someone@example.com',
           subject: 'Locked out',
@@ -100,13 +103,13 @@ describe('Help Desk: a request without an account', () => {
   });
 
   it('is not attached to the account with the same address, in any case', async () => {
-    const own = await tickets.createTicket({
+    const own = await requests.createTicket({
       email: 'ana@example.com',
       subject: 'My own request',
       message: 'Written signed in',
       userId: 'u-ana',
     });
-    const guest = await tickets.createGuestTicket({
+    const guest = await requests.createGuestTicket({
       email: 'ANA@example.com',
       subject: 'Pretending to be Ana',
       message: 'Written by anyone',
@@ -120,22 +123,22 @@ describe('Help Desk: a request without an account', () => {
       db.messages.find((m) => m.ticketId === stored?.id)?.authorRef,
     ).toBeNull();
 
-    const mine = await tickets.listMyTickets('u-ana', 1, 100);
+    const mine = await requests.listMyTickets('u-ana', 1, 100);
     expect(mine.data.map((t) => t.id)).toEqual([own.ticketId]);
     expect(mine.meta.total).toBe(1);
     await expect(
-      tickets.getMyTicket('u-ana', stored?.id as string),
+      requests.getMyTicket('u-ana', stored?.id as string),
     ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     await expect(
-      tickets.replyToMyTicket('u-ana', stored?.id as string, { body: 'hi' }),
+      requests.replyToMyTicket('u-ana', stored?.id as string, { body: 'hi' }),
     ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     await expect(
-      tickets.rateMyTicket('u-ana', stored?.id as string, { score: 'GOOD' }),
+      requests.rateMyTicket('u-ana', stored?.id as string, { score: 'GOOD' }),
     ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
   });
 
   it('is measured as standard: no account, so no plan gives it preference', async () => {
-    const guest = await tickets.createGuestTicket({
+    const guest = await requests.createGuestTicket({
       email: 'someone@example.com',
       subject: 'Locked out',
       message: 'I cannot sign in',
@@ -151,7 +154,7 @@ describe('Help Desk: a request without an account', () => {
   });
 
   it('keeps the language and no account when a closed request is continued by email', async () => {
-    const guest = await tickets.createGuestTicket({
+    const guest = await requests.createGuestTicket({
       email: 'someone@example.com',
       subject: 'Locked out',
       message: 'I cannot sign in',
@@ -160,7 +163,7 @@ describe('Help Desk: a request without an account', () => {
     const closed = db.tickets.find((t) => t.reference === guest.reference);
     Object.assign(closed as object, { status: 'CLOSED' });
 
-    const continuedId = await tickets.replyByEmail(
+    const continuedId = await requests.replyByEmail(
       closed?.id as string,
       'It happens again',
     );
@@ -174,7 +177,7 @@ describe('Help Desk: a request without an account', () => {
   });
 
   it('shows the agent no requester and that no account is behind it', async () => {
-    const guest = await tickets.createGuestTicket({
+    const guest = await requests.createGuestTicket({
       email: 'someone@example.com',
       subject: 'Locked out',
       message: 'I cannot sign in',

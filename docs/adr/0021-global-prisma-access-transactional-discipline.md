@@ -105,7 +105,8 @@ tree (rule 1–2 above) instead of having to infer the pattern from unrelated fi
 ## Implementation anchors
 
 - `circlesfera-backend/src/prisma/prisma.module.ts` — global `PrismaModule` registration.
-- `circlesfera-backend/src/payments/payment-events.service.ts` — the `$transaction` pattern for
+- `circlesfera-backend/src/payments/payment-events.service.ts`, `refund-events.service.ts` and
+  `dispute-events.service.ts` beside it — the `$transaction` pattern for
   money-adjacent multi-table writes.
 - `circlesfera-backend/src/socket/services/live-realtime.service.ts` (`decrementViewerCount`) — the atomic
   conditional-`updateMany` pattern in place of a transaction.

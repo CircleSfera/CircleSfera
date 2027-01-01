@@ -19,15 +19,15 @@ import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 import { RateTicketDto } from './dto/rate-ticket.dto.js';
 import { RequesterMessageDto } from './dto/requester-message.dto.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import { HelpdeskRequestsService } from './helpdesk-requests.service.js';
 
 // What a requester does: the identity and the email come from the session,
 // never from the form.
 @Controller('support')
 export class HelpdeskRequesterController {
   constructor(
-    @Inject(HelpdeskTicketsService)
-    private readonly tickets: HelpdeskTicketsService,
+    @Inject(HelpdeskRequestsService)
+    private readonly requests: HelpdeskRequestsService,
   ) {}
 
   @Post('tickets')
@@ -37,7 +37,7 @@ export class HelpdeskRequesterController {
     @CurrentUser() user: CurrentUserData,
     @Body() createTicketDto: CreateTicketDto,
   ) {
-    return this.tickets.createTicket({
+    return this.requests.createTicket({
       ...createTicketDto,
       email: user.email,
       userId: user.userId,
@@ -52,7 +52,7 @@ export class HelpdeskRequesterController {
     @CurrentUser() user: CurrentUserData,
     @Query() query: PaginationDto,
   ) {
-    return this.tickets.listMyTickets(
+    return this.requests.listMyTickets(
       user.userId,
       query.page ?? 1,
       query.limit ?? 20,
@@ -67,7 +67,7 @@ export class HelpdeskRequesterController {
     @CurrentUser() user: CurrentUserData,
     @Param('id') id: string,
   ) {
-    return this.tickets.getMyTicket(user.userId, id);
+    return this.requests.getMyTicket(user.userId, id);
   }
 
   @Post('tickets/:id/messages')
@@ -78,7 +78,7 @@ export class HelpdeskRequesterController {
     @Param('id') id: string,
     @Body() dto: RequesterMessageDto,
   ) {
-    return this.tickets.replyToMyTicket(user.userId, id, dto);
+    return this.requests.replyToMyTicket(user.userId, id, dto);
   }
 
   // Whether the answer of one of their solved tickets was good or bad.
@@ -90,6 +90,6 @@ export class HelpdeskRequesterController {
     @Param('id') id: string,
     @Body() dto: RateTicketDto,
   ) {
-    return this.tickets.rateMyTicket(user.userId, id, dto);
+    return this.requests.rateMyTicket(user.userId, id, dto);
   }
 }

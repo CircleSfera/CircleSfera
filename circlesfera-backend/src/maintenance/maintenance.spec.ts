@@ -4,7 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
-import { PaymentEventsService } from '../payments/payment-events.service.js';
+import { paymentEventServices } from '../payments/testing/payment-event-services.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
@@ -413,9 +413,9 @@ describe('the jobs of maintenance', () => {
         // The real handler of the payment notice, on the same table.
         mockPrismaService.transaction.findUnique.mockResolvedValue(null);
         mockPrismaService.paymentDispute.findMany.mockResolvedValue([]);
-        await new PaymentEventsService(
+        await paymentEventServices(
           mockPrismaService as never,
-        ).handleCheckoutSessionCompleted({
+        ).payments.handleCheckoutSessionCompleted({
           id: 'cs_1',
           amount_total: 2000,
           currency: 'eur',
