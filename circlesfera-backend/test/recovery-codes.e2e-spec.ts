@@ -66,6 +66,7 @@ describe('Recovery codes of a sign-in (e2e)', () => {
     notices as never,
     {} as never,
     {} as never,
+    {} as never,
     { assertValid: vi.fn() } as never,
     { recordLogin: vi.fn() } as never,
     {} as never,

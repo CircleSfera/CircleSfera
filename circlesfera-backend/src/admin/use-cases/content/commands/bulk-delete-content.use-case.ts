@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { EmailService } from '../../../../email/email.service.js';
+import { ModerationEmailsService } from '../../../../email/moderation-emails.service.js';
 import { DeleteCommentUseCase } from './delete-comment.use-case.js';
 import { DeletePostUseCase } from './delete-post.use-case.js';
 
@@ -14,7 +14,8 @@ export class BulkDeleteContentUseCase {
     @Inject(DeletePostUseCase) private readonly deletePost: DeletePostUseCase,
     @Inject(DeleteCommentUseCase)
     private readonly deleteComment: DeleteCommentUseCase,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(ModerationEmailsService)
+    private readonly emailService: ModerationEmailsService,
   ) {}
 
   // Each author is told once, with how many of their posts were removed:

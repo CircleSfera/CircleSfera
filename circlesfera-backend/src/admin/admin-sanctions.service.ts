@@ -5,7 +5,7 @@ import { AdminAction, NotificationType } from '@prisma/client';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
-import { EmailService } from '../email/email.service.js';
+import { ModerationEmailsService } from '../email/moderation-emails.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -22,7 +22,8 @@ export class AdminSanctionsService {
     @Inject(AdminAccountRecordService)
     private readonly record: AdminAccountRecordService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(ModerationEmailsService)
+    private readonly emailService: ModerationEmailsService,
     @Inject(NotificationsService)
     private readonly notificationsService: NotificationsService,
     @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,

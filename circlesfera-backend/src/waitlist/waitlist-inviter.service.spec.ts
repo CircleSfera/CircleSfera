@@ -28,6 +28,7 @@ describe('WaitlistInviter', () => {
   const inviter = new WaitlistInviter(
     prisma as never,
     emails as never,
+    emails as never,
     settings as never,
     redis as never,
   );

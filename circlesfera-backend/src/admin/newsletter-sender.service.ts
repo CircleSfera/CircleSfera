@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { type Newsletter, NewsletterStatus, Prisma } from '@prisma/client';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
+import { ListEmailsService } from '../email/list-emails.service.js';
 import {
   NEWSLETTER_TIME_ZONE,
   NEWSLETTERS_FROM,
@@ -48,7 +49,9 @@ export class NewsletterSender {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emails: EmailService,
+    @Inject(ListEmailsService) private readonly emails: ListEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
   ) {}
 
   @Cron(`* ${NEWSLETTERS_FROM}-${NEWSLETTERS_UNTIL - 1} * * *`, {
@@ -56,7 +59,7 @@ export class NewsletterSender {
   })
   async sendSome(): Promise<void> {
     // Counted as sent by an email that is skipped, they would never get it.
-    if (!this.emails.sends) return;
+    if (!this.delivery.sends) return;
     // The queue may keep an email for minutes before it refuses it. Another run
     // would meanwhile take the next ones, and only the last of all could be
     // put back.
@@ -65,7 +68,7 @@ export class NewsletterSender {
     try {
       // The provider may have no sends left: those that wait would leave
       // together with the ones of the day after, and take its whole allowance.
-      const waiting = await this.emails.waitingEmails();
+      const waiting = await this.delivery.waitingEmails();
       if (waiting >= NEWSLETTERS_AT_ONCE) {
         await this.sayItWaits(waiting);
         return;
@@ -172,7 +175,7 @@ export class NewsletterSender {
   /** Fails when the email cannot be queued, and leaves them to be next. */
   private async send({ newsletter, person, day }: Next): Promise<void> {
     try {
-      await this.emails.failingWhenUnqueued(() =>
+      await this.delivery.failingWhenUnqueued(() =>
         this.emails.sendBroadcastEmail(
           person.email,
           newsletter.subject,

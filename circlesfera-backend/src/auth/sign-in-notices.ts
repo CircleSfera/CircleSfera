@@ -4,7 +4,7 @@ import type { Redis } from 'ioredis';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { withTimeout } from '../common/media/ffmpeg-runner.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import type { SignInChange } from '../email/email-templates.js';
 import { countTry } from './count-try.js';
 
@@ -36,7 +36,8 @@ export class SignInNotices {
   private readonly logger = new Logger(SignInNotices.name);
 
   constructor(
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 

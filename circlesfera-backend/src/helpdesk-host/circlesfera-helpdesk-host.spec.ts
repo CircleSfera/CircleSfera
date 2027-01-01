@@ -374,6 +374,7 @@ describe('CircleSfera as the host of the Help Desk', () => {
     };
     const notifier = new CircleSferaRequesterNotifier(
       email as never,
+      email as never,
       prisma as never,
       eventEmitter as never,
     );

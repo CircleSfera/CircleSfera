@@ -4,7 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { SubscriptionStatus } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
-import { EmailService } from '../email/email.service.js';
+import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   classifyStripeError,
@@ -57,7 +57,7 @@ export class PaymentNoticesService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(IdentityVerificationService)
     private readonly identity: IdentityVerificationService,

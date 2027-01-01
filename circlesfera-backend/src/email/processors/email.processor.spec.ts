@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import type { Job } from 'bullmq';
 import { DelayedError, UnrecoverableError } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailService } from '../email.service.js';
+import { EmailDeliveryService } from '../email-delivery.service.js';
 import { EmailProcessor } from './email.processor.js';
 
 describe('EmailProcessor', () => {
@@ -19,7 +19,7 @@ describe('EmailProcessor', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         EmailProcessor,
-        { provide: EmailService, useValue: mockEmailService },
+        { provide: EmailDeliveryService, useValue: mockEmailService },
       ],
     }).compile();
 

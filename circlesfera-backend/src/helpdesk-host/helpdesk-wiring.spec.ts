@@ -4,7 +4,8 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { TurnstileService } from '../abuse/turnstile.service.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
 import { NewsletterUnsubscribe } from '../email/newsletter-unsubscribe.js';
 import { WaitlistInvitation, WaitlistLeave } from '../email/waitlist-leave.js';
 import { helpdeskFor } from '../helpdesk/helpdesk.module.js';
@@ -59,7 +60,9 @@ describe('Help Desk wired to its CircleSfera host', () => {
       .useModule(QuietSlackModule)
       .overrideProvider(PrismaService)
       .useValue({})
-      .overrideProvider(EmailService)
+      .overrideProvider(EmailDeliveryService)
+      .useValue({})
+      .overrideProvider(AccountEmailsService)
       .useValue({})
       .overrideProvider(WaitlistLeave)
       .useValue({})

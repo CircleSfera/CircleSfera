@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
 import { FakeRedis } from '../../common/testing/fake-redis.js';
-import { EmailService } from '../../email/email.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { SignInNotices } from '../sign-in-notices.js';
 import { normalizeRecoveryCode } from './recovery-codes.js';
@@ -155,7 +155,7 @@ describe('TwoFactorService', () => {
         CryptoService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: ConfigService, useValue: mockConfigService },
-        { provide: EmailService, useValue: mockEmailService },
+        { provide: AccountEmailsService, useValue: mockEmailService },
         { provide: SecondStepResetService, useValue: mockResets },
       ],
     }).compile();

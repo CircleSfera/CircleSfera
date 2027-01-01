@@ -7,7 +7,6 @@ import {
   QUEUE_NAMES,
 } from '../common/constants/queue-policy.constants.js';
 import { registerRecurringJob } from '../common/queues/recurring-jobs.js';
-import { EmailModule } from '../email/email.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { SlackProcessor } from './processors/slack.processor.js';
 import { SlackController } from './slack.controller.js';
@@ -18,7 +17,6 @@ import { SlackStaff } from './slack-staff.js';
 @Module({
   imports: [
     PrismaModule,
-    EmailModule,
     AIModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.SLACK_PROCESSING),

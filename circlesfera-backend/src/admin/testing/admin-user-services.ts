@@ -1,7 +1,7 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Cache } from 'cache-manager';
 import type { TurnstileService } from '../../abuse/turnstile.service.js';
-import type { EmailService } from '../../email/email.service.js';
+import type { ModerationEmailsService } from '../../email/moderation-emails.service.js';
 import type { NotificationsService } from '../../notifications/notifications.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AccountErasureService } from '../../users/account-erasure.service.js';
@@ -43,7 +43,7 @@ export function adminUserServices(fakes: {
     sanctions: new AdminSanctionsService(
       record,
       prisma,
-      fakes.email as EmailService,
+      fakes.email as ModerationEmailsService,
       fakes.notifications as NotificationsService,
       events,
     ),

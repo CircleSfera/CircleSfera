@@ -6,7 +6,7 @@ import type { Cache } from 'cache-manager';
 import { AppException } from '../../common/errors/app.exception.js';
 import { isEmailTaken, normalizeEmail } from '../../common/utils/email.util.js';
 import { emailEquals } from '../../common/utils/like-filter.util.js';
-import { EmailService } from '../../email/email.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { newConfirmationLink } from '../confirmation-link.js';
@@ -34,7 +34,8 @@ const DAY_MS = 24 * HOUR_MS;
 export class SignInsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
     @Inject(SignInProofs) private readonly proofs: SignInProofs,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Inject(SignInNotices) private readonly notices: SignInNotices,

@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
 import {
   ACCOUNT_CARD_PROVIDER,
   type AccountCardProvider,
@@ -79,7 +79,7 @@ type HostTeamAlerts = Pick<
 >;
 
 /** Of the emails, only the scope that fails a send it could not queue. */
-type HostEmail = Pick<EmailService, 'failingWhenUnqueued'>;
+type HostEmail = Pick<EmailDeliveryService, 'failingWhenUnqueued'>;
 
 /** A requester as the contract describes one: these fields, no more. */
 function requesterOf(requester: RequesterSummary): RequesterSummary {
@@ -137,7 +137,7 @@ export class HelpdeskIntegrationController {
     @Inject(CircleSferaTeamChannel) private readonly team: HostTeamAlerts,
     @Inject(STAFF_ACTION_LOG) private readonly staffLog: StaffActionLog,
     @Inject(HostNoticeOnce) private readonly notices: HostNoticeOnce,
-    @Inject(EmailService) private readonly email: HostEmail,
+    @Inject(EmailDeliveryService) private readonly email: HostEmail,
   ) {}
 
   // A notice is taken (2xx) only once its email is queued: a failure to
