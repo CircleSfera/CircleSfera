@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { chatApi } from '../../services/chat.service';
 import type { Conversation, Participant } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../ui/buttonWidth';
@@ -42,7 +43,7 @@ export default function ForwardMessageSheet({
   const [isSending, setIsSending] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['conversations'],
+    queryKey: queryKeys.conversations(),
     queryFn: () => chatApi.getConversations(),
   });
 

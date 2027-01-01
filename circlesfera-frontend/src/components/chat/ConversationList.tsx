@@ -1,8 +1,4 @@
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { BellOff, ChevronLeft, Edit, Pin, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -10,9 +6,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { chatApi } from '../../services/chat.service';
 import { useAuthStore } from '../../stores/authStore';
+import { useNotificationsStore } from '../../stores/notificationsStore';
 import { useSocketStore } from '../../stores/socketStore';
 import type { Conversation, Message, Participant } from '../../types';
 import { getMessagePreviewText } from '../../utils/chatMessageDisplay';
+import { queryKeys } from '../../utils/queryKeys';
 import { EmptyState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import UserAvatar from '../UserAvatar';
@@ -32,7 +30,7 @@ import { isUnavailable, personName } from './unavailable';
 type ChatFolder = 'inbox' | 'requests' | 'hidden_requests';
 
 const folderPages = (folder: ChatFolder) => ({
-  queryKey: ['conversations', 'pages', folder],
+  queryKey: queryKeys.conversations('pages', folder),
   queryFn: async ({ pageParam }: { pageParam: string | null }) => {
     const res = await chatApi.getConversationPage(folder, pageParam);
     return res.data;
@@ -69,14 +67,16 @@ export default function ConversationList() {
     hiddenPages.data?.pages.reduce((n, p) => n + (p.items?.length ?? 0), 0) ??
     0;
 
-  const { data: unreadData } = useQuery({
-    queryKey: ['unreadMessages'],
-    queryFn: async () => {
-      const res = await chatApi.getUnreadCount();
-      return res.data;
-    },
-  });
-  const unreadCount = unreadData?.count ?? 0;
+  // The count of the menu, which follows each message as it comes.
+  const unreadCount = useNotificationsStore(
+    (state) => state.unreadMessagesCount,
+  );
+  // Counted again on opening the list, in case one came and its count failed.
+  useEffect(() => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.unreadMessages(),
+    });
+  }, [queryClient]);
 
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const me = useAuthStore((state) => state.profile);
@@ -98,7 +98,7 @@ export default function ConversationList() {
       if (isNotice(msg)) return;
       let found = false;
       queryClient.setQueriesData<unknown>(
-        { queryKey: ['conversations'] },
+        { queryKey: queryKeys.conversations() },
         (cached: unknown) =>
           updateConversationCache(cached, (prev) => {
             const idx = prev.findIndex((c) => c.id === msg.conversationId);
@@ -138,7 +138,7 @@ export default function ConversationList() {
       );
       // A conversation not in any list yet: load it with its participants.
       if (!found) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       }
     };
 
@@ -148,7 +148,7 @@ export default function ConversationList() {
       conversationId: string;
     }) => {
       queryClient.setQueriesData<unknown>(
-        { queryKey: ['conversations'] },
+        { queryKey: queryKeys.conversations() },
         (cached: unknown) =>
           updateConversationCache(cached, (prev) =>
             prev.some((c) => c.id === conversationId)
@@ -163,7 +163,7 @@ export default function ConversationList() {
     const handleGroupChange = (changed: Conversation) => {
       const isOut = !!me?.id && !isStillIn(changed, me.id);
       queryClient.setQueriesData<unknown>(
-        { queryKey: ['conversations'] },
+        { queryKey: queryKeys.conversations() },
         (cached: unknown) =>
           updateConversationCache(cached, (prev) => {
             if (!prev.some((c) => c.id === changed.id)) return prev;

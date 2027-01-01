@@ -28,8 +28,8 @@ export function useRestriction(username: string | undefined, enabled = true) {
         : followsApi.unrestrict(username as string),
     onSuccess: (res, restrict) => {
       queryClient.setQueryData(restrictionKey(username as string), res.data);
-      queryClient.invalidateQueries({ queryKey: ['restrictedUsers'] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.restrictedUsers() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       toast.success(
         t(
           restrict

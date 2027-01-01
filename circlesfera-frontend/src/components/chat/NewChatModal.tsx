@@ -12,6 +12,7 @@ import { useAuthStore } from '../../stores/authStore';
 import type { Profile } from '../../types';
 import { apiErrorCode } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import UserAvatar from '../UserAvatar';
 import { Dialog } from '../ui/Dialog';
 
@@ -41,7 +42,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
   }, [isOpen]);
 
   const { data: searchResults = [], isLoading: isSearchLoading } = useQuery({
-    queryKey: ['searchUsers', debouncedSearch],
+    queryKey: queryKeys.chatPeople(debouncedSearch),
     queryFn: async () => {
       if (!debouncedSearch) return [];
       const res = await searchApi.searchUsers(debouncedSearch);
@@ -51,7 +52,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
   });
 
   const { data: following = [], isLoading: isFollowingLoading } = useQuery({
-    queryKey: ['following', currentUser?.username],
+    queryKey: queryKeys.chatFollowing(currentUser?.username),
     queryFn: async () => {
       if (!currentUser?.username) return [];
       // First page only (100) — large accounts can use the search box above
@@ -85,7 +86,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
         name: selectedUsers.length > 1 ? groupName : undefined,
       });
 
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate(`/direct/inbox/t/${res.data.id}`);
       onClose();
     } catch (error) {

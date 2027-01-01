@@ -7,6 +7,7 @@ import { chatApi } from '../../services/index';
 import type { Conversation } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { withGroupChange } from './conversationCache';
 
 /** What a person does to a group they are in; a refusal says why. */
@@ -26,7 +27,7 @@ export function useGroupChanges(
     try {
       const { data } = await ask();
       setConversation((prev) => (prev ? withGroupChange(prev, data) : data));
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
     } catch (err) {
       logger.error('Failed to change the group', err);
       toast.error(apiErrorMessage(err, t, refusal));
@@ -65,7 +66,7 @@ export function useGroupChanges(
       await (successorId
         ? chatApi.leaveGroup(id, successorId)
         : chatApi.leaveGroup(id));
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate('/direct/inbox');
     } catch (err) {
       logger.error('Failed to leave group', err);

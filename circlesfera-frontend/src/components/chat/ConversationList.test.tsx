@@ -2,11 +2,12 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi } from '../../services/chat.service';
 import { useAuthStore } from '../../stores/authStore';
+import { useNotificationsStore } from '../../stores/notificationsStore';
 import { renderWithProviders } from '../../test/test-utils';
 import ConversationList from './ConversationList';
 
 vi.mock('../../services/chat.service', () => ({
-  chatApi: { getConversationPage: vi.fn(), getUnreadCount: vi.fn() },
+  chatApi: { getConversationPage: vi.fn() },
 }));
 vi.mock('./NewChatModal', () => ({ default: () => null }));
 vi.mock('../UserAvatar', () => ({ default: () => null }));
@@ -59,9 +60,7 @@ describe('ConversationList', () => {
     vi.clearAllMocks();
     handlers.clear();
     useAuthStore.setState({ profile: { id: 'me', username: 'me' } as never });
-    vi.mocked(chatApi.getUnreadCount).mockResolvedValue({
-      data: { count: 2 },
-    } as never);
+    useNotificationsStore.setState({ unreadMessagesCount: 2 });
     vi.mocked(chatApi.getConversationPage).mockImplementation(((
       folder: string,
     ) =>

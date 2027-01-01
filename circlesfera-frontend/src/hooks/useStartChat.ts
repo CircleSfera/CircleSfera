@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { chatApi } from '../services';
 import { apiErrorCode } from '../utils/apiErrorMessage';
+import { queryKeys } from '../utils/queryKeys';
 
 // Opens the conversation with a Profile, and says so when it cannot.
 export function useStartChat() {
@@ -17,7 +18,7 @@ export function useStartChat() {
     setIsStarting(true);
     try {
       const res = await chatApi.createGroup({ participantIds: [profileId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       navigate(`/direct/inbox/t/${res.data.id}`);
     } catch (err) {
       console.error(err);

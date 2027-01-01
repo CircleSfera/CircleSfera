@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 /**
- * The names under which posts, stories, highlights, saved posts and follows
- * are kept. Every screen that reads one of them, and every change that
+ * The names under which posts, stories, highlights, saved posts, follows,
+ * chats and notices are kept. Every screen that reads one of them, and every change that
  * refreshes it, takes it from here: a name written by hand in one place and
  * otherwise in another refreshes nothing, and says nothing about it.
  *
@@ -47,11 +47,43 @@ export const queryKeys = {
     ...of: [username?: string, list?: 'followers' | 'following' | null]
   ) => ['follows', ...of] as const,
   restriction: (username: string) => ['restriction', username] as const,
+  blockedUsers: () => ['blockedUsers'] as const,
+  mutedUsers: () => ['mutedUsers'] as const,
+  restrictedUsers: () => ['restrictedUsers'] as const,
+
+  // Chats: the whole list one shares to, or the pages of one folder.
+  conversations: (...of: [list?: 'pages', folder?: string]) =>
+    ['conversations', ...of] as const,
+  unreadMessages: () => ['unreadMessages'] as const,
+  // Who a new chat can be started with.
+  chatPeople: (search: string) => ['chatPeople', search] as const,
+  chatFollowing: (username?: string) => ['chatFollowing', username] as const,
+  gifs: (words: string) => ['gifs', words] as const,
+  gifsStatus: () => ['gifsStatus'] as const,
+
+  // What the Profile of the session is told.
+  notifications: (kind: string) => ['notifications', kind] as const,
+  unreadNotifications: () => ['unreadNotifications'] as const,
+  // Who a story can mention.
+  mentionPeople: (search: string) => ['mentionPeople', search] as const,
 };
 
 const refresh = (client: QueryClient, keys: (readonly unknown[])[]): void => {
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 };
+
+/**
+ * Counts again once the server has changed what is counted. A count asked for
+ * before that and still on its way is dropped: the first one would otherwise
+ * be taken for the new one.
+ */
+export async function countAgain(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+): Promise<void> {
+  await client.cancelQueries({ queryKey });
+  await client.invalidateQueries({ queryKey });
+}
 
 /**
  * After a post or a Frame appears in the lists or leaves them. Its Profile

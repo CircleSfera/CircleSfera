@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { searchApi } from '../../../services';
 import type { StoryElement } from '../../../types';
+import { queryKeys } from '../../../utils/queryKeys';
 import UserAvatar from '../../UserAvatar';
 import { buildMentionElement } from '../storyComposer.append';
 import { StoryStickerSetup } from './StoryStickerSetup';
@@ -19,7 +20,7 @@ export default function StoryMentionPanel({
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search.trim().replace(/^@/, ''), 300);
   const { data: people = [], isFetched } = useQuery({
-    queryKey: ['searchUsers', query],
+    queryKey: queryKeys.mentionPeople(query),
     queryFn: async () => (await searchApi.searchUsers(query)).data,
     enabled: query.length > 0,
   });

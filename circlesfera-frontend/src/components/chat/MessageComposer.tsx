@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { gifsApi } from '../../services/gifs.service';
 import { useSocketStore } from '../../stores/socketStore';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
+import { queryKeys } from '../../utils/queryKeys';
 import { VoiceRecorder } from '../audio/VoiceRecorder';
 import { GifPicker } from './GifPicker';
 import type { MessageDraft } from './useMessageDraft';
@@ -173,7 +174,7 @@ export default function MessageComposer({
   const typing = useTyping(conversationId, otherProfileId);
   // The GIF button shows only when the server offers GIFs.
   const gifsOffered = useQuery({
-    queryKey: ['gifs-status'],
+    queryKey: queryKeys.gifsStatus(),
     queryFn: async () => (await gifsApi.status()).data.available,
     staleTime: 5 * 60 * 1000,
   });

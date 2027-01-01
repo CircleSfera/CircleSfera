@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AtSign,
   Bell,
@@ -28,11 +28,13 @@ import { notificationsApi } from '../services';
 import type { NotificationKind } from '../services/notifications.service';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import type { Notification } from '../types';
+import { logger } from '../utils/logger';
 import {
   isFromCircleSfera,
   isSupportNotice,
   senderName,
 } from '../utils/noticeSender';
+import { countAgain, queryKeys } from '../utils/queryKeys';
 
 const PAGE_SIZE = 20;
 
@@ -183,6 +185,7 @@ function RowLink({
 
 export default function Notifications() {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const [kind, setKind] = useState<NotificationKind>('all');
   const {
     data: notifications,
@@ -193,7 +196,7 @@ export default function Notifications() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['notifications', kind],
+    queryKey: queryKeys.notifications(kind),
     queryFn: ({ pageParam }) =>
       notificationsApi
         .getAll(pageParam, PAGE_SIZE, kind)
@@ -216,14 +219,18 @@ export default function Notifications() {
   );
   const clearUnread = useNotificationsStore((state) => state.clearUnread);
 
-  // Mark all as read when opening the page
+  // Mark all as read when opening the page. The menu counts them again once
+  // the server has: a count asked for before would bring the old one back.
   useEffect(() => {
-    notificationsApi.markAllAsRead();
+    notificationsApi
+      .markAllAsRead()
+      .then(() => countAgain(queryClient, queryKeys.unreadNotifications()))
+      .catch((err) => logger.error('Failed to mark notices as read', err));
     clearUnread();
 
     // Also refetch to ensure server state is fresh
     refetch();
-  }, [clearUnread, refetch]);
+  }, [clearUnread, refetch, queryClient]);
 
   if (isLoading) {
     return (

@@ -6,6 +6,7 @@ import type { ChatGif } from '../../services/gifs.service';
 import { chatApi, uploadApi } from '../../services/index';
 import type { Message, ProfileWithUser } from '../../types';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import { upsertSentMessage, withEdit } from './mergeChatMessages';
 
 const IMAGE_MAX_BYTES = 50 * 1024 * 1024;
@@ -72,7 +73,7 @@ export function useMessageSender(
           content: outgoing.content,
         }),
       );
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
       return true;
     } catch (err) {
       logger.error('Failed to send message', err);
