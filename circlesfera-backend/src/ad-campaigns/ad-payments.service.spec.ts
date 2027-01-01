@@ -16,7 +16,7 @@ import {
   NOT_REVIEWED,
 } from '../common/testing/fake-ad-campaigns.js';
 import { askVies } from '../company-verification/company-checks.js';
-import { PaymentEventsService } from '../payments/payment-events.service.js';
+import { paymentEventServices } from '../payments/testing/payment-event-services.js';
 import { RefundedOutsideError } from '../stripe/stripe.service.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
 import { AdPaymentsService } from './ad-payments.service.js';
@@ -135,7 +135,7 @@ describe('paying a campaign', () => {
   let adSets: AdSetsService;
   let payments: AdPaymentsService;
   let refunds: AdRefundsService;
-  let events: PaymentEventsService;
+  let events: ReturnType<typeof paymentEventServices>;
   let alerts: ReturnType<typeof vi.fn>;
   let open: boolean;
 
@@ -196,7 +196,9 @@ describe('paying a campaign', () => {
   };
   const payOn = async (session: Session, change: object = {}) => {
     session.status = 'complete';
-    await events.handleCheckoutSessionCompleted(notice(session, change));
+    await events.payments.handleCheckoutSessionCompleted(
+      notice(session, change),
+    );
   };
   const paid = async () => {
     const campaign = ready();
@@ -225,7 +227,7 @@ describe('paying a campaign', () => {
         settledAt: null,
       });
     }
-    return events.applyDisputeToPayment({
+    return events.disputes.applyDisputeToPayment({
       id,
       payment_intent: `pi_${session.id}`,
       status,
@@ -290,7 +292,7 @@ describe('paying a campaign', () => {
     campaigns = new AdCampaignsService(prisma, access);
     adSets = new AdSetsService(prisma, access);
     alerts = vi.fn().mockResolvedValue([true]);
-    events = new PaymentEventsService(prisma, { emitAsync: alerts } as never);
+    events = paymentEventServices(prisma, { emitAsync: alerts } as never);
     refunds = new AdRefundsService(prisma, provider as never);
     payments = new AdPaymentsService(
       prisma,
@@ -300,7 +302,7 @@ describe('paying a campaign', () => {
       refunds,
       crypto,
       { get: () => 'https://circlesfera.test' } as never,
-      events,
+      events.payments,
     );
   });
   afterEach(() => {
@@ -852,7 +854,9 @@ describe('paying a campaign', () => {
     it('changes again once the page expires', async () => {
       const campaign = ready();
       await payments.pay(owner, campaign.id, input);
-      await events.handleCheckoutSessionExpired(notice(provider.sessions[0]));
+      await events.payments.handleCheckoutSessionExpired(
+        notice(provider.sessions[0]),
+      );
       expect(db.payments[0].status).toBe('CANCELLED');
       await campaigns.update(owner, campaign.id, { name: 'x' });
     });
@@ -893,7 +897,7 @@ describe('paying a campaign', () => {
 
     it('stays paid when a late notice says the page expired', async () => {
       const { session } = await paid();
-      await events.handleCheckoutSessionExpired(notice(session));
+      await events.payments.handleCheckoutSessionExpired(notice(session));
       expect(db.payments[0].status).toBe('PAID');
     });
 
@@ -1479,7 +1483,7 @@ describe('paying a campaign', () => {
         });
         await cancelled();
         expect(paymentRow().closedAt).toBeNull();
-        await events.handleChargeRefunded({
+        await events.refunds.handleChargeRefunded({
           payment_intent: `pi_${provider.sessions[0].id}`,
           amount: 6050,
           amount_refunded: 6050,
@@ -1489,7 +1493,7 @@ describe('paying a campaign', () => {
 
       it('tells of our own refund before it is written down, does not close it without its credit note', async () => {
         provider.refundWithCreditNote.mockImplementationOnce(async () => {
-          await events.handleChargeRefunded({
+          await events.refunds.handleChargeRefunded({
             payment_intent: `pi_${provider.sessions[0].id}`,
             amount: 6050,
             amount_refunded: 6050,
@@ -1513,7 +1517,7 @@ describe('paying a campaign', () => {
 
     describe('fails at the bank after it was asked for', () => {
       const fails = (failure_reason: string, id = 're_9') =>
-        events.handleRefundFailed(
+        events.refunds.handleRefundFailed(
           {
             id,
             payment_intent: `pi_${provider.sessions[0].id}`,
@@ -1611,7 +1615,7 @@ describe('paying a campaign', () => {
           const { campaign, session } = isOursMade
             ? await refunded('failed')
             : await paid();
-          await events.handleChargeRefunded({
+          await events.refunds.handleChargeRefunded({
             payment_intent: `pi_${session.id}`,
             amount: 6050,
             amount_refunded: 6050,
@@ -1654,7 +1658,7 @@ describe('paying a campaign', () => {
         const { session } = await refunded('pending');
         provider.refundWithCreditNote.mockResolvedValue(given('failed', true));
         // Given back whole as far as the provider said until now.
-        await events.handleChargeRefunded({
+        await events.refunds.handleChargeRefunded({
           payment_intent: `pi_${session.id}`,
           amount: 6050,
           amount_refunded: 6050,
@@ -1842,7 +1846,7 @@ describe('paying a campaign', () => {
         await dispute(session, 'needs_response');
         if (status === 'won') await payments.cancel(owner, campaign.id);
         db.disputes[0].status = status;
-        await events.applyMissedDisputes();
+        await events.disputes.applyMissedDisputes();
         await refunds.refundWhatIsDue();
         expect(campaign.status).toBe(ended);
         expect(refundRows()).toHaveLength(given);
@@ -1879,13 +1883,15 @@ describe('paying a campaign', () => {
         }
       };
       // The older one has read its state, and is slow to write it.
-      const slow = events as unknown as { paymentOf: () => Promise<unknown> };
-      const paymentOf = slow.paymentOf.bind(events) as () => Promise<unknown>;
+      const slow = events.disputes as unknown as {
+        disputesOf: () => Promise<unknown>;
+      };
+      const disputesOf = slow.disputesOf.bind(slow) as () => Promise<unknown>;
       let reading = false;
-      vi.spyOn(slow, 'paymentOf').mockImplementationOnce(async (...args) => {
+      vi.spyOn(slow, 'disputesOf').mockImplementationOnce(async (...args) => {
         reading = true;
         await turns(50);
-        return paymentOf(...args);
+        return disputesOf(...args);
       });
       const older = dispute(session, 'needs_response');
       while (!reading) await turns(1);
@@ -2253,7 +2259,10 @@ describe('paying a campaign', () => {
     it('changes nothing when it was given back before it was recorded', async () => {
       const { campaign } = await running();
       await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
-      await events.handleCheckoutSessionCompleted(notice(lastPage()), 1815);
+      await events.payments.handleCheckoutSessionCompleted(
+        notice(lastPage()),
+        1815,
+      );
       expect(campaign.status).toBe('ACTIVE');
       expect(setOf(campaign).budgetCents).toBe(500);
       expect(db.payments[1]).toMatchObject({
@@ -2344,7 +2353,7 @@ describe('paying a campaign', () => {
     it('ends the campaign when one of its payments is given back whole by hand, and gives back the other', async () => {
       const { campaign, second } = await raised();
       Object.assign(campaign, { spentCents: 1000 });
-      await events.handleChargeRefunded({
+      await events.refunds.handleChargeRefunded({
         payment_intent: `pi_${second.id}`,
         amount: 1815,
         amount_refunded: 1815,
@@ -2361,7 +2370,7 @@ describe('paying a campaign', () => {
       [
         'given back by hand',
         (session: Parameters<typeof dispute>[0]) =>
-          events.handleChargeRefunded({
+          events.refunds.handleChargeRefunded({
             payment_intent: `pi_${session.id}`,
             amount: 6050,
             amount_refunded: 6050,
@@ -2439,7 +2448,7 @@ describe('paying a campaign', () => {
 
   describe('a refund made in the provider’s dashboard', () => {
     const refund = (session: Session, cents: number) =>
-      events.handleChargeRefunded({
+      events.refunds.handleChargeRefunded({
         payment_intent: `pi_${session.id}`,
         amount: 6050,
         amount_refunded: cents,
@@ -2480,11 +2489,11 @@ describe('paying a campaign', () => {
         amount_refunded: 6050,
         metadata: session.params.payment_intent_data.metadata,
       };
-      await expect(events.handleChargeRefunded(early)).rejects.toThrow(
+      await expect(events.refunds.handleChargeRefunded(early)).rejects.toThrow(
         'refunded before it was recorded',
       );
       await payOn(session);
-      await events.handleChargeRefunded(early);
+      await events.refunds.handleChargeRefunded(early);
       expect(campaign.status).toBe('CANCELLED');
     });
 

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaymentEventsService } from './payment-events.service.js';
+import { paymentEventServices } from './testing/payment-event-services.js';
 
 // Disputes mirrored from the payment provider: one row per dispute, kept in
 // step with what the provider reports.
-describe('PaymentEventsService: disputes', () => {
+describe('What the provider tells of disputes', () => {
   const prisma = {
     paymentDispute: {
       findUnique: vi.fn(),
@@ -13,7 +13,7 @@ describe('PaymentEventsService: disputes', () => {
     transaction: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
   };
-  let service: PaymentEventsService;
+  let events: ReturnType<typeof paymentEventServices>;
 
   const dispute = {
     id: 'dp_1',
@@ -33,11 +33,11 @@ describe('PaymentEventsService: disputes', () => {
     vi.clearAllMocks();
     prisma.paymentDispute.findUnique.mockResolvedValue(null);
     prisma.transaction.findUnique.mockResolvedValue({ id: 'tx_1' });
-    service = new PaymentEventsService(prisma as never);
+    events = paymentEventServices(prisma as never);
   });
 
   it('stores a new dispute with its amount in cents, reason, state and due day', async () => {
-    await service.syncDispute(dispute);
+    await events.disputes.syncDispute(dispute);
 
     expect(prisma.transaction.findUnique).toHaveBeenCalledWith({
       where: { stripePaymentIntentId: 'pi_1' },
@@ -62,7 +62,7 @@ describe('PaymentEventsService: disputes', () => {
   it('keeps a dispute whose payment has no Transaction', async () => {
     prisma.transaction.findUnique.mockResolvedValue(null);
 
-    await service.syncDispute(dispute);
+    await events.disputes.syncDispute(dispute);
 
     expect(saved().create.transactionId).toBeNull();
     expect(saved().create.stripePaymentIntentId).toBe('pi_1');
@@ -75,7 +75,7 @@ describe('PaymentEventsService: disputes', () => {
     });
     const findCustomerId = vi.fn();
 
-    await service.syncDispute(dispute, findCustomerId);
+    await events.disputes.syncDispute(dispute, findCustomerId);
 
     expect(saved().create.userId).toBe('user-1');
     // Made by another notice at the same moment, it is left as it is.
@@ -87,7 +87,7 @@ describe('PaymentEventsService: disputes', () => {
     prisma.transaction.findUnique.mockResolvedValue(null);
     prisma.user.findUnique.mockResolvedValue({ id: 'user-2' });
 
-    await service.syncDispute(dispute, async () => 'cus_9');
+    await events.disputes.syncDispute(dispute, async () => 'cus_9');
 
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { stripeCustomerId: 'cus_9' },
@@ -100,8 +100,8 @@ describe('PaymentEventsService: disputes', () => {
     prisma.transaction.findUnique.mockResolvedValue(null);
     prisma.user.findUnique.mockResolvedValue(null);
 
-    await service.syncDispute(dispute, async () => undefined);
-    await service.syncDispute(dispute, async () => 'cus_nobody');
+    await events.disputes.syncDispute(dispute, async () => undefined);
+    await events.disputes.syncDispute(dispute, async () => 'cus_nobody');
 
     expect(prisma.paymentDispute.upsert).toHaveBeenCalledTimes(2);
     for (const [call] of prisma.paymentDispute.upsert.mock.calls) {
@@ -119,7 +119,7 @@ describe('PaymentEventsService: disputes', () => {
     });
     const findCustomerId = vi.fn();
 
-    await service.syncDispute(
+    await events.disputes.syncDispute(
       { ...dispute, status: 'under_review' },
       findCustomerId,
     );
@@ -133,7 +133,7 @@ describe('PaymentEventsService: disputes', () => {
       status: 'needs_response',
     });
 
-    await service.syncDispute({ ...dispute, status: 'under_review' });
+    await events.disputes.syncDispute({ ...dispute, status: 'under_review' });
 
     expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
     // Unless it was closed since it was read.
@@ -146,13 +146,16 @@ describe('PaymentEventsService: disputes', () => {
   });
 
   it('never puts an inquiry in the place of a dispute written meanwhile', async () => {
-    await service.syncDispute({ ...dispute, status: 'warning_needs_response' });
+    await events.disputes.syncDispute({
+      ...dispute,
+      status: 'warning_needs_response',
+    });
 
     expect(changed().where.status).toMatchObject({ startsWith: 'warning_' });
   });
 
   it('closes a dispute: no due day any more and the closing time set', async () => {
-    await service.syncDispute({ ...dispute, status: 'lost' });
+    await events.disputes.syncDispute({ ...dispute, status: 'lost' });
 
     expect(saved().update.status).toBe('lost');
     expect(saved().update.evidenceDueBy).toBeNull();
@@ -162,15 +165,15 @@ describe('PaymentEventsService: disputes', () => {
   it('does not reopen a closed dispute when an older update arrives late', async () => {
     prisma.paymentDispute.findUnique.mockResolvedValue({ status: 'won' });
 
-    await service.syncDispute({ ...dispute, status: 'needs_response' });
+    await events.disputes.syncDispute({ ...dispute, status: 'needs_response' });
 
     expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
     expect(prisma.paymentDispute.updateMany).not.toHaveBeenCalled();
   });
 
   it('ignores a payload without a dispute id or an amount', async () => {
-    await service.syncDispute({ status: 'needs_response' });
-    await service.syncDispute({ id: 'dp_2' });
+    await events.disputes.syncDispute({ status: 'needs_response' });
+    await events.disputes.syncDispute({ id: 'dp_2' });
 
     expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
   });
