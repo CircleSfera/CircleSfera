@@ -135,7 +135,8 @@
   "allowScripts": {
     "@swc/core": true,
     "canvas": true,
-    "fsevents": true
+    "fsevents": true,
+    "protobufjs": false
   },
   "engines": {
     "node": ">=26.0.0 <27.0.0"
