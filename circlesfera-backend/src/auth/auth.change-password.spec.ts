@@ -52,7 +52,7 @@ function matches(row: Row, where: Where): boolean {
   });
 }
 
-describe('AuthService.changePassword', () => {
+describe('PasswordsService.changePassword', () => {
   let storedHash: string;
   let tokens: Row[];
   let redis: FakeRedis;
