@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { chatApi } from '../../services/index';
 import { logger } from '../../utils/logger';
-import { queryKeys } from '../../utils/queryKeys';
+import { countAgain, queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_ROW } from '../ui/buttonWidth';
 
@@ -29,7 +29,7 @@ export default function MessageRequest({
       onAccepted();
       await chatApi.markAsRead(conversationId);
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.unreadMessages() });
+      void countAgain(queryClient, queryKeys.unreadMessages());
       toast.success(t('chat.request_accepted'));
     } catch (err) {
       logger.error('Failed to accept message request', err);
