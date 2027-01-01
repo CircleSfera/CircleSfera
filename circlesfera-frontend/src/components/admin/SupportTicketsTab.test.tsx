@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { renderWithProviders } from '../../test/test-utils';
+import { queryKeys } from '../../utils/queryKeys';
 import SupportTicketsTab from './SupportTicketsTab';
 
 vi.mock('../../services/admin.service', () => ({
@@ -397,6 +398,10 @@ describe('SupportTicketsTab', () => {
         'success',
       ),
     );
+    // The menu counts the tickets that wait.
+    expect(invalidated).toHaveBeenCalledWith({
+      queryKey: queryKeys.admin('trust-queue'),
+    });
   });
 
   it('saves an internal note without a state and without sending anything to the person', async () => {

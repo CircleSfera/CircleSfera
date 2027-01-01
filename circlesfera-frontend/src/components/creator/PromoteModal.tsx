@@ -18,6 +18,7 @@ import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
 import { toAppLocale } from '../../utils/appLocale';
 import { formatMoment, formatNumber } from '../../utils/format';
 import { formatWholeEuros } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import { WithdrawalConsentBox } from '../payments/WithdrawalConsent';
 import { Button } from '../ui';
@@ -95,7 +96,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
   const { data: posts, isLoading: loadingPosts } = useQuery<
     PaginatedResponse<CreatorPost>
   >({
-    queryKey: ['creator', 'posts', 'promo-select'],
+    queryKey: queryKeys.creator('posts', 'promo-select'),
     queryFn: () => creatorApi.getPosts(1, 20).then((r) => r.data),
     enabled: !post && !story,
   });
@@ -130,7 +131,9 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
         languages,
       }),
     onSuccess: (response) => {
-      queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.creator('promotions'),
+      });
       const url = response.data?.url;
       if (!url) {
         onToast(t('creator.promotions.error_create'), 'error');
@@ -151,7 +154,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
         'error',
       );
       queryClient.invalidateQueries({
-        queryKey: ['creator', 'promotions', 'audience'],
+        queryKey: queryKeys.creator('promotions', 'audience'),
       });
     },
   });
@@ -161,8 +164,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
   // exact most times the budget can show it. The people actually reached are
   // counted afterwards, in the promotions list. Both change with the choices.
   const { data: audience, isError: audienceFailed } = useQuery({
-    queryKey: [
-      'creator',
+    queryKey: queryKeys.creator(
       'promotions',
       'audience',
       dailyBudget,
@@ -170,7 +172,7 @@ export default function PromoteModal({ post, story, onClose, onToast }: Props) {
       countries.join(','),
       languages.join(','),
       promotedId,
-    ],
+    ),
     queryFn: () =>
       creatorApi
         .getPromotionAudience({

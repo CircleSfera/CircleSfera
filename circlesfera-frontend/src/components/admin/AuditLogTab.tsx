@@ -9,6 +9,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -130,15 +131,14 @@ export default function AuditLogTab() {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AuditLogEntry>
   >({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'audit-logs',
       page,
       actionFilter,
       debouncedSearch,
       staff?.id,
       userId,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getAuditLogs(page, 15, {

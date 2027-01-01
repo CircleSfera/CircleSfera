@@ -25,6 +25,7 @@ import {
 } from '../../utils/identityVerification';
 import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button, Dialog } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -51,7 +52,7 @@ export function usePlanChange() {
     const timer = setInterval(() => {
       const billing = queryClient.getQueryData<{
         subscription?: { planName?: string } | null;
-      }>(['billingStatus']);
+      }>(queryKeys.billingStatus());
       if (billing?.subscription?.planName === waitingFor) {
         void readOwnProfileAgain(queryClient);
         setWaitingFor(null);
@@ -61,7 +62,9 @@ export function usePlanChange() {
         setWaitingFor(null);
         return;
       }
-      void queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.billingStatus(),
+      });
     }, PENDING_READ_MS);
     return () => clearInterval(timer);
   }, [waitingFor, queryClient]);
@@ -84,7 +87,7 @@ async function readOwnProfileAgain(queryClient: QueryClient) {
     const own = await profileApi.getMyProfile();
     // A copy the app kept is of the plan before.
     if (isCachedAnswer(own)) return;
-    queryClient.setQueryData(['myProfile'], own);
+    queryClient.setQueryData(queryKeys.myProfile(), own);
     useAuthStore.getState().setProfile(own.data);
   } catch {
     // The plan already changed; the next load reads it.
@@ -104,7 +107,7 @@ function PlanChangeDialog({
   const queryClient = useQueryClient();
   const [consent, setConsent] = useState(false);
   const { data: billing } = useQuery({
-    queryKey: ['billingStatus'],
+    queryKey: queryKeys.billingStatus(),
     queryFn: () => paymentsApi.getBillingStatus(),
     retry: false,
   });
@@ -127,7 +130,8 @@ function PlanChangeDialog({
 
   // Asking may have brought the plan in line with the provider.
   useEffect(() => {
-    if (error) queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+    if (error)
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() });
   }, [error, queryClient]);
 
   // The identity is verified first: said with the way to do it.
@@ -159,7 +163,7 @@ function PlanChangeDialog({
         window.location.href = status.paymentUrl;
         return;
       }
-      queryClient.setQueryData(['billingStatus'], status);
+      queryClient.setQueryData(queryKeys.billingStatus(), status);
       if (status?.pending) {
         onWaiting(plan.name);
         toast(t('payments.plan_change.pending', { name: plan.name }));
@@ -185,7 +189,7 @@ function PlanChangeDialog({
       }
       onClose();
       reportPaymentError(err, t, 'payments.plan_change.error');
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() });
     },
   });
 

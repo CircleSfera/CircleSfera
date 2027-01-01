@@ -20,6 +20,7 @@ import {
   getCookieConsent,
   onCookieConsentChange,
 } from '../../utils/cookieConsent';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_ALONE } from '../ui/buttonWidth';
 import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
@@ -51,7 +52,7 @@ export default function LegalTextsNotice() {
   useEffect(() => onCookieConsentChange(() => setCookieChoiceMade(true)), []);
 
   const { data } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
     enabled: isAuthenticated,
   });
@@ -60,7 +61,7 @@ export default function LegalTextsNotice() {
   const seen = useMutation({
     mutationFn: legalNoticeApi.markSeen,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
     },
     // Not recorded: the card comes back, so the person can say it again.
     onError: () => setDismissed(false),

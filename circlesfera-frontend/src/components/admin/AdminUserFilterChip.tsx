@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import type { AdminUserDetail } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
+import { queryKeys } from '../../utils/queryKeys';
 
 interface AdminUserFilterChipProps {
   username?: string | null;
@@ -55,7 +56,7 @@ export function useAdminQueueUserFilter() {
   }, [searchParams, setSearchParams]);
 
   const { data: user } = useQuery({
-    queryKey: ['admin', 'user-detail', userId],
+    queryKey: queryKeys.admin('user-detail', userId),
     queryFn: () =>
       adminApi
         .getUserDetail(userId!)

@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import {
   act,
   fireEvent,
@@ -9,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { renderWithProviders } from '../../test/test-utils';
+import { queryKeys } from '../../utils/queryKeys';
 import ReportsTab from './ReportsTab';
 
 vi.mock('../../services/admin.service', () => ({
@@ -51,6 +53,13 @@ const page = (data: unknown[]) => ({
     meta: { page: 1, limit: 10, total: data.length, totalPages: 1 },
   },
 });
+
+// The cases that wait, as the menu counts them: whether they are counted again.
+function waitingCases(queryClient: QueryClient) {
+  const key = queryKeys.admin('trust-queue');
+  queryClient.setQueryData(key, { counts: { reports: 1 } });
+  return () => queryClient.getQueryState(key)?.isInvalidated;
+}
 
 describe('ReportsTab', () => {
   const onToast = vi.fn();
@@ -220,12 +229,14 @@ describe('ReportsTab', () => {
       ]) as never,
     );
     vi.mocked(adminApi.resolveReportWithPenalty).mockResolvedValue({} as never);
-    const { i18n } = await openReport();
+    const { i18n, queryClient } = await openReport();
+    const countedAgain = waitingCases(queryClient);
 
     fireEvent.click(
       screen.getByRole('button', { name: i18n!.t('admin.reports.strike') }),
     );
 
+    await waitFor(() => expect(countedAgain()).toBe(true));
     await waitFor(() =>
       expect(adminApi.resolveReportWithPenalty).toHaveBeenCalledWith(
         'r1',
@@ -274,7 +285,8 @@ describe('ReportsTab', () => {
 
   it('dismisses a report with the staff notes', async () => {
     vi.mocked(adminApi.updateReport).mockResolvedValue({} as never);
-    const { i18n } = await openReport();
+    const { i18n, queryClient } = await openReport();
+    const countedAgain = waitingCases(queryClient);
 
     const notes = screen.getByRole('textbox', {
       name: i18n!.t('admin.reports.internal_notes_label'),
@@ -290,6 +302,7 @@ describe('ReportsTab', () => {
         internalNotes: 'Not spam, a promo',
       }),
     );
+    await waitFor(() => expect(countedAgain()).toBe(true));
   });
 
   it('plays a reported live’s recording, and takes the live down', async () => {

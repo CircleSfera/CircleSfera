@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { queryKeys } from '../../utils/queryKeys';
 import {
   ADMIN_TAB_PERMISSIONS,
   type AdminTab,
@@ -46,7 +47,7 @@ export function AdminMobileDrawer({
   useFocusTrap(isOpen && mounted, sheetRef, { onEscape: onClose });
 
   const { data: trustQueue } = useQuery({
-    queryKey: ['admin', 'trust-queue'],
+    queryKey: queryKeys.admin('trust-queue'),
     queryFn: () => adminApi.getTrustQueue().then((r) => r.data),
     refetchInterval: 60_000,
     staleTime: 30_000,

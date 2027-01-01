@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type {
   AdminFeatureFlag,
@@ -23,6 +22,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Select, Switch, Textarea } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -181,7 +181,7 @@ function UserAutocomplete({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { data: usersData, isLoading } = useQuery({
-    queryKey: ['admin', 'users-autocomplete', debouncedSearch],
+    queryKey: queryKeys.admin('users-autocomplete', debouncedSearch),
     queryFn: () =>
       adminApi.getUsers(1, 8, debouncedSearch).then((res) => res.data),
     enabled: debouncedSearch.length >= 2 && isOpen,
@@ -306,7 +306,7 @@ export default function ExperimentsTab() {
   const debouncedSearch = useDebouncedValue(search, 400);
 
   const { data: flags, isLoading: flagsLoading } = useQuery({
-    queryKey: ['admin', 'feature-flags'],
+    queryKey: queryKeys.admin('feature-flags'),
     queryFn: () =>
       adminApi.getFeatureFlags().then((res) => res.data as AdminFeatureFlag[]),
   });
@@ -342,11 +342,11 @@ export default function ExperimentsTab() {
     }) => stepUp.run(() => adminApi.upsertFeatureFlag(key, data)),
     onSuccess: async (_data, { key }) => {
       await queryClient.invalidateQueries({
-        queryKey: ['admin', 'feature-flags'],
+        queryKey: queryKeys.admin('feature-flags'),
       });
       if (key === AD_RETENTION_FLAG) {
         void queryClient.invalidateQueries({
-          queryKey: ['admin', 'ad-retention'],
+          queryKey: queryKeys.admin('ad-retention'),
         });
       }
       // The card goes back to showing the flag as saved; the values it held
@@ -368,7 +368,9 @@ export default function ExperimentsTab() {
     mutationFn: (key: string) =>
       stepUp.run(() => adminApi.deleteFeatureFlag(key)),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'feature-flags'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('feature-flags'),
+      });
       setSelectedFlagId(null);
       adminToast(t('admin.experiments.toast_flag_deleted'), 'success');
     },
@@ -384,7 +386,7 @@ export default function ExperimentsTab() {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<UserExperiment>
   >({
-    queryKey: ['admin', 'experiments', page, debouncedSearch],
+    queryKey: queryKeys.admin('experiments', page, debouncedSearch),
     queryFn: () =>
       adminApi
         .getUserExperiments(page, 20, debouncedSearch || undefined)
@@ -413,7 +415,9 @@ export default function ExperimentsTab() {
         payload.variant,
       ),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'experiments'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('experiments'),
+      });
       setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_assigned'), 'success');
     },
@@ -428,7 +432,9 @@ export default function ExperimentsTab() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.removeUserExperiment(id),
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'experiments'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('experiments'),
+      });
       if (selectedExperimentId === id) setSelectedExperimentId(null);
       adminToast(t('admin.experiments.toast_removed'), 'success');
     },

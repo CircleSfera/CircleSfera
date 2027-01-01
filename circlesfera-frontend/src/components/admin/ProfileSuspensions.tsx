@@ -10,6 +10,7 @@ import { adminApi, SUSPENSION_CAUSES } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { adminToast } from './adminToast';
@@ -59,7 +60,7 @@ export default function ProfileSuspensions({
 
   const refresh = () =>
     queryClient.invalidateQueries({
-      queryKey: ['admin', 'user-detail', userId],
+      queryKey: queryKeys.admin('user-detail', userId),
     });
   const close = () => {
     setTarget(null);

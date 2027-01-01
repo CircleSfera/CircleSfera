@@ -11,6 +11,7 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import { adminApi, type BlockedLinkDomain } from '../../services/admin.service';
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input } from '../ui';
 import { ADMIN_PAGE_LIST_STATE, AdminEmptyState } from './AdminEmptyState';
@@ -45,7 +46,7 @@ export default function LinkDomainsTab() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['admin', 'link-domains', debouncedSearch],
+    queryKey: queryKeys.admin('link-domains', debouncedSearch),
     queryFn: ({ pageParam }) =>
       adminApi
         .getLinkDomainsPage(
@@ -63,7 +64,9 @@ export default function LinkDomainsTab() {
     isFetchingNextPage,
   );
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ['admin', 'link-domains'] });
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.admin('link-domains'),
+    });
 
   const block = useMutation({
     mutationFn: () => adminApi.blockLinkDomain(domain.trim(), reason.trim()),

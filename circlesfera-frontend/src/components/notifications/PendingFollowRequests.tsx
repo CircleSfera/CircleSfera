@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronUp, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../../services/follows.service';
+import { queryKeys } from '../../utils/queryKeys';
 import UserAvatar from '../UserAvatar';
 
 export default function PendingFollowRequests() {
@@ -12,21 +13,25 @@ export default function PendingFollowRequests() {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const { data: requests, isLoading } = useQuery({
-    queryKey: ['pendingFollowRequests'],
+    queryKey: queryKeys.pendingFollowRequests(),
     queryFn: () => followsApi.getPending(),
   });
 
   const acceptMutation = useMutation({
     mutationFn: (username: string) => followsApi.acceptRequest(username),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pendingFollowRequests'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.pendingFollowRequests(),
+      });
     },
   });
 
   const rejectMutation = useMutation({
     mutationFn: (username: string) => followsApi.rejectRequest(username),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pendingFollowRequests'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.pendingFollowRequests(),
+      });
     },
   });
 

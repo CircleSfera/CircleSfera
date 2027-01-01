@@ -512,7 +512,7 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
 function useMyRecordings(enabled = true) {
   const profile = useAuthStore((state) => state.profile);
   return useQuery({
-    queryKey: ['liveRecordings', 'mine', profile?.id],
+    queryKey: queryKeys.liveRecordings('mine', profile?.id),
     enabled: enabled && Boolean(profile),
     queryFn: () => liveRecordingsApi.listMine(),
     // One being prepared is shown ready without the person asking again.

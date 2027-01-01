@@ -8,6 +8,7 @@ import { studioTemplatesApi } from '../../../services/studioTemplates.service';
 import { useStudioStore } from '../../../stores/studioStore';
 import type { StudioProject } from '../../../types/studio';
 import { readMediaDuration } from '../../../utils/mediaDuration';
+import { queryKeys } from '../../../utils/queryKeys';
 import {
   BUILT_IN_TEMPLATES,
   projectFromTemplate,
@@ -55,8 +56,6 @@ interface TemplatesSectionProps {
   onOpen: (project: StudioProject) => void;
 }
 
-export const TEMPLATES_KEY = ['studioTemplates'] as const;
-
 /**
  * The templates: one offered from the Frame the person came from, their
  * own, and CircleSfera's. Using one asks for as many videos or photos as
@@ -77,11 +76,11 @@ export default function TemplatesSection({
   } | null>(null);
 
   const mine = useQuery({
-    queryKey: [...TEMPLATES_KEY, 'mine'],
+    queryKey: queryKeys.studioTemplates('mine'),
     queryFn: () => studioTemplatesApi.mine().then((r) => r.data),
   });
   const offered = useQuery({
-    queryKey: [...TEMPLATES_KEY, 'of-post', fromPostId],
+    queryKey: queryKeys.studioTemplates('of-post', fromPostId),
     queryFn: () =>
       studioTemplatesApi.ofPost(fromPostId as string).then((r) => r.data),
     enabled: Boolean(fromPostId),
@@ -113,7 +112,7 @@ export default function TemplatesSection({
   }));
 
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
+    queryClient.invalidateQueries({ queryKey: queryKeys.studioTemplates() });
   const remove = useMutation({
     mutationFn: (id: string) => studioTemplatesApi.remove(id),
     onSuccess: () => {

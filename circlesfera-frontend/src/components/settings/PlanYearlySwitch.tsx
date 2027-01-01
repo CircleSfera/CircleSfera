@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { paymentsApi } from '../../services/payments.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { WithdrawalConsentBox } from '../payments/WithdrawalConsent';
 import { Button, Dialog } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -55,7 +56,7 @@ export default function PlanYearlySwitch({
         window.location.href = status.paymentUrl;
         return;
       }
-      queryClient.setQueryData(['billingStatus'], status);
+      queryClient.setQueryData(queryKeys.billingStatus(), status);
       // A charge still being processed: the plan moves once it is paid.
       if (status?.pending) {
         toast(t('settings.billing.yearly.pending'));
@@ -66,7 +67,7 @@ export default function PlanYearlySwitch({
     onError: (error) => {
       close();
       toast.error(apiErrorMessage(error, t, 'settings.billing.yearly.error'));
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() });
     },
   });
 

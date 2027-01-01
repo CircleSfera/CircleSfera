@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { adminApi, type StayedShare } from '../../services/admin.service';
 import { formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 
 const LOOKS = ['after1', 'after7', 'after30'] as const;
@@ -13,7 +14,7 @@ const LOOKS = ['after1', 'after7', 'after30'] as const;
 export function WhoStays() {
   const { t, i18n } = useTranslation();
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ['admin', 'stats', 'who-stays'],
+    queryKey: queryKeys.admin('stats', 'who-stays'),
     queryFn: () => adminApi.getWhoStays().then((res) => res.data),
   });
   const number = (value: number) => formatNumber(value, i18n.language) ?? '0';

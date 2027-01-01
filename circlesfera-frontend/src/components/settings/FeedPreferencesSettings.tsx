@@ -11,6 +11,7 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import { api } from '../../services';
 import { usersApi } from '../../services/users.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { refreshSuggestedPosts } from '../../utils/suggestedPosts';
 import MediaThumb from '../common/MediaThumb';
 import { ErrorState } from '../ErrorEmptyStates';
@@ -37,7 +38,7 @@ type PreferencePage<T> = { items: T[]; nextCursor: string | null };
 // scrolls, so every entry can be reached and undone however long it grows.
 function usePreferenceList<T>(list: string) {
   const query = useInfiniteQuery({
-    queryKey: ['feed-preferences', list],
+    queryKey: queryKeys.feedPreferences(list),
     queryFn: ({ pageParam }) =>
       api
         .get<PreferencePage<T>>(`/feed/preferences/${list}`, {
@@ -106,7 +107,9 @@ export default function FeedPreferencesSettings() {
   const posts = usePreferenceList<HiddenPost>('hidden-posts');
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['feed-preferences'] });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.feedPreferences(),
+    });
     refreshSuggestedPosts(queryClient);
   };
 

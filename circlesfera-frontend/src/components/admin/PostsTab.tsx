@@ -17,6 +17,7 @@ import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -65,22 +66,21 @@ export default function PostsTab({ onToast }: Props) {
   const moderationStatus = segment === 'FLAGGED' ? 'FLAGGED' : undefined;
 
   const { data: statsData } = useQuery<EnhancedStats>({
-    queryKey: ['admin', 'stats', 'enhanced'],
+    queryKey: queryKeys.admin('stats', 'enhanced'),
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminPost>
   >({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'posts',
       page,
       debouncedSearch,
       typeFilter,
       segment,
       userId,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getPosts(
@@ -102,8 +102,8 @@ export default function PostsTab({ onToast }: Props) {
     remove: adminApi.bulkDeletePosts,
     onDone: () => {
       setSelectedPostId(null);
-      queryClient.invalidateQueries({ queryKey: ['admin', 'posts'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('posts') });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stats') });
     },
     onToast,
   });
@@ -111,8 +111,8 @@ export default function PostsTab({ onToast }: Props) {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deletePost(id),
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'posts'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('posts') });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stats') });
       setDeleteId(null);
       if (selectedPostId === id) setSelectedPostId(null);
       onToast(t('admin.posts.toast_deleted'), 'success');

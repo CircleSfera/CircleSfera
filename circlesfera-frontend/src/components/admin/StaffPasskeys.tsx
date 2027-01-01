@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { adminAuthApi } from '../../services/admin-auth.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
@@ -15,7 +16,7 @@ import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 
-const PASSKEYS_KEY = ['admin', 'passkeys'] as const;
+const PASSKEYS_KEY = queryKeys.admin('passkeys');
 
 // The browser says so when the person closes its passkey prompt.
 const wasCancelled = (err: unknown) =>

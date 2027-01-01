@@ -15,6 +15,7 @@ import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { AdminPageHeader } from './AdminPageHeader';
 import { ADMIN_TAB_PERMISSIONS, type AdminTab, adminTabPath } from './adminNav';
 
@@ -95,7 +96,7 @@ export default function OverviewTab() {
   const promotions = hasPermission(ADMIN_TAB_PERMISSIONS.promotions);
 
   const { data: money } = useQuery({
-    queryKey: ['admin', 'overview', 'monetization'],
+    queryKey: queryKeys.admin('overview', 'monetization'),
     queryFn: () => adminApi.getMonetizationAnalytics().then((res) => res.data),
     enabled: payments,
   });
@@ -104,7 +105,7 @@ export default function OverviewTab() {
     part: 'payments' | 'support' | 'promotions',
     enabled: boolean,
   ) => ({
-    queryKey: ['admin', 'overview', 'week', part],
+    queryKey: queryKeys.admin('overview', 'week', part),
     queryFn: () => adminApi.getOverviewWeek(part).then((res) => res.data),
     enabled,
   });
@@ -113,7 +114,7 @@ export default function OverviewTab() {
   const { data: promotionsWeek } = useQuery(weekOf('promotions', promotions));
   const week = { ...paymentsWeek, ...supportWeek, ...promotionsWeek };
   const { data: openDisputes } = useQuery({
-    queryKey: ['admin', 'overview', 'disputes'],
+    queryKey: queryKeys.admin('overview', 'disputes'),
     queryFn: () =>
       adminApi
         .getDisputes({ page: 1, limit: 1, state: 'open' })
@@ -121,17 +122,17 @@ export default function OverviewTab() {
     enabled: payments,
   });
   const { data: handRefunds } = useQuery({
-    queryKey: ['admin', 'overview', 'refunds'],
+    queryKey: queryKeys.admin('overview', 'refunds'),
     queryFn: () => adminApi.getHandRefunds(1, 1).then(totalOf),
     enabled: payments,
   });
   const { data: openTickets } = useQuery({
-    queryKey: ['admin', 'overview', 'tickets', 'OPEN'],
+    queryKey: queryKeys.admin('overview', 'tickets', 'OPEN'),
     queryFn: () => adminApi.getSupportTickets(1, 1, 'OPEN').then(totalOf),
     enabled: support,
   });
   const { data: pastTarget } = useQuery({
-    queryKey: ['admin', 'overview', 'tickets', 'past-target'],
+    queryKey: queryKeys.admin('overview', 'tickets', 'past-target'),
     queryFn: () =>
       adminApi
         .getSupportTickets(1, 1, undefined, undefined, { target: 'past' })
@@ -139,12 +140,12 @@ export default function OverviewTab() {
     enabled: support,
   });
   const { data: withModeration } = useQuery({
-    queryKey: ['admin', 'overview', 'tickets', 'ESCALATED'],
+    queryKey: queryKeys.admin('overview', 'tickets', 'ESCALATED'),
     queryFn: () => adminApi.getSupportTickets(1, 1, 'ESCALATED').then(totalOf),
     enabled: support,
   });
   const { data: activePromotions } = useQuery({
-    queryKey: ['admin', 'overview', 'promotions', 'ACTIVE'],
+    queryKey: queryKeys.admin('overview', 'promotions', 'ACTIVE'),
     queryFn: () => adminApi.getPromotions(1, 1, 'ACTIVE').then(totalOf),
     enabled: promotions,
   });

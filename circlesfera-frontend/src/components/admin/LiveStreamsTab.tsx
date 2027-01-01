@@ -7,6 +7,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -49,7 +50,7 @@ export default function LiveStreamsTab() {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminLiveStream>
   >({
-    queryKey: ['admin', 'livestreams', page, statusFilter, userId],
+    queryKey: queryKeys.admin('livestreams', page, statusFilter, userId),
     queryFn: () =>
       adminApi
         .getLiveStreams(page, 10, statusFilter || undefined, userId)
@@ -67,7 +68,9 @@ export default function LiveStreamsTab() {
   const endStreamMutation = useMutation({
     mutationFn: (id: string) => adminApi.endLiveStream(id),
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'livestreams'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('livestreams'),
+      });
       setConfirmEndId(null);
       // The open panel holds the stream as it was listed: still live.
       setSelectedStream((open) => (open?.id === id ? null : open));

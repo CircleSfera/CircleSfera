@@ -86,7 +86,7 @@ export default function Profile() {
   });
 
   const { data: myProfile, isFetched: isMyProfileFetched } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () =>
       profileApi.getMyProfile() as Promise<{ data: ProfileWithUser }>,
     retry: false,

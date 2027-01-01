@@ -11,6 +11,7 @@ import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -40,7 +41,7 @@ export default function MonetizationTab() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['adminMonetization'],
+    queryKey: queryKeys.admin('monetization', 'summary'),
     queryFn: () => adminApi.getMonetizationAnalytics().then((res) => res.data),
   });
 
@@ -49,7 +50,12 @@ export default function MonetizationTab() {
     isLoading: txLoading,
     isFetching: txFetching,
   } = useQuery<PaginatedResponse<AdminTransaction>>({
-    queryKey: ['admin', 'transactions', txPage, txStatus, debouncedTxSearch],
+    queryKey: queryKeys.admin(
+      'transactions',
+      txPage,
+      txStatus,
+      debouncedTxSearch,
+    ),
     queryFn: () =>
       adminApi
         .getTransactions(

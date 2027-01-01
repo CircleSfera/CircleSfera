@@ -10,6 +10,7 @@ import {
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -55,7 +56,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminModerationRule>
   >({
-    queryKey: ['admin', 'firewall-rules', page, debouncedSearch],
+    queryKey: queryKeys.admin('firewall-rules', page, debouncedSearch),
     queryFn: () =>
       adminApi
         .getFirewallRules(page, 20, debouncedSearch)
@@ -92,7 +93,9 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
     onSuccess: () => {
       onToast(t('admin.firewall.rule_added'), 'success');
       clearSelection();
-      queryClient.invalidateQueries({ queryKey: ['admin', 'firewall-rules'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('firewall-rules'),
+      });
     },
     onError: (err) => {
       if (isStepUpCancelled(err)) return;
@@ -114,7 +117,9 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
     }) => adminApi.updateFirewallRule(id, change),
     onSuccess: () => {
       onToast(t('admin.firewall.rule_updated'), 'success');
-      queryClient.invalidateQueries({ queryKey: ['admin', 'firewall-rules'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('firewall-rules'),
+      });
     },
     onError: (err) =>
       onToast(
@@ -130,7 +135,9 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
       onToast(t('admin.firewall.rule_deleted'), 'success');
       setDeleteId(null);
       if (selectedId === id) setSelectedId(null);
-      queryClient.invalidateQueries({ queryKey: ['admin', 'firewall-rules'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('firewall-rules'),
+      });
     },
     onError: (err) => {
       if (isStepUpCancelled(err)) return;

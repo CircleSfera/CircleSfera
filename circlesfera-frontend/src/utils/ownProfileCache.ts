@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { queryKeys } from './queryKeys';
 
 interface OwnProfile {
   user?: object | null;
@@ -19,7 +20,7 @@ export function keepSavedOwnProfile<D extends OwnProfile>(
   queryClient: QueryClient,
   saved: { data: D },
 ): D {
-  const known = queryClient.getQueryData<{ data: D }>(['myProfile']);
+  const known = queryClient.getQueryData<{ data: D }>(queryKeys.myProfile());
   const data: D = known
     ? {
         ...known.data,
@@ -30,7 +31,7 @@ export function keepSavedOwnProfile<D extends OwnProfile>(
             : (saved.data.user ?? known.data.user),
       }
     : saved.data;
-  queryClient.setQueryData(['myProfile'], { ...saved, data });
-  queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+  queryClient.setQueryData(queryKeys.myProfile(), { ...saved, data });
+  queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
   return data;
 }

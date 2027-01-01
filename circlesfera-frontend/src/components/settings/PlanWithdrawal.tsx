@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button, Dialog } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 
@@ -47,7 +48,7 @@ export default function PlanWithdrawal({
     // Asked again either way: a refused withdrawal may mean the 14 days
     // have just passed.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() }),
   });
 
   return (

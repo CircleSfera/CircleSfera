@@ -10,6 +10,7 @@ import type {
 import { creatorApi } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
 import { formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import PostInsightsModal from '../modals/PostInsightsModal';
 import CreatorEmpty from './CreatorEmpty';
 import { CreatorFigure, CreatorFigures, CreatorSection } from './CreatorPieces';
@@ -36,7 +37,7 @@ export default function CreatorDashboard({
   const { data: recentPosts, isLoading: postsLoading } = useQuery<
     PaginatedResponse<CreatorPost>
   >({
-    queryKey: ['creator', 'posts', 'top', 1],
+    queryKey: queryKeys.creator('posts', 'top', 1),
     queryFn: () => creatorApi.getPosts(1, 4).then((r) => r.data),
   });
 

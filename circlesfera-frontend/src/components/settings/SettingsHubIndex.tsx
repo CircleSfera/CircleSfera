@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import { profileApi } from '../../services';
 import { paymentsApi } from '../../services/payments.service';
 import { useAuthStore } from '../../stores/authStore';
+import { queryKeys } from '../../utils/queryKeys';
 import AboutAccountDialog, {
   aboutAccountFromProfile,
 } from '../profile/AboutAccountDialog';
@@ -27,14 +28,14 @@ export default function SettingsHubIndex() {
   const logoutLabel = t('settings.logout');
 
   const { data: profileData } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
   });
   const profile = profileData?.data;
   const aboutAccount = aboutAccountFromProfile(profile);
 
   const { data: billingStatus } = useQuery({
-    queryKey: ['billingStatus'],
+    queryKey: queryKeys.billingStatus(),
     queryFn: () => paymentsApi.getBillingStatus(),
     retry: false,
   });
