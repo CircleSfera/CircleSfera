@@ -26,7 +26,7 @@ import {
   ADMIN_BEARER,
   createControllerApp,
 } from '../common/testing/http-controller.js';
-import { PaymentEventsService } from '../payments/payment-events.service.js';
+import { paymentEventServices } from '../payments/testing/payment-event-services.js';
 import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 
@@ -47,7 +47,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
     const isPromotion = kind === 'PROMOTION';
     let db: FakeAdCampaigns;
     let service: AdminRefundsService;
-    let events: PaymentEventsService;
+    let events: ReturnType<typeof paymentEventServices>;
     // What the provider still counts as refunded of the payment.
     let standing: Record<string, number>;
 
@@ -66,7 +66,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
 
     const atProvider = async (refundId: string, cents: number) => {
       standing[refundId] = cents;
-      await events.handleChargeRefunded(
+      await events.refunds.handleChargeRefunded(
         { payment_intent: 'pi_1', amount: PAID, amount_refunded: total() },
         read,
       );
@@ -77,7 +77,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       failure_reason = 'declined',
     ) => {
       delete standing[refundId];
-      await events.handleRefundFailed(
+      await events.refunds.handleRefundFailed(
         { id: refundId, payment_intent: 'pi_1', metadata, failure_reason },
         read,
       );
@@ -154,7 +154,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       });
       const prisma = db.prisma() as never;
       service = new AdminRefundsService(prisma);
-      events = new PaymentEventsService(prisma);
+      events = paymentEventServices(prisma);
     });
 
     it('is listed with what is owed, to whom and where to look at it', async () => {

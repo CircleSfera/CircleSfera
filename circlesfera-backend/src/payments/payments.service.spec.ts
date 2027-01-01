@@ -10,12 +10,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
+import { DisputeEventsService } from './dispute-events.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentNoticesService } from './payment-notices.service.js';
 import { PaymentsService } from './payments.service.js';
 import { PlanChangeService } from './plan-change.service.js';
 import { PlanStatusService } from './plan-status.service.js';
 import { PlanWithdrawalService } from './plan-withdrawal.service.js';
+import { RefundEventsService } from './refund-events.service.js';
 import { mapStripeStatus } from './stripe-subscription.js';
 import { StudioAddOnService } from './studio-add-on.service.js';
 import { SubscriptionSyncService } from './subscription-sync.service.js';
@@ -80,8 +82,12 @@ describe('PaymentsService', () => {
   let paymentEvents: {
     handleCheckoutSessionCompleted: ReturnType<typeof vi.fn>;
     handleCheckoutSessionExpired: ReturnType<typeof vi.fn>;
+  };
+  let refundEvents: {
     handleChargeRefunded: ReturnType<typeof vi.fn>;
     handleRefundFailed: ReturnType<typeof vi.fn>;
+  };
+  let disputeEvents: {
     applyDisputeToPayment: ReturnType<typeof vi.fn>;
     syncDispute: ReturnType<typeof vi.fn>;
   };
@@ -204,8 +210,18 @@ describe('PaymentsService', () => {
               .fn()
               .mockResolvedValue(undefined),
             handleCheckoutSessionExpired: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: RefundEventsService,
+          useValue: {
             handleChargeRefunded: vi.fn().mockResolvedValue(undefined),
             handleRefundFailed: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: DisputeEventsService,
+          useValue: {
             applyDisputeToPayment: vi.fn().mockResolvedValue(undefined),
             syncDispute: vi.fn().mockResolvedValue(undefined),
           },
@@ -227,6 +243,8 @@ describe('PaymentsService', () => {
     usersService = module.get<UsersService>(UsersService);
     identity = module.get(IdentityVerificationService);
     paymentEvents = module.get(PaymentEventsService);
+    refundEvents = module.get(RefundEventsService);
+    disputeEvents = module.get(DisputeEventsService);
   });
 
   it('should be defined', () => {
@@ -5484,16 +5502,16 @@ describe('PaymentsService', () => {
         }),
       );
 
-      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith(
+      expect(refundEvents.handleChargeRefunded).toHaveBeenCalledWith(
         charge,
         expect.any(Function),
       );
       const stand = { refundedCents: 300, someFailed: true };
       stripeService.getRefundsOf.mockResolvedValue(stand);
-      const [, readRefunds] = paymentEvents.handleChargeRefunded.mock.calls[0];
+      const [, readRefunds] = refundEvents.handleChargeRefunded.mock.calls[0];
       await expect(readRefunds('pi_route')).resolves.toBe(stand);
-      expect(paymentEvents.syncDispute).not.toHaveBeenCalled();
-      expect(paymentEvents.applyDisputeToPayment).not.toHaveBeenCalled();
+      expect(disputeEvents.syncDispute).not.toHaveBeenCalled();
+      expect(disputeEvents.applyDisputeToPayment).not.toHaveBeenCalled();
     });
 
     it('hands over a refund cancelled, and no other change of one', async () => {
@@ -5506,8 +5524,8 @@ describe('PaymentsService', () => {
           }),
         );
       }
-      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledTimes(1);
-      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
+      expect(refundEvents.handleRefundFailed).toHaveBeenCalledTimes(1);
+      expect(refundEvents.handleRefundFailed).toHaveBeenCalledWith(
         { id: 're_1', status: 'canceled' },
         expect.any(Function),
       );
@@ -5522,13 +5540,13 @@ describe('PaymentsService', () => {
           data: { object: refund },
         }),
       );
-      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
+      expect(refundEvents.handleRefundFailed).toHaveBeenCalledWith(
         refund,
         expect.any(Function),
       );
       const stand = { refundedCents: 300, someFailed: true };
       stripeService.getRefundsOf.mockResolvedValue(stand);
-      const [, readRefunds] = paymentEvents.handleRefundFailed.mock.calls[0];
+      const [, readRefunds] = refundEvents.handleRefundFailed.mock.calls[0];
       await expect(readRefunds('pi_route')).resolves.toBe(stand);
     });
 
@@ -5545,19 +5563,19 @@ describe('PaymentsService', () => {
         );
       }
 
-      expect(paymentEvents.syncDispute).toHaveBeenCalledTimes(3);
-      expect(paymentEvents.syncDispute).toHaveBeenCalledWith(
+      expect(disputeEvents.syncDispute).toHaveBeenCalledTimes(3);
+      expect(disputeEvents.syncDispute).toHaveBeenCalledWith(
         dispute,
         expect.any(Function),
       );
-      expect(paymentEvents.applyDisputeToPayment).toHaveBeenCalledTimes(3);
+      expect(disputeEvents.applyDisputeToPayment).toHaveBeenCalledTimes(3);
       // The payment follows the dispute only once the dispute is mirrored.
       expect(
-        paymentEvents.syncDispute.mock.invocationCallOrder[0],
+        disputeEvents.syncDispute.mock.invocationCallOrder[0],
       ).toBeLessThan(
-        paymentEvents.applyDisputeToPayment.mock.invocationCallOrder[0],
+        disputeEvents.applyDisputeToPayment.mock.invocationCallOrder[0],
       );
-      expect(paymentEvents.handleChargeRefunded).not.toHaveBeenCalled();
+      expect(refundEvents.handleChargeRefunded).not.toHaveBeenCalled();
       expect(stripeService.getChargeOfPayment).not.toHaveBeenCalled();
     });
 
@@ -5576,14 +5594,14 @@ describe('PaymentsService', () => {
         ['pi_p'],
         ['pi_o'],
       ]);
-      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
-      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith(charge);
+      expect(refundEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
+      expect(refundEvents.handleChargeRefunded).toHaveBeenCalledWith(charge);
 
       // Nothing charged, or no payment named: nothing given back.
       stripeService.getChargeOfPayment.mockResolvedValue(null);
       await send('evt_p3', { ...prevented, payment_intent: 'pi_p' });
       await send('evt_p4', prevented);
-      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
+      expect(refundEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
     });
 
     it('offers the mirror who was charged, read from the provider, and nobody when it cannot be read', async () => {
@@ -5597,7 +5615,7 @@ describe('PaymentsService', () => {
         );
       const asked = (call: number) =>
         (
-          paymentEvents.syncDispute.mock.calls[call][1] as () => Promise<
+          disputeEvents.syncDispute.mock.calls[call][1] as () => Promise<
             string | undefined
           >
         )();
