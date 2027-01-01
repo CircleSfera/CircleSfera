@@ -4,8 +4,8 @@ import { type StoryAudience } from '../common/policies/story-access.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type StaffArea } from './file-access.js';
 
-// What staff see of a file to do their work: what is held for them and what is
-// reported.
+// What staff see of a file to do their work: what is held for them, what is
+// reported and, of stories, those published for everyone.
 @Injectable()
 export class MediaStaffAccess {
   constructor(private readonly prisma: PrismaService) {}

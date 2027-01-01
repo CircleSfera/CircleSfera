@@ -229,6 +229,7 @@ export default defineConfig({
           statements: 100,
           lines: 100,
         },
+        'src/media/file-access.ts': { statements: 100, lines: 100 },
         'src/media/media-auth.service.ts': { statements: 100, lines: 100 },
         'src/media/media-staff-access.ts': { statements: 100, lines: 100 },
         'src/media/media-uses.service.ts': { statements: 100, lines: 100 },
