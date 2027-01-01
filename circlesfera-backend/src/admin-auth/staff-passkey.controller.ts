@@ -32,7 +32,7 @@ import {
   adminAccessTokenCookieOptions,
   adminRefreshTokenCookieOptions,
 } from '../common/config/cookie.config.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { AdminSignInService } from './admin-sign-in.service.js';
 import {
   AdminPasskeyLoginDto,
   AdminPasskeyRegisterDto,
@@ -56,8 +56,7 @@ export class StaffPasskeyController {
   constructor(
     @Inject(StaffPasskeyService)
     private readonly passkeys: StaffPasskeyService,
-    @Inject(AdminAuthService)
-    private readonly adminAuthService: AdminAuthService,
+    @Inject(AdminSignInService) private readonly signIn: AdminSignInService,
   ) {}
 
   private clientMeta(req: Request) {
@@ -89,7 +88,7 @@ export class StaffPasskeyController {
     const { adminId, passkeyId } = await this.passkeys.authenticate(
       dto.response as unknown as AuthenticationResponseJSON,
     );
-    const tokens = await this.adminAuthService.signInWithPasskey(
+    const tokens = await this.signIn.signInWithPasskey(
       adminId,
       this.clientMeta(req),
     );

@@ -92,7 +92,8 @@ and the removal of `User.role`.
 
 ## Implementation anchors
 
-- `circlesfera-backend/src/admin-auth/admin-auth.service.ts`: sign-in, `setUpAccess`, `changePassword`
+- `circlesfera-backend/src/admin-auth/admin-sign-in.service.ts` (sign-in), `admin-set-up.service.ts`
+  (`setUpAccess`) and `admin-own-account.service.ts` (`changePassword`) beside it
 - `circlesfera-backend/src/admin-auth/enrolment-proof.service.ts`: the link and the code
 - `circlesfera-backend/src/admin/admin-operators.service.ts`: creating identities without an account
 - `circlesfera-backend/src/admin/staff-password.constants.ts`: the placeholder of identities without their own password
