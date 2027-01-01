@@ -23,7 +23,11 @@ import {
   RequireStaffPermissions,
 } from '../auth/guards/admin.guard.js';
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
+import { AdminAccountStateService } from './admin-account-state.service.js';
+import { AdminSanctionsService } from './admin-sanctions.service.js';
+import { AdminStaffNotesService } from './admin-staff-notes.service.js';
 import { AdminUsersService } from './admin-users.service.js';
+import { AdminWaitlistService } from './admin-waitlist.service.js';
 import { AdminQueryDto } from './dto/admin-query.dto.js';
 import { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import { StaffListPageDto } from './dto/staff-list-page.dto.js';
@@ -37,6 +41,14 @@ export class AdminUsersController {
   constructor(
     @Inject(AdminUsersService)
     private readonly adminUsersService: AdminUsersService,
+    @Inject(AdminAccountStateService)
+    private readonly accountState: AdminAccountStateService,
+    @Inject(AdminSanctionsService)
+    private readonly sanctions: AdminSanctionsService,
+    @Inject(AdminStaffNotesService)
+    private readonly staffNotes: AdminStaffNotesService,
+    @Inject(AdminWaitlistService)
+    private readonly waitlist: AdminWaitlistService,
   ) {}
 
   @RequireStaffPermissions('users.read')
@@ -80,7 +92,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.banUser(admin.adminId, id);
+    return this.sanctions.banUser(admin.adminId, id);
   }
 
   @Patch('users/:id/unban')
@@ -90,7 +102,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.unbanUser(admin.adminId, id);
+    return this.sanctions.unbanUser(admin.adminId, id);
   }
 
   @Patch('users/:id/role')
@@ -101,7 +113,7 @@ export class AdminUsersController {
     @Body() data: { role: string },
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.updateUserRole(admin.adminId, id, data.role);
+    return this.accountState.updateUserRole(admin.adminId, id, data.role);
   }
 
   @RequireStaffPermissions('users.write')
@@ -113,7 +125,7 @@ export class AdminUsersController {
     data: UpdateUserStatusDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.updateUserStatus(admin.adminId, id, data);
+    return this.accountState.updateUserStatus(admin.adminId, id, data);
   }
 
   @RequireStaffPermissions('users.write')
@@ -123,7 +135,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.revokeUserKYC(admin.adminId, id);
+    return this.accountState.revokeUserKYC(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.write')
@@ -133,7 +145,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.syncUserKYC(admin.adminId, id);
+    return this.accountState.syncUserKYC(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.ban')
@@ -144,14 +156,14 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.deleteUser(admin.adminId, id);
+    return this.accountState.deleteUser(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.read')
   @Get('waitlist')
   @ApiResponse({ status: 200 })
   async getWaitlist(@Query() query: AdminQueryDto) {
-    return this.adminUsersService.getWaitlist(
+    return this.waitlist.getWaitlist(
       query.page ?? 1,
       query.limit ?? 10,
       query.search,
@@ -165,7 +177,7 @@ export class AdminUsersController {
     @Body() data: AdminCreateWaitlistEntryDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.createWaitlist(admin.adminId, data);
+    return this.waitlist.createWaitlist(admin.adminId, data);
   }
 
   @RequireStaffPermissions('users.write')
@@ -176,7 +188,7 @@ export class AdminUsersController {
     @Body() data: UpdateWaitlistEntryDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.updateWaitlist(admin.adminId, id, data);
+    return this.waitlist.updateWaitlist(admin.adminId, id, data);
   }
 
   @RequireStaffPermissions('users.write')
@@ -186,7 +198,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.deleteWaitlist(admin.adminId, id);
+    return this.waitlist.deleteWaitlist(admin.adminId, id);
   }
 
   @Patch('users/:id/warn')
@@ -197,7 +209,7 @@ export class AdminUsersController {
     @Body('reason') reason: string | undefined,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.warnUser(admin.adminId, id, reason);
+    return this.sanctions.warnUser(admin.adminId, id, reason);
   }
 
   @Patch('users/:id/suspend')
@@ -208,7 +220,7 @@ export class AdminUsersController {
     @Body() body: { days?: number; reason?: string },
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.suspendUser(
+    return this.sanctions.suspendUser(
       admin.adminId,
       id,
       body.days ?? 7,
@@ -223,7 +235,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.restoreUser(admin.adminId, id);
+    return this.sanctions.restoreUser(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.read')
@@ -237,7 +249,7 @@ export class AdminUsersController {
   @Get('users/:id/notes')
   @ApiResponse({ status: 200 })
   async getStaffNotes(@Param('id') id: string) {
-    return this.adminUsersService.getStaffNotes(id);
+    return this.staffNotes.getStaffNotes(id);
   }
 
   // The notes a page at a time, newest first.
@@ -248,7 +260,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @Query() q: StaffListPageDto,
   ) {
-    return this.adminUsersService.getStaffNotesPage(id, q.cursor, q.limit);
+    return this.staffNotes.getStaffNotesPage(id, q.cursor, q.limit);
   }
 
   // Whoever may read an account may leave a note on it: a note is not a
@@ -261,14 +273,14 @@ export class AdminUsersController {
     @Body() dto: CreateStaffNoteDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.addStaffNote(admin.adminId, id, dto.body);
+    return this.staffNotes.addStaffNote(admin.adminId, id, dto.body);
   }
 
   @RequireStaffPermissions('users.read')
   @Get('users/:id/sessions')
   @ApiResponse({ status: 200 })
   async countOpenSessions(@Param('id') id: string) {
-    return this.adminUsersService.countOpenSessions(id);
+    return this.accountState.countOpenSessions(id);
   }
 
   // Less than a sanction and more than reading: the permission to edit an
@@ -280,7 +292,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.closeUserSessions(admin.adminId, id);
+    return this.accountState.closeUserSessions(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.read')
@@ -305,7 +317,7 @@ export class AdminUsersController {
     @Body('reason') reason: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.applyBotLabel(admin.adminId, id, reason);
+    return this.sanctions.applyBotLabel(admin.adminId, id, reason);
   }
 
   @RequireStaffPermissions('users.ban')
@@ -315,7 +327,7 @@ export class AdminUsersController {
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.clearBotLabel(admin.adminId, id);
+    return this.sanctions.clearBotLabel(admin.adminId, id);
   }
 
   @RequireStaffPermissions('users.read')

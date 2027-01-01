@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminAccountStateService } from './admin-account-state.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // A compromised account is signed out everywhere without being sanctioned.
-describe('AdminUsersService: the sessions of an account', () => {
+describe('AdminAccountStateService: the sessions of an account', () => {
   const prisma = {
     user: { findUnique: vi.fn(), update: vi.fn() },
     refreshToken: {
@@ -15,21 +16,11 @@ describe('AdminUsersService: the sessions of an account', () => {
     adminAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const events = { emit: vi.fn() };
-  let service: AdminUsersService;
+  let service: AdminAccountStateService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      events as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma, events }).accountState;
   });
 
   it('says that an account erased first is not there when its identity is revoked', async () => {

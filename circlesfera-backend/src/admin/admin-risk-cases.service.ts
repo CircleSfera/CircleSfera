@@ -14,7 +14,7 @@ import {
   STAFF_RESTRICTION_DAYS,
   STAFF_SUSPENSION_DAYS,
 } from '../trust/trust.constants.js';
-import { AdminUsersService } from './admin-users.service.js';
+import { AdminSanctionsService } from './admin-sanctions.service.js';
 import { LogAdminActionUseCase } from './use-cases/content/commands/log-admin-action.use-case.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,7 +31,8 @@ export class AdminRiskCasesService {
     @Inject(RiskDetectorService) private readonly detector: RiskDetectorService,
     @Inject(ProfileStrikesService)
     private readonly strikes: ProfileStrikesService,
-    @Inject(AdminUsersService) private readonly adminUsers: AdminUsersService,
+    @Inject(AdminSanctionsService)
+    private readonly sanctions: AdminSanctionsService,
     @Inject(LogAdminActionUseCase)
     private readonly logAdminAction: LogAdminActionUseCase,
   ) {}
@@ -155,7 +156,7 @@ export class AdminRiskCasesService {
         await this.detector.notifyRestriction(profileId, caseId, 'staff');
         break;
       case 'BOT_LABEL':
-        await this.adminUsers.applyBotLabel(
+        await this.sanctions.applyBotLabel(
           adminId,
           userId,
           note?.trim() ||

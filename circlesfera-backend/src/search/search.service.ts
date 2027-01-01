@@ -301,7 +301,7 @@ export class SearchService {
     if (cached) return cached;
 
     // Save search history if profileId is provided.
-    // expiresAt is set explicitly: MaintenanceService.cleanupOldSearchHistory
+    // expiresAt is set explicitly: RecordRetentionService.cleanupOldSearchHistory
     // is the canonical purge job and relies on this 90-day GDPR retention window.
     if (profileId) {
       const expiresAt = new Date();

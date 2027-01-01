@@ -23,7 +23,7 @@ describe('AdminRiskCasesService', () => {
     suspendProfile: ReturnType<typeof vi.fn>;
     banProfile: ReturnType<typeof vi.fn>;
   };
-  let adminUsers: { applyBotLabel: ReturnType<typeof vi.fn> };
+  let sanctions: { applyBotLabel: ReturnType<typeof vi.fn> };
   let audit: { execute: ReturnType<typeof vi.fn> };
   let service: AdminRiskCasesService;
 
@@ -53,14 +53,14 @@ describe('AdminRiskCasesService', () => {
       suspendProfile: vi.fn().mockResolvedValue(undefined),
       banProfile: vi.fn().mockResolvedValue(undefined),
     };
-    adminUsers = { applyBotLabel: vi.fn().mockResolvedValue(undefined) };
+    sanctions = { applyBotLabel: vi.fn().mockResolvedValue(undefined) };
     audit = { execute: vi.fn().mockResolvedValue(undefined) };
     service = new AdminRiskCasesService(
       prisma as never,
       limits as never,
       detector as never,
       strikes as never,
-      adminUsers as never,
+      sanctions as never,
       audit as never,
     );
   });
@@ -117,7 +117,7 @@ describe('AdminRiskCasesService', () => {
   it('a bot label goes to the account, with the staff note as reason', async () => {
     await service.resolve('admin-1', 'case-1', 'BOT_LABEL', 'Posting schedule');
 
-    expect(adminUsers.applyBotLabel).toHaveBeenCalledWith(
+    expect(sanctions.applyBotLabel).toHaveBeenCalledWith(
       'admin-1',
       'u-1',
       'Posting schedule',

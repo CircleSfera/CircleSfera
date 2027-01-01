@@ -1,29 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminStaffNotesService } from './admin-staff-notes.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // What one staff member learns about an account stays for the next one.
-describe('AdminUsersService: staff notes on an account', () => {
+describe('AdminStaffNotesService: staff notes on an account', () => {
   const prisma = {
     user: { findUnique: vi.fn() },
     staffNote: { findMany: vi.fn(), create: vi.fn() },
     adminAuditLog: { create: vi.fn() },
   };
   const when = new Date('2026-03-10T11:00:00Z');
-  let service: AdminUsersService;
+  let service: AdminStaffNotesService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma }).staffNotes;
   });
 
   it('lists the notes of an account newest first, with who wrote each', async () => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminUsersService } from './admin-users.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // Accounts that share a device or an IP with another are shown to staff as
 // one cluster. The list shows the newest 50; the size of the cluster, which
@@ -30,17 +31,7 @@ describe('AdminUsersService: linked accounts', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma }).users;
   });
 
   it('counts the whole cluster when it is larger than the list shown', async () => {

@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { AccountType, CompanyVerificationStatus } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AdminUsersService } from '../src/admin/admin-users.service.js';
+import { AdminAccountStateService } from '../src/admin/admin-account-state.service.js';
 import { AppModule } from '../src/app.module.js';
 import {
   endedVerificationsBefore,
@@ -209,7 +209,7 @@ describe('Retention of company verifications (e2e)', () => {
       .updateProfile(profileId, { accountType: 'BUSINESS' });
     expect((await kept([approved]))[0].endedAt).toBeNull();
     await app
-      .get(AdminUsersService)
+      .get(AdminAccountStateService)
       .updateUserStatus(adminId, userId, { accountType: 'PERSONAL' });
 
     const [{ endedAt }] = await kept([approved]);

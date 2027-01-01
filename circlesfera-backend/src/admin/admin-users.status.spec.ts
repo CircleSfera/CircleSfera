@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminUsersService } from './admin-users.service.js';
+import type { AdminUsersService } from './admin-users.service.js';
+import { adminUserServices } from './testing/admin-user-services.js';
 
 // The state of an account in the staff user list: the "banned" filter keeps
 // the sanctioned accounts (banned or suspended), and each row says whether
@@ -17,17 +18,7 @@ describe('AdminUsersService: account state in the list', () => {
     vi.clearAllMocks();
     prisma.user.findMany.mockResolvedValue([]);
     prisma.user.count.mockResolvedValue(0);
-    service = new AdminUsersService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = adminUserServices({ prisma }).users;
   });
 
   it('the banned filter lists sanctioned accounts: banned, or suspended for now', async () => {

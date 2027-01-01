@@ -212,7 +212,7 @@ is documenting and testing the current, real contract, not changing it.
 ### Amendment (2026-12-22): when a video is `FAILED`, and what happens to one with no stream
 
 - **`PENDING` covers a passing failure.** When the three quick tries of an upload run out, the row
-  stays `PENDING` with the reason written. A job of `maintenance.service.ts` reads, every five
+  stays `PENDING` with the reason written. A job of `media-recovery.service.ts` reads, every five
   minutes, the `PENDING` videos older than an hour and asks for each one again with five longer
   tries. Only when those fail too, or when the error can never pass (a file name that is not valid,
   a file that is gone), is the row `FAILED`. A row that has its stream is never made `FAILED`.
