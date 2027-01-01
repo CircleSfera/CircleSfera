@@ -18,6 +18,9 @@ import * as Sentry from '@sentry/nestjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_VALIDATION_OPTIONS } from '../common/config/validation.config.js';
 import { AppGateway } from './app.gateway.js';
+import { CallsGateway } from './calls.gateway.js';
+import { ChatGateway } from './chat.gateway.js';
+import { LiveGateway } from './live.gateway.js';
 import {
   SOCKET_ERROR_LINES_PER_MINUTE,
   SocketErrorsFilter,
@@ -94,14 +97,20 @@ const SENT: {
 // it runs.
 function handledMessages(): Map<string, ArgumentMetadata['metatype']> {
   const handled = new Map<string, ArgumentMetadata['metatype']>();
-  const proto = AppGateway.prototype as unknown as Record<string, unknown>;
-  for (const name of Object.getOwnPropertyNames(proto)) {
-    const handler = proto[name];
-    if (typeof handler !== 'function' || name === 'constructor') continue;
-    if (!Reflect.getMetadata(MESSAGE_MAPPING_METADATA, handler)) continue;
-    const [metatype] = Reflect.getMetadata('design:paramtypes', proto, name);
-    const events = [Reflect.getMetadata(MESSAGE_METADATA, handler)].flat();
-    for (const event of events) handled.set(String(event), metatype);
+  for (const part of [AppGateway, CallsGateway, ChatGateway, LiveGateway]) {
+    const proto = part.prototype as unknown as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const handler = proto[name];
+      if (typeof handler !== 'function' || name === 'constructor') continue;
+      if (!Reflect.getMetadata(MESSAGE_MAPPING_METADATA, handler)) continue;
+      const [metatype] = Reflect.getMetadata('design:paramtypes', proto, name);
+      const events = [Reflect.getMetadata(MESSAGE_METADATA, handler)].flat();
+      // Two parts that took the same message would both act on it.
+      for (const event of events) {
+        if (handled.has(event)) throw new Error(`${event} is taken twice`);
+        handled.set(String(event), metatype);
+      }
+    }
   }
   return handled;
 }

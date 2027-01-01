@@ -11,7 +11,7 @@ import {
   isBlockedEitherWay,
 } from '../common/policies/block.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AppGateway } from '../socket/app.gateway.js';
+import { LiveGateway } from '../socket/live.gateway.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import {
   GUESTS_WITH_PLACE,
@@ -54,7 +54,7 @@ export class LiveGuestsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly gateway: AppGateway,
+    private readonly gateway: LiveGateway,
     private readonly systemSettings: SystemSettingsService,
     private readonly liveKitTokenService: LiveKitTokenService,
     private readonly recording: LiveRecordingService,

@@ -15,6 +15,9 @@ import {
   WebrtcSignalingService,
 } from '../webrtc/webrtc-signaling.service.js';
 import { AppGateway } from './app.gateway.js';
+import { CallsGateway } from './calls.gateway.js';
+import { ChatGateway } from './chat.gateway.js';
+import { LiveGateway } from './live.gateway.js';
 import { ChatRealtimeService } from './services/chat-realtime.service.js';
 import { LiveRealtimeService } from './services/live-realtime.service.js';
 import { SocketAuthService } from './services/socket-auth.service.js';
@@ -146,6 +149,9 @@ describe('a realtime message, over a real socket', () => {
       imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }])],
       providers: [
         AppGateway,
+        CallsGateway,
+        ChatGateway,
+        LiveGateway,
         {
           provide: SocketAuthService,
           useValue: {
@@ -251,14 +257,14 @@ describe('a realtime message, over a real socket', () => {
     lives = new LiveBlocksService(
       new LiveGuestsService(
         app.get(PrismaService),
-        app.get(AppGateway),
+        app.get(LiveGateway),
         {} as never,
         {} as never,
         {} as never,
         rooms,
       ),
       app.get(PrismaService),
-      app.get(AppGateway),
+      app.get(LiveGateway),
       rooms,
     );
   });
@@ -628,6 +634,26 @@ describe('a realtime message, over a real socket', () => {
     authorizeSignal.mockClear();
     bea.emit('call:signal', { ...signal, targetId: 'ana' });
     await vi.waitFor(() => expect(authorizeSignal).toHaveBeenCalledTimes(1));
+  });
+
+  it('spends one allowance, whatever part of the app its messages are for', async () => {
+    const ana = await join('ana');
+    ana.emit('live:join', { streamId: 's1' });
+    await settle();
+    for (let at = 0; at < SOCKET_BURST * 2; at += 1) {
+      ana.emit('call:signal', signal);
+    }
+
+    ana.emit('live:chat', { streamId: 's1', message: 'Hola' });
+
+    await settle();
+    expect(ana.names()).not.toContain('live:chat_message');
+    // Another account has its own.
+    const bea = await join('bea');
+    bea.emit('live:join', { streamId: 's1' });
+    await settle();
+    bea.emit('live:chat', { streamId: 's1', message: 'Hola' });
+    await vi.waitFor(() => expect(bea.names()).toContain('live:chat_message'));
   });
 
   it('waits for the account of a connection that has just been made', async () => {
