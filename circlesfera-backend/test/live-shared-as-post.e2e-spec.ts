@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RemoveLiveUseCase } from '../src/admin/use-cases/content/commands/remove-live.use-case.js';
 import { LiveRecordingsService } from '../src/live/recording/live-recordings.service.js';
-import { MediaAuthService } from '../src/media/media-auth.service.js';
+import { mediaAuth } from '../src/media/testing/media-auth.js';
 import { PostPublishingService } from '../src/posts/post-publishing.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RiskDetectorService } from '../src/trust/risk-detector.service.js';
@@ -45,7 +45,7 @@ describe('The recording of a live shared as a post (e2e)', () => {
     {} as UploadsService,
     posts,
   );
-  const media = new MediaAuthService(prisma, storedFiles);
+  const media = mediaAuth(prisma, storedFiles);
 
   beforeAll(async () => {
     for (const who of ['host', 'viewer'] as const) {

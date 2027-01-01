@@ -260,7 +260,12 @@ export default defineConfig({
           statements: 100,
           lines: 100,
         },
+        'src/media/file-access.ts': { statements: 100, lines: 100 },
         'src/media/media-auth.service.ts': { statements: 100, lines: 100 },
+        'src/media/media-staff-access.ts': { statements: 100, lines: 100 },
+        'src/media/media-uses.service.ts': { statements: 100, lines: 100 },
+        'src/media/media-viewer-access.ts': { statements: 100, lines: 100 },
+        'src/media/upload-path.ts': { statements: 100, lines: 100 },
         'src/live/recording/**': { statements: 100, lines: 100 },
         'src/live/live-rooms.service.ts': { statements: 100, lines: 100 },
         'src/live/live-media-server.service.ts': {
