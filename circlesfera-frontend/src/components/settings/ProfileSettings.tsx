@@ -26,6 +26,7 @@ import { logger } from '../../utils/logger';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
 import { keepSavedOwnProfile } from '../../utils/ownProfileCache';
 import { PROFILE_COLOR_KEYS, PROFILE_COLORS } from '../../utils/profileColors';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import type { PlaceSelection } from '../create-post/LocationSubScreen';
 import UserAvatar from '../UserAvatar';
@@ -46,7 +47,7 @@ export default function ProfileSettings() {
   const { t } = useTranslation();
 
   const { data: profileData } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
   });
   const profile = profileData?.data;
@@ -245,7 +246,7 @@ export default function ProfileSettings() {
       const response = await uploadApi.upload(formData);
       const avatarUrl = response.data.url;
       await profileApi.updateProfile({ avatar: avatarUrl });
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
       if (profile) setProfile({ ...profile, avatar: avatarUrl });
       setAvatarSuccess(true);
       setTimeout(() => setAvatarSuccess(false), 3000);

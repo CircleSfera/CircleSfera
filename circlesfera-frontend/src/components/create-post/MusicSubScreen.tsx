@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { audioApi } from '../../services/audio.service';
 import type { Audio } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import AudioClipWaveform from '../audio/AudioClipWaveform';
 import { MEDIA_THUMB, thumbRatio } from '../common/MediaThumb';
 import { Button } from '../ui';
@@ -75,7 +76,7 @@ export default function MusicSubScreen({
     isError: isTrendingError,
     refetch: refetchTrending,
   } = useQuery({
-    queryKey: ['audio', 'trending'],
+    queryKey: queryKeys.audio('trending'),
     queryFn: async () => {
       const res = await audioApi.getTrending();
       return res.data;
@@ -89,7 +90,7 @@ export default function MusicSubScreen({
     isError: isSearchError,
     refetch: refetchSearch,
   } = useQuery({
-    queryKey: ['audio', 'search', searchQuery],
+    queryKey: queryKeys.audio('search', searchQuery),
     queryFn: async () => {
       const res = await audioApi.search(searchQuery);
       return res.data;

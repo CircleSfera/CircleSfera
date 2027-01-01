@@ -8,6 +8,7 @@ import type { AdminStory } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { AdminFilterBar } from './AdminFilterBar';
@@ -67,15 +68,14 @@ export default function StoriesTab({ onToast }: Props) {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminStory>
   >({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'stories',
       page,
       expiredFilter,
       moderationFilter,
       userId,
       debouncedSearch,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getStories(page, 10, {
@@ -91,7 +91,7 @@ export default function StoriesTab({ onToast }: Props) {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteStory(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stories'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stories') });
       onToast(t('admin.stories.toast_deleted'), 'success');
     },
     onError: (err) =>
@@ -110,7 +110,7 @@ export default function StoriesTab({ onToast }: Props) {
       status: 'VISIBLE' | 'HIDDEN';
     }) => adminApi.updateModerationStatus('STORY', id, status),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stories'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stories') });
       onToast(
         t(
           variables.status === 'VISIBLE'

@@ -13,7 +13,7 @@ export function useFavorites(enabled = true) {
   const queryClient = useQueryClient();
 
   const { data: favorites = [], isLoading } = useQuery({
-    queryKey: ['favorites'],
+    queryKey: queryKeys.favorites(),
     queryFn: () => favoritesApi.list().then((res) => res.data),
     enabled,
   });
@@ -28,7 +28,7 @@ export function useFavorites(enabled = true) {
       add ? favoritesApi.add(profileId) : favoritesApi.remove(profileId),
     onSuccess: (_data, { add }) => {
       toast.success(add ? t('favorites.added') : t('favorites.removed'));
-      void queryClient.invalidateQueries({ queryKey: ['favorites'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.favorites() });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.feed('favorites'),
       });

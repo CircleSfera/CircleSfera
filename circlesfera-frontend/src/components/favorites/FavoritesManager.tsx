@@ -5,6 +5,7 @@ import { useFavorites } from '../../hooks/useFavorites';
 import { followsApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
 import type { Profile } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
 
@@ -18,7 +19,7 @@ export default function FavoritesManager() {
     useFavorites();
 
   const following = useInfiniteQuery({
-    queryKey: ['favorites', 'following', username],
+    queryKey: queryKeys.favorites('following', username),
     queryFn: ({ pageParam }) =>
       followsApi
         .getFollowing(username as string, pageParam, 30)

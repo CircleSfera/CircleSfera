@@ -7,6 +7,7 @@ import type { AdminAudio } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -51,7 +52,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
   const queryClient = useQueryClient();
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['admin', 'audio', page, debouncedSearch],
+    queryKey: queryKeys.admin('audio', page, debouncedSearch),
     queryFn: async () => {
       const res = await adminApi.getAudio(
         page,
@@ -74,8 +75,8 @@ export default function AudioTab({ onToast }: AudioTabProps) {
   const hasSelection = isCreating || !!editingTrack;
 
   const invalidateAudio = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin', 'audio'] });
-    queryClient.invalidateQueries({ queryKey: ['audio'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin('audio') });
+    queryClient.invalidateQueries({ queryKey: queryKeys.audio() });
   };
 
   const closeForm = () => {

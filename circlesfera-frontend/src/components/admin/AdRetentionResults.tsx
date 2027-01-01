@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../../services/admin.service';
 import { formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 
 // Whether ads make people leave: how many came back a month later of those who
 // are shown ads and of those who are not.
 export default function AdRetentionResults() {
   const { t, i18n } = useTranslation();
   const { data, isError } = useQuery({
-    queryKey: ['admin', 'ad-retention'],
+    queryKey: queryKeys.admin('ad-retention'),
     queryFn: () => adminApi.getAdRetention().then((res) => res.data),
   });
   const number = (value: number) => formatNumber(value, i18n.language) ?? '0';

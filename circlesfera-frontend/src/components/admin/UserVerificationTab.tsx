@@ -15,6 +15,7 @@ import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
 import { Button, Select } from '../ui';
@@ -56,7 +57,13 @@ export default function UserVerificationTab({
     isLoading,
     isFetching,
   } = useQuery({
-    queryKey: ['admin-users', page, debouncedSearch, kycFilter],
+    queryKey: queryKeys.admin(
+      'verification',
+      'list',
+      page,
+      debouncedSearch,
+      kycFilter,
+    ),
     queryFn: () =>
       adminApi.getUsers(
         page,
@@ -70,7 +77,7 @@ export default function UserVerificationTab({
   usePageInRange(page, isFetching ? undefined : usersData?.data?.meta, setPage);
 
   const { data: statsData } = useQuery({
-    queryKey: ['admin-kyc-stats'],
+    queryKey: queryKeys.admin('verification', 'figures'),
     queryFn: () => adminApi.getKycStats().then((res) => res.data),
   });
 
@@ -89,7 +96,9 @@ export default function UserVerificationTab({
         accountType,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('verification'),
+      });
       onToast(t('admin.verification.toast_updated'), 'success');
     },
     onError: (err) =>
@@ -102,7 +111,9 @@ export default function UserVerificationTab({
   const revokeKycMutation = useMutation({
     mutationFn: (userId: string) => adminApi.revokeUserKYC(userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('verification'),
+      });
       onToast(t('admin.verification.toast_kyc_revoked'), 'success');
     },
     onError: (err) =>
@@ -115,7 +126,9 @@ export default function UserVerificationTab({
   const syncKycMutation = useMutation({
     mutationFn: (userId: string) => adminApi.syncUserKYC(userId),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('verification'),
+      });
       const status = res.data?.status;
       if (status === 'verified' || status === 'already_verified') {
         onToast(t('admin.verification.toast_kyc_synced_verified'), 'success');

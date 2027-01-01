@@ -7,6 +7,7 @@ import type { PlatformPlanDto } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatCents } from '../../utils/money';
 import { type HeldSubscription, plansToChangeTo } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { usePlanChange } from '../payments/PlanChange';
 import { Button } from '../ui';
 
@@ -26,7 +27,7 @@ export default function PlanOptions({
   const accountType = useAuthStore((state) => state.profile?.accountType);
   const change = usePlanChange();
   const { data: plans } = useQuery<PlatformPlanDto[]>({
-    queryKey: ['platform-plans'],
+    queryKey: queryKeys.platformPlans(),
     queryFn: paymentsApi.getPlans,
     enabled: !!subscription.changeable,
   });
@@ -34,14 +35,14 @@ export default function PlanOptions({
   const keep = useMutation({
     mutationFn: () => paymentsApi.keepPlan(),
     onSuccess: (status) => {
-      queryClient.setQueryData(['billingStatus'], status);
+      queryClient.setQueryData(queryKeys.billingStatus(), status);
       toast.success(
         t('settings.billing.change.kept', { plan: subscription.planName }),
       );
     },
     onError: (error) => {
       toast.error(apiErrorMessage(error, t, 'payments.plan_change.error'));
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() });
     },
   });
 

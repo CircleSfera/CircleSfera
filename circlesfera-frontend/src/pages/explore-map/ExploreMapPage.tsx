@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react';
 import mapboxgl from 'mapbox-gl';
 import MapboxWorker from 'mapbox-gl/dist/mapbox-gl-csp-worker?worker';
+import { queryKeys } from '../../utils/queryKeys';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, LocateFixed, MapPin } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function ExploreMapPage() {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['places', 'map', bbox],
+    queryKey: queryKeys.places('map', bbox),
     queryFn: async () => {
       if (!bbox) return { data: [] as PlaceMapPin[] };
       const res = await placesApi.getMap({ ...bbox, limit: 50 });

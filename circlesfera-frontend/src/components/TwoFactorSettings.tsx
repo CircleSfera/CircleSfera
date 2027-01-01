@@ -11,6 +11,7 @@ import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode, apiErrorMessage } from '../utils/apiErrorMessage';
 import { formatMoment } from '../utils/format';
 import { passkeyProofError, provePasskey } from '../utils/passkeyProof';
+import { queryKeys } from '../utils/queryKeys';
 import { SignInProofDialog } from './settings/SignInProofDialog';
 import { RecoveryCodesOnce } from './two-factor/RecoveryCodesOnce';
 import {
@@ -132,7 +133,7 @@ export function TwoFactorSettings({
     if (profile?.user) {
       setProfile({ ...profile, user: { ...profile.user, isTwoFactorEnabled } });
     }
-    queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
     queryClient.removeQueries({ queryKey: STATUS_KEY });
   };
   // A server from before the recovery codes answers none: the person is then

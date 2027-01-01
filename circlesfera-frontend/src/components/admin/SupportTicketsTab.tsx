@@ -20,6 +20,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import {
   addToDraft,
   fillSavedReply,
@@ -307,8 +308,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
   const [confirmEscalate, setConfirmEscalate] = useState(false);
 
   const { data, isLoading, isFetching } = useQuery<SupportTicketsPage>({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'support-tickets',
       page,
       statusFilter,
@@ -316,7 +316,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
       whose,
       priorityFilter,
       pastTargetOnly,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getSupportTickets(
@@ -341,7 +341,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
 
   // The conversation of the selected ticket, internal notes included.
   const { data: detail, refetch: refetchDetail } = useQuery({
-    queryKey: ['admin', 'support-ticket', selectedTicketId],
+    queryKey: queryKeys.admin('support-ticket', selectedTicketId),
     queryFn: () =>
       adminApi
         .getSupportTicket(selectedTicketId as string)
@@ -362,7 +362,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
         : (agentNames[agentRef] ?? t('admin.support.assignee_former'));
   // The agents a ticket can be given to, for who leads the team.
   const { data: assignable } = useQuery({
-    queryKey: ['admin', 'support-agents'],
+    queryKey: queryKeys.admin('support-agents'),
     queryFn: () => adminApi.getSupportAgents().then((res) => res.data),
     enabled: leadsTeam,
     staleTime: 5 * 60 * 1000,
@@ -400,12 +400,20 @@ export default function SupportTicketsTab({ onToast }: Props) {
     ) {
       return;
     }
-    queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.admin('support-tickets'),
+    });
   }, [listSaysWithoutAccount, ticketSaysWithoutAccount, queryClient]);
 
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
-    queryClient.invalidateQueries({ queryKey: ['admin', 'support-ticket'] });
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.admin('support-tickets'),
+    });
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.admin('support-ticket'),
+    });
+    // The menu counts the tickets that wait.
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin('trust-queue') });
   };
 
   const failed = (error: unknown) =>
@@ -485,9 +493,8 @@ export default function SupportTicketsTab({ onToast }: Props) {
     mutationFn: (id: string) => adminApi.escalateSupportTicket(id),
     onSuccess: () => {
       refresh();
-      // The handover opens a case for moderation: its lists change too.
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      // The handover opens a case for moderation: its list changes too.
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('reports') });
       onToast(t('admin.support.toast_escalated'), 'success');
     },
     onError: failed,
@@ -502,7 +509,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
     );
 
   const { data: account } = useQuery({
-    queryKey: ['admin', 'support-account', selectedTicket?.id],
+    queryKey: queryKeys.admin('support-account', selectedTicket?.id),
     queryFn: () =>
       adminApi
         .getSupportTicketAccount(selectedTicket?.id as string)

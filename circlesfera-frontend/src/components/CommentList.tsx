@@ -278,7 +278,7 @@ export default function CommentList({
       setNewComment('');
       setReplyingTo(null);
       setMedia(null);
-      queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     // What was written stays in the field, to be sent again.
@@ -291,7 +291,7 @@ export default function CommentList({
     onSuccess: () => {
       setDeletingId(null);
       setShowDeleteConfirm(false);
-      queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     onError: () => {
@@ -313,7 +313,7 @@ export default function CommentList({
         ? commentsApi.unlike(postId, commentId)
         : commentsApi.like(postId, commentId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
     },
     onError: () => toast.error(t('comments.like_error')),
   });
@@ -324,7 +324,7 @@ export default function CommentList({
         ? commentsApi.unpin(postId, comment.id)
         : commentsApi.pin(postId, comment.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
     },
     onError: (error) =>
       toast.error(apiErrorMessage(error, t, 'comments.pin_error')),
@@ -351,7 +351,7 @@ export default function CommentList({
   // The author's: comments hidden by their hidden words, to look at and show.
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const hidden = useQuery({
-    queryKey: ['comments', postId, 'hidden'],
+    queryKey: queryKeys.comments(postId, 'hidden'),
     queryFn: () => commentsApi.hidden(postId).then((r) => r.data.data),
     enabled: canPin,
   });
@@ -360,7 +360,7 @@ export default function CommentList({
       commentsApi.showHidden(postId, commentId),
     onSuccess: () => {
       toast.success(t('comments.hidden_shown'));
-      queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(postId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.post(postId) });
     },
     onError: () => toast.error(t('comments.hidden_error')),

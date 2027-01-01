@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { liveRecordingsApi } from '../services/liveRecordings';
+import { queryKeys } from '../utils/queryKeys';
 
 /** How often the recording of a live on air is looked at. */
 export const RECORDING_CHECK_MS = 30_000;
@@ -15,7 +16,7 @@ export function useRecordingLost(
   onLost: () => void,
 ): void {
   const { data } = useQuery({
-    queryKey: ['liveRecording', streamId],
+    queryKey: queryKeys.liveRecording(streamId),
     queryFn: () => liveRecordingsApi.get(streamId as string),
     enabled: streamId !== null,
     refetchInterval: (query) =>

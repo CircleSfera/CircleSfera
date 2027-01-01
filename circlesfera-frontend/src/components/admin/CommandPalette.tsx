@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../services';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
+import { queryKeys } from '../../utils/queryKeys';
 import { Dialog } from '../ui/Dialog';
 import {
   type AdminTab,
@@ -54,7 +55,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   }, [isOpen]);
 
   const { data: usersData } = useQuery({
-    queryKey: ['adminSearchUsers', query],
+    queryKey: queryKeys.admin('search', query),
     queryFn: () => adminApi.getUsers(1, 5, query).then((res) => res.data.data),
     enabled: isOpen && query.trim().length > 1 && hasPermission('users.read'),
   });

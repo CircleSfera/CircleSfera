@@ -34,7 +34,7 @@ export function usePostInteractionSettings(post: Post | undefined) {
         queryKeys.userPosts(),
         queryKeys.frames(),
         queryKeys.post(postId),
-        ['comments', postId],
+        queryKeys.comments(postId),
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }

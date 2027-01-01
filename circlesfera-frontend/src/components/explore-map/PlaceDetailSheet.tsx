@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { placesApi } from '../../services';
 import type { PaginatedResponse, PlaceMapPin, Post } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import { LoadingSpinner } from '../LoadingStates';
 import PostGrid from '../profile/PostGrid';
 import UserAvatar from '../UserAvatar';
@@ -31,7 +32,7 @@ export default function PlaceDetailSheet({
   const open = Boolean(placeId);
 
   const { data: place } = useQuery({
-    queryKey: ['places', placeId],
+    queryKey: queryKeys.places(placeId),
     queryFn: async () => {
       const res = await placesApi.getById(placeId!);
       return res.data;
@@ -46,7 +47,7 @@ export default function PlaceDetailSheet({
     isFetchingNextPage,
     isLoading: postsLoading,
   } = useInfiniteQuery({
-    queryKey: ['places', placeId, 'posts'],
+    queryKey: queryKeys.places(placeId, 'posts'),
     queryFn: async ({ pageParam }) => {
       const res = await placesApi.getPosts(placeId!, pageParam as number, 21);
       return res.data;

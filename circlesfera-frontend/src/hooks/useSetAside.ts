@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services';
 import type { Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 import { refreshSuggestedPosts } from '../utils/suggestedPosts';
 
 /**
@@ -27,7 +28,9 @@ export function useSetAside(post: Pick<Post, 'id' | 'profileId' | 'profile'>) {
     }
     toast.success(said.done);
     refreshSuggestedPosts(queryClient);
-    void queryClient.invalidateQueries({ queryKey: ['feed-preferences'] });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.feedPreferences(),
+    });
     return true;
   };
 

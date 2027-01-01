@@ -9,6 +9,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Select } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -40,7 +41,7 @@ export default function WaitlistTab() {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<WaitlistEntry>
   >({
-    queryKey: ['admin', 'waitlist', page, debouncedSearch],
+    queryKey: queryKeys.admin('waitlist', page, debouncedSearch),
     queryFn: () =>
       adminApi
         .getWaitlist(page, 10, debouncedSearch || undefined)
@@ -59,7 +60,7 @@ export default function WaitlistTab() {
         name: createName.trim() || undefined,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('waitlist') });
       setShowCreate(false);
       setCreateEmail('');
       setCreateName('');
@@ -76,7 +77,7 @@ export default function WaitlistTab() {
     mutationFn: ({ id, data }: { id: string; data: Partial<WaitlistEntry> }) =>
       adminApi.updateWaitlist(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('waitlist') });
       setSelectedId(null);
       adminToast(t('admin.waitlist.toast_saved'), 'success');
     },
@@ -90,7 +91,7 @@ export default function WaitlistTab() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteWaitlist(id),
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('waitlist') });
       if (selectedId === id) setSelectedId(null);
       adminToast(t('admin.waitlist.toast_deleted'), 'success');
     },

@@ -21,6 +21,7 @@ import type { Audio } from '../types';
 import type { MediaClip, Track } from '../types/studio';
 import { exportStudioProject } from '../utils/ffmpegExport';
 import { readMediaDuration } from '../utils/mediaDuration';
+import { queryKeys } from '../utils/queryKeys';
 import { whenNotLeftBehind } from '../utils/sharedSession';
 import { librarySongOf } from '../utils/studioAudio';
 import {
@@ -419,7 +420,7 @@ export default function EditsStudio() {
     isPending: studioProPending,
     isError: studioProFailed,
   } = useQuery({
-    queryKey: ['studio-pro'],
+    queryKey: queryKeys.studioPro(),
     queryFn: () => editsService.getStudioPro(),
     enabled: showExport,
     staleTime: 60_000,

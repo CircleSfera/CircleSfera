@@ -19,7 +19,7 @@ const CAPTION_MAX = 2200;
 
 // What shows a recording once it is a post: the author's grids and the feeds.
 const SHARED_KEYS = [
-  ['liveRecordings'],
+  queryKeys.liveRecordings(),
   queryKeys.feed(),
   queryKeys.posts(),
   queryKeys.userPosts(),
@@ -70,7 +70,9 @@ export function useRecordingActions({
       liveRecordingsApi.remove(recording.id),
     onSuccess: () => {
       setToDelete(null);
-      void queryClient.invalidateQueries({ queryKey: ['liveRecordings'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.liveRecordings(),
+      });
       onDeleted();
     },
     onError: () => toast.error(t('live.recording.delete_failed')),

@@ -13,6 +13,7 @@ import {
   apiErrorMessage,
 } from '../../utils/apiErrorMessage';
 import { slugFromTitle } from '../../utils/articleBody';
+import { queryKeys } from '../../utils/queryKeys';
 import { ArticleBody } from '../support/ArticleBody';
 import { Button, Input, Textarea } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -97,12 +98,14 @@ export default function HelpCentreTab({ onToast }: Props) {
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ['admin', 'support-articles'],
+    queryKey: queryKeys.admin('support-articles'),
     queryFn: () => adminApi.getArticles().then((res) => res.data),
   });
 
   const done = (message: string, article?: AdminArticle) => {
-    queryClient.invalidateQueries({ queryKey: ['admin', 'support-articles'] });
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.admin('support-articles'),
+    });
     setDraft(article ? draftOf(article) : null);
     setDeleting(false);
     onToast(message, 'success');

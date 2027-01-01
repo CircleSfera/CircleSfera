@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { creativeReviewApi } from '../../services/creativeReview.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -29,7 +30,7 @@ export default function AdAccessWithdrawals() {
   const [restoring, setRestoring] = useState<string | null>(null);
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['admin', 'creatives', 'withdrawals', page],
+    queryKey: queryKeys.admin('creatives', 'withdrawals', page),
     queryFn: () => creativeReviewApi.withdrawals(page, PAGE_SIZE),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
@@ -47,7 +48,7 @@ export default function AdAccessWithdrawals() {
       ),
     // Refused, somebody else may have given it back.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['admin', 'creatives'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('creatives') }),
   });
 
   const rows = data?.data ?? [];

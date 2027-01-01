@@ -28,6 +28,7 @@ import type {
   CreatorStats,
 } from '../services/creator.service';
 import { creatorApi } from '../services/creator.service';
+import { queryKeys } from '../utils/queryKeys';
 
 const CreatorAnalyticsTab = lazy(
   () => import('../components/creator/CreatorAnalyticsTab'),
@@ -70,13 +71,13 @@ export default function Creator() {
   );
 
   const { data: stats } = useQuery<CreatorStats>({
-    queryKey: ['creator', 'stats'],
+    queryKey: queryKeys.creator('stats'),
     queryFn: () => creatorApi.getStats().then((r) => r.data),
     enabled: !isFinanceRedirect && !isInvalidTab,
   });
 
   const { data: chartData } = useQuery<CreatorChartDay[]>({
-    queryKey: ['creator', 'activity-chart'],
+    queryKey: queryKeys.creator('activity-chart'),
     queryFn: () => creatorApi.getActivityChart().then((r) => r.data),
     enabled: !isFinanceRedirect && !isInvalidTab,
   });

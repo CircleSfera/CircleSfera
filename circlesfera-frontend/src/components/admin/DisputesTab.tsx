@@ -6,6 +6,7 @@ import { type AdminDispute, adminApi } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
@@ -57,7 +58,7 @@ export default function DisputesTab({
   const [state, setState] = useState<'open' | 'closed' | 'all'>('open');
 
   const { data, isLoading, isError, isFetching } = useQuery({
-    queryKey: ['admin', 'disputes', page, state],
+    queryKey: queryKeys.admin('disputes', page, state),
     queryFn: () =>
       adminApi
         .getDisputes({
@@ -83,7 +84,9 @@ export default function DisputesTab({
     },
     // Read again also when it failed: somebody else may have settled it.
     onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'disputes'] }),
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('disputes'),
+      }),
   });
 
   const now = Date.now();

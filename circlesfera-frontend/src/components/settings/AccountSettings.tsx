@@ -20,6 +20,7 @@ import { usersApi } from '../../services/users.service';
 import { useAuthStore } from '../../stores/authStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { logger } from '../../utils/logger';
+import { queryKeys } from '../../utils/queryKeys';
 import AboutAccountDialog, {
   aboutAccountFromProfile,
 } from '../profile/AboutAccountDialog';
@@ -36,7 +37,7 @@ export default function AccountSettings() {
   const [showAbout, setShowAbout] = useState(false);
 
   const { data: profileData } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
   });
   const profile = profileData?.data;
@@ -56,7 +57,7 @@ export default function AccountSettings() {
       .syncIdentitySession()
       .then((res) => {
         if (res?.status === 'verified') {
-          queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+          queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
           toast.success(t('settings.account.verification.success'));
         }
       })

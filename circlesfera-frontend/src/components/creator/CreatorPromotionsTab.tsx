@@ -24,6 +24,7 @@ import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDate, formatMoment, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { postThumbShape } from '../common/MediaThumb';
 import { Button, Dialog } from '../ui';
@@ -122,7 +123,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery<PaginatedResponse<CreatorPromotion>>({
-    queryKey: ['creator', 'promotions', page],
+    queryKey: queryKeys.creator('promotions', page),
     queryFn: () => creatorApi.getPromotions(page, 10).then((r) => r.data),
   });
 
@@ -130,7 +131,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
     mutationFn: (id: string) =>
       creatorApi.cancelPromotion(id).then((r) => r.data),
     onSuccess: (result: CancelPromotionResult) => {
-      queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.creator('promotions'),
+      });
       if (result.refund?.status === 'succeeded' && result.refund.amount > 0) {
         onToast(
           t('creator.promotions.finished_refund', {
@@ -159,7 +162,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
   const pauseMutation = useMutation({
     mutationFn: (id: string) => creatorApi.pausePromotion(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.creator('promotions'),
+      });
       onToast(t('creator.promotions.paused'), 'success');
     },
     onError: (error) =>
@@ -172,7 +177,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
   const resumeMutation = useMutation({
     mutationFn: (id: string) => creatorApi.resumePromotion(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.creator('promotions'),
+      });
       onToast(t('creator.promotions.resumed'), 'success');
     },
     onError: (error) =>
@@ -256,7 +263,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
     creatorApi
       .updatePromotion(promo.id, { endDate: next.toISOString() })
       .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.creator('promotions'),
+        });
         onToast(t('creator.promotions.extended'), 'success');
       })
       .catch((error) =>

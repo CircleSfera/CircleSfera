@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { paymentsApi } from '../../services/payments.service';
 import { useAuthStore } from '../../stores/authStore';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
@@ -33,7 +34,7 @@ export default function BillingSettings() {
   const queryClient = useQueryClient();
 
   const { data: billingStatus, isLoading } = useQuery({
-    queryKey: ['billingStatus'],
+    queryKey: queryKeys.billingStatus(),
     queryFn: () => paymentsApi.getBillingStatus(),
     retry: false,
   });
@@ -43,7 +44,7 @@ export default function BillingSettings() {
   const cancelPlan = useMutation({
     mutationFn: () => paymentsApi.cancelPlan(),
     onSuccess: (status) => {
-      queryClient.setQueryData(['billingStatus'], status);
+      queryClient.setQueryData(queryKeys.billingStatus(), status);
       setConfirmingCancel(false);
       toast.success(t('settings.billing.cancel_done'));
     },
@@ -55,7 +56,7 @@ export default function BillingSettings() {
   const resumePlan = useMutation({
     mutationFn: () => paymentsApi.resumePlan(),
     onSuccess: (status) => {
-      queryClient.setQueryData(['billingStatus'], status);
+      queryClient.setQueryData(queryKeys.billingStatus(), status);
       toast.success(t('settings.billing.resume_done'));
     },
     onError: () => {

@@ -22,6 +22,7 @@ import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay, formatWaiting } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import HlsVideoPlayer from '../common/HlsVideoPlayer';
 import MediaThumb, {
   postThumbShape,
@@ -122,15 +123,14 @@ export default function ReportsTab({ onToast }: Props) {
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminReport>
   >({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'reports',
       page,
       debouncedSearch,
       statusFilter,
       userId,
       assignedAdminId,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getReports(
@@ -162,6 +162,13 @@ export default function ReportsTab({ onToast }: Props) {
     setInternalNotes(selectedReport?.internalNotes ?? '');
   }, [selectedReport?.internalNotes]);
 
+  // The list, the totals, and the cases that wait, which the menu counts.
+  const refreshReports = () => {
+    for (const section of ['reports', 'stats', 'trust-queue'] as const) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin(section) });
+    }
+  };
+
   const updateMutation = useMutation({
     mutationFn: ({
       id,
@@ -174,8 +181,7 @@ export default function ReportsTab({ onToast }: Props) {
       keepSelection?: boolean;
     }) => adminApi.updateReport(id, { status, internalNotes: notes }),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      refreshReports();
       if (!variables.keepSelection && selectedReportId === variables.id) {
         setSelectedReportId(null);
       }
@@ -191,9 +197,7 @@ export default function ReportsTab({ onToast }: Props) {
   const claimMutation = useMutation({
     mutationFn: (id: string) => adminApi.claimReport(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      refreshReports();
       onToast(t('admin.reports.toast_claimed'), 'success');
     },
     onError: (err) =>
@@ -206,9 +210,7 @@ export default function ReportsTab({ onToast }: Props) {
   const unclaimMutation = useMutation({
     mutationFn: (id: string) => adminApi.unclaimReport(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      refreshReports();
       onToast(t('admin.reports.toast_unclaimed'), 'success');
     },
     onError: (err) =>
@@ -222,9 +224,7 @@ export default function ReportsTab({ onToast }: Props) {
     mutationFn: ({ id, toAdminId }: { id: string; toAdminId: string }) =>
       adminApi.reassignReport(id, toAdminId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      refreshReports();
       onToast(t('admin.reports.toast_reassigned'), 'success');
     },
     onError: (err) =>
@@ -243,8 +243,7 @@ export default function ReportsTab({ onToast }: Props) {
       action: 'IGNORE' | 'STRIKE' | 'BAN';
     }) => adminApi.resolveReportWithPenalty(id, action),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      refreshReports();
       if (selectedReportId === variables.id) setSelectedReportId(null);
       const msgs = {
         IGNORE: t('admin.reports.toast_ignore'),
@@ -264,9 +263,7 @@ export default function ReportsTab({ onToast }: Props) {
     mutationFn: ({ ids, status }: { ids: string[]; status: string }) =>
       adminApi.bulkUpdateReports(ids, status),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      refreshReports();
       setSelectedIds(new Set());
       setSelectedReportId(null);
       const msgKey =

@@ -5,6 +5,7 @@ import {
   type RecurringIncomeDay,
 } from '../../services/admin.service';
 import { formatCents } from '../../utils/money';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 
 // Enough days to find the one kept thirty days before the newest.
@@ -31,7 +32,7 @@ function dayBefore(day: string, count: number): string {
 export function RecurringIncomeDays() {
   const { t, i18n } = useTranslation();
   const { data, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin', 'monetization', 'history'],
+    queryKey: queryKeys.admin('monetization', 'history'),
     queryFn: () =>
       adminApi.getRecurringIncomeHistory(DAYS_READ).then((res) => res.data),
   });

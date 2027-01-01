@@ -9,9 +9,10 @@ import { useTranslation } from 'react-i18next';
 import { creatorToast } from '../components/creator/creatorToast';
 import { campaignsApi } from '../services/campaigns.service';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
+import { queryKeys } from '../utils/queryKeys';
 import { sellsInApp } from '../utils/sellsInApp';
 
-const CAMPAIGNS_KEY = ['creator', 'campaigns'] as const;
+const CAMPAIGNS_KEY = queryKeys.creator('campaigns');
 const LIST_KEY = [...CAMPAIGNS_KEY, 'list'] as const;
 
 // How often a campaign being paid is read again: the notice of its payment

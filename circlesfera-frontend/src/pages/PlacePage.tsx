@@ -7,6 +7,7 @@ import { LoadingSpinner } from '../components/LoadingStates';
 import PostGrid from '../components/profile/PostGrid';
 import { placesApi } from '../services/places.service';
 import type { PaginatedResponse, Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 const PAGE_SIZE = 21;
 
@@ -17,12 +18,12 @@ export default function PlacePage() {
   const { id } = useParams<{ id: string }>();
 
   const place = useQuery({
-    queryKey: ['places', id],
+    queryKey: queryKeys.places(id),
     queryFn: () => placesApi.getById(id!).then((r) => r.data),
     enabled: Boolean(id),
   });
   const posts = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['places', id, 'page-posts'],
+    queryKey: queryKeys.places(id, 'page-posts'),
     queryFn: ({ pageParam }) =>
       placesApi
         .getPosts(id!, pageParam as number, PAGE_SIZE)

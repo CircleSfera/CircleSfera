@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { studioTemplatesApi } from '../../../services/studioTemplates.service';
 import { useStudioStore } from '../../../stores/studioStore';
 import type { AspectRatioType } from '../../../types/studio';
+import { queryKeys } from '../../../utils/queryKeys';
 import { ducksUnderVoice } from '../../../utils/studioAudio';
 import { templateOf } from '../../../utils/studioTemplates';
 import { mainClips } from '../../../utils/studioTimeline';
@@ -45,7 +46,9 @@ export default function ProjectSettingsPanel() {
     },
     onSuccess: () => {
       setTemplateName(null);
-      void queryClient.invalidateQueries({ queryKey: ['studioTemplates'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.studioTemplates(),
+      });
       toast.success(t('studio.templates.saved'));
     },
     onError: () => toast.error(t('studio.templates.error')),

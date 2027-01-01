@@ -22,6 +22,7 @@ import type { PaginatedResponse } from '../../types';
 import { platformOrigin } from '../../utils/adminPanel';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -119,21 +120,20 @@ export default function Dashboard({ onToast }: Props) {
   const roleFilter = segment === 'ADMINS' ? 'ADMIN' : undefined;
 
   const { data: statsData } = useQuery<EnhancedStats>({
-    queryKey: ['admin', 'stats', 'enhanced'],
+    queryKey: queryKeys.admin('stats', 'enhanced'),
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminUser>
   >({
-    queryKey: [
-      'admin',
+    queryKey: queryKeys.admin(
       'users',
       page,
       debouncedSearch,
       statusFilter,
       roleFilter,
-    ],
+    ),
     queryFn: () =>
       adminApi
         .getUsers(
@@ -217,11 +217,11 @@ export default function Dashboard({ onToast }: Props) {
       }
     },
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('users') });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stats') });
       // The record of the account may be open next to the list.
       queryClient.invalidateQueries({
-        queryKey: ['admin', 'user-detail', variables.id],
+        queryKey: queryKeys.admin('user-detail', variables.id),
       });
       if (variables.type === 'delete' && selectedUserId === variables.id) {
         setSelectedUserId(null);

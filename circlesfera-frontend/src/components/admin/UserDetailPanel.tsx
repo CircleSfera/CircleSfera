@@ -29,6 +29,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { platformOrigin } from '../../utils/adminPanel';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -123,7 +124,7 @@ function StaffNotes({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const fieldId = useId();
   const [draft, setDraft] = useState('');
-  const key = ['admin', 'staff-notes', userId];
+  const key = queryKeys.admin('staff-notes', userId);
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
       queryKey: key,
@@ -224,7 +225,7 @@ function Sessions({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const canClose = useAdminAuthStore((s) => s.hasPermission('users.write'));
   const [asking, setAsking] = useState(false);
-  const key = ['admin', 'open-sessions', userId];
+  const key = queryKeys.admin('open-sessions', userId);
   const { data } = useQuery({
     queryKey: key,
     queryFn: () => adminApi.getOpenSessions(userId).then((res) => res.data),
@@ -303,19 +304,19 @@ export default function UserDetailPanel({
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ['admin', 'user-detail', userId],
+    queryKey: queryKeys.admin('user-detail', userId),
     queryFn: () =>
       adminApi.getUserDetail(userId).then((res) => res.data as AdminUserDetail),
   });
 
   const { data: trust } = useQuery({
-    queryKey: ['admin', 'trust-score', userId],
+    queryKey: queryKeys.admin('trust-score', userId),
     queryFn: () => adminApi.getTrustScore(userId).then((r) => r.data),
     enabled: !!userId,
   });
 
   const { data: linked } = useQuery({
-    queryKey: ['admin', 'linked-accounts', userId],
+    queryKey: queryKeys.admin('linked-accounts', userId),
     queryFn: () => adminApi.getLinkedAccounts(userId).then((r) => r.data),
     enabled: !!userId,
   });
@@ -333,10 +334,10 @@ export default function UserDetailPanel({
         'success',
       );
       queryClient.invalidateQueries({
-        queryKey: ['admin', 'user-detail', userId],
+        queryKey: queryKeys.admin('user-detail', userId),
       });
       queryClient.invalidateQueries({
-        queryKey: ['admin', 'trust-score', userId],
+        queryKey: queryKeys.admin('trust-score', userId),
       });
     },
     onError: (err) => {

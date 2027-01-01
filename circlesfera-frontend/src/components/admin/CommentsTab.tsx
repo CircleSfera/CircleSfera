@@ -8,6 +8,7 @@ import { adminApi, type EnhancedStats } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatNumber } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -49,14 +50,20 @@ export default function CommentsTab({ onToast }: Props) {
   const moderationStatus = segment === 'FLAGGED' ? 'FLAGGED' : undefined;
 
   const { data: statsData } = useQuery<EnhancedStats>({
-    queryKey: ['admin', 'stats', 'enhanced'],
+    queryKey: queryKeys.admin('stats', 'enhanced'),
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
   const { data, isLoading, isFetching } = useQuery<
     PaginatedResponse<AdminComment>
   >({
-    queryKey: ['admin', 'comments', page, debouncedSearch, segment, userId],
+    queryKey: queryKeys.admin(
+      'comments',
+      page,
+      debouncedSearch,
+      segment,
+      userId,
+    ),
     queryFn: () =>
       adminApi
         .getComments(
@@ -79,7 +86,7 @@ export default function CommentsTab({ onToast }: Props) {
     remove: adminApi.bulkDeleteComments,
     onDone: () => {
       setSelectedId(null);
-      queryClient.invalidateQueries({ queryKey: ['admin', 'comments'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('comments') });
     },
     onToast,
   });
@@ -93,8 +100,8 @@ export default function CommentsTab({ onToast }: Props) {
       }
     },
     onSuccess: (_, args) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'comments'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('comments') });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('stats') });
       if (args.id === selectedId && args.action === 'delete')
         setSelectedId(null);
       onToast(

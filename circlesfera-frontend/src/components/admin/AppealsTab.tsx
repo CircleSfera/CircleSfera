@@ -11,6 +11,7 @@ import {
 } from '../../services/appeals.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatWaiting } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
@@ -51,7 +52,7 @@ export default function AppealsTab() {
   } | null>(null);
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['admin', 'appeals', page, PAGE_SIZE, view],
+    queryKey: queryKeys.admin('appeals', page, PAGE_SIZE, view),
     queryFn: () => getAdminAppeals(page, PAGE_SIZE, view || undefined),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
@@ -79,8 +80,10 @@ export default function AppealsTab() {
           : t('admin.appeals.toast_updated'),
         'success',
       );
-      queryClient.invalidateQueries({ queryKey: ['admin', 'appeals'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin('appeals') });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.admin('trust-queue'),
+      });
       // The case is decided: it closes, so it cannot be decided twice from
       // the copy the list still holds.
       setSelectedId(null);
