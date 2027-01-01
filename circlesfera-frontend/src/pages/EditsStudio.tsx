@@ -44,7 +44,11 @@ import {
   mainTrackOf,
   newStudioId,
   PHOTO_CLIP_SEC,
+  stretchOverMain,
 } from '../utils/studioTimeline';
+
+/** How large a new layer is, against the whole frame. */
+const LAYER_SCALE = 0.6;
 
 const STUDIO_KEYS_IGNORED_IN = ['INPUT', 'TEXTAREA', 'SELECT'];
 
@@ -76,6 +80,7 @@ export default function EditsStudio() {
   exportOpenRef.current = showExport;
   const exportAbortRef = useRef<AbortController | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  const layerInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const newTrack = (type: Track['type']) =>
@@ -187,6 +192,38 @@ export default function EditsStudio() {
       } catch {
         toast.error(t('studio.media.upload_error'));
       }
+    }
+  };
+
+  // A video or a photo over the main track, at the playhead, small enough
+  // for what is under it to be seen.
+  const addLayerFile = async (file: File) => {
+    const isVideo = file.type.startsWith('video');
+    const localUrl = URL.createObjectURL(file);
+    try {
+      const sourceDuration = isVideo
+        ? await readMediaDuration(localUrl, 'video')
+        : undefined;
+      const { project: current, playhead } = useStudioStore.getState();
+      if (!current) return;
+      const clip: MediaClip = {
+        id: newStudioId(),
+        trackId: '',
+        type: isVideo ? 'video' : 'image',
+        file,
+        fileUrl: localUrl,
+        ...stretchOverMain(current, playhead, sourceDuration ?? PHOTO_CLIP_SEC),
+        sourceDuration,
+        mediaStart: 0,
+        speed: 1,
+        volume: 1,
+        muted: !isVideo,
+        transform: { scale: LAYER_SCALE, rotation: 0, x: 0, y: 0 },
+      };
+      addLayerClip('video', clip, () => newTrack('video'));
+      await swapToUploaded(file, localUrl);
+    } catch {
+      toast.error(t('studio.media.upload_error'));
     }
   };
 
@@ -543,6 +580,7 @@ export default function EditsStudio() {
 
       <EditorToolbar
         onAddMedia={() => mediaInputRef.current?.click()}
+        onAddLayer={() => layerInputRef.current?.click()}
         onReplace={() => replaceInputRef.current?.click()}
         onDuplicate={() => duplicateSelected(newTrack)}
         onDetachSound={() => {
@@ -563,6 +601,18 @@ export default function EditsStudio() {
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';
           if (files.length) void addMediaFiles(files);
+        }}
+      />
+      <input
+        ref={layerInputRef}
+        type="file"
+        accept="video/*,image/*"
+        className="hidden"
+        data-testid="studio-layer-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void addLayerFile(file);
         }}
       />
       <input

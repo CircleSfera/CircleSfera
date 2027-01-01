@@ -70,11 +70,11 @@
     "@sentry/tracing": "7.120.4",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.109.0",
-    "@tanstack/react-virtual": "3.15.6",
+    "@tanstack/react-virtual": "3.15.7",
     "axios": "1.23.0",
     "clsx": "2.1.1",
     "fabric": "7.4.0",
-    "framer-motion": "15.0.4",
+    "framer-motion": "15.1.0",
     "gsap": "3.15.1",
     "hls.js": "1.7.5",
     "html-to-image": "1.11.13",
@@ -82,8 +82,9 @@
     "i18next-browser-languagedetector": "8.3.2",
     "konva": "10.14.0",
     "livekit-client": "2.26.3",
-    "lucide-react": "1.97.0",
+    "lucide-react": "1.98.0",
     "mapbox-gl": "3.37.1",
+    "onnxruntime-web": "1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-easy-crop": "6.3.0",
@@ -134,7 +135,8 @@
   "allowScripts": {
     "@swc/core": true,
     "canvas": true,
-    "fsevents": true
+    "fsevents": true,
+    "protobufjs": false
   },
   "engines": {
     "node": ">=26.0.0 <27.0.0"

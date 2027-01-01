@@ -17,6 +17,8 @@ import {
   sharpenPicture,
   warmPicture,
 } from '../../utils/studioCanvasFx';
+import { CutoutFrames } from '../../utils/studioCutoutFrames';
+import { useCutoutModel } from '../../utils/studioCutoutModel';
 import StudioPlayer from './StudioPlayer';
 
 vi.mock('../../utils/studioCanvasFx', async (original) => ({
@@ -875,6 +877,69 @@ describe('StudioPlayer', () => {
       act(() => frame());
       expect(keyPicture).not.toHaveBeenCalled();
       useStudioStore.setState({ pickingColor: false });
+    });
+
+    it('shows the file a clip is given instead, and does not load its uploaded copy again', () => {
+      open(
+        project([
+          track('video', [media('v1', 'video')]),
+          track('audio', [media('s1', 'audio')]),
+        ]),
+      );
+      const [picture, sound] = [video('v1'), audio('s1')];
+      const store = () => useStudioStore.getState();
+      act(() => {
+        store().replaceMediaUrl('blob:v1', 'https://cdn/v1.mp4');
+        store().replaceMediaUrl('blob:s1', 'https://cdn/s1.mp3');
+      });
+      expect(picture.src).toBe('blob:v1');
+      expect(sound.src).toBe('blob:s1');
+      act(() => {
+        store().updateClip('v1', { fileUrl: 'blob:other' });
+        store().updateClip('s1', { fileUrl: 'blob:song' });
+      });
+      expect(picture.src).toBe('blob:other');
+      expect(sound.src).toBe('blob:song');
+      // Back to the first one.
+      act(() => store().updateClip('v1', { fileUrl: 'https://cdn/v1.mp4' }));
+      expect(picture.src).toBe('https://cdn/v1.mp4');
+    });
+
+    it('draws a layer without its background, once there is a picture of it', () => {
+      const of = vi.spyOn(CutoutFrames.prototype, 'of').mockReturnValue(null);
+      const draw = vi.spyOn(
+        (document.createElement('canvas') as HTMLCanvasElement).getContext(
+          '2d',
+        ) as CanvasRenderingContext2D,
+        'drawImage',
+      );
+      open(layered({ cutout: true }));
+      sized(video('base'));
+      sized(video('top'));
+      act(() => frame());
+      expect(of).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'top' }),
+        video('top'),
+      );
+      // While the model is on its way it shows as it is.
+      expect(draw.mock.calls.map(([source]) => source)).toContain(video('top'));
+      // With the model here, the background does not show for a moment.
+      useCutoutModel.setState({ state: 'ready' });
+      draw.mockClear();
+      act(() => frame());
+      expect(draw.mock.calls.map(([source]) => source)).not.toContain(
+        video('top'),
+      );
+      useCutoutModel.setState({ state: 'idle' });
+      draw.mockClear();
+      const picture = document.createElement('canvas');
+      of.mockReturnValue({ moment: 'top@0', picture });
+      act(() => frame());
+      const drawn = draw.mock.calls.map(([source]) => source);
+      expect(drawn).toContain(picture);
+      expect(drawn).not.toContain(video('top'));
+      expect(drawn).toContain(video('base'));
+      of.mockRestore();
     });
 
     it('takes the colour under a tap as the chosen layer’s green screen', () => {

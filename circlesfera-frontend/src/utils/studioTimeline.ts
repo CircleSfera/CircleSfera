@@ -133,18 +133,20 @@ export function isFreeOnTrack(
 }
 
 /**
- * The layer a new text or sound goes on: the first of its kind with that
+ * The layer a new text, sound or picture goes on: the first of its kind with that
  * stretch free, or a new one when every layer of its kind is taken there.
  */
 export function layerFor(
   project: StudioProject,
-  type: 'text' | 'audio' | 'voice' | 'effect',
+  type: Track['type'],
   start: number,
   duration: number,
   newTrack: () => Track,
 ): { project: StudioProject; trackId: string } {
+  const main = mainTrackOf(project);
   const free = project.tracks.find(
     (track) =>
+      track !== main &&
       track.type === type &&
       !track.locked &&
       isFreeOnTrack(track, start, duration),
@@ -155,6 +157,22 @@ export function layerFor(
     project: { ...project, tracks: [...project.tracks, track] },
     trackId: track.id,
   };
+}
+
+/**
+ * Where a picture put over the main track goes: from the playhead for as
+ * long as it lasts, or until the main track ends. With no room left there,
+ * it goes with the end of the main track.
+ */
+export function stretchOverMain(
+  project: StudioProject,
+  playhead: number,
+  length: number,
+): { startAt: number; duration: number } {
+  const end = mainTrackEnd(project);
+  const startAt =
+    end - playhead >= MIN_CLIP_SEC ? playhead : Math.max(0, end - length);
+  return { startAt, duration: Math.min(length, end - startAt) };
 }
 
 /** The project without the layers left with no clips. */

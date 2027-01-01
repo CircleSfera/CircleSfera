@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useRef } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { useStudioStore } from '../../stores/studioStore';
@@ -19,6 +19,8 @@ import {
   sharpenPicture,
   warmPicture,
 } from '../../utils/studioCanvasFx';
+import { type Cutout, CutoutFrames } from '../../utils/studioCutoutFrames';
+import { useCutoutModel } from '../../utils/studioCutoutModel';
 import {
   activeColor,
   colorAmounts,
@@ -58,19 +60,20 @@ function drawMediaClip(
   clip: MediaClip,
   videoEl: HTMLVideoElement | undefined,
   imageEl: HTMLImageElement | undefined,
+  /** The clip without its background, drawn in the place of its file. */
+  cutout?: HTMLCanvasElement | null,
 ) {
   const source =
-    clip.type === 'video' ? videoEl : clip.type === 'image' ? imageEl : null;
+    cutout ??
+    (clip.type === 'video' ? videoEl : clip.type === 'image' ? imageEl : null);
   if (!source) return;
 
-  const srcW =
+  const [srcW, srcH] =
     source instanceof HTMLVideoElement
-      ? source.videoWidth
-      : source.naturalWidth;
-  const srcH =
-    source instanceof HTMLVideoElement
-      ? source.videoHeight
-      : source.naturalHeight;
+      ? [source.videoWidth, source.videoHeight]
+      : source instanceof HTMLCanvasElement
+        ? [source.width, source.height]
+        : [source.naturalWidth, source.naturalHeight];
   if (!srcW || !srcH) return;
 
   const fit = containRect(srcW, srcH, canvas.width, canvas.height);
@@ -134,6 +137,7 @@ function drawPicture(
   sources: {
     video: HTMLVideoElement | undefined;
     image: HTMLImageElement | undefined;
+    cutout?: Cutout | null;
   },
   scratch: { picture: Scratch; copy: Scratch; sharp: SharpCache },
   still: boolean,
@@ -150,7 +154,14 @@ function drawPicture(
         amounts.warmth === 0 &&
         (amounts.sharpen === 0 || !still)))
   ) {
-    drawMediaClip(target, canvas, clip, sources.video, sources.image);
+    drawMediaClip(
+      target,
+      canvas,
+      clip,
+      sources.video,
+      sources.image,
+      sources.cutout?.picture,
+    );
     return;
   }
   // A green screen and a blend need the clip's own picture every frame.
@@ -159,7 +170,14 @@ function drawPicture(
     const pctx = picture.getContext('2d');
     if (!pctx) return;
     pctx.clearRect(0, 0, picture.width, picture.height);
-    drawMediaClip(pctx, picture, clip, sources.video, sources.image);
+    drawMediaClip(
+      pctx,
+      picture,
+      clip,
+      sources.video,
+      sources.image,
+      sources.cutout?.picture,
+    );
     const copy = scratchCanvas(scratch.copy, canvas.width, canvas.height);
     if (amounts) {
       liftPicture(picture, copy, amounts.lift);
@@ -191,11 +209,18 @@ function drawPicture(
       : Boolean(source?.complete && source.naturalWidth > 0);
   const sharpen = still && settled && amounts.sharpen > 0;
   if (still && !settled && amounts.lift === 0 && amounts.warmth === 0) {
-    drawMediaClip(target, canvas, clip, sources.video, sources.image);
+    drawMediaClip(
+      target,
+      canvas,
+      clip,
+      sources.video,
+      sources.image,
+      sources.cutout?.picture,
+    );
     return;
   }
   const key = sharpen
-    ? `${clip.id}|${at}|${JSON.stringify(clip)}|${canvas.width}`
+    ? `${clip.id}|${at}|${JSON.stringify(clip)}|${canvas.width}|${sources.cutout?.moment ?? ''}`
     : '';
   const cached = scratch.sharp.get(key);
   if (cached) {
@@ -210,7 +235,14 @@ function drawPicture(
   const pctx = picture.getContext('2d');
   if (!pctx) return;
   pctx.clearRect(0, 0, picture.width, picture.height);
-  drawMediaClip(pctx, picture, clip, sources.video, sources.image);
+  drawMediaClip(
+    pctx,
+    picture,
+    clip,
+    sources.video,
+    sources.image,
+    sources.cutout?.picture,
+  );
   const copy = scratchCanvas(scratch.copy, canvas.width, canvas.height);
   liftPicture(picture, copy, amounts.lift);
   warmPicture(picture, copy, amounts.warmth);
@@ -250,6 +282,22 @@ function clipBox(
   return { x: cx - half, y: cy - half, w: half * 2, h: half * 2 };
 }
 
+// The address each player was given: what it says back may be written in
+// another way.
+const shownFiles = new WeakMap<HTMLMediaElement, string>();
+
+/**
+ * Gives a player its file. The uploaded copy of the file it already has
+ * changes nothing, so that it does not load again while it plays.
+ */
+function showFile(el: HTMLMediaElement, url: string) {
+  const shown = shownFiles.get(el);
+  if (shown === url) return;
+  shownFiles.set(el, url);
+  const { uploadedFrom } = useStudioStore.getState();
+  if (shown === undefined || uploadedFrom[url] !== shown) el.src = url;
+}
+
 /** The sharpened still frames, the last few kept. */
 class SharpCache {
   private readonly frames = new Map<string, HTMLCanvasElement>();
@@ -284,6 +332,7 @@ export default function StudioPlayer() {
     effect: { current: null } as Scratch,
     sharp: new SharpCache(),
   });
+  const [cutouts] = useState(() => new CutoutFrames());
 
   // It stops, and is started again by hand: its videos and sounds follow the
   // playhead and not each other.
@@ -341,11 +390,11 @@ export default function StudioPlayer() {
           // Read like the thumbnails are, so the preview can work on its
           // pixels (sharpening) without the canvas being shut to it.
           videoEl.crossOrigin = 'anonymous';
-          videoEl.src = clip.fileUrl;
           videoEl.style.display = 'none';
           document.body.appendChild(videoEl);
           videoElementsRef.current[clip.id] = videoEl;
         }
+        showFile(videoEl, clip.fileUrl);
 
         const parentTrack = videoTracks.find((tr) =>
           tr.clips.some((c) => c.id === clip.id),
@@ -405,10 +454,10 @@ export default function StudioPlayer() {
       if (!audioEl) {
         audioEl = document.createElement('audio');
         audioEl.preload = 'auto';
-        audioEl.src = clip.fileUrl;
         document.body.appendChild(audioEl);
         audioElementsRef.current[clip.id] = audioEl;
       }
+      showFile(audioEl, clip.fileUrl);
 
       const overlappingAudio =
         playhead >= clip.startAt && playhead < clip.startAt + clip.duration;
@@ -481,10 +530,20 @@ export default function StudioPlayer() {
           const { isPlaying: playingNow, pickingColor } =
             useStudioStore.getState();
           const still = !playingNow;
-          const sourcesOf = (clip: MediaClip) => ({
-            video: videoElementsRef.current[clip.id],
-            image: imageCacheRef.current[clip.fileUrl],
-          });
+          const cutoutIds = new Set<string>();
+          const sourcesOf = (clip: MediaClip) => {
+            const video = videoElementsRef.current[clip.id];
+            const image = imageCacheRef.current[clip.fileUrl];
+            if (!clip.cutout) return { video, image };
+            cutoutIds.add(clip.id);
+            const source = clip.type === 'video' ? video : image;
+            const cutout = cutouts.of(clip, source);
+            // With the model here the first picture is a moment away: until
+            // then nothing shows, rather than a flash of the background.
+            return cutout || useCutoutModel.getState().state !== 'ready'
+              ? { video, image, cutout }
+              : { video: undefined, image: undefined };
+          };
           const main = mainTrackOf(proj);
 
           for (const track of videoTracks) {
@@ -553,6 +612,8 @@ export default function StudioPlayer() {
               );
             }
           }
+
+          cutouts.keep(cutoutIds);
 
           // Effects change the picture, never the texts drawn after them.
           const copy = scratchCanvas(
@@ -630,7 +691,7 @@ export default function StudioPlayer() {
     };
     render();
     return () => cancelAnimationFrame(animationId);
-  }, []);
+  }, [cutouts]);
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;
@@ -688,6 +749,7 @@ export default function StudioPlayer() {
           softness: media.chroma?.softness ?? DEFAULT_CHROMA_SOFTNESS,
           color: hexOf(pixel[0], pixel[1], pixel[2]),
         },
+        cutout: undefined,
       } as Partial<MediaClip>,
       { history: true },
     );

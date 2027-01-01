@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useStudioPro } from '../../../hooks/useStudioPro';
 import { useStudioStore } from '../../../stores/studioStore';
 import {
   mediaClip,
@@ -9,6 +10,10 @@ import {
 } from '../../../test/studio-fixtures';
 import { renderWithProviders } from '../../../test/test-utils';
 import {
+  loadCutoutModel,
+  useCutoutModel,
+} from '../../../utils/studioCutoutModel';
+import {
   BLUE_SCREEN,
   DEFAULT_CHROMA_SOFTNESS,
   DEFAULT_CHROMA_STRENGTH,
@@ -16,6 +21,16 @@ import {
 } from '../../../utils/studioOverlay';
 import BlendPanel from './BlendPanel';
 import ChromaPanel from './ChromaPanel';
+import CutoutPanel from './CutoutPanel';
+
+vi.mock('../../../hooks/useStudioPro', () => ({ useStudioPro: vi.fn() }));
+vi.mock('../../../utils/studioCutoutModel', async () => {
+  const { create } = await import('zustand');
+  return {
+    loadCutoutModel: vi.fn(async () => undefined),
+    useCutoutModel: create(() => ({ state: 'idle' })),
+  };
+});
 
 const store = () => useStudioStore.getState();
 const open = (selectedClipId: string) =>
@@ -114,6 +129,78 @@ describe('the green screen of a layer', () => {
   it('is not offered for a clip of the main track', () => {
     open('main');
     const view = renderWithProviders(<ChromaPanel />);
+    expect(view.container).toBeEmptyDOMElement();
+  });
+});
+
+describe('the background of a layer', () => {
+  const withPro = (pro: boolean) =>
+    vi
+      .mocked(useStudioPro)
+      .mockReturnValue({ pro, pending: false, failed: false });
+  const person = () => screen.getByRole('button', { name: 'Only the person' });
+  const kept = () =>
+    screen.getByRole('button', { name: 'With its background' });
+
+  beforeEach(() => {
+    vi.mocked(loadCutoutModel).mockClear();
+    useCutoutModel.setState({ state: 'idle' });
+    withPro(true);
+    open('over');
+  });
+
+  it('goes around the person and comes back, and takes the place of a green screen', () => {
+    store().updateClip('over', {
+      chroma: { color: GREEN_SCREEN, strength: 40, softness: 20 },
+    } as never);
+    renderWithProviders(<CutoutPanel />);
+    expect(kept()).toHaveAttribute('aria-pressed', 'true');
+    expect(loadCutoutModel).not.toHaveBeenCalled();
+    fireEvent.click(person());
+    expect(studioClip('over')).toMatchObject({ cutout: true });
+    expect(studioClip('over').chroma).toBeUndefined();
+    expect(person()).toHaveAttribute('aria-pressed', 'true');
+    expect(loadCutoutModel).toHaveBeenCalledTimes(1);
+    fireEvent.click(kept());
+    expect(studioClip('over').cutout).toBeUndefined();
+  });
+
+  it('comes back when a green screen is chosen instead', () => {
+    store().updateClip('over', { cutout: true } as never);
+    renderWithProviders(<ChromaPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Green' }));
+    expect(studioClip('over').cutout).toBeUndefined();
+    expect(studioClip('over').chroma?.color).toBe(GREEN_SCREEN);
+  });
+
+  it('says it is getting ready, and lets one try again when it could not', () => {
+    store().updateClip('over', { cutout: true } as never);
+    renderWithProviders(<CutoutPanel />);
+    act(() => useCutoutModel.setState({ state: 'loading' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Getting the cut-out/);
+    act(() => useCutoutModel.setState({ state: 'failed' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /could not be prepared/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(loadCutoutModel).toHaveBeenCalledTimes(2);
+  });
+
+  it('needs Edits Studio Pro to be taken out, and not to be put back', () => {
+    withPro(false);
+    const view = renderWithProviders(<CutoutPanel />);
+    expect(person()).toBeDisabled();
+    expect(screen.getByTestId('cutout-pro-note')).toBeInTheDocument();
+    view.unmount();
+    store().updateClip('over', { cutout: true } as never);
+    renderWithProviders(<CutoutPanel />);
+    fireEvent.click(kept());
+    expect(studioClip('over').cutout).toBeUndefined();
+  });
+
+  it('is not offered for a clip of the main track', () => {
+    open('main');
+    const view = renderWithProviders(<CutoutPanel />);
     expect(view.container).toBeEmptyDOMElement();
   });
 });

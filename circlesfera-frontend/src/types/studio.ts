@@ -22,6 +22,7 @@ export type StudioPanel =
   | 'transition'
   | 'blend'
   | 'chroma'
+  | 'cutout'
   | 'curve'
   | 'settings';
 
@@ -100,6 +101,8 @@ export interface MediaClip extends BaseClip {
   shape?: ClipShape;
   /** On a layer: the colour taken out of it, as a green screen. */
   chroma?: ChromaKey;
+  /** On a layer: whether only the person in it stays, without the background. */
+  cutout?: boolean;
   opacity?: number; // 0 to 1
   flipX?: boolean;
   flipY?: boolean;

@@ -63,6 +63,8 @@ interface StudioState {
   setPickingColor: (on: boolean) => void;
   /** Files a project was made with on this device, for the editor to upload. */
   pendingUploads: { file: File; localUrl: string }[];
+  /** The file on this device each uploaded copy was made of, by address. */
+  uploadedFrom: Record<string, string>;
   setPendingUploads: (files: { file: File; localUrl: string }[]) => void;
 
   past: StudioProject[];
@@ -140,9 +142,9 @@ interface StudioState {
   detachSound: (clipId: string, newTrack: () => Track) => void;
   /** Whether other sound drops while a voice speaks. */
   setDuckUnderVoice: (on: boolean) => void;
-  /** Adds a text or a sound on the first layer of its kind free there. */
+  /** Adds a clip on the first layer of its kind free there. */
   addLayerClip: (
-    type: 'text' | 'audio' | 'voice' | 'effect',
+    type: Track['type'],
     clip: Clip,
     newTrack: () => Track,
   ) => void;
@@ -161,6 +163,7 @@ const CLIP_PANELS: ReadonlySet<StudioPanel> = new Set([
   'effect',
   'blend',
   'chroma',
+  'cutout',
   'curve',
 ]);
 
@@ -226,6 +229,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   pickingColor: false,
   setPickingColor: (on) => set({ pickingColor: on }),
   pendingUploads: [],
+  uploadedFrom: {},
   setPendingUploads: (files) => set({ pendingUploads: files }),
 
   past: [],
@@ -720,6 +724,7 @@ export const useStudioStore = create<StudioState>((set) => ({
         project: swap(state.project),
         past: state.past.map(swap),
         future: state.future.map(swap),
+        uploadedFrom: { ...state.uploadedFrom, [to]: from },
       };
     }),
 

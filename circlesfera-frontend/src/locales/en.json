@@ -3736,6 +3736,7 @@
     "export_errors": {
       "no_clips": "Add a video or image clip before exporting",
       "load_failed": "Could not load the video encoder. Refresh and try again",
+      "cutout_failed": "The cut-out could not be prepared. Check your connection and try again",
       "encode_failed": "Video encoding failed. Try fewer clips or shorter media",
       "cancelled": "Export cancelled",
       "pro_failed": "The video could not be made at this size. Try a smaller size or 30 fps"
@@ -3817,7 +3818,9 @@
       "effect": "Effect",
       "transition": "Transition",
       "blend": "Blend",
-      "chroma": "Green screen"
+      "chroma": "Green screen",
+      "cutout": "Remove background",
+      "layer": "Layer"
     },
     "properties": {
       "tabs": {
@@ -4049,6 +4052,15 @@
       "pick_hint": "Tap the colour to remove in the video",
       "strength": "Strength",
       "softness": "Edge softness"
+    },
+    "cutout": {
+      "legend": "Background of the layer",
+      "off": "With its background",
+      "person": "Only the person",
+      "hint": "It works best with a person close to the camera. It all happens on your device.",
+      "loading": "Getting the cut-out ready…",
+      "failed": "The cut-out could not be prepared.",
+      "pro_note": "Removing the background comes with Edits Studio Pro, included in the Creator and Business plans."
     },
     "keyframes": {
       "add": "Add keyframe",

@@ -312,6 +312,67 @@ describe('EditsStudio', () => {
       expect(uploadApi.upload).toHaveBeenCalledTimes(2);
     });
 
+    it('puts a video or a photo over the main track, at the playhead, and chooses it', async () => {
+      await open(project([clip('first', { duration: 10 })]));
+      act(() => useStudioStore.getState().setPlayhead(2));
+      pick('studio-layer-input', [
+        new File(['v'], 'a.mp4', { type: 'video/mp4' }),
+      ]);
+      const layers = () =>
+        useStudioStore.getState().project?.tracks.slice(1) ?? [];
+      await waitFor(() => expect(layers()).toHaveLength(1));
+      expect(layers()[0]).toMatchObject({ type: 'video', name: 'Video' });
+      const [video] = layers()[0].clips;
+      expect(video).toMatchObject({
+        type: 'video',
+        trackId: layers()[0].id,
+        startAt: 2,
+        duration: 8,
+        sourceDuration: 12,
+        muted: false,
+        transform: { scale: 0.6 },
+      });
+      expect(useStudioStore.getState().selectedClipId).toBe(video.id);
+      await waitFor(() =>
+        expect(layers()[0].clips[0]).toMatchObject({
+          fileUrl: 'https://cdn/uploaded.mp4',
+        }),
+      );
+      // That stretch is taken: the next one goes on a layer of its own.
+      pick('studio-layer-input', [
+        new File(['p'], 'b.jpg', { type: 'image/jpeg' }),
+      ]);
+      await waitFor(() => expect(layers()).toHaveLength(2));
+      expect(layers()[1].clips[0]).toMatchObject({
+        type: 'image',
+        startAt: 2,
+        duration: 3,
+        muted: true,
+      });
+      expect(mainClips()).toHaveLength(1);
+    });
+
+    it('says so when the file of a layer cannot be uploaded', async () => {
+      vi.mocked(uploadApi.upload).mockRejectedValueOnce(new Error('down'));
+      await open(project([clip('first')]));
+      pick('studio-layer-input', [
+        new File(['p'], 'b.jpg', { type: 'image/jpeg' }),
+      ]);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    });
+
+    it('offers a layer once there is something to lie on', async () => {
+      await open();
+      expect(screen.getByRole('button', { name: 'Layer' })).toBeDisabled();
+      act(() => useStudioStore.getState().setProject(project([clip('first')])));
+      const input = screen.getByTestId(
+        'studio-layer-input',
+      ) as HTMLInputElement;
+      const clicked = vi.spyOn(input, 'click');
+      fireEvent.click(screen.getByRole('button', { name: 'Layer' }));
+      expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
     it('uploads the files a project from a template was made with, as it opens', async () => {
       const file = new File(['v'], 'a.mp4', { type: 'video/mp4' });
       useStudioStore.setState({

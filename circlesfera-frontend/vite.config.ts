@@ -70,6 +70,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         globIgnores: [
           '**/ffmpeg/**',
+          '**/ort.wasm*',
           '**/fonts/Roboto-*.ttf',
           // It names a person: fetched by whoever opens it, not by everybody.
           '**/LegalNotice-*.js',

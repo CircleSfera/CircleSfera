@@ -8,6 +8,8 @@ import {
   voiceSpans,
 } from './studioAudio';
 import { vignetteMaskPng } from './studioCanvasFx';
+import { cutoutFilter } from './studioCutout';
+import { writeCutoutMasks } from './studioCutoutExport';
 import { effectAmounts, effectClipsOf, effectFilter } from './studioEffects';
 import {
   audioClipsOnTracks,
@@ -51,6 +53,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // Same-origin core copied by vite plugin into public/ffmpeg
 const FFMPEG_BASE = '/ffmpeg';
+
+// How much of the progress taking backgrounds out counts for.
+const CUTOUTS_SHARE = 50;
 
 type PreparedVisual = {
   clip: MediaClip;
@@ -96,7 +101,9 @@ function awaitUnlessAborted<T>(
       },
       (err) => {
         signal.removeEventListener('abort', onAbort);
-        reject(err);
+        // Stopping the encoder fails what it was doing.
+        if (signal.aborted) onAbort();
+        else reject(err);
       },
     );
   });
@@ -143,9 +150,21 @@ export async function exportStudioProject(
     signal.addEventListener('abort', onAbort, { once: true });
   }
 
+  // Taking backgrounds out comes before the video is made, and counts for
+  // its part of the progress.
+  const cutouts = visualClips.filter((c) => c.cutout).length;
+  const before = cutouts > 0 ? CUTOUTS_SHARE : 0;
+  let making = false;
+  let told = 0;
+  const tell = (done: number) => {
+    // It never goes back.
+    told = Math.max(told, Math.min(100, done));
+    onProgress?.(told);
+  };
   if (onProgress) {
     ffmpeg.on('progress', ({ progress }) => {
-      onProgress(Math.min(100, Math.max(0, progress * 100)));
+      if (!making) return;
+      tell(before + Math.max(0, progress) * (100 - before));
     });
   }
 
@@ -238,6 +257,33 @@ export async function exportStudioProject(
         cliInputs.push('-i', fileName);
       }
       prepared.push({ clip, inputIndex, isImage });
+      inputIndex++;
+    }
+
+    // The masks of the clips whose background is taken out.
+    const cutoutInputs = new Map<string, number>();
+    for (const { clip, inputIndex: idx, isImage } of [...prepared]) {
+      if (!clip.cutout) continue;
+      const done = cutoutInputs.size;
+      cliInputs.push(
+        ...(await awaitUnlessAborted(
+          writeCutoutMasks(
+            ffmpeg,
+            clip,
+            {
+              input: `in_${idx}.${isImage ? 'img' : 'mp4'}`,
+              masks: `cutout_${idx}`,
+            },
+            fps,
+            (share) => {
+              throwIfAborted(signal);
+              tell(((done + share) / cutouts) * before);
+            },
+          ),
+          signal,
+        )),
+      );
+      cutoutInputs.set(clip.id, inputIndex);
       inputIndex++;
     }
 
@@ -352,6 +398,10 @@ export async function exportStudioProject(
         // A green screen takes its colour out after the colour changes, as
         // the preview does; a shape cuts the clip before it is turned.
         if (clip.chroma) vChain.push(chromaFilter(clip.chroma));
+        const masks = cutoutInputs.get(clip.id);
+        if (masks !== undefined) {
+          vChain.push(cutoutFilter(clip, masks, `k${idx}`, fps));
+        }
         if (clip.shape && clip.shape !== 'none') {
           vChain.push(shapeFilter(clip.shape, `s${idx}`));
         }
@@ -524,6 +574,7 @@ export async function exportStudioProject(
     const outputFileName = 'output.mp4';
     const run = async (filter: string) => {
       throwIfAborted(signal);
+      making = true;
       for (const [file, script] of scripts) {
         await ffmpeg.writeFile(file, new TextEncoder().encode(script));
       }

@@ -3737,6 +3737,7 @@
       "no_clips": "Añade un clip de vídeo o imagen antes de exportar",
       "load_failed": "No se pudo cargar el codificador. Recarga e inténtalo de nuevo",
       "encode_failed": "Falló la codificación. Prueba con menos clips o medios más cortos",
+      "cutout_failed": "No se pudo preparar el recorte. Comprueba tu conexión e inténtalo de nuevo",
       "cancelled": "Exportación cancelada",
       "pro_failed": "No se pudo crear el vídeo a este tamaño. Prueba un tamaño menor o 30 fps"
     },
@@ -3817,7 +3818,9 @@
       "effect": "Efecto",
       "transition": "Transición",
       "blend": "Fusión",
-      "chroma": "Pantalla verde"
+      "chroma": "Pantalla verde",
+      "cutout": "Quitar fondo",
+      "layer": "Capa"
     },
     "properties": {
       "tabs": {
@@ -4049,6 +4052,15 @@
       "pick_hint": "Toca en el vídeo el color que quieres quitar",
       "strength": "Intensidad",
       "softness": "Suavizado del borde"
+    },
+    "cutout": {
+      "legend": "Fondo de la capa",
+      "off": "Con su fondo",
+      "person": "Solo la persona",
+      "hint": "Queda mejor con una persona cerca de la cámara. Todo ocurre en tu dispositivo.",
+      "loading": "Preparando el recorte…",
+      "failed": "No se pudo preparar el recorte.",
+      "pro_note": "Quitar el fondo viene con Edits Studio Pro, incluido en los planes Creator y Business."
     },
     "keyframes": {
       "add": "Añadir fotograma clave",
