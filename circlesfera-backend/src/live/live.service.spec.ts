@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AppGateway } from '../socket/app.gateway.js';
+import { LiveGateway } from '../socket/live.gateway.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { LiveService } from './live.service.js';
 import { listedForViewer } from './live-audience.js';
@@ -236,7 +236,7 @@ describe('LiveService', () => {
         LiveGuestsService,
         LiveBlocksService,
         { provide: PrismaService, useValue: mockPrismaService },
-        { provide: AppGateway, useValue: mockGateway },
+        { provide: LiveGateway, useValue: mockGateway },
         {
           provide: SystemSettingsService,
           useValue: { isEnabled: vi.fn(async () => true) },

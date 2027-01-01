@@ -1,6 +1,6 @@
 // This module provides ICE server config (WebrtcService/WebrtcController)
 // and call authorization/state (WebrtcSignalingService) — not the signaling
-// transport itself, which lives in AppGateway (src/socket/).
+// transport itself, which lives in CallsGateway (src/socket/).
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { WebrtcController } from './webrtc.controller.js';
