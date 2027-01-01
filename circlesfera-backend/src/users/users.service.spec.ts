@@ -21,7 +21,7 @@ import {
   vi,
 } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
@@ -187,7 +187,7 @@ describe('UsersService', () => {
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
         { provide: CryptoService, useValue: mockCrypto },
-        { provide: EmailService, useValue: mockEmailService },
+        { provide: AccountEmailsService, useValue: mockEmailService },
         { provide: UploadsService, useValue: mockUploadsService },
         {
           provide: getQueueToken('users-processing'),

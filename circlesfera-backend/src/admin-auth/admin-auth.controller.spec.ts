@@ -21,7 +21,10 @@ import {
   TEST_ADMIN,
 } from '../common/testing/http-controller.js';
 import { AdminAuthController } from './admin-auth.controller.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { AdminOwnAccountService } from './admin-own-account.service.js';
+import { AdminSessionsService } from './admin-sessions.service.js';
+import { AdminSetUpService } from './admin-set-up.service.js';
+import { AdminSignInService } from './admin-sign-in.service.js';
 
 function setCookies(res: { headers: { [key: string]: unknown } }): string[] {
   const raw = res.headers['set-cookie'];
@@ -55,7 +58,12 @@ describe('AdminAuthController', () => {
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [AdminAuthController],
-      providers: [{ provide: AdminAuthService, useValue: mockService }],
+      providers: [
+        { provide: AdminSignInService, useValue: mockService },
+        { provide: AdminSetUpService, useValue: mockService },
+        { provide: AdminSessionsService, useValue: mockService },
+        { provide: AdminOwnAccountService, useValue: mockService },
+      ],
       guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
     });
   });

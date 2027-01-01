@@ -12,7 +12,7 @@ import {
   newsletterDay,
 } from '../src/admin/newsletter-sender.service.js';
 import { AppModule } from '../src/app.module.js';
-import { EmailService } from '../src/email/email.service.js';
+import { EmailDeliveryService } from '../src/email/email-delivery.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -47,10 +47,11 @@ describe('Newsletters (e2e)', () => {
       queued.push(to);
     },
   };
-  const send = () => new NewsletterSender(prisma, emails as never).sendSome();
+  const send = () =>
+    new NewsletterSender(prisma, emails as never, emails as never).sendSome();
   // A copy as the queue gives it to be sent, and whether it leaves.
   const leaves = (newsletterId: string, userId: string) =>
-    app.get(EmailService).isStillWanted({ newsletterId, userId });
+    app.get(EmailDeliveryService).isStillWanted({ newsletterId, userId });
 
   const people = (
     count: number,
@@ -92,7 +93,11 @@ describe('Newsletters (e2e)', () => {
     app = moduleFixture.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);
-    service = new AdminNewslettersService(prisma, emails as never);
+    service = new AdminNewslettersService(
+      prisma,
+      emails as never,
+      emails as never,
+    );
     const admin = await prisma.adminIdentity.create({
       data: { email: mail('staff'), passwordHash: 'x', displayName: 'Staff' },
     });
@@ -198,7 +203,11 @@ describe('Newsletters (e2e)', () => {
     await people(4);
     const { id } = await write({ recipients: 4 });
     refuses = () => true;
-    const sender = new NewsletterSender(prisma, emails as never);
+    const sender = new NewsletterSender(
+      prisma,
+      emails as never,
+      emails as never,
+    );
     // The runs of the next minutes, while the first still waits.
     await Promise.all([1, 2, 3].map(() => sender.sendSome()));
     expect(await read(id)).toMatchObject({ sent: 0, lastUserId: null });
@@ -464,9 +473,11 @@ describe('Newsletters (e2e)', () => {
   });
 
   it('is not started while emails do not leave', async () => {
-    const off = new AdminNewslettersService(prisma, {
-      sends: false,
-    } as never);
+    const off = new AdminNewslettersService(
+      prisma,
+      {} as never,
+      { sends: false } as never,
+    );
     await expect(
       off.start(adminId, { subject: mark, title: 'Hello', content: 'Body' }),
     ).rejects.toMatchObject({ errorCode: ErrorCode.EMAIL_SENDING_OFF });

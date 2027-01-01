@@ -16,7 +16,7 @@ import {
 import { toSupportedLocale } from '../../common/constants/locale.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { CryptoService } from '../../common/services/crypto.service.js';
-import { EmailService } from '../../email/email.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { lockOpenSession, type SignInSession } from '../open-session.js';
 import { SignInNotices } from '../sign-in-notices.js';
@@ -46,7 +46,8 @@ export class TwoFactorService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ConfigService) private readonly configService: ConfigService,
     @Inject(CryptoService) private readonly cryptoService: CryptoService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
     @Inject(TwoFactorTries) private readonly tries: TwoFactorTries,
     @Inject(SecondStepResetService)
     private readonly resets: SecondStepResetService,

@@ -1,6 +1,11 @@
 # ADR-0023: External-provider failure classification and retry/idempotency/escalation policy
 
 - **Status:** Accepted
+- **What no longer holds:** the context says the backend makes no call to LiveKit. It now does, to its rooms
+  and its recorder (`live/live-media-server.service.ts`): a room asked about is given up on after a few
+  seconds (`live/live-media-answers.ts`). Closing a room, taking out of it whoever a block keeps out and
+  the recordings are asked again by the checks of `LiveRoomsService` and `LiveRecordingCheckService`;
+  taking away the right to publish is only logged when it fails.
 - **Date:** 2026-09-25
 - **Deciders:** CircleSfera engineering
 - **Scope:** backend, reliability
@@ -61,7 +66,7 @@ one policy to fit all six:
 New `EMAIL_PROCESSING` queue (`queue-policy.constants.ts`, `EVENT_DISTRIBUTION` workload class,
 `attempts: 8`, exponential backoff from a 25s base — ~53 minutes of backoff plus per-attempt delivery
 time, keeping the final attempt within the 1-hour reset-token window instead of giving up after ~21s
-like a shorter schedule would). `EmailService`'s public `sendXEmail` methods now enqueue
+like a shorter schedule would). The `sendXEmail` methods of the email services now enqueue
 (`queueMail`) instead of calling Brevo inline; a new `EmailProcessor` performs the actual send
 (`deliverMail`), which now **throws** on failure instead of swallowing it, so BullMQ retries it.
 `isTransientBrevoFailure` classifies by `BrevoError.statusCode`: 429/5xx/unknown are transient (worth
@@ -158,7 +163,7 @@ recording) is a separate, unrelated product question this ADR takes no position 
 
 - `circlesfera-backend/src/common/constants/queue-policy.constants.ts` — new `EMAIL_PROCESSING` queue
   policy.
-- `circlesfera-backend/src/email/email.service.ts`, `src/email/processors/email.processor.ts` — queued
+- `circlesfera-backend/src/email/email-delivery.service.ts`, `circlesfera-backend/src/email/brevo-failures.ts`, `src/email/processors/email.processor.ts` — queued
   Brevo delivery, `isTransientBrevoFailure`.
 - `circlesfera-backend/src/stripe/stripe.service.ts` — `classifyStripeError`.
 - `circlesfera-backend/src/payments/payments.service.ts` and `payment-notices.service.ts` — classified logging at checkout creation and

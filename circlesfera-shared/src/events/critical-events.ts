@@ -63,7 +63,7 @@ export interface SystemOperationalMetricsEvent {
 }
 
 // Shared envelope for the realtime fan-out events emitted by chat use-cases
-// and consumed by AppGateway: a list of participant profileIds to notify,
+// and consumed by ChatGateway: a list of participant profileIds to notify,
 // plus the payload forwarded to each of their sockets.
 export interface ChatFanoutEnvelope<TPayload> {
   participants: { profileId: string }[];
@@ -252,12 +252,12 @@ export const EVENT_OWNERS: Record<CriticalEventType, string> = {
   'notification.dispatched': 'AppGateway',
   'system.incident': 'SlackService',
   'system.metrics.operational': 'OperationalMetricsService',
-  'chat.message.sent': 'AppGateway',
-  'chat.message.deleted': 'AppGateway',
-  'chat.message.edited': 'AppGateway',
-  'chat.conversation.updated': 'AppGateway',
-  'chat.conversation.deleted': 'AppGateway',
-  'chat.conversation.created': 'AppGateway',
+  'chat.message.sent': 'ChatGateway',
+  'chat.message.deleted': 'ChatGateway',
+  'chat.message.edited': 'ChatGateway',
+  'chat.conversation.updated': 'ChatGateway',
+  'chat.conversation.deleted': 'ChatGateway',
+  'chat.conversation.created': 'ChatGateway',
   'moderation.report_filed': 'SlackService',
   'payment.alert': 'SlackService',
   'support.ticket_created': 'SlackService',

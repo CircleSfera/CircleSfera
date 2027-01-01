@@ -26,14 +26,14 @@ import {
   CreateMediaGrantsDto,
   MediaGrantsDto,
 } from './dto/media-grants.dto.js';
+import { MediaAuthService } from './media-auth.service.js';
+import { MediaGrantService } from './media-grant.service.js';
+import { MediaStaffViewerService } from './media-staff-viewer.service.js';
 import {
   canonicalUploadPath,
   GRANT_PREFIX,
   loggableUploadUri,
-  MediaAuthService,
-} from './media-auth.service.js';
-import { MediaGrantService } from './media-grant.service.js';
-import { MediaStaffViewerService } from './media-staff-viewer.service.js';
+} from './upload-path.js';
 
 @ApiTags('Media')
 @Controller('media')

@@ -6,10 +6,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
-import {
-  AppGateway,
-  type SocketWithAuth,
-} from '../../src/socket/app.gateway.js';
+import { AppGateway } from '../../src/socket/app.gateway.js';
+import { ChatGateway } from '../../src/socket/chat.gateway.js';
+import type { SocketWithAuth } from '../../src/socket/realtime-gateway.js';
 import { uniqueSuffix } from '../utils/unique-id.js';
 
 describe('Realtime Security (e2e)', () => {
@@ -17,6 +16,7 @@ describe('Realtime Security (e2e)', () => {
   let prisma: PrismaService;
   let jwtService: JwtService;
   let appGateway: AppGateway;
+  let chatGateway: ChatGateway;
 
   const uniqueId = uniqueSuffix();
   const testUser = {
@@ -43,6 +43,7 @@ describe('Realtime Security (e2e)', () => {
     prisma = app.get(PrismaService);
     jwtService = app.get(JwtService);
     appGateway = app.get(AppGateway);
+    chatGateway = app.get(ChatGateway);
 
     // Initialize mock server on gateway if not attached by test runtime
     if (!appGateway.server) {
@@ -204,13 +205,13 @@ describe('Realtime Security (e2e)', () => {
 
     const emitSpy = vi.fn();
     const toSpy = vi.fn().mockReturnValue({ emit: emitSpy });
-    appGateway.server = {
-      ...appGateway.server,
+    chatGateway.server = {
+      ...chatGateway.server,
       to: toSpy,
-    } as unknown as AppGateway['server'];
+    } as unknown as ChatGateway['server'];
 
     // Client attempts to emit typing for an un-joined/unauthorized conversation
-    await appGateway.handleTypingStart(
+    await chatGateway.handleTypingStart(
       {
         conversationId: 'unauthorized-conv-id',
         recipientId: 'recipient-profile-id',
@@ -228,12 +229,12 @@ describe('Realtime Security (e2e)', () => {
 
     const emitSpy = vi.fn();
     const toSpy = vi.fn().mockReturnValue({ emit: emitSpy });
-    appGateway.server = {
-      ...appGateway.server,
+    chatGateway.server = {
+      ...chatGateway.server,
       to: toSpy,
-    } as unknown as AppGateway['server'];
+    } as unknown as ChatGateway['server'];
 
-    await appGateway.handleMarkRead(
+    await chatGateway.handleMarkRead(
       {
         conversationId: 'unauthorized-conv-id',
         recipientId: 'recipient-profile-id',

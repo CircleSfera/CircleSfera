@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEV_ADMIN_JWT_FALLBACK_SECRET } from '../common/config/admin-jwt.config.js';
 import type { CryptoService } from '../common/services/crypto.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { adminAuthServices } from './testing/admin-auth-services.js';
 
 vi.mock('otplib', () => ({
   generateSecret: vi.fn(() => 'NEW_GENERATED_BASE32_SECRET'),
@@ -45,8 +45,8 @@ function createMockConfig(
   } as unknown as ConfigService;
 }
 
-describe('AdminAuthService', () => {
-  let service: AdminAuthService;
+describe('Staff sign-in', () => {
+  let service: ReturnType<typeof adminAuthServices>;
   let mockPrisma: any;
   let jwtService: JwtService;
   const adminSecret = 'test-admin-dedicated-jwt-secret-min-32-chars';
@@ -110,7 +110,7 @@ describe('AdminAuthService', () => {
     });
 
     jwtService = new JwtService();
-    service = new AdminAuthService(
+    service = adminAuthServices(
       mockPrisma as PrismaService,
       jwtService,
       config,
@@ -121,7 +121,7 @@ describe('AdminAuthService', () => {
 
   describe('adminSecret resolution', () => {
     it('signs tokens with the dedicated admin secret', () => {
-      const secret = (service as any).adminSecret();
+      const secret = service.sessions.adminSecret();
       expect(secret).toBe(adminSecret);
 
       const token = jwtService.sign(
@@ -142,7 +142,7 @@ describe('AdminAuthService', () => {
         JWT_SECRET: platformSecret,
       });
 
-      const prodService = new AdminAuthService(
+      const prodService = adminAuthServices(
         mockPrisma as PrismaService,
         jwtService,
         prodConfig,
@@ -150,7 +150,7 @@ describe('AdminAuthService', () => {
         mockEnrolmentProof as never,
       );
 
-      expect(() => (prodService as any).adminSecret()).toThrow(
+      expect(() => prodService.sessions.adminSecret()).toThrow(
         /Missing JWT_ADMIN_SECRET.*strictly required in production/,
       );
     });
@@ -161,7 +161,7 @@ describe('AdminAuthService', () => {
         JWT_SECRET: platformSecret,
       });
 
-      const devService = new AdminAuthService(
+      const devService = adminAuthServices(
         mockPrisma as PrismaService,
         jwtService,
         devConfig,
@@ -169,7 +169,7 @@ describe('AdminAuthService', () => {
         mockEnrolmentProof as never,
       );
 
-      expect((devService as any).adminSecret()).toBe(
+      expect(devService.sessions.adminSecret()).toBe(
         DEV_ADMIN_JWT_FALLBACK_SECRET,
       );
     });
@@ -192,7 +192,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'admin@circlesfera.com',
         'admin-password-123',
         { ip: '127.0.0.1', userAgent: 'test-agent' },
@@ -238,7 +238,11 @@ describe('AdminAuthService', () => {
         awaiting();
         mockEnrolmentProof.consume.mockResolvedValueOnce(true);
 
-        const result = await service.enrol(enrolToken(), 'ABCD-EFGH-JKLM', {});
+        const result = await service.setUp.enrol(
+          enrolToken(),
+          'ABCD-EFGH-JKLM',
+          {},
+        );
 
         expect(mockEnrolmentProof.consume).toHaveBeenCalledWith(
           'admin-1',
@@ -277,7 +281,7 @@ describe('AdminAuthService', () => {
         });
 
         await expect(
-          service.enrol(enrolToken(), 'WRONG-PROOF', { ip: '1.2.3.4' }),
+          service.setUp.enrol(enrolToken(), 'WRONG-PROOF', { ip: '1.2.3.4' }),
         ).rejects.toThrow('Invalid enrolment proof');
 
         expect(mockPrisma.adminIdentity.update).toHaveBeenCalledWith({
@@ -322,7 +326,7 @@ describe('AdminAuthService', () => {
           awaiting(over);
 
           await expect(
-            service.enrol(token(), 'ANY-PROOF', {}),
+            service.setUp.enrol(token(), 'ANY-PROOF', {}),
           ).rejects.toThrow();
           expect(mockEnrolmentProof.consume).not.toHaveBeenCalled();
         },
@@ -349,7 +353,7 @@ describe('AdminAuthService', () => {
       });
       mockPrisma.adminSession.create.mockResolvedValue({ id: 'sess-1' });
 
-      const result = await service.verifyMfa(mfaToken, '123456', {
+      const result = await service.signIn.verifyMfa(mfaToken, '123456', {
         ip: '127.0.0.1',
         userAgent: 'test-agent',
       });
@@ -381,7 +385,7 @@ describe('AdminAuthService', () => {
       });
       mockPrisma.adminSession.create.mockResolvedValue({ id: 'sess-1' });
 
-      await service.verifyMfa(mfaToken, '123456', {
+      await service.signIn.verifyMfa(mfaToken, '123456', {
         ip: '127.0.0.1',
         userAgent: 'test-agent',
       });
@@ -409,7 +413,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.stepUp('admin-1', {
+      const result = await service.account.stepUp('admin-1', {
         totpCode: '123456',
       });
 
@@ -434,7 +438,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await service.stepUp('admin-1', {
+      await service.account.stepUp('admin-1', {
         totpCode: '123456',
       });
 
@@ -470,7 +474,7 @@ describe('AdminAuthService', () => {
         totpEnabled: true,
         roles: [],
       });
-      const res = await service.verifyMfa(mfaToken, '123456', {});
+      const res = await service.signIn.verifyMfa(mfaToken, '123456', {});
       expect(res.accessToken).toBeDefined();
     });
 
@@ -485,7 +489,9 @@ describe('AdminAuthService', () => {
         totpEnabled: true,
         roles: [],
       });
-      const res = await service.stepUp('admin-1', { totpCode: '123456' });
+      const res = await service.account.stepUp('admin-1', {
+        totpCode: '123456',
+      });
       expect(res.accessToken).toBeDefined();
     });
   });
@@ -495,7 +501,7 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.login('notfound@circlesfera.com', 'pwd', {}),
+        service.signIn.login('notfound@circlesfera.com', 'pwd', {}),
       ).rejects.toThrow('Invalid credentials');
     });
 
@@ -516,7 +522,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('admin@circlesfera.com', 'wrong-pwd', {
+        service.signIn.login('admin@circlesfera.com', 'wrong-pwd', {
           ip: '127.0.0.1',
           userAgent: 'test-agent',
         }),
@@ -552,7 +558,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('suspended@circlesfera.com', 'pwd', {}),
+        service.signIn.login('suspended@circlesfera.com', 'pwd', {}),
       ).rejects.toThrow('Invalid credentials');
     });
 
@@ -566,7 +572,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('locked@circlesfera.com', 'pwd', {}),
+        service.signIn.login('locked@circlesfera.com', 'pwd', {}),
       ).rejects.toThrow('Account temporarily locked');
     });
 
@@ -586,7 +592,7 @@ describe('AdminAuthService', () => {
       withSignInPassword(await bcrypt.hash('admin-bcrypt-pass', 10));
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(activeStaff);
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'admin@circlesfera.com',
         'admin-bcrypt-pass',
         {},
@@ -618,7 +624,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('admin@circlesfera.com', 'right-pass', {}),
+        service.signIn.login('admin@circlesfera.com', 'right-pass', {}),
       ).rejects.toThrow('Invalid credentials');
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -642,7 +648,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('admin@circlesfera.com', 'right-pass', {}),
+        service.signIn.login('admin@circlesfera.com', 'right-pass', {}),
       ).rejects.toThrow('Invalid credentials');
     });
 
@@ -654,7 +660,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('admin@circlesfera.com', 'wrong-pass', {}),
+        service.signIn.login('admin@circlesfera.com', 'wrong-pass', {}),
       ).rejects.toThrow('Invalid credentials');
     });
 
@@ -670,7 +676,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'admin@circlesfera.com',
         'admin-password',
         {},
@@ -694,7 +700,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'admin@circlesfera.com',
         'admin-password',
         {},
@@ -717,7 +723,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'admin@circlesfera.com',
         'admin-password',
         {},
@@ -731,7 +737,7 @@ describe('AdminAuthService', () => {
   describe('verifyMfa edge cases', () => {
     it('throws when mfaToken is invalid or expired', async () => {
       await expect(
-        service.verifyMfa('bad-token', '123456', {}),
+        service.signIn.verifyMfa('bad-token', '123456', {}),
       ).rejects.toThrow('Invalid or expired MFA token');
     });
 
@@ -740,9 +746,9 @@ describe('AdminAuthService', () => {
         { sub: 'admin-1', purpose: 'wrong-purpose' },
         { secret: adminSecret, audience: 'circlesfera-admin' },
       );
-      await expect(service.verifyMfa(token, '123456', {})).rejects.toThrow(
-        'Invalid MFA token purpose',
-      );
+      await expect(
+        service.signIn.verifyMfa(token, '123456', {}),
+      ).rejects.toThrow('Invalid MFA token purpose');
     });
 
     it('throws when admin has no totpSecret or is not active', async () => {
@@ -757,9 +763,9 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await expect(service.verifyMfa(token, '123456', {})).rejects.toThrow(
-        'MFA not configured',
-      );
+      await expect(
+        service.signIn.verifyMfa(token, '123456', {}),
+      ).rejects.toThrow('MFA not configured');
     });
 
     it('throws when TOTP code is incorrect format or invalid', async () => {
@@ -774,9 +780,9 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await expect(service.verifyMfa(token, '999999', {})).rejects.toThrow(
-        'Invalid MFA code',
-      );
+      await expect(
+        service.signIn.verifyMfa(token, '999999', {}),
+      ).rejects.toThrow('Invalid MFA code');
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           action: 'ADMIN_LOGIN_FAILED',
@@ -800,9 +806,9 @@ describe('AdminAuthService', () => {
         totpSecret: 'enc:base32-admin-secret',
         roles: [],
       });
-      await expect(service.verifyMfa(token, '123456', {})).rejects.toThrow(
-        'Invalid MFA code',
-      );
+      await expect(
+        service.signIn.verifyMfa(token, '123456', {}),
+      ).rejects.toThrow('Invalid MFA code');
     });
 
     it('rejects TOTP code that does not have exactly 6 digits', async () => {
@@ -816,7 +822,7 @@ describe('AdminAuthService', () => {
         totpSecret: 'enc:base32-admin-secret',
         roles: [],
       });
-      await expect(service.verifyMfa(token, '123', {})).rejects.toThrow(
+      await expect(service.signIn.verifyMfa(token, '123', {})).rejects.toThrow(
         'Invalid MFA code',
       );
     });
@@ -840,9 +846,9 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await expect(service.verifyMfa(token, '123456', {})).rejects.toThrow(
-        'Invalid or expired MFA token',
-      );
+      await expect(
+        service.signIn.verifyMfa(token, '123456', {}),
+      ).rejects.toThrow('Invalid or expired MFA token');
       expect(mockPrisma.adminIdentity.update).not.toHaveBeenCalled();
     });
 
@@ -860,7 +866,11 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await service.login('admin@circlesfera.com', 'admin-password-123', {});
+      await service.signIn.login(
+        'admin@circlesfera.com',
+        'admin-password-123',
+        {},
+      );
 
       expect(mockPrisma.adminIdentity.update).not.toHaveBeenCalledWith(
         expect.objectContaining({
@@ -892,7 +902,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.verifyMfa(token, '123456', {
+      const result = await service.signIn.verifyMfa(token, '123456', {
         ip: '127.0.0.1',
         userAgent: 'test-agent',
       });
@@ -916,7 +926,7 @@ describe('AdminAuthService', () => {
         status: 'DEACTIVATED',
         roles: [],
       });
-      await expect(service.me('admin-1')).rejects.toThrow();
+      await expect(service.account.me('admin-1')).rejects.toThrow();
     });
 
     it('aggregates unique permissions across multiple roles', async () => {
@@ -950,7 +960,7 @@ describe('AdminAuthService', () => {
         ],
       });
 
-      const result = await service.me('admin-1');
+      const result = await service.account.me('admin-1');
       expect(result.roles).toEqual(['SUPER_ADMIN', 'MODERATOR']);
       expect(result.permissions).toEqual([
         'users:read',
@@ -962,15 +972,15 @@ describe('AdminAuthService', () => {
 
   describe('refresh token flow', () => {
     it('throws when rawRefresh token is not provided', async () => {
-      await expect(service.refresh('', {})).rejects.toThrow(
+      await expect(service.sessions.refresh('', {})).rejects.toThrow(
         'Refresh token required',
       );
     });
 
     it('throws when refresh token is malformed or invalid', async () => {
-      await expect(service.refresh('invalid-token', {})).rejects.toThrow(
-        'Invalid refresh token',
-      );
+      await expect(
+        service.sessions.refresh('invalid-token', {}),
+      ).rejects.toThrow('Invalid refresh token');
     });
 
     it.each([
@@ -988,7 +998,9 @@ describe('AdminAuthService', () => {
         { secret: adminSecret, audience: 'circlesfera-admin' },
       );
 
-      await expect(service.refresh(token, {})).rejects.toThrow('Sign in again');
+      await expect(service.sessions.refresh(token, {})).rejects.toThrow(
+        'Sign in again',
+      );
       expect(mockPrisma.adminRefreshToken.findUnique).not.toHaveBeenCalled();
     });
 
@@ -1005,7 +1017,7 @@ describe('AdminAuthService', () => {
       );
       mockPrisma.adminRefreshToken.findUnique.mockResolvedValue(null);
 
-      await expect(service.refresh(token, {})).rejects.toThrow(
+      await expect(service.sessions.refresh(token, {})).rejects.toThrow(
         'Refresh token revoked',
       );
     });
@@ -1028,7 +1040,7 @@ describe('AdminAuthService', () => {
       });
       mockPrisma.adminRefreshToken.delete = vi.fn().mockResolvedValue({});
 
-      await expect(service.refresh(token, {})).rejects.toThrow(
+      await expect(service.sessions.refresh(token, {})).rejects.toThrow(
         'Refresh token expired',
       );
       expect(mockPrisma.adminRefreshToken.delete).toHaveBeenCalledWith({
@@ -1059,7 +1071,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      const result = await service.refresh(token, {
+      const result = await service.sessions.refresh(token, {
         ip: '127.0.0.1',
         userAgent: 'test-agent',
       });
@@ -1099,7 +1111,7 @@ describe('AdminAuthService', () => {
         mockPrisma.adminRefreshToken.delete = vi.fn().mockResolvedValue({});
         mockPrisma.adminIdentity.findUnique.mockResolvedValue(admin);
 
-        await expect(service.refresh(token, {})).rejects.toThrow(
+        await expect(service.sessions.refresh(token, {})).rejects.toThrow(
           'Sign in again',
         );
         expect(mockPrisma.adminRefreshToken.delete).toHaveBeenCalledWith({
@@ -1113,7 +1125,7 @@ describe('AdminAuthService', () => {
     it('logout removes specific refresh token if provided', async () => {
       mockPrisma.adminRefreshToken.deleteMany = vi.fn().mockResolvedValue({});
 
-      await service.logout('admin-1', 'specific-refresh-token', {
+      await service.sessions.logout('admin-1', 'specific-refresh-token', {
         ip: '127.0.0.1',
       });
 
@@ -1134,7 +1146,7 @@ describe('AdminAuthService', () => {
     it('logout removes all tokens for adminId if no specific token provided', async () => {
       mockPrisma.adminRefreshToken.deleteMany = vi.fn().mockResolvedValue({});
 
-      await service.logout('admin-1');
+      await service.sessions.logout('admin-1');
 
       expect(mockPrisma.adminRefreshToken.deleteMany).toHaveBeenCalledWith({
         where: { adminId: 'admin-1' },
@@ -1146,7 +1158,7 @@ describe('AdminAuthService', () => {
         .fn()
         .mockResolvedValue([{ id: 'sess-1' }]);
 
-      const sessions = await service.listSessions('admin-1');
+      const sessions = await service.sessions.listSessions('admin-1');
       expect(sessions).toEqual([{ id: 'sess-1' }]);
       expect(mockPrisma.adminRefreshToken.findMany).toHaveBeenCalledWith({
         where: { adminId: 'admin-1' },
@@ -1164,7 +1176,7 @@ describe('AdminAuthService', () => {
     it('revokeSession deletes session matching id and adminId', async () => {
       mockPrisma.adminRefreshToken.deleteMany = vi.fn().mockResolvedValue({});
 
-      await service.revokeSession('admin-1', 'sess-1');
+      await service.sessions.revokeSession('admin-1', 'sess-1');
       expect(mockPrisma.adminRefreshToken.deleteMany).toHaveBeenCalledWith({
         where: { id: 'sess-1', adminId: 'admin-1' },
       });
@@ -1181,7 +1193,7 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(
-        service.stepUp('admin-1', { totpCode: '123456' }),
+        service.account.stepUp('admin-1', { totpCode: '123456' }),
       ).rejects.toThrow('Step-up verification failed');
     });
 
@@ -1201,9 +1213,9 @@ describe('AdminAuthService', () => {
         { secret: adminSecret, audience: 'circlesfera-admin', expiresIn: '5m' },
       );
 
-      await expect(service.verifyMfa(mfaToken, '123456', {})).rejects.toThrow(
-        'Invalid MFA code',
-      );
+      await expect(
+        service.signIn.verifyMfa(mfaToken, '123456', {}),
+      ).rejects.toThrow('Invalid MFA code');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
 
@@ -1217,7 +1229,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.stepUp('admin-1', { totpCode: '123456' }),
+        service.account.stepUp('admin-1', { totpCode: '123456' }),
       ).rejects.toThrow('Step-up verification failed');
     });
 
@@ -1228,7 +1240,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
       await expect(
-        service.stepUp('admin-1', { totpCode: '123456' }),
+        service.account.stepUp('admin-1', { totpCode: '123456' }),
       ).rejects.toThrow();
 
       mockPrisma.adminIdentity.findUnique.mockResolvedValue({
@@ -1240,7 +1252,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
       await expect(
-        service.stepUp('admin-1', { totpCode: '000000' }),
+        service.account.stepUp('admin-1', { totpCode: '000000' }),
       ).rejects.toThrow('Step-up verification failed');
     });
   });
@@ -1275,7 +1287,7 @@ describe('AdminAuthService', () => {
       withSignInPassword(await argon2.hash('review-password'));
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'stripereview@circlesfera.com',
         'review-password',
         { ip: '1.2.3.4' },
@@ -1292,7 +1304,7 @@ describe('AdminAuthService', () => {
         reviewer({ totpEnabled: false, totpSecret: null }),
       );
 
-      const result = await service.login(
+      const result = await service.signIn.login(
         'stripereview@circlesfera.com',
         'review-password',
         {},
@@ -1310,9 +1322,13 @@ describe('AdminAuthService', () => {
     it("finishes the second factor into a session marked as a reviewer's, capped at a working day", async () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 
-      const tokens = await service.verifyMfa(reviewerMfaToken(), '123456', {
-        ip: '1.2.3.4',
-      });
+      const tokens = await service.signIn.verifyMfa(
+        reviewerMfaToken(),
+        '123456',
+        {
+          ip: '1.2.3.4',
+        },
+      );
 
       const access = jwt.decode(tokens.accessToken) as Record<string, unknown>;
       const refresh = jwt.decode(tokens.refreshToken) as Record<
@@ -1339,7 +1355,7 @@ describe('AdminAuthService', () => {
         reviewer({ accessExpiresAt: new Date(Date.now() + HOUR) }),
       );
 
-      await service.verifyMfa(reviewerMfaToken(), '123456', {});
+      await service.signIn.verifyMfa(reviewerMfaToken(), '123456', {});
 
       const [{ data }] = mockPrisma.adminRefreshToken.create.mock.calls[0];
       expect(data.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + HOUR);
@@ -1357,7 +1373,7 @@ describe('AdminAuthService', () => {
         mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer(extra));
 
         await expect(
-          service.verifyMfa(reviewerMfaToken(), '123456', {}),
+          service.signIn.verifyMfa(reviewerMfaToken(), '123456', {}),
         ).rejects.toThrow('MFA not configured');
         expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
       },
@@ -1371,7 +1387,7 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('stripereview@circlesfera.com', 'wrong', {}),
+        service.signIn.login('stripereview@circlesfera.com', 'wrong', {}),
       ).rejects.toThrow('Invalid credentials');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
@@ -1386,7 +1402,11 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('stripereview@circlesfera.com', 'review-password', {}),
+        service.signIn.login(
+          'stripereview@circlesfera.com',
+          'review-password',
+          {},
+        ),
       ).rejects.toThrow('Invalid credentials');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
@@ -1400,7 +1420,11 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('stripereview@circlesfera.com', 'review-password', {}),
+        service.signIn.login(
+          'stripereview@circlesfera.com',
+          'review-password',
+          {},
+        ),
       ).rejects.toThrow('Invalid credentials');
       expect(mockPrisma.signIn.findUnique).not.toHaveBeenCalled();
     });
@@ -1419,9 +1443,9 @@ describe('AdminAuthService', () => {
         roles: [],
       });
 
-      await expect(service.verifyMfa(mfaToken, '123456', {})).rejects.toThrow(
-        'MFA not configured',
-      );
+      await expect(
+        service.signIn.verifyMfa(mfaToken, '123456', {}),
+      ).rejects.toThrow('MFA not configured');
     });
 
     const reviewerRefresh = (
@@ -1452,7 +1476,7 @@ describe('AdminAuthService', () => {
       storedToken();
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 
-      const result = await service.refresh(reviewerRefresh(sst), {});
+      const result = await service.sessions.refresh(reviewerRefresh(sst), {});
 
       const refresh = jwt.decode(result.refreshToken) as Record<string, number>;
       expect(refresh).toMatchObject({ mfa: true, rev: true });
@@ -1470,7 +1494,10 @@ describe('AdminAuthService', () => {
         reviewer({ accessExpiresAt: new Date(Date.now() + HOUR) }),
       );
 
-      await service.refresh(reviewerRefresh(Math.floor(Date.now() / 1000)), {});
+      await service.sessions.refresh(
+        reviewerRefresh(Math.floor(Date.now() / 1000)),
+        {},
+      );
 
       const [{ data }] = mockPrisma.adminRefreshToken.create.mock.calls[0];
       expect(data.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + HOUR);
@@ -1506,7 +1533,7 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer(extra));
 
       await expect(
-        service.refresh(
+        service.sessions.refresh(
           reviewerRefresh(Math.floor((Date.now() + startOffset) / 1000)),
           {},
         ),
@@ -1519,7 +1546,10 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 
       await expect(
-        service.refresh(reviewerRefresh(Math.floor(Date.now() / 1000), {}), {}),
+        service.sessions.refresh(
+          reviewerRefresh(Math.floor(Date.now() / 1000), {}),
+          {},
+        ),
       ).rejects.toThrow('Sign in again');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
@@ -1534,7 +1564,11 @@ describe('AdminAuthService', () => {
       });
 
       await expect(
-        service.login('stripereview@circlesfera.com', 'review-password', {}),
+        service.signIn.login(
+          'stripereview@circlesfera.com',
+          'review-password',
+          {},
+        ),
       ).rejects.toThrow('Invalid credentials');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
@@ -1543,7 +1577,7 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
       const sst = Math.floor((Date.now() - HOUR) / 1000);
 
-      const { accessToken } = await service.stepUp(
+      const { accessToken } = await service.account.stepUp(
         'rev-1',
         { totpCode: '123456' },
         sst,
@@ -1572,7 +1606,7 @@ describe('AdminAuthService', () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer(extra));
 
       await expect(
-        service.stepUp(
+        service.account.stepUp(
           'rev-1',
           { totpCode },
           Math.floor((Date.now() + startOffset) / 1000),
@@ -1590,7 +1624,7 @@ describe('AdminAuthService', () => {
         roles: [],
       });
       await expect(
-        service.stepUp(
+        service.account.stepUp(
           'admin-1',
           { totpCode: '123456' },
           Math.floor(Date.now() / 1000),
@@ -1612,12 +1646,12 @@ describe('AdminAuthService', () => {
         },
         { secret: adminSecret, audience: 'circlesfera-admin' },
       );
-      await expect(service.refresh(mfaRefresh, {})).rejects.toThrow(
+      await expect(service.sessions.refresh(mfaRefresh, {})).rejects.toThrow(
         'Sign in again',
       );
 
       await expect(
-        service.stepUp('rev-1', { totpCode: '123456' }),
+        service.account.stepUp('rev-1', { totpCode: '123456' }),
       ).rejects.toThrow('Step-up verification failed');
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
@@ -1628,7 +1662,7 @@ describe('AdminAuthService', () => {
         ...reviewer({ accessExpiresAt: ends }),
         _count: { passkeys: 0 },
       });
-      await expect(service.me('rev-1')).resolves.toMatchObject({
+      await expect(service.account.me('rev-1')).resolves.toMatchObject({
         externalReviewer: true,
         accessExpiresAt: ends,
       });

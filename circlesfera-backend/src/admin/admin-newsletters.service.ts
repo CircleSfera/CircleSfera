@@ -7,7 +7,8 @@ import {
   Prisma,
 } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
+import { ListEmailsService } from '../email/list-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   BroadcastAudienceDto,
@@ -50,7 +51,9 @@ const notFound = () =>
 export class AdminNewslettersService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emails: EmailService,
+    @Inject(ListEmailsService) private readonly emails: ListEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
   ) {}
 
   /** How many people one reaches, and how many of them are sent it a day. */
@@ -92,7 +95,7 @@ export class AdminNewslettersService {
    * that says the same to the same people as one still being sent.
    */
   async start(adminId: string, dto: StartBroadcastDto) {
-    if (!this.emails.sends) {
+    if (!this.delivery.sends) {
       throw AppException.Conflict(
         ErrorCode.EMAIL_SENDING_OFF,
         'Emails are not being sent',

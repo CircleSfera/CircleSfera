@@ -1,12 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  AppGateway,
-  CHAT_EVENT_BURST,
-  CHAT_EVENTS_PER_SECOND,
-  LARGE_LIVE_COUNT_MS,
-  LARGE_LIVE_WATCHING,
-  type SocketWithAuth,
-} from './app.gateway.js';
+import { CHAT_EVENT_BURST, CHAT_EVENTS_PER_SECOND } from './chat.gateway.js';
+import { LARGE_LIVE_COUNT_MS, LARGE_LIVE_WATCHING } from './live.gateway.js';
+import type { SocketWithAuth } from './realtime-gateway.js';
+import { realtimeGateways } from './testing/gateways.js';
 
 interface ServiceOverrides {
   socketAuthService?: {
@@ -22,6 +18,7 @@ interface ServiceOverrides {
     addReaction: ReturnType<typeof vi.fn>;
     membersOf?: ReturnType<typeof vi.fn>;
     blocksAmong?: ReturnType<typeof vi.fn>;
+    contentOf?: ReturnType<typeof vi.fn>;
     restricts?: ReturnType<typeof vi.fn>;
   };
   webrtcSignalingService?: {
@@ -51,15 +48,15 @@ interface ServiceOverrides {
 function gatewayWithServer(
   server: unknown,
   overrides: ServiceOverrides = {},
-): AppGateway {
-  const gateway = new AppGateway(
-    (overrides.socketAuthService as any) ?? { authenticate: vi.fn() },
-    (overrides.socketPresenceService as any) ?? {
+): ReturnType<typeof realtimeGateways> {
+  return realtimeGateways(server, {
+    auth: overrides.socketAuthService ?? { authenticate: vi.fn() },
+    presence: overrides.socketPresenceService ?? {
       getFollowPresenceRooms: vi.fn().mockResolvedValue([]),
       setUserOnline: vi.fn().mockResolvedValue(undefined),
       setUserOffline: vi.fn().mockResolvedValue({ lastSeenAt: new Date() }),
     },
-    (overrides.chatRealtimeService as any) ?? {
+    chat: overrides.chatRealtimeService ?? {
       addReaction: vi.fn(),
       // Everyone asked about is in the conversation.
       membersOf: vi.fn(
@@ -70,7 +67,7 @@ function gatewayWithServer(
       // Nobody restricts anyone unless a test says so.
       restricts: vi.fn(async () => false),
     },
-    (overrides.webrtcSignalingService as any) ?? {
+    calls: overrides.webrtcSignalingService ?? {
       authorizeSignal: vi.fn(),
       authorizeAndAcceptCall: vi.fn(),
       authorizeAndDeclineCall: vi.fn(),
@@ -80,22 +77,19 @@ function gatewayWithServer(
       handleSocketDisconnect: vi.fn().mockReturnValue(null),
       handleSocketLost: vi.fn().mockReturnValue(null),
     },
-    {
+    live: {
       // No block keeps anyone out unless a test says so.
       isKeptOut: vi.fn().mockResolvedValue(false),
-      ...((overrides.liveRealtimeService as any) ?? {
+      ...(overrides.liveRealtimeService ?? {
         setWatching: setWatchingOf('prof-host'),
         canEnterRoom: vi.fn().mockResolvedValue(true),
         isHostOnAir: vi.fn().mockResolvedValue(false),
         isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
         getChatAuthor: vi.fn().mockResolvedValue(null),
       }),
-    } as any,
-    overrides.configService as any,
-  );
-  gateway.server = server as AppGateway['server'];
-
-  return gateway;
+    },
+    config: overrides.configService,
+  });
 }
 
 function mockSocket(
@@ -160,14 +154,14 @@ function liveServer(...sockets: SocketWithAuth[]) {
   };
 }
 
-describe('AppGateway.addConversationToSocket', () => {
+describe('ChatGateway.addConversationToSocket', () => {
   it('grants in-memory access when @WebSocketServer is a Namespace (sockets is a Map)', async () => {
     const socket = mockSocket('profile-1');
     const gateway = gatewayWithServer({
       sockets: new Map([['sid-1', socket]]),
     });
 
-    gateway.addConversationToSocket('profile-1', 'conv-1');
+    gateway.chat.addConversationToSocket('profile-1', 'conv-1');
 
     expect(socket.data.conversationIds?.has('conv-1')).toBe(true);
   });
@@ -178,7 +172,7 @@ describe('AppGateway.addConversationToSocket', () => {
     });
 
     expect(() =>
-      gateway.addConversationToSocket('profile-1', 'conv-1'),
+      gateway.chat.addConversationToSocket('profile-1', 'conv-1'),
     ).not.toThrow();
   });
 
@@ -188,7 +182,7 @@ describe('AppGateway.addConversationToSocket', () => {
       sockets: { sockets: new Map([['sid-2', socket]]) },
     });
 
-    gateway.addConversationToSocket('profile-2', 'conv-2');
+    gateway.chat.addConversationToSocket('profile-2', 'conv-2');
 
     expect(socket.data.conversationIds?.has('conv-2')).toBe(true);
   });
@@ -208,16 +202,16 @@ describe('AppGateway.writeStillHere', () => {
     await gatewayWith(
       [mockSocket('profile-1'), mockSocket('profile-2'), unknown],
       setStillHere,
-    ).writeStillHere();
+    ).app.writeStillHere();
     expect(setStillHere).toHaveBeenCalledExactlyOnceWith(['user-account']);
   });
 
   it('writes nothing with nobody connected, and survives a failure', async () => {
     const setStillHere = vi.fn().mockRejectedValue(new Error('down'));
-    await gatewayWith([], setStillHere).writeStillHere();
+    await gatewayWith([], setStillHere).app.writeStillHere();
     expect(setStillHere).not.toHaveBeenCalled();
     await expect(
-      gatewayWith([mockSocket('profile-1')], setStillHere).writeStillHere(),
+      gatewayWith([mockSocket('profile-1')], setStillHere).app.writeStillHere(),
     ).resolves.toBeUndefined();
   });
 });
@@ -247,7 +241,7 @@ describe('AppGateway connection and presence routing', () => {
     );
 
     const client = mockSocket('prof-init');
-    await gateway.handleConnection(client);
+    await gateway.app.handleConnection(client);
 
     expect(mockAuthService.authenticate).toHaveBeenCalledWith(client);
     expect(client.join).toHaveBeenCalledWith('user:prof-1');
@@ -287,13 +281,13 @@ describe('AppGateway connection and presence routing', () => {
 
     const modern = mockSocket('prof-1');
     (modern as any).handshake = { auth: { features: ['chat-notices'] } };
-    await gateway.handleConnection(modern);
+    await gateway.app.handleConnection(modern);
     expect(modern.join).toHaveBeenCalledWith('chat-notices:prof-1');
 
     // A string, or any other feature, is not the list it expects.
     const odd = mockSocket('prof-1');
     (odd as any).handshake = { auth: { features: 'chat-notices' } };
-    await gateway.handleConnection(odd);
+    await gateway.app.handleConnection(odd);
     expect(odd.join).not.toHaveBeenCalledWith('chat-notices:prof-1');
   });
 
@@ -314,7 +308,7 @@ describe('AppGateway connection and presence routing', () => {
       headers: { 'x-correlation-id': 'realtime-corr-123' },
     };
 
-    await gateway.handleConnection(client);
+    await gateway.app.handleConnection(client);
 
     expect(client.data.correlationId).toBe('realtime-corr-123');
   });
@@ -350,7 +344,7 @@ describe('AppGateway connection and presence routing', () => {
     );
 
     const client = mockSocket('prof-1');
-    await gateway.handleDisconnect(client, 'client namespace disconnect');
+    await gateway.app.handleDisconnect(client, 'client namespace disconnect');
 
     expect(mockPresenceService.setUserOffline).toHaveBeenCalledWith(
       'user-account',
@@ -366,7 +360,7 @@ describe('AppGateway connection and presence routing', () => {
   });
 });
 
-describe('AppGateway payload bounds and authorization', () => {
+describe('The realtime gateways: payload bounds and authorization', () => {
   it('drops call:signal when payload exceeds 32KB', async () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
@@ -375,7 +369,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const socket = mockSocket('profile-caller');
     const oversizedSignal = 'x'.repeat(40000);
 
-    gateway.handleCallSignal(
+    gateway.calls.handleCallSignal(
       { targetId: 'profile-target', signal: oversizedSignal },
       socket,
     );
@@ -407,7 +401,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const socket = mockSocket('profile-caller');
     const validSignal = { type: 'offer', sdp: 'v=0...' };
 
-    gateway.handleCallSignal(
+    gateway.calls.handleCallSignal(
       { targetId: 'profile-target', signal: validSignal },
       socket,
     );
@@ -441,7 +435,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const socket = mockSocket('profile-caller');
     const validSignal = { type: 'offer', sdp: 'v=0...' };
 
-    gateway.handleCallSignal(
+    gateway.calls.handleCallSignal(
       { targetId: 'profile-target', signal: validSignal },
       socket,
     );
@@ -469,7 +463,7 @@ describe('AppGateway payload bounds and authorization', () => {
     );
 
     const socket = mockSocket('profile-callee');
-    gateway.handleCallAccept({ callerId: 'profile-caller' }, socket);
+    gateway.calls.handleCallAccept({ callerId: 'profile-caller' }, socket);
 
     expect(mockEmit).not.toHaveBeenCalled();
   });
@@ -502,7 +496,7 @@ describe('AppGateway payload bounds and authorization', () => {
     );
 
     const socket = mockSocket('profile-callee');
-    const answer = gateway.handleCallAccept(
+    const answer = gateway.calls.handleCallAccept(
       { callerId: 'profile-caller' },
       socket,
     );
@@ -527,7 +521,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('profile-user');
 
-    await gateway.handleSendReaction(
+    await gateway.chat.handleSendReaction(
       {
         messageId: 'msg-1',
         conversationId: 'conv-1',
@@ -557,7 +551,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('profile-user');
 
-    await gateway.handleSendReaction(
+    await gateway.chat.handleSendReaction(
       {
         messageId: 'msg-1',
         conversationId: 'conv-1',
@@ -603,7 +597,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const socket = mockSocket('profile-1', ['stream-123']);
     const longMessage = 'A'.repeat(800);
 
-    await gateway.handleLiveChat(
+    await gateway.live.handleLiveChat(
       { streamId: 'stream-123', message: longMessage },
       socket,
     );
@@ -633,7 +627,7 @@ describe('AppGateway payload bounds and authorization', () => {
       { liveRealtimeService: mockLiveRealtime },
     );
 
-    await gateway.handleLiveChat(
+    await gateway.live.handleLiveChat(
       { streamId: 'stream-123', message: 'hey' },
       mockSocket('profile-2', ['stream-123']),
     );
@@ -660,14 +654,14 @@ describe('AppGateway payload bounds and authorization', () => {
     );
     const socket = mockSocket('profile-gone', ['stream-123']);
 
-    await gateway.handleLiveChat(
+    await gateway.live.handleLiveChat(
       { streamId: 'stream-123', message: 'hey' },
       socket,
     );
     expect(mockEmit).not.toHaveBeenCalled();
 
     (socket.data.user as { profileId?: string }).profileId = undefined;
-    await gateway.handleLiveChat(
+    await gateway.live.handleLiveChat(
       { streamId: 'stream-123', message: 'hey' },
       socket,
     );
@@ -690,7 +684,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('viewer-profile', ['stream-1']);
 
-    await gateway.handleLivePinComment(
+    await gateway.live.handleLivePinComment(
       {
         streamId: 'stream-1',
         commentId: 'comment-1',
@@ -718,7 +712,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('host-profile', ['stream-1']);
 
-    await gateway.handleLivePinComment(
+    await gateway.live.handleLivePinComment(
       {
         streamId: 'stream-1',
         commentId: 'comment-1',
@@ -754,7 +748,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('viewer-profile', ['stream-1']);
 
-    await gateway.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
+    await gateway.live.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
 
     expect(mockEmit).not.toHaveBeenCalled();
   });
@@ -774,7 +768,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
     const socket = mockSocket('host-profile', ['stream-1']);
 
-    await gateway.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
+    await gateway.live.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
 
     expect(mockTo).toHaveBeenCalledWith('live:stream-1');
     expect(mockEmit).toHaveBeenCalledWith('live:comment_unpinned', {
@@ -796,7 +790,7 @@ describe('AppGateway payload bounds and authorization', () => {
     );
 
     const socket = mockSocket('viewer-profile', ['stream-1']);
-    await gateway.handleLiveHighlightQuestion(
+    await gateway.live.handleLiveHighlightQuestion(
       {
         streamId: 'stream-1',
         questionId: 'q-1',
@@ -823,7 +817,7 @@ describe('AppGateway payload bounds and authorization', () => {
     );
 
     const socket = mockSocket('host-profile', ['stream-1']);
-    await gateway.handleLiveHighlightQuestion(
+    await gateway.live.handleLiveHighlightQuestion(
       {
         streamId: 'stream-1',
         questionId: 'q-1',
@@ -843,7 +837,10 @@ describe('AppGateway payload bounds and authorization', () => {
       }),
     );
 
-    await gateway.handleLiveClearQuestion({ streamId: 'stream-1' }, socket);
+    await gateway.live.handleLiveClearQuestion(
+      { streamId: 'stream-1' },
+      socket,
+    );
     expect(mockEmit).toHaveBeenCalledWith('live:question_cleared');
   });
 
@@ -864,7 +861,7 @@ describe('AppGateway payload bounds and authorization', () => {
     );
 
     const socket = mockSocket('viewer-profile', ['stream-1']);
-    await gateway.handleLiveAskQuestion(
+    await gateway.live.handleLiveAskQuestion(
       {
         streamId: 'stream-1',
         question: '  How are you?  ',
@@ -897,7 +894,7 @@ describe('AppGateway payload bounds and authorization', () => {
       },
     };
 
-    gateway.handleNotificationDispatched(payload);
+    gateway.app.handleNotificationDispatched(payload);
 
     expect(mockTo).toHaveBeenCalledWith('user:profile-10');
     expect(mockEmit).toHaveBeenCalledWith('notification', payload.notification);
@@ -908,7 +905,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const gateway = gatewayWithServer({ to: mockTo });
 
-    gateway.handleNotificationDispatched({} as any);
+    gateway.app.handleNotificationDispatched({} as any);
     expect(mockTo).not.toHaveBeenCalled();
   });
 
@@ -917,7 +914,7 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const gateway = gatewayWithServer({ to: mockTo });
 
-    gateway.sendNotification('prof-user', {
+    gateway.app.sendNotification('prof-user', {
       id: 'notif-1',
       type: 'COMMENT',
       content: 'New comment',
@@ -942,7 +939,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const client = mockSocket('p-fail');
 
-      await gateway.handleConnection(client as any);
+      await gateway.app.handleConnection(client as any);
 
       expect(client.disconnect).toHaveBeenCalled();
     });
@@ -962,7 +959,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const client = mockSocket('p-fail');
 
       await expect(
-        gateway.handleDisconnect(client as any),
+        gateway.app.handleDisconnect(client as any),
       ).resolves.not.toThrow();
     });
 
@@ -977,7 +974,7 @@ describe('AppGateway payload bounds and authorization', () => {
         headers: { origin: 'https://attacker.example.com' },
       };
 
-      await gateway.handleConnection(client as any);
+      await gateway.app.handleConnection(client as any);
 
       expect(client.disconnect).toHaveBeenCalledWith(true);
       expect(mockAuthService.authenticate).not.toHaveBeenCalled();
@@ -1009,7 +1006,7 @@ describe('AppGateway payload bounds and authorization', () => {
         headers: { origin: 'https://app.circlesfera.com' },
       };
 
-      await gateway.handleConnection(client as any);
+      await gateway.app.handleConnection(client as any);
 
       expect(client.disconnect).not.toHaveBeenCalled();
       expect(mockAuthService.authenticate).toHaveBeenCalledWith(client);
@@ -1026,7 +1023,7 @@ describe('AppGateway payload bounds and authorization', () => {
       socket.data.conversationIds = new Set(['c-1']);
 
       // Valid case
-      await gateway.handleTypingStart(
+      await gateway.chat.handleTypingStart(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1038,12 +1035,12 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // Missing conversationId or recipientId
       mockTo.mockClear();
-      await gateway.handleTypingStart({} as any, socket);
+      await gateway.chat.handleTypingStart({} as any, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Inaccessible conversation
       mockTo.mockClear();
-      await gateway.handleTypingStart(
+      await gateway.chat.handleTypingStart(
         { conversationId: 'c-other', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1058,7 +1055,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-sender');
       socket.data.conversationIds = new Set(['c-1']);
 
-      await gateway.handleTypingStop(
+      await gateway.chat.handleTypingStop(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1070,8 +1067,8 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // Missing fields or unauthorized
       mockTo.mockClear();
-      await gateway.handleTypingStop({} as any, socket);
-      await gateway.handleTypingStop(
+      await gateway.chat.handleTypingStop({} as any, socket);
+      await gateway.chat.handleTypingStop(
         { conversationId: 'c-other', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1086,7 +1083,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-reader');
       socket.data.conversationIds = new Set(['c-1']);
 
-      await gateway.handleMarkRead(
+      await gateway.chat.handleMarkRead(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1101,8 +1098,8 @@ describe('AppGateway payload bounds and authorization', () => {
       );
 
       mockTo.mockClear();
-      await gateway.handleMarkRead({} as any, socket);
-      await gateway.handleMarkRead(
+      await gateway.chat.handleMarkRead({} as any, socket);
+      await gateway.chat.handleMarkRead(
         { conversationId: 'c-other', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1125,7 +1122,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-reader');
       socket.data.conversationIds = new Set(['c-1']);
 
-      await gateway.handleMarkRead(
+      await gateway.chat.handleMarkRead(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1146,7 +1143,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // The recipient is no longer in it: nothing is said to them, and the
       // sender keeps the conversation.
-      await gateway.handleTypingStart(
+      await gateway.chat.handleTypingStart(
         { conversationId: 'c-1', recipientId: 'prof-gone' } as any,
         socket,
       );
@@ -1169,7 +1166,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-left');
       socket.data.conversationIds = new Set(['c-1']);
 
-      await gateway.handleTypingStart(
+      await gateway.chat.handleTypingStart(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1179,11 +1176,11 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // The socket forgot it, so the next event is not even looked up.
       membersOf.mockClear();
-      await gateway.handleMarkRead(
+      await gateway.chat.handleMarkRead(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
-      await gateway.handleTypingStop(
+      await gateway.chat.handleTypingStop(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1197,7 +1194,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-sender');
       (socket.data.user as any) = null;
 
-      await gateway.handleTypingStart(
+      await gateway.chat.handleTypingStart(
         { conversationId: 'c-1', recipientId: 'prof-rec' } as any,
         socket,
       );
@@ -1220,7 +1217,7 @@ describe('AppGateway payload bounds and authorization', () => {
           { chatRealtimeService: { addReaction, membersOf } },
         );
         const warn = vi.spyOn(
-          (gateway as unknown as { logger: { warn: (m: string) => void } })
+          (gateway.chat as unknown as { logger: { warn: (m: string) => void } })
             .logger,
           'warn',
         );
@@ -1229,14 +1226,14 @@ describe('AppGateway payload bounds and authorization', () => {
         const typing = { conversationId: 'c-1', recipientId: 'prof-rec' };
 
         for (let i = 0; i < CHAT_EVENT_BURST; i++) {
-          await gateway.handleTypingStart(typing as any, socket);
+          await gateway.chat.handleTypingStart(typing as any, socket);
         }
         expect(membersOf).toHaveBeenCalledTimes(CHAT_EVENT_BURST);
 
         // Past the burst, neither typing, reading nor reacting is looked up.
-        await gateway.handleTypingStop(typing as any, socket);
-        await gateway.handleMarkRead(typing as any, socket);
-        await gateway.handleSendReaction(
+        await gateway.chat.handleTypingStop(typing as any, socket);
+        await gateway.chat.handleMarkRead(typing as any, socket);
+        await gateway.chat.handleSendReaction(
           { messageId: 'm-1', conversationId: 'c-1', reaction: '👍' },
           socket,
         );
@@ -1250,14 +1247,14 @@ describe('AppGateway payload bounds and authorization', () => {
         // The allowance comes back with time, up to the burst.
         vi.advanceTimersByTime(1000);
         for (let i = 0; i < CHAT_EVENTS_PER_SECOND + 1; i++) {
-          await gateway.handleTypingStart(typing as any, socket);
+          await gateway.chat.handleTypingStart(typing as any, socket);
         }
         expect(membersOf).toHaveBeenCalledTimes(
           CHAT_EVENT_BURST + CHAT_EVENTS_PER_SECOND,
         );
         vi.advanceTimersByTime(60_000);
         expect(socket.data.chatBudget?.tokens).toBeLessThan(1);
-        await gateway.handleSendReaction(
+        await gateway.chat.handleSendReaction(
           { messageId: 'm-1', conversationId: 'c-1', reaction: '👍' },
           socket,
         );
@@ -1284,9 +1281,9 @@ describe('AppGateway payload bounds and authorization', () => {
       const typing = { conversationId: 'c-1', recipientId: 'prof-rec' };
 
       for (let i = 0; i <= CHAT_EVENT_BURST; i++) {
-        await gateway.handleTypingStart(typing as any, busy);
+        await gateway.chat.handleTypingStart(typing as any, busy);
       }
-      await gateway.handleTypingStart(typing as any, other);
+      await gateway.chat.handleTypingStart(typing as any, other);
 
       expect(membersOf).toHaveBeenCalledTimes(CHAT_EVENT_BURST + 1);
     });
@@ -1312,7 +1309,7 @@ describe('AppGateway payload bounds and authorization', () => {
         to: vi.fn().mockReturnValue({ emit: vi.fn() }),
       });
 
-      await gateway.handleChatConversationDeleted({
+      await gateway.chat.handleChatConversationDeleted({
         participants: [{ profileId: 'p-1' }],
         payload: { conversationId: 'c-1' },
       });
@@ -1339,7 +1336,7 @@ describe('AppGateway payload bounds and authorization', () => {
         to: vi.fn().mockReturnValue({ emit: vi.fn() }),
       });
 
-      await gateway.handleChatConversationUpdated({
+      await gateway.chat.handleChatConversationUpdated({
         participants: [
           { profileId: 'p-stays' },
           { profileId: 'p-declined' },
@@ -1368,7 +1365,7 @@ describe('AppGateway payload bounds and authorization', () => {
         to: vi.fn().mockReturnValue({ emit: vi.fn() }),
       });
 
-      await gateway.handleChatConversationUpdated({
+      await gateway.chat.handleChatConversationUpdated({
         participants: [{ profileId: 'p-1' }],
         payload: { id: 'c-1', name: 'Renamed' },
       });
@@ -1398,7 +1395,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const socket = mockSocket('prof-caller');
 
-      await gateway.handleCallInvite(
+      await gateway.calls.handleCallInvite(
         { recipientId: 'prof-target', type: 'audio' },
         socket,
       );
@@ -1435,7 +1432,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-caller');
 
       // Busy
-      await gateway.handleCallInvite(
+      await gateway.calls.handleCallInvite(
         { targetId: 'prof-target', type: 'audio' },
         socket,
       );
@@ -1443,7 +1440,7 @@ describe('AppGateway payload bounds and authorization', () => {
       expect(mockTo).not.toHaveBeenCalled();
 
       // Blocked / other failure
-      await gateway.handleCallInvite(
+      await gateway.calls.handleCallInvite(
         { targetId: 'prof-target', type: 'audio' },
         socket,
       );
@@ -1457,7 +1454,7 @@ describe('AppGateway payload bounds and authorization', () => {
       // Missing callerId or targetId
       const emptySocket = mockSocket('');
       (emptySocket.data.user as any) = null;
-      await gateway.handleCallInvite(
+      await gateway.calls.handleCallInvite(
         { targetId: 'prof-target' } as any,
         emptySocket,
       );
@@ -1489,7 +1486,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const socket = mockSocket('prof-caller');
 
-      await gateway.handleCallInvite(
+      await gateway.calls.handleCallInvite(
         { targetId: 'prof-target', type: 'video' },
         socket,
       );
@@ -1530,15 +1527,15 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-receiver');
 
       // Missing callerId
-      gateway.handleCallDecline({} as any, socket);
+      gateway.calls.handleCallDecline({} as any, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Unauthorized
-      gateway.handleCallDecline({ callerId: 'prof-caller' }, socket);
+      gateway.calls.handleCallDecline({ callerId: 'prof-caller' }, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Authorized
-      gateway.handleCallDecline({ callerId: 'prof-caller' }, socket);
+      gateway.calls.handleCallDecline({ callerId: 'prof-caller' }, socket);
       expect(mockTo).toHaveBeenCalledWith('caller-phone');
       expect(mockEmit).toHaveBeenCalledWith('call:declined');
     });
@@ -1570,15 +1567,15 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-sender');
 
       // Missing targetId
-      gateway.handleCallHangup({} as any, socket);
+      gateway.calls.handleCallHangup({} as any, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Unauthorized
-      gateway.handleCallHangup({ targetId: 'prof-target' }, socket);
+      gateway.calls.handleCallHangup({ targetId: 'prof-target' }, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Authorized
-      gateway.handleCallHangup({ targetId: 'prof-target' }, socket);
+      gateway.calls.handleCallHangup({ targetId: 'prof-target' }, socket);
       expect(mockTo).toHaveBeenCalledWith('user:prof-target');
       expect(mockEmit).toHaveBeenCalledWith('call:ended');
     });
@@ -1601,22 +1598,28 @@ describe('AppGateway payload bounds and authorization', () => {
       const outsider = mockSocket('prof-outsider');
       const streamId = 's-closed';
 
-      await gateway.handleLiveChat({ streamId, message: 'hola' }, outsider);
-      await gateway.handleLiveHeart({ streamId } as never, outsider);
-      await gateway.handleLiveSendReaction({ streamId } as never, outsider);
-      await gateway.handleLiveAskQuestion(
+      await gateway.live.handleLiveChat(
+        { streamId, message: 'hola' },
+        outsider,
+      );
+      await gateway.live.handleLiveHeart({ streamId } as never, outsider);
+      await gateway.live.handleLiveSendReaction(
+        { streamId } as never,
+        outsider,
+      );
+      await gateway.live.handleLiveAskQuestion(
         { streamId, question: '¿Qué tal?' } as never,
         outsider,
       );
-      await gateway.handleLivePinComment(
+      await gateway.live.handleLivePinComment(
         { streamId, commentId: 'c', message: 'm' } as never,
         outsider,
       );
-      await gateway.handleLiveDeleteComment(
+      await gateway.live.handleLiveDeleteComment(
         { streamId, commentId: 'c' },
         outsider,
       );
-      await gateway.handleLiveLeave({ streamId }, outsider);
+      await gateway.live.handleLiveLeave({ streamId }, outsider);
 
       expect(mockTo).not.toHaveBeenCalled();
       expect(mockLiveRealtime.setWatching).not.toHaveBeenCalled();
@@ -1632,8 +1635,8 @@ describe('AppGateway payload bounds and authorization', () => {
         },
       });
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
 
       expect(setWatching.mock.calls).toEqual([['s-1', ['prof-viewer']]]);
     });
@@ -1651,7 +1654,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       await Promise.all(
         sockets.map((socket) =>
-          gateway.handleLiveJoin({ streamId: 's-1' }, socket),
+          gateway.live.handleLiveJoin({ streamId: 's-1' }, socket),
         ),
       );
 
@@ -1664,7 +1667,7 @@ describe('AppGateway payload bounds and authorization', () => {
       });
 
       // The one after them starts a count of its own.
-      await gateway.handleLiveLeave({ streamId: 's-1' }, sockets[0]);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, sockets[0]);
       expect(setWatching).toHaveBeenCalledTimes(3);
       expect(live.emit).toHaveBeenLastCalledWith('live:viewer_count_update', {
         streamId: 's-1',
@@ -1677,16 +1680,16 @@ describe('AppGateway payload bounds and authorization', () => {
       const live = liveServer(first, second);
       const gateway = gatewayWithServer(live.server);
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, first);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, first);
       expect(live.emit).toHaveBeenCalledTimes(1);
       expect(first.emit).not.toHaveBeenCalled();
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, second);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, second);
       expect(second.emit).toHaveBeenCalledWith('live:viewer_count_update', {
         streamId: 's-1',
         viewerCount: 1,
       });
-      await gateway.handleLiveLeave({ streamId: 's-1' }, first);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, first);
       expect(live.emit).toHaveBeenCalledTimes(1);
     });
 
@@ -1711,7 +1714,7 @@ describe('AppGateway payload bounds and authorization', () => {
         // One every twentieth of a stretch: one stretch and a half in all.
         const joined: Promise<unknown>[] = [];
         for (const socket of coming) {
-          joined.push(gateway.handleLiveJoin({ streamId: 's-1' }, socket));
+          joined.push(gateway.live.handleLiveJoin({ streamId: 's-1' }, socket));
           await vi.advanceTimersByTimeAsync(LARGE_LIVE_COUNT_MS / 20);
         }
         // At the first of them, and once a stretch later.
@@ -1727,7 +1730,7 @@ describe('AppGateway payload bounds and authorization', () => {
         });
 
         // Taking someone out of it does not wait for the next count.
-        await gateway.leaveLiveRoom('c-0', 's-1');
+        await gateway.live.leaveLiveRoom('c-0', 's-1');
         expect(live.emit).toHaveBeenCalledTimes(3);
         await vi.advanceTimersByTimeAsync(LARGE_LIVE_COUNT_MS);
         expect(live.emit).toHaveBeenCalledTimes(4);
@@ -1747,10 +1750,10 @@ describe('AppGateway payload bounds and authorization', () => {
       });
       const gateway = gatewayWithServer(live.server);
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
       expect(live.emit).not.toHaveBeenCalled();
 
-      await gateway.handleLiveLeave({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, socket);
       expect(live.emit).toHaveBeenCalledWith('live:viewer_count_update', {
         streamId: 's-1',
         viewerCount: 0,
@@ -1769,7 +1772,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const socket = mockSocket('prof-outsider');
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
 
       expect(mockLiveRealtime.canEnterRoom).toHaveBeenCalledWith(
         's-1',
@@ -1790,7 +1793,7 @@ describe('AppGateway payload bounds and authorization', () => {
       } = liveServer(socket, other, mockSocket('prof-host', ['s-1']));
       const gateway = gatewayWithServer(server);
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
       expect(socket.join).toHaveBeenCalledWith('live:s-1');
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
       // Only how many: who came or left is not told to the room.
@@ -1800,7 +1803,7 @@ describe('AppGateway payload bounds and authorization', () => {
       expect(socket.data.liveStreamIds?.has('s-1')).toBe(true);
 
       mockEmit.mockClear();
-      await gateway.handleLiveLeave({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, socket);
       expect(socket.leave).toHaveBeenCalledWith('live:s-1');
       expect(mockEmit.mock.calls).toEqual([
         ['live:viewer_count_update', { streamId: 's-1', viewerCount: 1 }],
@@ -1810,10 +1813,10 @@ describe('AppGateway payload bounds and authorization', () => {
       // Empty streamId or profileId
       const emptySocket = mockSocket('');
       (emptySocket.data.user as any) = null;
-      await gateway.handleLiveJoin({ streamId: '' }, socket);
-      await gateway.handleLiveJoin({ streamId: 's-1' }, emptySocket);
-      await gateway.handleLiveLeave({ streamId: '' }, socket);
-      await gateway.handleLiveLeave({ streamId: 's-1' }, emptySocket);
+      await gateway.live.handleLiveJoin({ streamId: '' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, emptySocket);
+      await gateway.live.handleLiveLeave({ streamId: '' }, socket);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, emptySocket);
     });
 
     it('takes every connection of a Profile out of a live room, on every server, telling only those in it', async () => {
@@ -1833,9 +1836,9 @@ describe('AppGateway payload bounds and authorization', () => {
       });
       const gateway = gatewayWithServer(live.server);
 
-      await expect(gateway.leaveLiveRoom('prof-hidden', 's-1')).resolves.toBe(
-        true,
-      );
+      await expect(
+        gateway.live.leaveLiveRoom('prof-hidden', 's-1'),
+      ).resolves.toBe(true);
 
       expect(live.in).toHaveBeenCalledWith('user:prof-hidden');
       expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
@@ -1860,9 +1863,9 @@ describe('AppGateway payload bounds and authorization', () => {
       });
       const gateway = gatewayWithServer(live.server);
 
-      await expect(gateway.leaveLiveRoom('prof-hidden', 's-1')).resolves.toBe(
-        true,
-      );
+      await expect(
+        gateway.live.leaveLiveRoom('prof-hidden', 's-1'),
+      ).resolves.toBe(true);
       expect(here.rooms.has('live:s-1')).toBe(false);
       expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
     });
@@ -1880,7 +1883,7 @@ describe('AppGateway payload bounds and authorization', () => {
         },
       });
 
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
 
       // Asked once they are in, not before.
       expect(isKeptOut).toHaveBeenCalledWith('s-1', 'prof-viewer');
@@ -1899,7 +1902,7 @@ describe('AppGateway payload bounds and authorization', () => {
       vi.mocked(socket.emit).mockClear();
       isKeptOut.mockRejectedValueOnce(new Error('db down'));
       await expect(
-        gateway.handleLiveJoin({ streamId: 's-1' }, socket),
+        gateway.live.handleLiveJoin({ streamId: 's-1' }, socket),
       ).rejects.toThrow('db down');
       expect(socket.rooms.has('live:s-1')).toBe(false);
       expect(socket.data.liveStreamIds?.has('s-1')).toBe(false);
@@ -1913,7 +1916,7 @@ describe('AppGateway payload bounds and authorization', () => {
         socket.data.liveStreamIds?.delete('s-1');
         return true;
       });
-      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, socket);
       expect(socket.emit).not.toHaveBeenCalled();
     });
 
@@ -1933,17 +1936,19 @@ describe('AppGateway payload bounds and authorization', () => {
       const act = async (socket: SocketWithAuth) => {
         const all = [
           () =>
-            gateway.handleLivePinComment(
+            gateway.live.handleLivePinComment(
               { streamId: 's-1', ...comment },
               socket,
             ),
-          () => gateway.handleLiveUnpinComment({ streamId: 's-1' }, socket),
           () =>
-            gateway.handleLiveHighlightQuestion(
+            gateway.live.handleLiveUnpinComment({ streamId: 's-1' }, socket),
+          () =>
+            gateway.live.handleLiveHighlightQuestion(
               { streamId: 's-1', ...question },
               socket,
             ),
-          () => gateway.handleLiveClearQuestion({ streamId: 's-1' }, socket),
+          () =>
+            gateway.live.handleLiveClearQuestion({ streamId: 's-1' }, socket),
         ];
         for (const one of all) {
           inside.rooms.add('live:s-1');
@@ -1975,7 +1980,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // The order to every server to take them out of the room comes back
       // to this one later: the count does not wait for it.
-      await gateway.leaveLiveRoom('prof-hidden', 's-1');
+      await gateway.live.leaveLiveRoom('prof-hidden', 's-1');
 
       await vi.waitFor(() =>
         expect(setWatching.mock.calls).toEqual([['s-1', ['prof-other']]]),
@@ -1990,11 +1995,11 @@ describe('AppGateway payload bounds and authorization', () => {
       );
 
       // Leaving after being taken out changes nothing.
-      await gateway.handleLiveLeave({ streamId: 's-1' }, watching);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, watching);
       expect(setWatching).toHaveBeenCalledTimes(1);
 
       // Let back in once the live is for them again, counted again.
-      await gateway.handleLiveJoin({ streamId: 's-1' }, watching);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, watching);
       expect(setWatching).toHaveBeenLastCalledWith('s-1', [
         'prof-hidden',
         'prof-other',
@@ -2008,7 +2013,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const gateway = gatewayWithServer(live.server);
 
-      await gateway.leaveLiveRoom('prof-hidden', 's-1');
+      await gateway.live.leaveLiveRoom('prof-hidden', 's-1');
 
       expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
       expect(live.emit).not.toHaveBeenCalled();
@@ -2033,10 +2038,16 @@ describe('AppGateway payload bounds and authorization', () => {
       // What the server does to the hidden Profile's connections.
       hidden.rooms.delete('live:s-1');
 
-      await gateway.handleLiveChat({ streamId: 's-1', message: 'hi' }, hidden);
+      await gateway.live.handleLiveChat(
+        { streamId: 's-1', message: 'hi' },
+        hidden,
+      );
       expect(mockEmit).not.toHaveBeenCalled();
 
-      await gateway.handleLiveChat({ streamId: 's-1', message: 'hi' }, other);
+      await gateway.live.handleLiveChat(
+        { streamId: 's-1', message: 'hi' },
+        other,
+      );
       expect(mockEmit).toHaveBeenCalledWith(
         'live:chat_message',
         expect.objectContaining({ message: 'hi' }),
@@ -2044,7 +2055,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // One taken out of the room by another server keeps the live in its
       // list: it is let back in, and counted.
-      await gateway.handleLiveJoin({ streamId: 's-1' }, hidden);
+      await gateway.live.handleLiveJoin({ streamId: 's-1' }, hidden);
       expect(hidden.rooms.has('live:s-1')).toBe(true);
       expect(setWatching.mock.calls).toEqual([
         ['s-1', ['prof-hidden', 'prof-other']],
@@ -2059,7 +2070,7 @@ describe('AppGateway payload bounds and authorization', () => {
         liveRealtimeService: { setWatching },
       });
 
-      await gateway.handleLiveLeave({ streamId: 's-1' }, hidden);
+      await gateway.live.handleLiveLeave({ streamId: 's-1' }, hidden);
 
       expect(setWatching).toHaveBeenCalledWith('s-1', []);
       expect(hidden.data.liveStreamIds?.has('s-1')).toBe(false);
@@ -2079,7 +2090,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const gateway = gatewayWithServer(server);
 
-      await gateway.handleDisconnect(socket);
+      await gateway.app.handleDisconnect(socket);
 
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
       expect(mockTo).toHaveBeenCalledWith('live:s-2');
@@ -2104,7 +2115,7 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const socket = mockSocket('prof-clean');
 
-      await gateway.handleDisconnect(socket);
+      await gateway.app.handleDisconnect(socket);
 
       expect(mockLiveRealtime.setWatching).not.toHaveBeenCalled();
     });
@@ -2127,11 +2138,11 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-host', ['s-1']);
 
       // Unauthorized
-      await gateway.handleLiveUnpinComment({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveUnpinComment({ streamId: 's-1' }, socket);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Authorized
-      await gateway.handleLiveUnpinComment({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveUnpinComment({ streamId: 's-1' }, socket);
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
       expect(mockEmit).toHaveBeenCalledWith('live:comment_unpinned', {
         streamId: 's-1',
@@ -2139,7 +2150,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // Missing streamId
       mockTo.mockClear();
-      await gateway.handleLiveUnpinComment({} as any, socket);
+      await gateway.live.handleLiveUnpinComment({} as any, socket);
       expect(mockTo).not.toHaveBeenCalled();
     });
 
@@ -2156,11 +2167,11 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const socket = mockSocket('prof-user', ['s-1']);
 
-      await gateway.handleLiveSendReaction(
+      await gateway.live.handleLiveSendReaction(
         { streamId: 's-1', reaction: '💎' },
         socket,
       );
-      await gateway.handleLiveSendReaction(
+      await gateway.live.handleLiveSendReaction(
         { streamId: 's-1', reaction: '💎' },
         socket,
       );
@@ -2186,7 +2197,7 @@ describe('AppGateway payload bounds and authorization', () => {
         },
       );
 
-      await gateway.handleLiveHeart(
+      await gateway.live.handleLiveHeart(
         { streamId: 's-1', reaction: '👑' },
         mockSocket('prof-user', ['s-1']),
       );
@@ -2204,7 +2215,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('prof-user', ['s-1']);
 
       // live:heart default
-      await gateway.handleLiveHeart({ streamId: 's-1' } as any, socket);
+      await gateway.live.handleLiveHeart({ streamId: 's-1' } as any, socket);
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
       expect(mockEmit).toHaveBeenCalledWith('live:heart_received', {
         profileId: 'prof-user',
@@ -2212,7 +2223,7 @@ describe('AppGateway payload bounds and authorization', () => {
       });
 
       // live:heart custom
-      await gateway.handleLiveHeart(
+      await gateway.live.handleLiveHeart(
         { streamId: 's-1', reaction: '💖' },
         socket,
       );
@@ -2222,14 +2233,17 @@ describe('AppGateway payload bounds and authorization', () => {
       });
 
       // live:send_reaction default
-      await gateway.handleLiveSendReaction({ streamId: 's-1' } as any, socket);
+      await gateway.live.handleLiveSendReaction(
+        { streamId: 's-1' } as any,
+        socket,
+      );
       expect(mockEmit).toHaveBeenCalledWith('live:reaction_received', {
         profileId: 'prof-user',
         reaction: '🔥',
       });
 
       // live:send_reaction custom
-      await gateway.handleLiveSendReaction(
+      await gateway.live.handleLiveSendReaction(
         { streamId: 's-1', reaction: '🚀' },
         socket,
       );
@@ -2240,8 +2254,8 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // Missing streamId or profileId
       mockTo.mockClear();
-      await gateway.handleLiveHeart({} as any, socket);
-      await gateway.handleLiveSendReaction({} as any, socket);
+      await gateway.live.handleLiveHeart({} as any, socket);
+      await gateway.live.handleLiveSendReaction({} as any, socket);
       expect(mockTo).not.toHaveBeenCalled();
     });
   });
@@ -2255,7 +2269,7 @@ describe('AppGateway payload bounds and authorization', () => {
         sockets: new Map(),
       });
 
-      await gateway.handleChatMessageSent({
+      await gateway.chat.handleChatMessageSent({
         participants: [{ profileId: 'p-1' }, { profileId: 'p-2' }],
         payload: { id: 'msg-1', conversationId: 'c-1', text: 'hello' },
       });
@@ -2281,7 +2295,7 @@ describe('AppGateway payload bounds and authorization', () => {
         kind: 'ADMIN_GRANTED',
       };
 
-      await gateway.handleChatMessageSent({
+      await gateway.chat.handleChatMessageSent({
         participants: [{ profileId: 'p-1' }, { profileId: 'p-2' }],
         payload: notice,
       });
@@ -2294,7 +2308,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // A message a member wrote still goes to every app.
       mockTo.mockClear();
-      await gateway.handleChatMessageSent({
+      await gateway.chat.handleChatMessageSent({
         participants: [{ profileId: 'p-1' }],
         payload: { ...notice, id: 'm-1', kind: 'USER', content: 'hola' },
       });
@@ -2309,7 +2323,7 @@ describe('AppGateway payload bounds and authorization', () => {
         sockets: new Map(),
       });
 
-      await gateway.handleChatMessageSent({
+      await gateway.chat.handleChatMessageSent({
         participants: [{ profileId: 'sender-1' }, { profileId: 'recipient-1' }],
         payload: {
           id: 'msg-2',
@@ -2344,15 +2358,74 @@ describe('AppGateway payload bounds and authorization', () => {
       );
       const post = { id: 'shared', profileId: 'a', media: [] };
 
-      await gateway.handleChatMessageSent({
+      await gateway.chat.handleChatMessageSent({
         participants: [{ profileId: 'p-1' }],
         payload: { id: 'm', conversationId: 'c-1', senderId: 'a', post },
       });
 
       expect(mockEmit).toHaveBeenCalledWith(
         'receiveMessage',
-        expect.objectContaining({ post }),
+        expect.objectContaining({
+          post: { ...post, shouldBlurSensitive: false },
+        }),
       );
+    });
+
+    describe('a post rated mature', () => {
+      const members = ['author', 'blurs', 'sees'];
+      const blurredFor = async (contentOf: () => Promise<unknown>) => {
+        const shown: Record<string, boolean> = {};
+        const gateway = gatewayWithServer(
+          {
+            to: (room: string) => ({
+              emit: (_event: string, m: any) => {
+                shown[room.replace('user:', '')] = m.post.shouldBlurSensitive;
+              },
+            }),
+            sockets: new Map(),
+          },
+          {
+            chatRealtimeService: {
+              addReaction: vi.fn(),
+              blocksAmong: vi.fn(async () => new Map()),
+              contentOf: vi.fn(contentOf),
+            },
+          },
+        );
+        await gateway.chat.handleChatMessageSent({
+          participants: members.map((profileId) => ({ profileId })),
+          payload: {
+            id: 'm',
+            conversationId: 'c-1',
+            senderId: 'sees',
+            post: { id: 'p', profileId: 'author', contentRating: 'MATURE' },
+          },
+        });
+        return shown;
+      };
+
+      it('goes blurred to who asked for it, and to nobody else', async () => {
+        const asked = async () => (id: string) => ({
+          allowMature: true,
+          blurSensitiveContent: id !== 'sees',
+        });
+        expect(await blurredFor(asked)).toEqual({
+          author: false,
+          blurs: true,
+          sees: false,
+        });
+      });
+
+      it('goes blurred to all but its author when what they asked for cannot be read', async () => {
+        const failing = async () => {
+          throw new Error('down');
+        };
+        expect(await blurredFor(failing)).toEqual({
+          author: false,
+          blurs: true,
+          sees: true,
+        });
+      });
     });
 
     it('dispatches chat.message.deleted to participants', async () => {
@@ -2360,7 +2433,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       const gateway = gatewayWithServer({ to: mockTo });
 
-      await gateway.handleChatMessageDeleted({
+      await gateway.chat.handleChatMessageDeleted({
         participants: [{ profileId: 'p-1' }],
         payload: { messageId: 'm-1' },
       });
@@ -2405,9 +2478,9 @@ describe('AppGateway payload bounds and authorization', () => {
             } as never,
           },
         );
-        (gateway as any).addConversationToSocket = vi.fn();
+        (gateway.chat as any).addConversationToSocket = vi.fn();
 
-        await gateway.handleChatMessageSent({
+        await gateway.chat.handleChatMessageSent({
           participants: group,
           payload: {
             id: 'm9',
@@ -2440,9 +2513,9 @@ describe('AppGateway payload bounds and authorization', () => {
             } as never,
           },
         );
-        (gateway as any).addConversationToSocket = vi.fn();
+        (gateway.chat as any).addConversationToSocket = vi.fn();
 
-        await gateway.handleChatMessageSent({
+        await gateway.chat.handleChatMessageSent({
           participants: group,
           payload: {
             id: 'n1',
@@ -2480,9 +2553,9 @@ describe('AppGateway payload bounds and authorization', () => {
             } as never,
           },
         );
-        (gateway as any).addConversationToSocket = vi.fn();
+        (gateway.chat as any).addConversationToSocket = vi.fn();
 
-        await gateway.handleChatMessageSent({
+        await gateway.chat.handleChatMessageSent({
           participants: group,
           payload: {
             id: 'm1',
@@ -2491,7 +2564,7 @@ describe('AppGateway payload bounds and authorization', () => {
             sender: { id: 'b', username: 'bob', avatar: '/b.jpg' },
           },
         } as never);
-        await gateway.handleChatConversationUpdated({
+        await gateway.chat.handleChatConversationUpdated({
           participants: group,
           payload: {
             id: 'g1',
@@ -2523,11 +2596,11 @@ describe('AppGateway payload bounds and authorization', () => {
           },
         );
 
-        const edited = gateway.handleChatMessageEdited({
+        const edited = gateway.chat.handleChatMessageEdited({
           participants: [{ profileId: 'a' }],
           payload: { id: 'm1', conversationId: 'g1', senderId: 'b' },
         } as never);
-        const deleted = gateway.handleChatMessageDeleted({
+        const deleted = gateway.chat.handleChatMessageDeleted({
           participants: [{ profileId: 'a' }],
           payload: { messageId: 'm1', conversationId: 'g1' },
         } as never);
@@ -2555,13 +2628,13 @@ describe('AppGateway payload bounds and authorization', () => {
             } as never,
           },
         );
-        (gateway as any).addConversationToSocket = vi.fn();
+        (gateway.chat as any).addConversationToSocket = vi.fn();
 
-        const sentNow = gateway.handleChatMessageSent({
+        const sentNow = gateway.chat.handleChatMessageSent({
           participants: [{ profileId: 'a' }],
           payload: { id: 'm1', conversationId: 'g1', senderId: 'b' },
         } as never);
-        const deleted = gateway.handleChatMessageDeleted({
+        const deleted = gateway.chat.handleChatMessageDeleted({
           participants: [{ profileId: 'a' }],
           payload: { messageId: 'm1', conversationId: 'g1' },
         });
@@ -2595,8 +2668,8 @@ describe('AppGateway payload bounds and authorization', () => {
               } as never,
             },
           );
-          (gateway as any).addConversationToSocket = vi.fn();
-          await gateway.handleChatMessageSent({
+          (gateway.chat as any).addConversationToSocket = vi.fn();
+          await gateway.chat.handleChatMessageSent({
             participants: [{ profileId: 'a' }, { profileId: 'c' }],
             payload,
           } as never);
@@ -2649,15 +2722,15 @@ describe('AppGateway payload bounds and authorization', () => {
             } as never,
           },
         );
-        (gateway as any).addConversationToSocket = vi.fn(() => {
+        (gateway.chat as any).addConversationToSocket = vi.fn(() => {
           throw new Error('socket gone');
         });
 
-        await gateway.handleChatMessageSent({
+        await gateway.chat.handleChatMessageSent({
           participants: [{ profileId: 'a' }],
           payload: { id: 'm1', conversationId: 'g1', senderId: 'b' },
         } as never);
-        await gateway.handleChatMessageDeleted({
+        await gateway.chat.handleChatMessageDeleted({
           participants: [{ profileId: 'a' }],
           payload: { messageId: 'm1', conversationId: 'g1' },
         } as never);
@@ -2691,7 +2764,7 @@ describe('AppGateway payload bounds and authorization', () => {
         { profileId: 'dan' },
       ];
 
-      await gateway.handleChatConversationUpdated({
+      await gateway.chat.handleChatConversationUpdated({
         participants,
         payload: {
           id: 'c1',
@@ -2702,7 +2775,7 @@ describe('AppGateway payload bounds and authorization', () => {
           ],
         },
       } as never);
-      await gateway.handleChatMessageEdited({
+      await gateway.chat.handleChatMessageEdited({
         participants,
         payload: {
           id: 'm1',
@@ -2737,7 +2810,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       const gateway = gatewayWithServer({ to: mockTo });
 
-      await gateway.handleChatMessageEdited({
+      await gateway.chat.handleChatMessageEdited({
         participants: [{ profileId: 'p-1' }],
         payload: { id: 'm-1', conversationId: 'c-1', content: 'edited' },
       });
@@ -2755,7 +2828,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       const gateway = gatewayWithServer({ to: mockTo });
 
-      await gateway.handleChatConversationUpdated({
+      await gateway.chat.handleChatConversationUpdated({
         participants: [{ profileId: 'p-1' }],
         payload: { id: 'c-1', title: 'New Title' },
       });
@@ -2772,7 +2845,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       const gateway = gatewayWithServer({ to: mockTo });
 
-      await gateway.handleChatConversationDeleted({
+      await gateway.chat.handleChatConversationDeleted({
         participants: [{ profileId: 'p-1' }],
         payload: { conversationId: 'c-1' },
       });
@@ -2789,7 +2862,7 @@ describe('AppGateway payload bounds and authorization', () => {
         sockets: new Map([['s-1', socket]]),
       });
 
-      gateway.handleChatConversationCreated({
+      gateway.chat.handleChatConversationCreated({
         conversation: {
           id: 'c-new',
           participants: [{ profileId: 'p-1' }],
@@ -2813,7 +2886,7 @@ describe('AppGateway payload bounds and authorization', () => {
           .mockReturnValue({ disconnectSockets: mockDisconnectSockets }),
       });
 
-      gateway.handleUserSessionTerminate({
+      gateway.app.handleUserSessionTerminate({
         userId: 'user-account',
         profileId: 'p-1',
         reason: 'Account is banned by administration',
@@ -2830,7 +2903,7 @@ describe('AppGateway payload bounds and authorization', () => {
   describe('additional edge cases and boundary checks', () => {
     it('returns empty array when connectedSockets has no server.sockets', () => {
       const gateway = gatewayWithServer({});
-      gateway.addConversationToSocket('p-1', 'c-1');
+      gateway.chat.addConversationToSocket('p-1', 'c-1');
     });
 
     it('creates Set when client.data.conversationIds is undefined in addConversationToSocket', () => {
@@ -2839,7 +2912,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const gateway = gatewayWithServer({
         sockets: new Map([['s-1', socket]]),
       });
-      gateway.addConversationToSocket('p-1', 'c-1');
+      gateway.chat.addConversationToSocket('p-1', 'c-1');
       expect(socket.data.conversationIds?.has('c-1')).toBe(true);
     });
 
@@ -2857,7 +2930,7 @@ describe('AppGateway payload bounds and authorization', () => {
       // Empty callerProfileId
       const emptySocket = mockSocket('');
       (emptySocket.data.user as any) = null;
-      await gateway.handleSendReaction(
+      await gateway.chat.handleSendReaction(
         { messageId: 'm-1', conversationId: 'c-1', reaction: '❤️' },
         emptySocket,
       );
@@ -2865,7 +2938,7 @@ describe('AppGateway payload bounds and authorization', () => {
 
       // Reaction returned success: false
       const socket = mockSocket('p-1');
-      await gateway.handleSendReaction(
+      await gateway.chat.handleSendReaction(
         { messageId: 'm-1', conversationId: 'c-1', reaction: '❤️' },
         socket,
       );
@@ -2888,7 +2961,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('p-1');
       delete (socket.data as any).conversationIds;
 
-      await gateway.handleSendReaction(
+      await gateway.chat.handleSendReaction(
         { messageId: 'm-1', conversationId: 'c-new', reaction: '👍' },
         socket,
       );
@@ -2902,7 +2975,7 @@ describe('AppGateway payload bounds and authorization', () => {
       const circular: any = {};
       circular.self = circular;
 
-      gateway.handleCallSignal(
+      gateway.calls.handleCallSignal(
         { targetId: 'p-target', signal: circular },
         socket,
       );
@@ -2912,19 +2985,22 @@ describe('AppGateway payload bounds and authorization', () => {
       const gateway = gatewayWithServer({});
       const socket = mockSocket('p-1');
 
-      await gateway.handleLiveChat({} as any, socket);
-      await gateway.handleLiveChat({ streamId: 's-1', message: '   ' }, socket);
+      await gateway.live.handleLiveChat({} as any, socket);
+      await gateway.live.handleLiveChat(
+        { streamId: 's-1', message: '   ' },
+        socket,
+      );
     });
 
     it('handles invalid or empty payload in handleLivePinComment', async () => {
       const gateway = gatewayWithServer({});
       const socket = mockSocket('p-1');
 
-      await gateway.handleLivePinComment({} as any, socket);
+      await gateway.live.handleLivePinComment({} as any, socket);
 
       const emptySocket = mockSocket('');
       (emptySocket.data.user as any) = null;
-      await gateway.handleLivePinComment(
+      await gateway.live.handleLivePinComment(
         {
           streamId: 's-1',
           commentId: 'cm-1',
@@ -2940,17 +3016,23 @@ describe('AppGateway payload bounds and authorization', () => {
       const emptySocket = mockSocket('');
       (emptySocket.data.user as any) = null;
 
-      await gateway.handleLiveUnpinComment({ streamId: 's-1' }, emptySocket);
-      await gateway.handleLiveHeart({ streamId: 's-1' } as any, emptySocket);
-      await gateway.handleLiveSendReaction(
+      await gateway.live.handleLiveUnpinComment(
+        { streamId: 's-1' },
+        emptySocket,
+      );
+      await gateway.live.handleLiveHeart(
         { streamId: 's-1' } as any,
         emptySocket,
       );
-      await gateway.handleLiveAskQuestion(
+      await gateway.live.handleLiveSendReaction(
+        { streamId: 's-1' } as any,
+        emptySocket,
+      );
+      await gateway.live.handleLiveAskQuestion(
         { streamId: 's-1', question: 'Q?', username: 'user1' },
         emptySocket,
       );
-      await gateway.handleLiveHighlightQuestion(
+      await gateway.live.handleLiveHighlightQuestion(
         {
           streamId: 's-1',
           questionId: 'q-1',
@@ -2959,7 +3041,10 @@ describe('AppGateway payload bounds and authorization', () => {
         },
         emptySocket,
       );
-      await gateway.handleLiveClearQuestion({ streamId: 's-1' }, emptySocket);
+      await gateway.live.handleLiveClearQuestion(
+        { streamId: 's-1' },
+        emptySocket,
+      );
     });
 
     it('handles invalid questions and unauthorized clear_question', async () => {
@@ -2974,19 +3059,19 @@ describe('AppGateway payload bounds and authorization', () => {
       const socket = mockSocket('p-1');
 
       // Invalid question in handleLiveAskQuestion
-      await gateway.handleLiveAskQuestion({} as any, socket);
-      await gateway.handleLiveAskQuestion(
+      await gateway.live.handleLiveAskQuestion({} as any, socket);
+      await gateway.live.handleLiveAskQuestion(
         { streamId: 's-1', question: '   ', username: 'user1' },
         socket,
       );
 
       // Invalid question in handleLiveHighlightQuestion
-      await gateway.handleLiveHighlightQuestion({} as any, socket);
+      await gateway.live.handleLiveHighlightQuestion({} as any, socket);
 
       // Unauthorized clear_question
-      await gateway.handleLiveClearQuestion({ streamId: 's-1' }, socket);
+      await gateway.live.handleLiveClearQuestion({ streamId: 's-1' }, socket);
       // Missing streamId in clear_question
-      await gateway.handleLiveClearQuestion({} as any, socket);
+      await gateway.live.handleLiveClearQuestion({} as any, socket);
     });
   });
 });

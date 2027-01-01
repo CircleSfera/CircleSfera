@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { ZipArchive } from 'archiver';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { FIRST_PROFILE_ORDER } from '../common/utils/user-profile-shape.util.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AccountDataService } from './account-data.service.js';
@@ -21,7 +21,7 @@ export class DataExportProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly accountData: AccountDataService,
-    private readonly emailService: EmailService,
+    private readonly emailService: AccountEmailsService,
     private readonly dataExportService: DataExportService,
     private readonly helpdeskData: HelpdeskDataPort,
   ) {

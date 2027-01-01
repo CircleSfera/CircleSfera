@@ -20,7 +20,7 @@ import {
   createControllerApp,
   TEST_ADMIN,
 } from '../common/testing/http-controller.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { AdminSignInService } from './admin-sign-in.service.js';
 import { StaffPasskeyController } from './staff-passkey.controller.js';
 import { StaffPasskeyService } from './staff-passkey.service.js';
 
@@ -44,7 +44,7 @@ describe('StaffPasskeyController', () => {
       controllers: [StaffPasskeyController],
       providers: [
         { provide: StaffPasskeyService, useValue: passkeys },
-        { provide: AdminAuthService, useValue: auth },
+        { provide: AdminSignInService, useValue: auth },
       ],
       guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
     });

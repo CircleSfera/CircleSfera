@@ -28,7 +28,10 @@ import {
   CLEAR_CACHED_FILES,
   clearCookieOptions,
 } from '../common/config/cookie.config.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { AdminOwnAccountService } from './admin-own-account.service.js';
+import { AdminSessionsService } from './admin-sessions.service.js';
+import { AdminSetUpService } from './admin-set-up.service.js';
+import { AdminSignInService } from './admin-sign-in.service.js';
 import {
   AdminChangePasswordDto,
   AdminEnrolDto,
@@ -42,8 +45,12 @@ import {
 @Controller('admin-auth')
 export class AdminAuthController {
   constructor(
-    @Inject(AdminAuthService)
-    private readonly adminAuthService: AdminAuthService,
+    @Inject(AdminSignInService) private readonly signIn: AdminSignInService,
+    @Inject(AdminSetUpService) private readonly setUp: AdminSetUpService,
+    @Inject(AdminSessionsService)
+    private readonly adminSessions: AdminSessionsService,
+    @Inject(AdminOwnAccountService)
+    private readonly account: AdminOwnAccountService,
   ) {}
 
   private clientMeta(req: Request) {
@@ -87,7 +94,7 @@ export class AdminAuthController {
     // A password alone never opens a session, an external reviewer's
     // included: the answer asks for the second factor or the
     // proof that lets one be enrolled.
-    const result = await this.adminAuthService.login(
+    const result = await this.signIn.login(
       dto.email,
       dto.password,
       this.clientMeta(req),
@@ -102,11 +109,7 @@ export class AdminAuthController {
   @Throttle({ short: { limit: 10, ttl: 60000 } })
   @ApiResponse({ status: HttpStatus.OK })
   async enrol(@Body() dto: AdminEnrolDto, @Req() req: Request) {
-    return this.adminAuthService.enrol(
-      dto.mfaToken,
-      dto.proof,
-      this.clientMeta(req),
-    );
+    return this.setUp.enrol(dto.mfaToken, dto.proof, this.clientMeta(req));
   }
 
   // Sets up the access from the link or a code, with a password of its own,
@@ -117,7 +120,7 @@ export class AdminAuthController {
   @Throttle({ short: { limit: 10, ttl: 60000 } })
   @ApiResponse({ status: HttpStatus.OK })
   async setUpAccess(@Body() dto: AdminSetUpAccessDto, @Req() req: Request) {
-    return this.adminAuthService.setUpAccess(
+    return this.setUp.setUpAccess(
       dto.email,
       dto.proof,
       dto.password,
@@ -136,7 +139,7 @@ export class AdminAuthController {
     @Body() dto: AdminChangePasswordDto,
     @Req() req: Request,
   ) {
-    await this.adminAuthService.changePassword(admin.adminId, dto, {
+    await this.account.changePassword(admin.adminId, dto, {
       ...this.clientMeta(req),
       keepRefreshToken: this.getRefreshToken(req) || undefined,
     });
@@ -152,7 +155,7 @@ export class AdminAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const tokens = await this.adminAuthService.verifyMfa(
+    const tokens = await this.signIn.verifyMfa(
       dto.mfaToken,
       dto.code,
       this.clientMeta(req),
@@ -169,7 +172,7 @@ export class AdminAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const tokens = await this.adminAuthService.refresh(
+    const tokens = await this.adminSessions.refresh(
       this.getRefreshToken(req),
       this.clientMeta(req),
     );
@@ -186,7 +189,7 @@ export class AdminAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.adminAuthService.logout(
+    await this.adminSessions.logout(
       admin.adminId,
       this.getRefreshToken(req),
       this.clientMeta(req),
@@ -202,14 +205,14 @@ export class AdminAuthController {
   @UseGuards(AdminJwtAuthGuard)
   @ApiResponse({ status: 200 })
   async me(@CurrentAdmin() admin: CurrentAdminData) {
-    return this.adminAuthService.me(admin.adminId);
+    return this.account.me(admin.adminId);
   }
 
   @Get('sessions')
   @UseGuards(AdminJwtAuthGuard)
   @ApiResponse({ status: 200 })
   async sessions(@CurrentAdmin() admin: CurrentAdminData) {
-    return this.adminAuthService.listSessions(admin.adminId);
+    return this.adminSessions.listSessions(admin.adminId);
   }
 
   @Delete('sessions/:id')
@@ -219,7 +222,7 @@ export class AdminAuthController {
     @CurrentAdmin() admin: CurrentAdminData,
     @Param('id') id: string,
   ) {
-    await this.adminAuthService.revokeSession(admin.adminId, id);
+    await this.adminSessions.revokeSession(admin.adminId, id);
     return { message: 'Session revoked' };
   }
 
@@ -232,7 +235,7 @@ export class AdminAuthController {
     @Body() dto: AdminStepUpDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { accessToken } = await this.adminAuthService.stepUp(
+    const { accessToken } = await this.account.stepUp(
       admin.adminId,
       dto,
       admin.reviewerSessionStartedAt,

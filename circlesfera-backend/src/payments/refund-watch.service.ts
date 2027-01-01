@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
-import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentNoticesService } from './payment-notices.service.js';
+import { RefundEventsService } from './refund-events.service.js';
 
 // How far back the failed refunds are read: less than the time the notices
 // already processed are kept for, so none is processed twice.
@@ -25,7 +25,7 @@ export class RefundWatchService {
     private readonly prisma: PrismaService,
     private readonly stripe: StripeService,
     private readonly notices: PaymentNoticesService,
-    private readonly paymentEvents: PaymentEventsService,
+    private readonly refundEvents: RefundEventsService,
   ) {}
 
   // Each is processed as its notice would be: once, whoever comes first.
@@ -68,7 +68,7 @@ export class RefundWatchService {
           ? await this.stripe.getRefund(row.stripePaymentIntentId)
           : null;
         if (refund?.status === 'failed' || refund?.status === 'canceled') {
-          await this.paymentEvents.handleRefundFailed(refund, (paid) =>
+          await this.refundEvents.handleRefundFailed(refund, (paid) =>
             this.stripe.getRefundsOf(paid),
           );
         }

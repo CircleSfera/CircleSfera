@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AppGateway } from '../socket/app.gateway.js';
+import { LiveGateway } from '../socket/live.gateway.js';
 import { GUEST_PLACE_STATUSES } from './live-guest.policy.js';
 import { LiveGuestsService } from './live-guests.service.js';
 import { LiveRoomsService } from './live-rooms.service.js';
@@ -13,7 +13,7 @@ export class LiveBlocksService {
   constructor(
     private readonly guests: LiveGuestsService,
     private readonly prisma: PrismaService,
-    private readonly gateway: AppGateway,
+    private readonly gateway: LiveGateway,
     private readonly rooms: LiveRoomsService,
   ) {}
 

@@ -8,7 +8,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import { hasOwnStaffPassword } from '../admin/staff-password.constants.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // How long a proof to enrol a staff authenticator lasts.
@@ -47,7 +47,7 @@ function normaliseCode(value: string): string {
 export class EnrolmentProofService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly email: EmailService,
+    @Inject(AccountEmailsService) private readonly email: AccountEmailsService,
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 

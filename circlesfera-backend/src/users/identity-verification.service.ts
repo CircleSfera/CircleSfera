@@ -7,7 +7,7 @@ import { type Cache } from 'cache-manager';
 import type Stripe from 'stripe';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
-import { EmailService } from '../email/email.service.js';
+import { AccountEmailsService } from '../email/account-emails.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
@@ -24,7 +24,8 @@ export class IdentityVerificationService {
     @Inject(OutboxService) private readonly outboxService: OutboxService,
     @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
   ) {}
 
   // Identity Verification

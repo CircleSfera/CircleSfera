@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { blocksAmong } from '../../chat/blocked-participants.js';
 import { AddReactionUseCase } from '../../chat/use-cases/messages/add-reaction.use-case.js';
+import { loadViewersContent } from '../../common/content/viewer-content.js';
 import { restricts } from '../../common/policies/restrict.policy.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -32,6 +33,11 @@ export class ChatRealtimeService {
   // Every block among the members of a conversation, as each sees it.
   blocksAmong(profileIds: Iterable<string | null | undefined>) {
     return blocksAmong(this.prisma, profileIds);
+  }
+
+  /** What each member asked to see of sensitive content. */
+  contentOf(profileIds: string[]) {
+    return loadViewersContent(this.prisma, profileIds);
   }
 
   async membersOf(

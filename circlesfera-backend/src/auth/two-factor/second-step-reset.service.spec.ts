@@ -121,6 +121,7 @@ describe('SecondStepResetService', () => {
     service = new SecondStepResetService(
       prisma as never,
       email as never,
+      email as never,
       notifications as never,
       new PasswordChangeLimit(redis as never),
       outbox as never,

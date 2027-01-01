@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HelpdeskStore } from './helpdesk.store.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import type { HelpdeskRequestsService } from './helpdesk-requests.service.js';
+import type { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
+import { ticketServices } from './testing/ticket-services.js';
 
 // The requester says whether the answer was good or bad. The real store and
 // service on rows in memory.
 describe('Help Desk: rating the answer', () => {
   let db: InMemoryHelpdeskDb;
   let organization: string;
+  let requests: HelpdeskRequestsService;
   let tickets: HelpdeskTicketsService;
   let id: string;
 
@@ -19,7 +22,7 @@ describe('Help Desk: rating the answer', () => {
     vi.resetAllMocks();
     db = new InMemoryHelpdeskDb();
     organization = 'org-a';
-    tickets = new HelpdeskTicketsService(
+    ({ requests, tickets } = ticketServices(
       new HelpdeskStore(db as never, { current: () => organization }),
       { describe: vi.fn().mockResolvedValue(new Map()) },
       { accountCard: vi.fn() },
@@ -45,9 +48,9 @@ describe('Help Desk: rating the answer', () => {
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
       { admit: vi.fn() } as never,
-    );
+    ));
     id = (
-      await tickets.createTicket({
+      await requests.createTicket({
         email: 'ana@example.com',
         subject: 'Help',
         message: 'I cannot get paid',
@@ -59,7 +62,7 @@ describe('Help Desk: rating the answer', () => {
   it('stores what the requester thought of a solved ticket, and shows it to them and to the agent', async () => {
     solve();
 
-    const mine = await tickets.rateMyTicket('ana', id, {
+    const mine = await requests.rateMyTicket('ana', id, {
       score: 'GOOD',
       comment: '  Fast and clear.  ',
     });
@@ -79,9 +82,12 @@ describe('Help Desk: rating the answer', () => {
 
   it('keeps one rating per ticket: rating again replaces it, and a blank comment is none', async () => {
     solve();
-    await tickets.rateMyTicket('ana', id, { score: 'GOOD', comment: 'Thanks' });
+    await requests.rateMyTicket('ana', id, {
+      score: 'GOOD',
+      comment: 'Thanks',
+    });
 
-    const again = await tickets.rateMyTicket('ana', id, {
+    const again = await requests.rateMyTicket('ana', id, {
       score: 'BAD',
       comment: '   ',
     });
@@ -96,7 +102,7 @@ describe('Help Desk: rating the answer', () => {
       Object.assign(row(), { status });
 
       await expect(
-        tickets.rateMyTicket('ana', id, { score: 'GOOD' }),
+        requests.rateMyTicket('ana', id, { score: 'GOOD' }),
       ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_NOT_SOLVED' });
       expect(db.ratings).toHaveLength(0);
     },
@@ -104,25 +110,25 @@ describe('Help Desk: rating the answer', () => {
 
   it('keeps the rating of a closed ticket, which can no longer be changed', async () => {
     solve();
-    await tickets.rateMyTicket('ana', id, { score: 'GOOD' });
+    await requests.rateMyTicket('ana', id, { score: 'GOOD' });
     Object.assign(row(), { status: 'CLOSED' });
 
     await expect(
-      tickets.rateMyTicket('ana', id, { score: 'BAD' }),
+      requests.rateMyTicket('ana', id, { score: 'BAD' }),
     ).rejects.toMatchObject({ status: 409, errorCode: 'TICKET_NOT_SOLVED' });
-    expect((await tickets.getMyTicket('ana', id)).rating).toMatchObject({
+    expect((await requests.getMyTicket('ana', id)).rating).toMatchObject({
       score: 'GOOD',
     });
   });
 
   it('keeps the rating when the requester answers and the ticket opens again', async () => {
     solve();
-    await tickets.rateMyTicket('ana', id, {
+    await requests.rateMyTicket('ana', id, {
       score: 'BAD',
       comment: 'Still broken',
     });
 
-    await tickets.replyToMyTicket('ana', id, { body: 'Still broken' });
+    await requests.replyToMyTicket('ana', id, { body: 'Still broken' });
 
     expect(row().status).toBe('OPEN');
     expect((await tickets.getTicket(id)).rating).toMatchObject({
@@ -134,24 +140,24 @@ describe('Help Desk: rating the answer', () => {
     solve();
 
     await expect(
-      tickets.rateMyTicket('mallory', id, { score: 'BAD' }),
+      requests.rateMyTicket('mallory', id, { score: 'BAD' }),
     ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     expect(db.ratings).toHaveLength(0);
   });
 
   it('shows no rating where none was given', async () => {
-    expect((await tickets.getMyTicket('ana', id)).rating).toBeNull();
+    expect((await requests.getMyTicket('ana', id)).rating).toBeNull();
     expect((await tickets.getTicket(id)).rating).toBeNull();
   });
 
   it('is not seen or given from another organization', async () => {
     solve();
-    await tickets.rateMyTicket('ana', id, { score: 'GOOD' });
+    await requests.rateMyTicket('ana', id, { score: 'GOOD' });
 
     organization = 'org-b';
 
     await expect(
-      tickets.rateMyTicket('ana', id, { score: 'BAD' }),
+      requests.rateMyTicket('ana', id, { score: 'BAD' }),
     ).rejects.toMatchObject({ status: 404, errorCode: 'TICKET_NOT_FOUND' });
     const store = new HelpdeskStore(db as never, { current: () => 'org-b' });
     expect(await store.rating(id)).toBeNull();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmailService } from '../../../../email/email.service.js';
+import type { ModerationEmailsService } from '../../../../email/moderation-emails.service.js';
 import type { NotificationsService } from '../../../../notifications/notifications.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { DeletePostUseCase } from './delete-post.use-case.js';
@@ -21,7 +21,7 @@ describe('DeletePostUseCase', () => {
   const log = { execute: vi.fn() };
   const useCase = new DeletePostUseCase(
     prisma as unknown as PrismaService,
-    email as unknown as EmailService,
+    email as unknown as ModerationEmailsService,
     log as unknown as LogAdminActionUseCase,
     notifications as unknown as NotificationsService,
   );

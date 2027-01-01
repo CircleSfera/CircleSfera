@@ -100,7 +100,7 @@ const useCases = [
     OldDeletedMessagesService,
   ],
   controllers: [ChatController],
-  exports: [AddReactionUseCase], // Exported for AppGateway
+  exports: [AddReactionUseCase], // Exported for the realtime chat
 })
 export class ChatModule implements OnApplicationBootstrap {
   private readonly logger = new Logger(ChatModule.name);

@@ -4,7 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { SubscriptionStatus } from '@prisma/client';
 import { withdrawalDeadline } from '../common/consumer/withdrawal-consent.js';
 import { AppException } from '../common/errors/app.exception.js';
-import { EmailService } from '../email/email.service.js';
+import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   classifyStripeError,
@@ -40,7 +40,7 @@ export class SubscriptionSyncService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(StudioAddOnService)
     private readonly studioAddOn: StudioAddOnService,

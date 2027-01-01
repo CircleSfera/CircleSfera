@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   loadViewerContent,
+  loadViewersContent,
   matureWhere,
   shouldBlur,
 } from './viewer-content.js';
@@ -41,6 +42,35 @@ describe('viewer content', () => {
       allowMature: false,
       blurSensitiveContent: true,
     });
+  });
+
+  it('reads what several people asked for in one question', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'p1',
+        user: {
+          settings: {
+            contentPreference: 'MATURE',
+            blurSensitiveContent: false,
+          },
+        },
+      },
+      { id: 'p2', user: { settings: null } },
+    ]);
+
+    const contentOf = await loadViewersContent(
+      { profile: { findMany } } as any,
+      ['p1', 'p2', 'gone'],
+    );
+
+    const guest = { allowMature: false, blurSensitiveContent: true };
+    expect(contentOf('p1')).toEqual({
+      allowMature: true,
+      blurSensitiveContent: false,
+    });
+    expect(contentOf('p2')).toEqual(guest);
+    expect(contentOf('gone')).toEqual(guest);
+    expect(findMany).toHaveBeenCalledOnce();
   });
 
   it('limits lists to general posts unless mature ones are allowed', () => {
