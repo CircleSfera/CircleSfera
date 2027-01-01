@@ -34,7 +34,7 @@ import {
   isSupportNotice,
   senderName,
 } from '../utils/noticeSender';
-import { queryKeys } from '../utils/queryKeys';
+import { countAgain, queryKeys } from '../utils/queryKeys';
 
 const PAGE_SIZE = 20;
 
@@ -224,11 +224,7 @@ export default function Notifications() {
   useEffect(() => {
     notificationsApi
       .markAllAsRead()
-      .then(() =>
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.unreadNotifications(),
-        }),
-      )
+      .then(() => countAgain(queryClient, queryKeys.unreadNotifications()))
       .catch((err) => logger.error('Failed to mark notices as read', err));
     clearUnread();
 

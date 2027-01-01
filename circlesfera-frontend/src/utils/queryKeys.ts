@@ -73,6 +73,19 @@ const refresh = (client: QueryClient, keys: (readonly unknown[])[]): void => {
 };
 
 /**
+ * Counts again once the server has changed what is counted. A count asked for
+ * before that and still on its way is dropped: the first one would otherwise
+ * be taken for the new one.
+ */
+export async function countAgain(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+): Promise<void> {
+  await client.cancelQueries({ queryKey });
+  await client.invalidateQueries({ queryKey });
+}
+
+/**
  * After a post or a Frame appears in the lists or leaves them. Its Profile
  * counts one more or one less.
  */

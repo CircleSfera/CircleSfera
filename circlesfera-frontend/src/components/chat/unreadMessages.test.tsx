@@ -12,8 +12,10 @@ import ConversationList from './ConversationList';
 vi.mock('framer-motion', async () =>
   (await import('../../test/still-motion')).stillMotion(),
 );
-vi.mock('../../services', () => ({
+vi.mock('../../services/chat.service', () => ({
   chatApi: { getConversationPage: vi.fn(), getUnreadCount: vi.fn() },
+}));
+vi.mock('../../services/notifications.service', () => ({
   notificationsApi: { getUnreadCount: vi.fn() },
 }));
 
@@ -46,6 +48,24 @@ describe('How many messages wait', () => {
     vi.mocked(chatApi.getConversationPage).mockResolvedValue({
       data: { items: [], nextCursor: null },
     } as never);
+  });
+
+  it('is counted again on opening the list, as the count of a message may have failed', async () => {
+    waiting(0);
+    const { queryClient, rerender } = renderWithProviders(<Sidebar />, {
+      lng: 'en',
+    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(inMenu()).toBeUndefined();
+
+    waiting(1);
+    rerender(
+      <>
+        <Sidebar />
+        <ConversationList />
+      </>,
+    );
+    await waitFor(() => expect([inMenu(), inList()]).toEqual(['1', '1']));
   });
 
   it('is the same in the menu and in the list, as messages come and are read', async () => {

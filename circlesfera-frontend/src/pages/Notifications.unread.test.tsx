@@ -1,4 +1,4 @@
-import { waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Sidebar from '../components/navigation/Sidebar';
 import { chatApi, notificationsApi } from '../services';
@@ -66,5 +66,33 @@ describe('Notifications, and the count of the menu', () => {
     marked();
 
     await waitFor(() => expect(shown()).toBe(0));
+  });
+
+  it('takes no count asked for before they were marked as read', async () => {
+    // The first count is still on its way when the server marks them.
+    let first!: (answer: unknown) => void;
+    vi.mocked(notificationsApi.markAllAsRead).mockResolvedValue(
+      undefined as never,
+    );
+    vi.mocked(notificationsApi.getUnreadCount)
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          first = done;
+        }) as never,
+      )
+      .mockResolvedValue({ data: { count: 0 } } as never);
+    renderWithProviders(
+      <>
+        <Sidebar />
+        <Notifications />
+      </>,
+    );
+    await waitFor(() =>
+      expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2),
+    );
+
+    await act(async () => first({ data: { count: 5 } }));
+
+    expect(useNotificationsStore.getState().unreadCount).toBe(0);
   });
 });
