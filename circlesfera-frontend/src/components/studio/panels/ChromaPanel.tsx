@@ -40,7 +40,14 @@ export default function ChromaPanel() {
   }
   const chroma = (clip as MediaClip).chroma;
   const set = (next: ChromaKey | undefined, history = true) =>
-    updateClip(clip.id, { chroma: next } as Partial<MediaClip>, { history });
+    updateClip(
+      clip.id,
+      // One way of losing the background at a time.
+      (next
+        ? { chroma: next, cutout: undefined }
+        : { chroma: next }) as Partial<MediaClip>,
+      { history },
+    );
   const withColor = (color: string) =>
     set({
       color,

@@ -3817,7 +3817,9 @@
       "effect": "Efecto",
       "transition": "Transición",
       "blend": "Fusión",
-      "chroma": "Pantalla verde"
+      "chroma": "Pantalla verde",
+      "cutout": "Quitar fondo",
+      "layer": "Capa"
     },
     "properties": {
       "tabs": {
@@ -4049,6 +4051,15 @@
       "pick_hint": "Toca en el vídeo el color que quieres quitar",
       "strength": "Intensidad",
       "softness": "Suavizado del borde"
+    },
+    "cutout": {
+      "legend": "Fondo de la capa",
+      "off": "Con su fondo",
+      "person": "Solo la persona",
+      "hint": "Queda mejor con una persona cerca de la cámara. Todo ocurre en tu dispositivo.",
+      "loading": "Preparando el recorte…",
+      "failed": "No se pudo preparar el recorte.",
+      "pro_note": "Quitar el fondo viene con Edits Studio Pro, incluido en los planes Creator y Business."
     },
     "keyframes": {
       "add": "Añadir fotograma clave",

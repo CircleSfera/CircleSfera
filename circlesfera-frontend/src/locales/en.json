@@ -3817,7 +3817,9 @@
       "effect": "Effect",
       "transition": "Transition",
       "blend": "Blend",
-      "chroma": "Green screen"
+      "chroma": "Green screen",
+      "cutout": "Remove background",
+      "layer": "Layer"
     },
     "properties": {
       "tabs": {
@@ -4049,6 +4051,15 @@
       "pick_hint": "Tap the colour to remove in the video",
       "strength": "Strength",
       "softness": "Edge softness"
+    },
+    "cutout": {
+      "legend": "Background of the layer",
+      "off": "With its background",
+      "person": "Only the person",
+      "hint": "It works best with a person close to the camera. It all happens on your device.",
+      "loading": "Getting the cut-out ready…",
+      "failed": "The cut-out could not be prepared.",
+      "pro_note": "Removing the background comes with Edits Studio Pro, included in the Creator and Business plans."
     },
     "keyframes": {
       "add": "Add keyframe",

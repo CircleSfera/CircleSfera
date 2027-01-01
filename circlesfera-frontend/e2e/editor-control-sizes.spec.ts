@@ -341,4 +341,40 @@ test.describe('Edits studio', () => {
     await page.getByRole('button', { name: 'Volumen' }).click();
     await expectControlsAtSize(page);
   });
+
+  test('a photo over the video: its layer, and the tools only a layer has', async ({
+    page,
+  }) => {
+    await prepare(page);
+    // The upload has no server here; the clip keeps its local file.
+    await page.route('**/api/v1/upload**', (route) => route.abort());
+    await page.route('**/api/v1/edits/pro', (route) =>
+      route.fulfill({ status: 200, json: { pro: true } }),
+    );
+    await page.goto('/edits/editor');
+    const layer = page.getByRole('button', { name: 'Capa', exact: true });
+    await expect(layer).toBeDisabled();
+    await page
+      .getByTestId('studio-media-input')
+      .setInputFiles(FIXTURES.frameVideo);
+    await expect(layer).toBeEnabled();
+    await page
+      .getByTestId('studio-layer-input')
+      .setInputFiles(FIXTURES.postImage);
+    await expect(page.locator('[data-studio-layer="video"]')).toHaveCount(1);
+    for (const tool of ['Fusión', 'Pantalla verde', 'Quitar fondo']) {
+      await page.getByRole('button', { name: tool, exact: true }).click();
+      await expectControlsAtSize(page);
+    }
+    const person = page.getByRole('button', { name: 'Solo la persona' });
+    await person.click();
+    await expect(person).toHaveAttribute('aria-pressed', 'true');
+    // The model comes from this site and gets ready.
+    await expect(page.getByText('Preparando el recorte…')).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await expect(page.getByText('No se pudo preparar el recorte.')).toHaveCount(
+      0,
+    );
+  });
 });

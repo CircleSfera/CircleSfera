@@ -140,9 +140,9 @@ interface StudioState {
   detachSound: (clipId: string, newTrack: () => Track) => void;
   /** Whether other sound drops while a voice speaks. */
   setDuckUnderVoice: (on: boolean) => void;
-  /** Adds a text or a sound on the first layer of its kind free there. */
+  /** Adds a clip on the first layer of its kind free there. */
   addLayerClip: (
-    type: 'text' | 'audio' | 'voice' | 'effect',
+    type: Track['type'],
     clip: Clip,
     newTrack: () => Track,
   ) => void;
@@ -161,6 +161,7 @@ const CLIP_PANELS: ReadonlySet<StudioPanel> = new Set([
   'effect',
   'blend',
   'chroma',
+  'cutout',
   'curve',
 ]);
 

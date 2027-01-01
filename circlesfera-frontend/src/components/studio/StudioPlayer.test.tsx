@@ -17,6 +17,7 @@ import {
   sharpenPicture,
   warmPicture,
 } from '../../utils/studioCanvasFx';
+import { CutoutFrames } from '../../utils/studioCutoutFrames';
 import StudioPlayer from './StudioPlayer';
 
 vi.mock('../../utils/studioCanvasFx', async (original) => ({
@@ -875,6 +876,35 @@ describe('StudioPlayer', () => {
       act(() => frame());
       expect(keyPicture).not.toHaveBeenCalled();
       useStudioStore.setState({ pickingColor: false });
+    });
+
+    it('draws a layer without its background, once there is a picture of it', () => {
+      const of = vi.spyOn(CutoutFrames.prototype, 'of').mockReturnValue(null);
+      const draw = vi.spyOn(
+        (document.createElement('canvas') as HTMLCanvasElement).getContext(
+          '2d',
+        ) as CanvasRenderingContext2D,
+        'drawImage',
+      );
+      open(layered({ cutout: true }));
+      sized(video('base'));
+      sized(video('top'));
+      act(() => frame());
+      expect(of).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'top' }),
+        video('top'),
+      );
+      // Until then it shows as it is.
+      expect(draw.mock.calls.map(([source]) => source)).toContain(video('top'));
+      draw.mockClear();
+      const picture = document.createElement('canvas');
+      of.mockReturnValue({ moment: 'top@0', picture });
+      act(() => frame());
+      const drawn = draw.mock.calls.map(([source]) => source);
+      expect(drawn).toContain(picture);
+      expect(drawn).not.toContain(video('top'));
+      expect(drawn).toContain(video('base'));
+      of.mockRestore();
     });
 
     it('takes the colour under a tap as the chosen layer’s green screen', () => {

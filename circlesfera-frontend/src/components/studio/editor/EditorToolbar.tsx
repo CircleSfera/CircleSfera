@@ -11,6 +11,7 @@ import {
   Move,
   Music,
   Palette,
+  PictureInPicture2,
   Pipette,
   Replace,
   Scissors,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Type,
   Unlink,
+  UserRound,
   Volume2,
   Wand2,
 } from 'lucide-react';
@@ -25,7 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { useStudioStore } from '../../../stores/studioStore';
 import type { Clip, MediaClip, StudioPanel } from '../../../types/studio';
 import { isOverlayClip } from '../../../utils/studioOverlay';
-import { locateClip } from '../../../utils/studioTimeline';
+import { locateClip, mainClips } from '../../../utils/studioTimeline';
 
 interface Tool {
   id: string;
@@ -39,6 +41,7 @@ interface Tool {
 
 interface EditorToolbarProps {
   onAddMedia: () => void;
+  onAddLayer: () => void;
   onReplace: () => void;
   onDuplicate: () => void;
   onDetachSound: () => void;
@@ -47,6 +50,7 @@ interface EditorToolbarProps {
 /** The tools of the project, when no clip is chosen. */
 export const PROJECT_TOOLS: Tool[] = [
   { id: 'media', icon: Film, labelKey: 'studio.tools.media' },
+  { id: 'layer', icon: PictureInPicture2, labelKey: 'studio.tools.layer' },
   { id: 'audio', icon: Music, labelKey: 'studio.tools.audio', panel: 'audio' },
   { id: 'voice', icon: Mic, labelKey: 'studio.tools.voice', panel: 'voice' },
   { id: 'text', icon: Type, labelKey: 'studio.tools.text', panel: 'text' },
@@ -79,6 +83,7 @@ function canSplit(clip: Clip, playhead: number): boolean {
  */
 export default function EditorToolbar({
   onAddMedia,
+  onAddLayer,
   onReplace,
   onDuplicate,
   onDetachSound,
@@ -99,9 +104,15 @@ export default function EditorToolbar({
 
   let tools: Tool[];
   if (!clip) {
-    tools = PROJECT_TOOLS.map((tool) =>
-      tool.id === 'media' ? { ...tool, run: onAddMedia } : tool,
-    );
+    // A layer needs something to lie on.
+    const empty = !project || mainClips(project).length === 0;
+    tools = PROJECT_TOOLS.map((tool) => {
+      if (tool.id === 'media') return { ...tool, run: onAddMedia };
+      if (tool.id === 'layer') {
+        return { ...tool, run: onAddLayer, disabled: empty };
+      }
+      return tool;
+    });
   } else {
     const visual = clip.type === 'video' || clip.type === 'image';
     const timed = clip.type === 'video' || clip.type === 'audio';
@@ -167,7 +178,7 @@ export default function EditorToolbar({
           ]
         : []),
       // A layer above the main track mixes with it, is cut to a shape, and
-      // can lose its green screen.
+      // can lose its green screen or the background around a person.
       ...(visual && project && isOverlayClip(project, clip.id)
         ? [
             {
@@ -181,6 +192,12 @@ export default function EditorToolbar({
               icon: Pipette,
               labelKey: 'studio.tools.chroma',
               panel: 'chroma' as const,
+            },
+            {
+              id: 'cutout',
+              icon: UserRound,
+              labelKey: 'studio.tools.cutout',
+              panel: 'cutout' as const,
             },
           ]
         : []),

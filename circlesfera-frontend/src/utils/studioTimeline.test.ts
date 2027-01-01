@@ -20,6 +20,7 @@ import {
   moveMainClip,
   newStudioId,
   packMainTrack,
+  stretchOverMain,
   trimmedClip,
   withoutEmptyLayers,
   withSpeed,
@@ -160,6 +161,28 @@ describe('layers', () => {
     expect(layerFor(p, 'text', 1, 2, () => newTrack('text')).trackId).toBe(
       't2',
     );
+  });
+
+  it('puts a picture over the main track, never on it', () => {
+    const p = project(track('main', 'video'), track('over', 'video'));
+    expect(layerFor(p, 'video', 0, 2, () => newTrack('video')).trackId).toBe(
+      'over',
+    );
+    const alone = project(track('main', 'video'));
+    const made = layerFor(alone, 'video', 0, 2, () => newTrack('video'));
+    expect(made.project.tracks.map((t) => t.id)).toEqual([
+      'main',
+      made.trackId,
+    ]);
+  });
+
+  it('lasts no longer than what a picture lies on', () => {
+    const p = project(track('main', 'video', [media('a', { duration: 4 })]));
+    expect(stretchOverMain(p, 1, 2)).toEqual({ startAt: 1, duration: 2 });
+    expect(stretchOverMain(p, 1, 60)).toEqual({ startAt: 1, duration: 3 });
+    // With the playhead at the end there is no room after it.
+    expect(stretchOverMain(p, 4, 3)).toEqual({ startAt: 1, duration: 3 });
+    expect(stretchOverMain(p, 3.8, 60)).toEqual({ startAt: 0, duration: 4 });
   });
 
   it('makes a new layer when every one of its kind is taken there, or locked', () => {
