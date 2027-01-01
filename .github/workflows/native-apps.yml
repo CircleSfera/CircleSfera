@@ -91,7 +91,7 @@ jobs:
     name: iOS app builds
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,19 +107,27 @@ jobs:
             circlesfera-frontend/package-lock.json
 
       # The newest stable Xcode the runner has, never a beta or a release
-      # candidate. Capacitor 9 asks for Xcode 27 to ship; its code builds with
-      # Swift 6, so an older Xcode still proves the app compiles, with a
-      # warning until the runner carries Xcode 27.
+      # candidate. One of those also has links with a plain version for a name,
+      # so the folder a link leads to is what is looked at, and the version is
+      # read from inside it. The dot after the version keeps the path out of its
+      # numbers when they are sorted. Capacitor 9 asks for Xcode 27 to ship: an older
+      # one, or a version that cannot be read, stops here.
       - name: Newest stable Xcode
         run: |
-          ls -d /Applications/Xcode_*.app
-          xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          xcode=$(
+            for app in /Applications/Xcode_*.app; do realpath "$app"; done |
+              sort -u | grep -viE 'beta|release_candidate|_rc' |
+              while read -r app; do
+                echo "$(defaults read "$app/Contents/version.plist" CFBundleShortVersionString). $app"
+              done | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | cut -d' ' -f2-
+          )
+          echo "Chosen: $xcode"
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
-          # Below 27, or a version that cannot be read: warn either way.
           if ! [ "$major" -ge 27 ] 2>/dev/null; then
-            echo "::warning::Built with Xcode $major: Capacitor 9 asks for Xcode 27 to ship the iOS app."
+            echo "::error::Xcode $major: Capacitor 9 asks for Xcode 27 to ship the iOS app."
+            exit 1
           fi
 
       - name: Web app, built and copied into the iOS project
