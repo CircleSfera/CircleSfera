@@ -199,7 +199,7 @@ export class EmailDeliveryService {
         ...(job ? [job] : []),
       );
     } catch (error) {
-      // Callers (e.g. AuthService) call this after their own DB mutation
+      // Callers (e.g. RegistrationService) call this after their own DB mutation
       // (user created, reset token stored) -- a Redis/BullMQ enqueue failure
       // must not fail their HTTP response on top of that, same principle as
       // the old inline design. Logged, not retried: retrying the enqueue

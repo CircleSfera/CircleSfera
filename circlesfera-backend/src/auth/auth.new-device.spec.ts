@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from './auth.service.js';
 import { hashPassword } from './password.util.js';
+import { authServices } from './testing/auth-services.js';
 
 const PASSWORD = 'Password123!';
 const UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0.0.0 Safari/537.36';
@@ -8,7 +8,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0.0.0 Safari/537.36';
 // Who came in from a device the account had not been used from is told to the
 // email of the sign-in used, whichever way they came in.
 describe('AuthService: signing in from a new device', () => {
-  let service: AuthService;
+  let service: ReturnType<typeof authServices>;
   let password: string;
   const user = {
     id: 'u-1',
@@ -30,12 +30,16 @@ describe('AuthService: signing in from a new device', () => {
 
   const ways = {
     'a password': () =>
-      service.login(
+      service.signIn.login(
         { identifier: 'own@example.com', password: PASSWORD, visitorId: 'v-1' },
         meta,
       ),
     'a passkey': () =>
-      service.loginById('u-1', { ...meta, visitorId: 'v-1' }, 'sign-in-1'),
+      service.signIn.loginById(
+        'u-1',
+        { ...meta, visitorId: 'v-1' },
+        'sign-in-1',
+      ),
   };
   const everyWay = Object.entries(ways);
 
@@ -59,24 +63,14 @@ describe('AuthService: signing in from a new device', () => {
     prisma.profile.findMany.mockResolvedValue([]);
     prisma.secondStepReset.updateMany.mockResolvedValue({ count: 0 });
     deviceSignals.recordLogin.mockResolvedValue(true);
-    service = new AuthService(
-      prisma as never,
-      { sign: () => 'a-token' } as never,
-      { getOrThrow: () => 'a-secret' } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      { assertValid: vi.fn() } as never,
-      deviceSignals as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      notices as never,
-    );
+    service = authServices({
+      prisma: prisma,
+      jwt: { sign: () => 'a-token' },
+      config: { getOrThrow: () => 'a-secret' },
+      turnstile: { assertValid: vi.fn() },
+      devices: deviceSignals,
+      notices: notices,
+    });
   });
 
   it.each(everyWay)(
@@ -98,7 +92,7 @@ describe('AuthService: signing in from a new device', () => {
   );
 
   it('tells the first sign-in of the account when the passkey names none', async () => {
-    await service.loginById('u-1');
+    await service.signIn.loginById('u-1');
 
     expect(prisma.signIn.findFirst).toHaveBeenCalledWith({
       where: { userId: 'u-1' },
@@ -136,7 +130,7 @@ describe('AuthService: signing in from a new device', () => {
 
   it('tells nobody when the session is not opened', async () => {
     await expect(
-      service.login(
+      service.signIn.login(
         { identifier: 'own@example.com', password: 'AnotherPassword1!' },
         meta,
       ),

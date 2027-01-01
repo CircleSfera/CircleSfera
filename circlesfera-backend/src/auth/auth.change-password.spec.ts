@@ -4,13 +4,13 @@ import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../common/testing/fake-redis.js';
-import { AuthService } from './auth.service.js';
 import { hashPassword, spendPasswordCheck } from './password.util.js';
 import {
   PASSWORD_CHANGE_TRIES_PER_WINDOW,
   PASSWORD_CHANGE_WINDOW_SECONDS,
   PasswordChangeLimit,
 } from './password-change-limit.js';
+import { authServices } from './testing/auth-services.js';
 
 // Watched, to see when a refusal spends a password check of its own.
 vi.mock('./password.util.js', async (actual) => {
@@ -56,7 +56,7 @@ describe('AuthService.changePassword', () => {
   let storedHash: string;
   let tokens: Row[];
   let redis: FakeRedis;
-  let service: AuthService;
+  let service: ReturnType<typeof authServices>;
   const triesKey = `password-change:tries:${SIGN_IN}`;
 
   const signInRow = () => ({
@@ -105,24 +105,11 @@ describe('AuthService.changePassword', () => {
     vi.clearAllMocks();
     storedHash ??= await hashPassword(CURRENT);
     redis = new FakeRedis();
-    service = new AuthService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      emailService as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      new PasswordChangeLimit(redis as never),
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    service = authServices({
+      prisma: prisma,
+      emails: emailService,
+      passwordTries: new PasswordChangeLimit(redis as never),
+    });
     tokens = [
       // The session that asks, and another of the same sign-in.
       { id: 't1', userId: USER, signInId: SIGN_IN, familyId: SESSION },
@@ -157,7 +144,7 @@ describe('AuthService.changePassword', () => {
 
   it('stores the new password, closes the other sessions of this sign-in only, and emails the sign-in', async () => {
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -231,7 +218,7 @@ describe('AuthService.changePassword', () => {
   });
 
   it('refuses a wrong current password with no write and counts it for the sign-in', async () => {
-    const refused = await service
+    const refused = await service.passwords
       .changePassword(session, {
         currentPassword: 'not-the-password',
         newPassword: NEW,
@@ -254,7 +241,7 @@ describe('AuthService.changePassword', () => {
   it('stops checking the current password once the sign-in has used its tries, even the right one', async () => {
     for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
       await expect(
-        service.changePassword(session, {
+        service.passwords.changePassword(session, {
           currentPassword: `wrong-${i}`,
           newPassword: NEW,
         }),
@@ -264,9 +251,9 @@ describe('AuthService.changePassword', () => {
     }
     // Some of the window has gone by: the wait is what is left of it.
     await redis.expire(triesKey, 600);
-    const checks = vi.spyOn(service as never, 'checkStoredPassword');
+    const checks = vi.spyOn(service.passwords as never, 'checkStoredPassword');
 
-    const refused = await service
+    const refused = await service.passwords
       .changePassword(session, { currentPassword: CURRENT, newPassword: NEW })
       .catch((error: unknown) => error);
 
@@ -280,11 +267,11 @@ describe('AuthService.changePassword', () => {
   });
 
   it('checks no more than the allowed tries of guesses sent all at once', async () => {
-    const checks = vi.spyOn(service as never, 'checkStoredPassword');
+    const checks = vi.spyOn(service.passwords as never, 'checkStoredPassword');
 
     const outcomes = await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
-        service
+        service.passwords
           .changePassword(session, {
             currentPassword: `guess-${i}`,
             newPassword: NEW,
@@ -310,9 +297,9 @@ describe('AuthService.changePassword', () => {
   it('checks no password while the limit cannot be counted: Redis down refuses with 503', async () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     redis.failing = true;
-    const checks = vi.spyOn(service as never, 'checkStoredPassword');
+    const checks = vi.spyOn(service.passwords as never, 'checkStoredPassword');
 
-    const refused = await service
+    const refused = await service.passwords
       .changePassword(session, { currentPassword: CURRENT, newPassword: NEW })
       .catch((error: unknown) => error);
 
@@ -324,12 +311,12 @@ describe('AuthService.changePassword', () => {
   });
 
   it('gives the tries back once the password is changed', async () => {
-    await service
+    await service.passwords
       .changePassword(session, { currentPassword: 'wrong', newPassword: NEW })
       .catch(() => undefined);
     expect(await redis.get(triesKey)).toBe('1');
 
-    await service.changePassword(session, {
+    await service.passwords.changePassword(session, {
       currentPassword: CURRENT,
       newPassword: NEW,
     });
@@ -339,7 +326,7 @@ describe('AuthService.changePassword', () => {
 
   it('refuses the current password as the new one, with no write', async () => {
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: CURRENT,
       }),
@@ -359,7 +346,7 @@ describe('AuthService.changePassword', () => {
     });
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: long,
         newPassword: `${long}-and-more`,
       }),
@@ -369,7 +356,7 @@ describe('AuthService.changePassword', () => {
 
   it('refuses a leaked new password, with no write', async () => {
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: 'qwertyuiop',
       }),
@@ -384,7 +371,7 @@ describe('AuthService.changePassword', () => {
     });
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -399,7 +386,7 @@ describe('AuthService.changePassword', () => {
     });
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: 'plain-text-password',
         newPassword: NEW,
       }),
@@ -423,7 +410,7 @@ describe('AuthService.changePassword', () => {
       .mockImplementation(() => undefined);
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -444,7 +431,7 @@ describe('AuthService.changePassword', () => {
     ['a session that names no session', { userId: USER, signInId: SIGN_IN }],
   ])('changes nothing for %s', async (_case, unknown) => {
     await expect(
-      service.changePassword(unknown, {
+      service.passwords.changePassword(unknown, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -460,7 +447,7 @@ describe('AuthService.changePassword', () => {
     prisma.refreshToken.count.mockResolvedValueOnce(0);
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -479,7 +466,7 @@ describe('AuthService.changePassword', () => {
     prisma.signIn.findFirst.mockResolvedValueOnce(null);
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -497,7 +484,7 @@ describe('AuthService.changePassword', () => {
     });
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),
@@ -509,7 +496,7 @@ describe('AuthService.changePassword', () => {
     tx.signIn.updateMany.mockResolvedValueOnce({ count: 0 });
 
     await expect(
-      service.changePassword(session, {
+      service.passwords.changePassword(session, {
         currentPassword: CURRENT,
         newPassword: NEW,
       }),

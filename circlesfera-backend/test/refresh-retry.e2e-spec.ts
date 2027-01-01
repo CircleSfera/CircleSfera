@@ -6,9 +6,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import {
-  AuthService,
+  AuthSessionsService,
   REFRESH_RETRY_GRACE_MS,
-} from '../src/auth/auth.service.js';
+} from '../src/auth/auth-sessions.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -20,7 +20,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 describe('Refresh retried after a lost answer (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let auth: AuthService;
+  let auth: AuthSessionsService;
   let userId = '';
 
   const id = uniqueSuffix();
@@ -80,7 +80,7 @@ describe('Refresh retried after a lost answer (e2e)', () => {
     app.use(cookieParser());
     await app.init();
     prisma = app.get(PrismaService);
-    auth = app.get(AuthService);
+    auth = app.get(AuthSessionsService);
     await prisma.user.deleteMany({ where: { email: account.email } });
 
     const csrfRes = await request(app.getHttpServer()).get(

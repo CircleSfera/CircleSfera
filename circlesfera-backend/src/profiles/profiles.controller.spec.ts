@@ -9,7 +9,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { AuthService } from '../auth/auth.service.js';
+import { AuthSessionsService } from '../auth/auth-sessions.service.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
@@ -50,7 +50,7 @@ describe('ProfilesController', () => {
       controllers: [ProfilesController],
       providers: [
         { provide: ProfilesService, useValue: mockService },
-        { provide: AuthService, useValue: mockAuthService },
+        { provide: AuthSessionsService, useValue: mockAuthService },
       ],
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },

@@ -20,6 +20,9 @@ const CREDENTIALS = [
 
 const SOURCES = [
   'auth.service.ts',
+  'auth-sessions.service.ts',
+  'passwords.service.ts',
+  'registration.service.ts',
   'two-factor/two-factor.service.ts',
   'passkey/passkey.service.ts',
 ];

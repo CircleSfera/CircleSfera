@@ -4,7 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WaitlistOpeningService } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
-import { AuthService } from '../src/auth/auth.service.js';
+import { RegistrationService } from '../src/auth/registration.service.js';
 import { AccountEmailsService } from '../src/email/account-emails.service.js';
 import { EmailDeliveryService } from '../src/email/email-delivery.service.js';
 import { ListEmailsService } from '../src/email/list-emails.service.js';
@@ -140,7 +140,7 @@ describe('Waitlist (e2e)', () => {
       .get(WaitlistInvitation)
       .tokenForEmail(invitedAddress);
     const signUp = (address: string) =>
-      app.get(AuthService).register({
+      app.get(RegistrationService).register({
         email: address,
         password: 'Waitlist-first-2468!',
         username: `wl_${suffix}`.slice(0, 20),

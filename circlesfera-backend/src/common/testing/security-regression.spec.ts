@@ -11,11 +11,9 @@ import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppealsController } from '../../appeals/appeals.controller.js';
-import {
-  AuthService,
-  REFRESH_RETRY_GRACE_MS,
-} from '../../auth/auth.service.js';
+import { REFRESH_RETRY_GRACE_MS } from '../../auth/auth-sessions.service.js';
 import { AccountStateService } from '../../auth/services/account-state.service.js';
+import { authServices } from '../../auth/testing/auth-services.js';
 import { MediaAuthService } from '../../media/media-auth.service.js';
 import { DataExportService } from '../../users/data-export.service.js';
 import { WebrtcSignalingService } from '../../webrtc/webrtc-signaling.service.js';
@@ -26,7 +24,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
   // Password Authentication & Hash Integrity
   // =========================================================================
   describe('Password Authentication & Plaintext Fallback Prevention', () => {
-    let authService: AuthService;
+    let authService: ReturnType<typeof authServices>;
     let mockPrisma: any;
     let mockJwtService: any;
     let mockConfigService: any;
@@ -142,24 +140,20 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         assertValid: vi.fn().mockResolvedValue(undefined),
       };
 
-      authService = new AuthService(
-        mockPrisma,
-        mockJwtService,
-        mockConfigService as ConfigService,
-        mockEmailService,
-        mockEmailService,
-        mockQueue,
-        mockSystemSettings,
-        mockTurnstile,
-        mockDeviceSignal,
-        mockCache,
-        mockCryptoService,
-        new AccountStateService(),
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      );
+      authService = authServices({
+        prisma: mockPrisma,
+        jwt: mockJwtService,
+        config: mockConfigService,
+        emails: mockEmailService,
+        delivery: mockEmailService,
+        queue: mockQueue,
+        settings: mockSystemSettings,
+        turnstile: mockTurnstile,
+        devices: mockDeviceSignal,
+        cache: mockCache,
+        crypto: mockCryptoService,
+        accountState: new AccountStateService(),
+      });
     });
 
     it('rejects plaintext stored passwords and fails closed without comparison', async () => {
@@ -172,7 +166,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
       });
 
       await expect(
-        authService.login({
+        authService.signIn.login({
           identifier: 'plain@example.com',
           password: plainPassword,
         }),
@@ -191,7 +185,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
       });
 
       await expect(
-        authService.login({
+        authService.signIn.login({
           identifier: 'malformed@example.com',
           password: 'Password123!',
         }),
@@ -219,7 +213,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         suspendedUntil: null,
       });
 
-      const result = await authService.login({
+      const result = await authService.signIn.login({
         identifier: 'argon@example.com',
         password,
       });
@@ -254,7 +248,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         suspendedUntil: null,
       });
 
-      const result = await authService.login({
+      const result = await authService.signIn.login({
         identifier: 'bcrypt@example.com',
         password,
       });
@@ -385,7 +379,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
   // Refresh Token Family Reuse & Replay Detection
   // =========================================================================
   describe('Refresh Token Family Reuse & Replay Invalidation (RFC 6819)', () => {
-    let authService: AuthService;
+    let authService: ReturnType<typeof authServices>;
     let mockPrisma: any;
     let mockJwtService: any;
     let mockConfigService: any;
@@ -441,28 +435,17 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         }),
       };
 
-      authService = new AuthService(
-        mockPrisma,
-        mockJwtService,
-        mockConfigService as ConfigService,
-        {} as any,
-        {} as any,
-        {} as any,
-        {} as any,
-        {} as any,
-        {
+      authService = authServices({
+        prisma: mockPrisma,
+        jwt: mockJwtService,
+        config: mockConfigService,
+        cache: {
           get: vi.fn().mockResolvedValue(null),
           set: vi.fn().mockResolvedValue(undefined),
           del: vi.fn().mockResolvedValue(undefined),
-        } as any,
-        {} as any,
-        {} as any,
-        new AccountStateService(),
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      );
+        },
+        accountState: new AccountStateService(),
+      });
     });
 
     it('detects replay of previously rotated token and revokes entire token family', async () => {
@@ -483,7 +466,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
       });
 
       await expect(
-        authService.refreshToken(
+        authService.sessions.refreshToken(
           { refreshToken: 'replayed.refresh.token' },
           { ip: '1.2.3.4', userAgent: 'Attacker Browser' },
         ),
@@ -543,7 +526,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         );
 
         await expect(
-          authService.refreshToken(
+          authService.sessions.refreshToken(
             { refreshToken: 'replayed.refresh.token' },
             { ip: '1.2.3.4', userAgent: 'Attacker Browser' },
           ),
@@ -572,7 +555,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         expiresAt: new Date(Date.now() + 86400000),
       });
 
-      const result = await authService.refreshToken(
+      const result = await authService.sessions.refreshToken(
         { refreshToken: 'valid.active.token' },
         { ip: '10.0.0.1', userAgent: 'Legit Browser' },
       );

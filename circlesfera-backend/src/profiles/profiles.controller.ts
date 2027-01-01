@@ -16,7 +16,7 @@ import {
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { clientIp } from '../abuse/device-signal.service.js';
-import { AuthService } from '../auth/auth.service.js';
+import { AuthSessionsService } from '../auth/auth-sessions.service.js';
 import {
   CurrentUser,
   type CurrentUserData,
@@ -42,7 +42,7 @@ import { ProfilesService } from './profiles.service.js';
 export class ProfilesController {
   constructor(
     @Inject(ProfilesService) private readonly profilesService: ProfilesService,
-    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(AuthSessionsService) private readonly sessions: AuthSessionsService,
   ) {}
 
   // Search for profiles by username or full name. Hidden from either side of a block.
@@ -94,7 +94,7 @@ export class ProfilesController {
     );
 
     const cookies = req.cookies as Record<string, string> | undefined;
-    const tokens = await this.authService.switchSessionProfile(
+    const tokens = await this.sessions.switchSessionProfile(
       user,
       cookies?.[REFRESH_TOKEN_COOKIE] ?? '',
       activeProfile.id,

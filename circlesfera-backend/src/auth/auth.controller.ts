@@ -25,7 +25,11 @@ import {
   refreshTokenCookieOptions,
 } from '../common/config/cookie.config.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
-import { AuthService, RENEWAL_ID_HEADER } from './auth.service.js';
+import { AuthService } from './auth.service.js';
+import {
+  AuthSessionsService,
+  RENEWAL_ID_HEADER,
+} from './auth-sessions.service.js';
 import {
   CurrentUser,
   type CurrentUserData,
@@ -40,6 +44,8 @@ import {
   VerifyEmailDto,
 } from './dto/index.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { PasswordsService } from './passwords.service.js';
+import { RegistrationService } from './registration.service.js';
 
 // How many password changes one address may try a minute: fewer than
 // sign-ins, since each one checks the current password of a session that is
@@ -55,7 +61,13 @@ export function changePasswordPerMinute(
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(RegistrationService)
+    private readonly registrations: RegistrationService,
+    @Inject(PasswordsService) private readonly passwords: PasswordsService,
+    @Inject(AuthSessionsService) private readonly sessions: AuthSessionsService,
+  ) {}
 
   // Read the refresh token from the http-only cookie.
   // Falls back to the request body for backwards compatibility.
@@ -72,7 +84,7 @@ export class AuthController {
   @Get('registration')
   @ApiResponse({ status: 200 })
   async registration(): Promise<{ open: boolean }> {
-    return { open: await this.authService.isRegistrationOpen() };
+    return { open: await this.registrations.isRegistrationOpen() };
   }
 
   // Register a new user and return JWT tokens as HTTP-only cookies.
@@ -91,7 +103,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
-    const tokens = await this.authService.register(dto, this.abuseMeta(req));
+    const tokens = await this.registrations.register(dto, this.abuseMeta(req));
     res.cookie(
       ACCESS_TOKEN_COOKIE,
       tokens.accessToken,
@@ -154,7 +166,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
     const refreshToken = this.getRefreshToken(req, body);
-    const tokens = await this.authService.refreshToken(
+    const tokens = await this.sessions.refreshToken(
       { refreshToken },
       this.abuseMeta(req),
       req.get(RENEWAL_ID_HEADER),
@@ -185,7 +197,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const refreshToken = this.getRefreshToken(req, body);
-    await this.authService.logout(user.userId, refreshToken);
+    await this.sessions.logout(user.userId, refreshToken);
     res.clearCookie(ACCESS_TOKEN_COOKIE, clearCookieOptions);
     res.clearCookie(REFRESH_TOKEN_COOKIE, clearCookieOptions);
     // The browser keeps the files it was shown; signed out, they must not
@@ -204,7 +216,7 @@ export class AuthController {
   })
   @ApiResponse({ status: HttpStatus.OK })
   async verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.authService.verifyEmail(dto);
+    return this.registrations.verifyEmail(dto);
   }
 
   // Resend the email verification link (authenticated).
@@ -219,7 +231,7 @@ export class AuthController {
   })
   @ApiResponse({ status: HttpStatus.OK })
   async resendVerification(@CurrentUser() user: CurrentUserData) {
-    return this.authService.resendVerification(user.userId, user.signInId);
+    return this.registrations.resendVerification(user.userId, user.signInId);
   }
 
   // Request a password reset email.
@@ -233,7 +245,7 @@ export class AuthController {
   })
   @ApiResponse({ status: HttpStatus.OK })
   async requestReset(@Body() dto: RequestResetDto) {
-    return this.authService.requestPasswordReset(dto);
+    return this.passwords.requestPasswordReset(dto);
   }
 
   // Reset password using a valid reset token.
@@ -247,7 +259,7 @@ export class AuthController {
   })
   @ApiResponse({ status: HttpStatus.OK })
   async resetPassword(@Body() dto: ResetPasswordDto) {
-    return this.authService.resetPassword(dto);
+    return this.passwords.resetPassword(dto);
   }
 
   // Change the password of the session's sign-in, given the current one.
@@ -264,7 +276,7 @@ export class AuthController {
     @CurrentUser() user: CurrentUserData,
     @Body() dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
-    return this.authService.changePassword(user, dto);
+    return this.passwords.changePassword(user, dto);
   }
 
   // Get all active sessions for the current user.
@@ -273,7 +285,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getSessions(@CurrentUser() user: CurrentUserData) {
-    return this.authService.getUserSessions(user.userId, user.sessionId);
+    return this.sessions.getUserSessions(user.userId, user.sessionId);
   }
 
   // Close every session of the account but the one that asks.
@@ -282,7 +294,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async revokeOtherSessions(@CurrentUser() user: CurrentUserData) {
-    return this.authService.revokeOtherSessions(user.userId, user.sessionId);
+    return this.sessions.revokeOtherSessions(user.userId, user.sessionId);
   }
 
   // Revoke a specific active session by ID.
@@ -294,7 +306,7 @@ export class AuthController {
     @Param('id') sessionId: string,
     @CurrentUser() user: CurrentUserData,
   ) {
-    return this.authService.revokeSession(user.userId, sessionId);
+    return this.sessions.revokeSession(user.userId, sessionId);
   }
 
   private abuseMeta(req: Request) {
