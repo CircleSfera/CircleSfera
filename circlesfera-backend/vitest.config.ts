@@ -204,6 +204,13 @@ export default defineConfig({
         'src/places/places.service.ts': { statements: 98, lines: 100 },
         'src/prisma/prisma.service.ts': { statements: 100, lines: 100 },
         'src/profiles/profiles.service.ts': { statements: 98, lines: 100 },
+        'src/profiles/profile-names.service.ts': { statements: 98, lines: 100 },
+        'src/profiles/profile-editing.service.ts': {
+          statements: 98,
+          lines: 100,
+        },
+        'src/profiles/own-profiles.service.ts': { statements: 98, lines: 100 },
+        'src/profiles/profile-view.ts': { statements: 98, lines: 100 },
         'src/push/push.service.ts': { statements: 100, lines: 100 },
         'src/reports/reports.service.ts': { statements: 100, lines: 100 },
         'src/seo/seo.service.ts': { statements: 100, lines: 100 },
