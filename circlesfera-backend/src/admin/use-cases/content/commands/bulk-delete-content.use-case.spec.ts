@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmailService } from '../../../../email/email.service.js';
+import type { ModerationEmailsService } from '../../../../email/moderation-emails.service.js';
 import { BulkDeleteContentUseCase } from './bulk-delete-content.use-case.js';
 import type { DeleteCommentUseCase } from './delete-comment.use-case.js';
 import type { DeletePostUseCase } from './delete-post.use-case.js';
@@ -15,7 +15,7 @@ describe('BulkDeleteContentUseCase', () => {
   const useCase = new BulkDeleteContentUseCase(
     deletePost as unknown as DeletePostUseCase,
     deleteComment as unknown as DeleteCommentUseCase,
-    email as unknown as EmailService,
+    email as unknown as ModerationEmailsService,
   );
   const by = (address: string | null, name = 'Ana') => ({
     author: address ? { email: address, name } : null,

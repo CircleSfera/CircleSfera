@@ -13,7 +13,6 @@ import { ReviewReportUseCase } from '../admin/use-cases/content/commands/review-
 import { AIService } from '../ai/ai.service.js';
 import { emailEquals } from '../common/utils/like-filter.util.js';
 import { redactSensitiveText } from '../common/utils/redaction.util.js';
-import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SlackStaff } from './slack-staff.js';
@@ -60,9 +59,6 @@ export class SlackService {
 
   constructor(
     private prisma: PrismaService,
-    // Kept in the signature for the container; support answers now go
-    // through the Help Desk.
-    _emailService: EmailService,
     private aiService: AIService,
     private configService: ConfigService,
     private slackStaff: SlackStaff,

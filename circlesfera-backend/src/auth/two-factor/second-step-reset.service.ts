@@ -27,7 +27,8 @@ import {
 } from '../../common/auth/sign-in-lookup.js';
 import { toSupportedLocale } from '../../common/constants/locale.constants.js';
 import { AppException } from '../../common/errors/app.exception.js';
-import { EmailService } from '../../email/email.service.js';
+import { AccountEmailsService } from '../../email/account-emails.service.js';
+import { EmailDeliveryService } from '../../email/email-delivery.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { OutboxService } from '../../outbox/outbox.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -129,7 +130,10 @@ export class SecondStepResetService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(EmailService) private readonly emailService: EmailService,
+    @Inject(AccountEmailsService)
+    private readonly emailService: AccountEmailsService,
+    @Inject(EmailDeliveryService)
+    private readonly delivery: EmailDeliveryService,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
     @Inject(PasswordChangeLimit)
@@ -609,8 +613,8 @@ export class SecondStepResetService {
     undo: () => Promise<unknown>,
   ): Promise<void> {
     try {
-      if (!this.emailService.sends) throw new Error('No emails are sent');
-      await this.emailService.failingWhenUnqueued(send);
+      if (!this.delivery.sends) throw new Error('No emails are sent');
+      await this.delivery.failingWhenUnqueued(send);
     } catch (error: unknown) {
       // Named, never its message: it may hold the address.
       this.logger.error(

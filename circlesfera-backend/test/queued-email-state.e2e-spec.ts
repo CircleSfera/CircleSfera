@@ -6,10 +6,9 @@ import {
   getQueueJobOptions,
   QUEUE_NAMES,
 } from '../src/common/constants/queue-policy.constants.js';
-import {
-  EmailService,
-  type SendMailOptions,
-} from '../src/email/email.service.js';
+import { AccountEmailsService } from '../src/email/account-emails.service.js';
+import { EmailDeliveryService } from '../src/email/email-delivery.service.js';
+import type { SendMailOptions } from '../src/email/outgoing-email.js';
 import { EmailProcessor } from '../src/email/processors/email.processor.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -29,16 +28,14 @@ describe('Where a queued email is (e2e)', () => {
     connection,
     defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.EMAIL_PROCESSING),
   });
-  const service = new EmailService(
+  const delivery = new EmailDeliveryService(
     { get: (key: string) => `any-${key}` } as unknown as ConfigService,
     queue,
     {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
   );
-  let deliver = vi.spyOn(service, 'deliverMail');
-  const processor = new EmailProcessor(service);
+  const emails = new AccountEmailsService(delivery, {} as never);
+  let deliver = vi.spyOn(delivery, 'deliverMail');
+  const processor = new EmailProcessor(delivery);
   let worker: Worker<SendMailOptions, void> | undefined;
 
   const work = () => {
@@ -54,12 +51,12 @@ describe('Where a queued email is (e2e)', () => {
     worker = undefined;
   };
   const send = (jobId: string, to = jobId) =>
-    service.sendSecondStepResetEmail(`${to}@example.com`, 'en', 'waiting', {
+    emails.sendSecondStepResetEmail(`${to}@example.com`, 'en', 'waiting', {
       token: 'the-token',
       jobId,
       endsAt: new Date('2027-01-05T10:30:00Z'),
     });
-  const stateOf = (jobId: string) => service.queuedEmailState(jobId);
+  const stateOf = (jobId: string) => delivery.queuedEmailState(jobId);
 
   beforeAll(async () => {
     await queue.waitUntilReady();
@@ -107,12 +104,9 @@ describe('Where a queued email is (e2e)', () => {
   // Queued by a server that could send, taken by one that no longer can.
   it('is not left where emails cannot leave', async () => {
     deliver.mockRestore();
-    const mute = new EmailService(
+    const mute = new EmailDeliveryService(
       { get: () => undefined } as unknown as ConfigService,
       queue,
-      {} as never,
-      {} as never,
-      {} as never,
       {} as never,
     );
     await send('no-key');
@@ -132,8 +126,8 @@ describe('Where a queued email is (e2e)', () => {
     );
     await rest();
     expect(await stateOf('no-key')).not.toBe('left');
-    await service.dropQueuedEmail('no-key');
-    deliver = vi.spyOn(service, 'deliverMail');
+    await delivery.dropQueuedEmail('no-key');
+    deliver = vi.spyOn(delivery, 'deliverMail');
   });
 
   it('is unknown when it never reached the queue', async () => {
@@ -150,8 +144,8 @@ describe('Where a queued email is (e2e)', () => {
     });
     await send('dropped');
     await send('first');
-    await service.dropQueuedEmail('dropped');
-    await service.dropQueuedEmail('never-sent');
+    await delivery.dropQueuedEmail('dropped');
+    await delivery.dropQueuedEmail('never-sent');
     expect(await stateOf('dropped')).toBe('unknown');
     work();
 

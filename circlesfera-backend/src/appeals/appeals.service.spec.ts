@@ -4,7 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdAccessWithdrawalsService } from '../ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
-import { EmailService } from '../email/email.service.js';
+import { ModerationEmailsService } from '../email/moderation-emails.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
@@ -73,7 +73,7 @@ describe('AppealsService', () => {
         { provide: ProfileStrikesService, useValue: mockStrikesService },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: EventEmitter2, useValue: mockEventEmitter },
-        { provide: EmailService, useValue: mockEmailService },
+        { provide: ModerationEmailsService, useValue: mockEmailService },
       ],
     }).compile();
 

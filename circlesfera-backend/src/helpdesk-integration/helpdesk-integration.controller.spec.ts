@@ -35,7 +35,7 @@ import { useHelpdeskHostGate } from '../common/config/helpdesk-host-gate.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
 import { signAsHelpdesk } from '../common/testing/helpdesk-host-signing.js';
-import { EmailService } from '../email/email.service.js';
+import { EmailDeliveryService } from '../email/email-delivery.service.js';
 import {
   ACCOUNT_CARD_PROVIDER,
   AGENT_DIRECTORY,
@@ -228,7 +228,7 @@ async function bootApp(
       { provide: HANDOVER_GATEWAY, useValue: impl.handover },
       { provide: REQUESTER_NOTIFIER, useValue: impl.notifier },
       { provide: CircleSferaTeamChannel, useValue: impl.team },
-      { provide: EmailService, useValue: email },
+      { provide: EmailDeliveryService, useValue: email },
       { provide: STAFF_ACTION_LOG, useValue: impl.staffLog },
       {
         provide: APP_PIPE,
