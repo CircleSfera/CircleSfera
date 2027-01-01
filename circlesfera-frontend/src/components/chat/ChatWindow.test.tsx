@@ -356,7 +356,7 @@ describe('ChatWindow', () => {
     socketState.userStatuses = {};
     Element.prototype.scrollTo = vi.fn();
     useAuthStore.setState({ profile: ME as never });
-    useUnsentMessagesStore.setState({ texts: {} });
+    useUnsentMessagesStore.setState({ messages: {} });
     vi.mocked(chatApi.getMessages).mockResolvedValue({
       data: HISTORY,
     } as never);
@@ -791,6 +791,39 @@ describe('ChatWindow', () => {
       expect(box(i18n)).toHaveValue('a medias');
       await openNextChat();
       expect(box(i18n)).toHaveValue('otra cosa');
+    });
+
+    it('still answers the same message on coming back', async () => {
+      const i18n = await renderTwoChats();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      typeMessage(i18n, 'a medias');
+      await openNextChat();
+      await comeBack();
+
+      send(i18n);
+      await waitFor(() =>
+        expect(chatApi.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ content: 'a medias', replyToId: 'm1' }),
+        ),
+      );
+    });
+
+    it('does not put what could not be sent under an answer chosen on coming back', async () => {
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(chatApi.sendMessage).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const i18n = await renderTwoChats();
+      typeMessage(i18n, 'no llegó');
+      send(i18n);
+      await openNextChat();
+      await comeBack();
+      fireEvent.click(screen.getByRole('button', { name: 'reply m1' }));
+      await act(async () => refuse(new Error('down')));
+
+      expect(box(i18n)).toHaveValue('');
     });
 
     it('finds nothing of what was sent', async () => {
@@ -1374,7 +1407,7 @@ describe('ChatWindow', () => {
           expect(mockNavigate).toHaveBeenCalledWith('/direct/inbox'),
         );
         expect(chatApi.deleteConversation).toHaveBeenCalledWith('c1', mode);
-        expect(useUnsentMessagesStore.getState().texts).toEqual({});
+        expect(useUnsentMessagesStore.getState().messages).toEqual({});
       },
     );
 
