@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { commentsApi } from '../../services';
+import { queryKeys } from '../../utils/queryKeys';
 import CommentList from '../CommentList';
 import FrameBottomSheet from '../frames/FrameBottomSheet';
 import { LoadingSpinner } from '../LoadingStates';
@@ -25,7 +26,7 @@ function FrameCommentsContent({
   variant: 'drawer' | 'sidebar';
 }) {
   const { data: comments, isLoading } = useQuery({
-    queryKey: ['comments', postId],
+    queryKey: queryKeys.comments(postId),
     queryFn: () => commentsApi.getByPost(postId),
     enabled: !!postId,
   });
@@ -62,7 +63,7 @@ export default function FrameCommentsModal({
   const { t } = useTranslation();
 
   const { data: comments } = useQuery({
-    queryKey: ['comments', postId],
+    queryKey: queryKeys.comments(postId),
     queryFn: () => commentsApi.getByPost(postId),
     enabled: !!postId && isOpen,
   });

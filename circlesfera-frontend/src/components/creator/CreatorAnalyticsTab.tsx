@@ -11,6 +11,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { exportToCSV } from '../../utils/exportUtils';
 import { formatNumber } from '../../utils/format';
 import { hasElitePlan } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { Button, Card } from '../ui';
 import { buttonLook } from '../ui/buttonLook';
@@ -33,12 +34,12 @@ export default function CreatorAnalyticsTab() {
   const { data: chartData, isLoading: isChartLoading } = useQuery<
     CreatorChartDay[]
   >({
-    queryKey: ['creator', 'activity-chart'],
+    queryKey: queryKeys.creator('activity-chart'),
     queryFn: () => creatorApi.getActivityChart().then((r) => r.data),
   });
 
   const { data: stats, isLoading: isStatsLoading } = useQuery<CreatorStats>({
-    queryKey: ['creator', 'stats'],
+    queryKey: queryKeys.creator('stats'),
     queryFn: () => creatorApi.getStats().then((r) => r.data),
   });
 

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { CreatorPost } from '../../services/creator.service';
 import { creatorApi } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import PostInsightsModal from '../modals/PostInsightsModal';
 import CreatorEmpty from './CreatorEmpty';
 import { CreatorPager, CreatorViewChoice } from './CreatorPieces';
@@ -23,7 +24,7 @@ export default function CreatorPostsTab({ onPromote }: Props) {
   const [insightsPostId, setInsightsPostId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery<PaginatedResponse<CreatorPost>>({
-    queryKey: ['creator', 'posts', page, kind],
+    queryKey: queryKeys.creator('posts', page, kind),
     queryFn: () =>
       creatorApi
         .getPosts(page, 10, kind === 'all' ? undefined : kind)

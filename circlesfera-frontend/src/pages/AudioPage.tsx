@@ -9,6 +9,7 @@ import PostGrid from '../components/profile/PostGrid';
 import { Button } from '../components/ui';
 import { audioApi } from '../services/audio.service';
 import type { PaginatedResponse, Post } from '../types';
+import { queryKeys } from '../utils/queryKeys';
 
 const PAGE_SIZE = 21;
 
@@ -20,12 +21,12 @@ export default function AudioPage() {
   const { id } = useParams<{ id: string }>();
 
   const audio = useQuery({
-    queryKey: ['audio', id],
+    queryKey: queryKeys.audio(id),
     queryFn: () => audioApi.getById(id!).then((r) => r.data),
     enabled: Boolean(id),
   });
   const posts = useInfiniteQuery<PaginatedResponse<Post>>({
-    queryKey: ['audio', id, 'posts'],
+    queryKey: queryKeys.audio(id, 'posts'),
     queryFn: ({ pageParam }) =>
       audioApi
         .getPosts(id!, pageParam as number, PAGE_SIZE)

@@ -1,10 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 /**
- * The names under which posts, stories, highlights, saved posts, follows,
- * chats and notices are kept. Every screen that reads one of them, and every change that
- * refreshes it, takes it from here: a name written by hand in one place and
- * otherwise in another refreshes nothing, and says nothing about it.
+ * The names under which what several screens share is kept. Every screen that
+ * reads one of them, and every change that refreshes it, takes it from here: a
+ * name written by hand in one place and otherwise in another refreshes
+ * nothing, and says nothing about it.
  *
  * Without arguments a name stands for all of its kind: refreshing
  * `userPosts()` refreshes those of every Profile.
@@ -64,6 +64,46 @@ export const queryKeys = {
   // What the Profile of the session is told.
   notifications: (kind: string) => ['notifications', kind] as const,
   unreadNotifications: () => ['unreadNotifications'] as const,
+  pendingFollowRequests: () => ['pendingFollowRequests'] as const,
+
+  // The Profile of the session with what only it may see, its plan and what it
+  // can buy.
+  myProfile: () => ['myProfile'] as const,
+  billingStatus: () => ['billingStatus'] as const,
+  platformPlans: () => ['platformPlans'] as const,
+  studioPro: () => ['studioPro'] as const,
+  // What the Professional Dashboard shows, by part.
+  creator: (
+    part:
+      | 'stats'
+      | 'activity-chart'
+      | 'posts'
+      | 'stories'
+      | 'promotions'
+      | 'campaigns',
+    ...of: unknown[]
+  ) => ['creator', part, ...of] as const,
+  feedPreferences: (...list: [list?: string]) =>
+    ['feedPreferences', ...list] as const,
+  // The favorites, or who can be made one.
+  favorites: (...of: [list?: 'following', username?: string]) =>
+    ['favorites', ...of] as const,
+  studioTemplates: (
+    ...of: [which?: 'mine' | 'of-post', postId?: string | null]
+  ) => ['studioTemplates', ...of] as const,
+
+  // Posts from elsewhere: their comments, and the songs and places they name.
+  comments: (postId: string | undefined, ...only: [only?: 'hidden']) =>
+    ['comments', postId, ...only] as const,
+  audio: (...of: [songOrList?: string, part?: string]) =>
+    ['audio', ...of] as const,
+  places: (...of: [placeOrMap?: string | null, part?: unknown]) =>
+    ['places', ...of] as const,
+  liveRecording: (streamId: string | null | undefined) =>
+    ['liveRecording', streamId] as const,
+  liveRecordings: (...of: [list?: 'mine', profileId?: string]) =>
+    ['liveRecordings', ...of] as const,
+
   // Who a story can mention.
   mentionPeople: (search: string) => ['mentionPeople', search] as const,
 };

@@ -7,6 +7,7 @@ import {
   type LiveRecording,
   liveRecordingsApi,
 } from '../../services/liveRecordings';
+import { queryKeys } from '../../utils/queryKeys';
 import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_STACK } from '../ui/buttonWidth';
 import RecordingDownload from './RecordingDownload';
@@ -35,7 +36,7 @@ export default function LiveRecordingChoice({
   });
 
   const { data: recording } = useQuery<LiveRecording>({
-    queryKey: ['liveRecording', streamId],
+    queryKey: queryKeys.liveRecording(streamId),
     queryFn: () => liveRecordingsApi.get(streamId),
     refetchInterval: (query) => {
       const status = query.state.data?.recordingStatus;

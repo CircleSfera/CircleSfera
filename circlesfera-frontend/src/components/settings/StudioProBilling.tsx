@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { paymentsApi } from '../../services/payments.service';
 import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
 import PlanWithdrawal from './PlanWithdrawal';
@@ -56,7 +57,7 @@ export default function StudioProBilling({
     // Asked again rather than taken from the answer: the plan's own
     // cancel may answer at the same time.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() }),
   });
 
   const resume = useMutation({
@@ -66,7 +67,7 @@ export default function StudioProBilling({
     },
     onError: () => toast.error(t('settings.billing.studio_pro.resume_error')),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['billingStatus'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.billingStatus() }),
   });
 
   if (state === 'none' && !subscription) return null;

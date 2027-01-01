@@ -7,6 +7,7 @@ import { profileApi, usersApi } from '../../services';
 import type { UpdateProfileDto } from '../../types';
 import { logger } from '../../utils/logger';
 import { keepSavedOwnProfile } from '../../utils/ownProfileCache';
+import { queryKeys } from '../../utils/queryKeys';
 import { Switch } from '../ui';
 import InteractionSettings from './InteractionSettings';
 import SettingsRow from './SettingsRow';
@@ -17,7 +18,7 @@ export default function PrivacySettings() {
   const queryClient = useQueryClient();
 
   const { data: profileData } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
   });
   const profile = profileData?.data;
@@ -36,7 +37,7 @@ export default function PrivacySettings() {
       keepSavedOwnProfile(queryClient, response);
       // Going public accepts the follow requests that were waiting.
       void queryClient.invalidateQueries({
-        queryKey: ['pendingFollowRequests'],
+        queryKey: queryKeys.pendingFollowRequests(),
       });
     },
   });

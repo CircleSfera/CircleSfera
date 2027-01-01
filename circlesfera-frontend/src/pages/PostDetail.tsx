@@ -16,7 +16,7 @@ export default function PostDetail() {
   });
 
   const { data: comments } = useQuery({
-    queryKey: ['comments', id],
+    queryKey: queryKeys.comments(id),
     queryFn: () => commentsApi.getByPost(id!),
     enabled: !!id,
   });

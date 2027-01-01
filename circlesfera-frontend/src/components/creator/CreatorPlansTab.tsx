@@ -28,6 +28,7 @@ import {
   plansToChangeTo,
   studioProState,
 } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { OtherPlanHeld } from '../payments/OtherPlanHeld';
 import { usePlanChange } from '../payments/PlanChange';
@@ -62,12 +63,12 @@ export default function CreatorPlansTab({ onToast }: Props) {
   const { data: plans, isLoading: isLoadingPlans } = useQuery<
     PlatformPlanDto[]
   >({
-    queryKey: ['platform-plans'],
+    queryKey: queryKeys.platformPlans(),
     queryFn: paymentsApi.getPlans,
   });
 
   const { data: billingStatus } = useQuery<BillingStatus>({
-    queryKey: ['billingStatus'],
+    queryKey: queryKeys.billingStatus(),
     queryFn: paymentsApi.getBillingStatus,
     retry: false,
   });

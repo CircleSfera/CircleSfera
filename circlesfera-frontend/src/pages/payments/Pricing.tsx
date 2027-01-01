@@ -49,6 +49,7 @@ import {
   plansToChangeTo,
   studioProState,
 } from '../../utils/plans';
+import { queryKeys } from '../../utils/queryKeys';
 import { sellsInApp } from '../../utils/sellsInApp';
 
 // The articles of the help centre that answer what is asked before paying.
@@ -157,7 +158,7 @@ export default function Pricing() {
       .syncIdentitySession()
       .then((res) => {
         if (res?.status === 'verified') {
-          queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+          queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
           toast.success(t('pricingPage.identity_verified'));
         }
       })
@@ -170,12 +171,12 @@ export default function Pricing() {
     isError,
     refetch,
   } = useQuery<PlatformPlanDto[]>({
-    queryKey: ['platform-plans'],
+    queryKey: queryKeys.platformPlans(),
     queryFn: paymentsApi.getPlans,
   });
 
   const { data: billingStatus } = useQuery({
-    queryKey: ['billingStatus'],
+    queryKey: queryKeys.billingStatus(),
     queryFn: paymentsApi.getBillingStatus,
     enabled: isAuthenticated,
     retry: false,

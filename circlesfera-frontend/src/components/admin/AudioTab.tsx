@@ -7,6 +7,7 @@ import type { AdminAudio } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
+import { queryKeys } from '../../utils/queryKeys';
 import MediaThumb from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -75,7 +76,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
 
   const invalidateAudio = () => {
     queryClient.invalidateQueries({ queryKey: ['admin', 'audio'] });
-    queryClient.invalidateQueries({ queryKey: ['audio'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.audio() });
   };
 
   const closeForm = () => {

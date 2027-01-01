@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi, profileApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
+import { queryKeys } from '../../utils/queryKeys';
 import { Button } from '../ui';
 
 interface EmailVerificationBannerProps {
@@ -25,7 +26,7 @@ export default function EmailVerificationBanner({
   const queryClient = useQueryClient();
 
   const { data } = useQuery({
-    queryKey: ['myProfile'],
+    queryKey: queryKeys.myProfile(),
     queryFn: () => profileApi.getMyProfile(),
     enabled: isAuthenticated,
   });
@@ -47,7 +48,7 @@ export default function EmailVerificationBanner({
     mutationFn: () => authApi.resendVerification(),
     onSuccess: () => {
       toast.success(t('auth.verify.resend_success'));
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
     },
     onError: () => {
       toast.error(t('auth.verify.resend_error'));

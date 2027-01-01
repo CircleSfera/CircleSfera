@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { followsApi } from '../../services';
 import type { ProfileWithUser } from '../../types';
+import { queryKeys } from '../../utils/queryKeys';
 import { EmptyState } from '../ErrorEmptyStates';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
@@ -15,7 +16,7 @@ export default function RequestsSettings() {
   const queryClient = useQueryClient();
 
   const { data: pendingRequestsData, refetch } = useQuery({
-    queryKey: ['pendingFollowRequests'],
+    queryKey: queryKeys.pendingFollowRequests(),
     queryFn: () => followsApi.getPending(),
   });
   const pendingRequests = pendingRequestsData?.data || [];
@@ -24,7 +25,7 @@ export default function RequestsSettings() {
     mutationFn: (username: string) => followsApi.acceptRequest(username),
     onSuccess: () => {
       refetch();
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.myProfile() });
     },
     onError: () => toast.error(t('settings.requests.accept_error')),
   });

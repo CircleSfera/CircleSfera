@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { editsService } from '../services/edits.service';
+import { queryKeys } from '../utils/queryKeys';
 
 /**
  * Whether the Profile in use has Edits Studio Pro, as the server says.
@@ -7,7 +8,7 @@ import { editsService } from '../services/edits.service';
  */
 export function useStudioPro(enabled = true) {
   const query = useQuery({
-    queryKey: ['studio-pro'],
+    queryKey: queryKeys.studioPro(),
     queryFn: () => editsService.getStudioPro(),
     enabled,
     staleTime: 60_000,
