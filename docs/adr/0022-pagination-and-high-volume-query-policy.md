@@ -28,7 +28,7 @@ Verified current state (this ADR's originating audit, `circlesfera-backend/src/`
   single post's thread can grow arbitrarily large and unpredictably fast on (a viral post).
 - `FeedService.getHybridFeed`'s ranked "for you" feed used raw SQL ending in `ORDER BY final_score DESC
   LIMIT $limit OFFSET $skip` — offset pagination over a live, constantly-growing table.
-- `LiveViewingService.getActiveStreams` had no cap at all, but is bounded in practice by concurrent live
+- `LiveService.getActiveStreams` had no cap at all, but is bounded in practice by concurrent live
   streams platform-wide, not by a growing history — a materially smaller risk than the other findings.
 
 Not found: any endpoint anywhere in the codebase using true cursor/keyset pagination

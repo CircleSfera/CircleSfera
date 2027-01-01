@@ -3,8 +3,9 @@
 - **Status:** Accepted
 - **What no longer holds:** the context says the backend makes no call to LiveKit. It now does, to its rooms
   and its recorder (`live/live-media-server.service.ts`): a room asked about is given up on after a few
-  seconds (`live/live-media-answers.ts`), and what failed is asked again by the checks of
-  `LiveRoomsService` and `LiveRecordingCheckService`.
+  seconds (`live/live-media-answers.ts`). Closing a room, taking out of it whoever a block keeps out and
+  the recordings are asked again by the checks of `LiveRoomsService` and `LiveRecordingCheckService`;
+  taking away the right to publish is only logged when it fails.
 - **Date:** 2026-09-25
 - **Deciders:** CircleSfera engineering
 - **Scope:** backend, reliability
