@@ -109,7 +109,8 @@ jobs:
       # The newest stable Xcode the runner has, never a beta or a release
       # candidate. One of those also has links with a plain version for a name,
       # so the folder a link leads to is what is looked at, and the version is
-      # read from inside it. Capacitor 9 asks for Xcode 27 to ship: an older
+      # read from inside it. The dot after the version keeps the path out of its
+      # numbers when they are sorted. Capacitor 9 asks for Xcode 27 to ship: an older
       # one, or a version that cannot be read, stops here.
       - name: Newest stable Xcode
         run: |
@@ -117,7 +118,7 @@ jobs:
             for app in /Applications/Xcode_*.app; do realpath "$app"; done |
               sort -u | grep -viE 'beta|release_candidate|_rc' |
               while read -r app; do
-                echo "$(defaults read "$app/Contents/version.plist" CFBundleShortVersionString) $app"
+                echo "$(defaults read "$app/Contents/version.plist" CFBundleShortVersionString). $app"
               done | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | cut -d' ' -f2-
           )
           echo "Chosen: $xcode"
