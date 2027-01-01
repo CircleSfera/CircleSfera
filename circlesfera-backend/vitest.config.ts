@@ -96,6 +96,22 @@ export default defineConfig({
           statements: 100,
           lines: 100,
         },
+        'src/stripe/stripe-checkout.service.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/stripe/stripe-errors.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/stripe/stripe-refunds.service.ts': {
+          statements: 100,
+          lines: 100,
+        },
+        'src/stripe/stripe-subscriptions.service.ts': {
+          statements: 100,
+          lines: 100,
+        },
 
         // Data Lifecycle: Hard deletion domain event definition (100% fully covered)
         'src/users/events/user-hard-deleted.event.ts': {

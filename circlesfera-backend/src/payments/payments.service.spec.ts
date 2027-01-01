@@ -8,6 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../stripe/stripe-checkout.service.js';
+import { StripeRefundsService } from '../stripe/stripe-refunds.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { IdentityVerificationService } from '../users/identity-verification.service.js';
 import { UsersService } from '../users/users.service.js';
 import { DisputeEventsService } from './dispute-events.service.js';
@@ -178,6 +181,9 @@ describe('PaymentsService', () => {
             constructEvent: vi.fn(),
           },
         },
+        { provide: StripeCheckoutService, useExisting: StripeService },
+        { provide: StripeRefundsService, useExisting: StripeService },
+        { provide: StripeSubscriptionsService, useExisting: StripeService },
         {
           provide: EventEmitter2,
           useValue: { emit: vi.fn() },

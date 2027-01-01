@@ -17,7 +17,7 @@ import {
 } from '../common/testing/fake-ad-campaigns.js';
 import { askVies } from '../company-verification/company-checks.js';
 import { paymentEventServices } from '../payments/testing/payment-event-services.js';
-import { RefundedOutsideError } from '../stripe/stripe.service.js';
+import { RefundedOutsideError } from '../stripe/stripe-refunds.service.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
 import { AdPaymentsService } from './ad-payments.service.js';
 import { AdRefundsService } from './ad-refunds.service.js';
@@ -298,6 +298,8 @@ describe('paying a campaign', () => {
       prisma,
       access,
       campaigns,
+      provider as never,
+      provider as never,
       provider as never,
       refunds,
       crypto,

@@ -6,7 +6,7 @@ import { promotionBuyerProfile } from '../../../../common/promotions/promotion-b
 import { RefundPromotionUseCase } from '../../../../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { StripeService } from '../../../../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../../../../stripe/stripe-checkout.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
 // The ones staff can still reject: not paid yet, shown or paused.
@@ -36,7 +36,8 @@ export class ReviewPromotionUseCase {
     private readonly logAdminAction: LogAdminActionUseCase,
     @Inject(RefundPromotionUseCase)
     private readonly refundPromotion: RefundPromotionUseCase,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
   ) {}
 
   async execute(
@@ -90,7 +91,7 @@ export class ReviewPromotionUseCase {
     if (!rejected.chargedAt && rejected.stripePaymentIntentId) {
       // Its payment page is closed. One paid at this very moment is refunded
       // by the job that refunds what a promotion did not spend.
-      await this.stripeService
+      await this.stripeCheckout
         .expireCheckoutSession(rejected.stripePaymentIntentId)
         .catch(() => undefined);
     }

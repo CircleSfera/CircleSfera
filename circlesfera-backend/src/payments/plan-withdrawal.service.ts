@@ -7,11 +7,12 @@ import { withdrawalDeadline } from '../common/consumer/withdrawal-consent.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { classifyStripeError } from '../stripe/stripe-errors.js';
 import {
-  classifyStripeError,
-  StripeService,
+  StripeRefundsService,
   type SubscriptionPaymentRefund,
-} from '../stripe/stripe.service.js';
+} from '../stripe/stripe-refunds.service.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { subscriptionInterval } from '../stripe/subscription-period.js';
 import { UsersService } from '../users/users.service.js';
 import { MOVED_TO_PLAN_KEY } from './plan-change.js';
@@ -71,7 +72,10 @@ export class PlanWithdrawalService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeRefundsService)
+    private readonly stripeRefunds: StripeRefundsService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(SubscriptionSyncService)
@@ -260,7 +264,7 @@ export class PlanWithdrawalService {
     let ended = false;
     let owes: object | 'unknown' = 'unknown';
     try {
-      const current = await this.stripeService.getSubscription(
+      const current = await this.stripeSubscriptions.getSubscription(
         subscription.stripeSubscriptionId,
       );
       const startedAt =
@@ -453,8 +457,8 @@ export class PlanWithdrawalService {
   ): Promise<SettledWithdrawal> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     try {
-      await endAtProvider(this.stripeService, stripeSubscriptionId);
-      await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
+      await endAtProvider(this.stripeSubscriptions, stripeSubscriptionId);
+      await this.stripeSubscriptions.voidOpenInvoices(stripeSubscriptionId);
       const key = withdrawalRefundKey(stripeSubscriptionId);
       const parts = owed.earlier.map((part) => ({
         ...part,
@@ -472,7 +476,7 @@ export class PlanWithdrawalService {
       for (const part of parts) {
         try {
           made.push(
-            await this.stripeService.refundSubscriptionPayment({
+            await this.stripeRefunds.refundSubscriptionPayment({
               paymentIntentId: part.paymentIntentId,
               amountInCents: part.refundCents,
               idempotencyKey: part.idempotencyKey,
@@ -672,7 +676,7 @@ export class PlanWithdrawalService {
     paymentIntentId: string | null;
     earlier: { paymentIntentId: string; refundCents: number }[];
   }> {
-    const invoice = await this.stripeService.latestPaidInvoice(
+    const invoice = await this.stripeSubscriptions.latestPaidInvoice(
       subscription.stripeSubscriptionId,
     );
     const owed = unusedPartOfInvoice(invoice, subscription, now);
@@ -697,7 +701,8 @@ export class PlanWithdrawalService {
     invoiceId: string | null,
     cents: number,
   ): Promise<{ paymentIntentId: string; refundCents: number }[]> {
-    const paid = await this.stripeService.paidInvoices(stripeSubscriptionId);
+    const paid =
+      await this.stripeSubscriptions.paidInvoices(stripeSubscriptionId);
     const parts: { paymentIntentId: string; refundCents: number }[] = [];
     let left = cents;
     for (const invoice of paid.slice(

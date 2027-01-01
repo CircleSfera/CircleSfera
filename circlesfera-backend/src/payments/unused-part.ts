@@ -1,4 +1,4 @@
-import { type PaidSubscriptionInvoice } from '../stripe/stripe.service.js';
+import { type PaidSubscriptionInvoice } from '../stripe/stripe-subscriptions.service.js';
 
 // What the unused part of a paid period comes to.
 export type UnusedPart = {

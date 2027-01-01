@@ -17,10 +17,9 @@ import {
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
 import { PlanEmailsService } from '../email/plan-emails.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  classifyStripeError,
-  StripeService,
-} from '../stripe/stripe.service.js';
+import { StripeCheckoutService } from '../stripe/stripe-checkout.service.js';
+import { classifyStripeError } from '../stripe/stripe-errors.js';
+import { StripeSubscriptionsService } from '../stripe/stripe-subscriptions.service.js';
 import { PlanStatusService } from './plan-status.service.js';
 import { StudioAddOnService } from './studio-add-on.service.js';
 import { SubscriptionSyncService } from './subscription-sync.service.js';
@@ -53,7 +52,10 @@ export class PaymentsService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(StripeService) private readonly stripeService: StripeService,
+    @Inject(StripeCheckoutService)
+    private readonly stripeCheckout: StripeCheckoutService,
+    @Inject(StripeSubscriptionsService)
+    private readonly stripeSubscriptions: StripeSubscriptionsService,
     @Inject(PlanEmailsService) private readonly emailService: PlanEmailsService,
     @Inject(StudioAddOnService)
     private readonly studioAddOn: StudioAddOnService,
@@ -232,10 +234,10 @@ export class PaymentsService {
     const checkoutPromise = (async () => {
       try {
         // Paused payments are refused before a customer is made in Stripe.
-        await this.stripeService.assertPaymentsEnabled();
+        await this.stripeCheckout.assertPaymentsEnabled();
         const customerId = await this.ensureStripeCustomer(user);
 
-        const session = await this.stripeService.createCheckoutSession(
+        const session = await this.stripeCheckout.createCheckoutSession(
           {
             customer: customerId,
             line_items: [{ price: stripePriceId, quantity: 1 }],
@@ -315,7 +317,7 @@ export class PaymentsService {
   ) {
     try {
       const open =
-        await this.stripeService.listOpenCheckoutSessions(customerId);
+        await this.stripeCheckout.listOpenCheckoutSessions(customerId);
       const addOnPlanIds = new Set(
         (
           await this.prisma.platformPlan.findMany({
@@ -336,7 +338,7 @@ export class PaymentsService {
           other.metadata?.profileId === profileId &&
           isAddOn(other.metadata) === addOn
         ) {
-          await this.stripeService.expireCheckoutSession(other.id);
+          await this.stripeCheckout.expireCheckoutSession(other.id);
         }
       }
     } catch (err) {
@@ -372,7 +374,7 @@ export class PaymentsService {
     }
 
     // Idempotent customer creation in Stripe keyed by userId
-    const customer = await this.stripeService.createCustomer(
+    const customer = await this.stripeCheckout.createCustomer(
       freshUser?.email || user.email,
       undefined,
       { idempotencyKey: `stripe_cust_${user.id}` },
@@ -418,7 +420,7 @@ export class PaymentsService {
 
     const customerId = await this.ensureStripeCustomer(user);
 
-    return this.stripeService.createPortalSession(
+    return this.stripeCheckout.createPortalSession(
       customerId,
       `${this.frontendUrl}/accounts/billing`,
     );
@@ -458,7 +460,7 @@ export class PaymentsService {
     }
 
     if (!subscription.cancelAtPeriodEnd) {
-      await this.stripeService
+      await this.stripeSubscriptions
         .cancelSubscription(subscription.stripeSubscriptionId, true)
         .catch((err: unknown) =>
           this.sync.refusedByProvider(subscription.stripeSubscriptionId, err),
@@ -535,7 +537,7 @@ export class PaymentsService {
           'This profile already has Edits Studio Pro with its plan.',
         );
       }
-      await this.stripeService
+      await this.stripeSubscriptions
         .resumeSubscription(subscription.stripeSubscriptionId)
         .catch((err: unknown) =>
           this.sync.refusedByProvider(subscription.stripeSubscriptionId, err),
