@@ -47,7 +47,11 @@ export const STORED_CIPHERTEXTS: readonly StoredCiphertext[] = [
     name: 'authenticator secrets of staff',
     model: 'adminIdentity',
     column: 'totpSecret',
-    writtenBy: ['admin-auth/admin-auth.service.ts'],
+    writtenBy: [
+      'admin-auth/admin-own-account.service.ts',
+      'admin-auth/admin-set-up.service.ts',
+      'admin-auth/admin-sign-in.service.ts',
+    ],
     batch: 200,
   },
   {

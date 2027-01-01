@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNUSED_STAFF_PASSWORD_HASH } from '../admin/staff-password.constants.js';
 import type { CryptoService } from '../common/services/crypto.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { AdminAuthService } from './admin-auth.service.js';
+import { adminAuthServices } from './testing/admin-auth-services.js';
 
 vi.mock('otplib', () => ({
   generateSecret: vi.fn(() => 'NEW_GENERATED_BASE32_SECRET'),
@@ -28,8 +28,8 @@ const ACCOUNT_PASSWORD = 'the account password';
 // In the list of known leaked passwords, and long enough for staff.
 const LEAKED_PASSWORD = '123456789zxcvbnm';
 
-describe('AdminAuthService — a staff password of its own', () => {
-  let service: AdminAuthService;
+describe('Staff sign-in — a staff password of its own', () => {
+  let service: ReturnType<typeof adminAuthServices>;
   let prisma: any;
   const proof = { check: vi.fn(), spend: vi.fn() };
   const crypto = {
@@ -102,7 +102,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       NODE_ENV: 'development',
       JWT_ADMIN_SECRET: 'test-admin-dedicated-jwt-secret-min-32-chars',
     };
-    service = new AdminAuthService(
+    service = adminAuthServices(
       prisma as PrismaService,
       new JwtService(),
       { get: (k: string) => env[k] } as unknown as ConfigService,
@@ -118,7 +118,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
 
       await expect(
-        service.login('staff@example.com', STAFF_PASSWORD, {}),
+        service.signIn.login('staff@example.com', STAFF_PASSWORD, {}),
       ).resolves.toMatchObject({ status: 'MFA_REQUIRED' });
       expect(prisma.signIn.findUnique).not.toHaveBeenCalled();
     });
@@ -129,7 +129,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
 
       await expect(
-        service.login('staff@example.com', ACCOUNT_PASSWORD, {}),
+        service.signIn.login('staff@example.com', ACCOUNT_PASSWORD, {}),
       ).rejects.toThrow(UnauthorizedException);
       expect(failuresWritten()).toHaveLength(1);
     });
@@ -141,10 +141,10 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
 
       await expect(
-        service.login('staff@example.com', 'forgotten old one', {}),
+        service.signIn.login('staff@example.com', 'forgotten old one', {}),
       ).rejects.toThrow(UnauthorizedException);
       await expect(
-        service.login('staff@example.com', ACCOUNT_PASSWORD, {}),
+        service.signIn.login('staff@example.com', ACCOUNT_PASSWORD, {}),
       ).resolves.toMatchObject({ status: 'MFA_REQUIRED' });
     });
 
@@ -152,7 +152,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(identity());
 
       await expect(
-        service.login('staff@example.com', ACCOUNT_PASSWORD, {}),
+        service.signIn.login('staff@example.com', ACCOUNT_PASSWORD, {}),
       ).resolves.toMatchObject({ status: 'MFA_REQUIRED' });
     });
 
@@ -162,7 +162,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
 
       await expect(
-        service.login('staff@example.com', ACCOUNT_PASSWORD, {}),
+        service.signIn.login('staff@example.com', ACCOUNT_PASSWORD, {}),
       ).rejects.toThrow(UnauthorizedException);
     });
   });
@@ -180,7 +180,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
       rightProof();
 
-      const result = await service.setUpAccess(
+      const result = await service.setUp.setUpAccess(
         'Staff@Example.com',
         'link-token',
         STAFF_PASSWORD,
@@ -230,7 +230,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
       rightProof();
 
-      const result = await service.setUpAccess(
+      const result = await service.setUp.setUpAccess(
         'staff@example.com',
         'ABCD-EFGH-JKLM',
         STAFF_PASSWORD,
@@ -260,7 +260,12 @@ describe('AdminAuthService — a staff password of its own', () => {
       ]) {
         prisma.adminIdentity.findUnique.mockResolvedValueOnce(found);
         await expect(
-          service.setUpAccess('staff@example.com', 'tok', STAFF_PASSWORD, {}),
+          service.setUp.setUpAccess(
+            'staff@example.com',
+            'tok',
+            STAFF_PASSWORD,
+            {},
+          ),
         ).rejects.toThrow(new UnauthorizedException('Invalid access link'));
       }
       expect(proof.check).not.toHaveBeenCalled();
@@ -277,7 +282,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       // The account password, a leaked one and any other: the same 401.
       for (const password of [ACCOUNT_PASSWORD, LEAKED_PASSWORD]) {
         await expect(
-          service.setUpAccess('staff@example.com', 'bad', password, {}),
+          service.setUp.setUpAccess('staff@example.com', 'bad', password, {}),
         ).rejects.toThrow(new UnauthorizedException('Invalid access link'));
       }
       expect(prisma.signIn.findUnique).not.toHaveBeenCalled();
@@ -302,7 +307,12 @@ describe('AdminAuthService — a staff password of its own', () => {
       proof.check.mockResolvedValueOnce('matched-hash');
 
       await expect(
-        service.setUpAccess('staff@example.com', 'tok', LEAKED_PASSWORD, {}),
+        service.setUp.setUpAccess(
+          'staff@example.com',
+          'tok',
+          LEAKED_PASSWORD,
+          {},
+        ),
       ).rejects.toMatchObject({ errorCode: ErrorCode.PASSWORD_LEAKED });
       expect(proof.spend).not.toHaveBeenCalled();
     });
@@ -312,7 +322,12 @@ describe('AdminAuthService — a staff password of its own', () => {
       proof.check.mockResolvedValueOnce('matched-hash');
 
       await expect(
-        service.setUpAccess('staff@example.com', 'tok', ACCOUNT_PASSWORD, {}),
+        service.setUp.setUpAccess(
+          'staff@example.com',
+          'tok',
+          ACCOUNT_PASSWORD,
+          {},
+        ),
       ).rejects.toMatchObject({
         errorCode: ErrorCode.STAFF_PASSWORD_IS_ACCOUNT_PASSWORD,
       });
@@ -326,7 +341,12 @@ describe('AdminAuthService — a staff password of its own', () => {
       proof.spend.mockResolvedValueOnce(false);
 
       await expect(
-        service.setUpAccess('staff@example.com', 'tok', STAFF_PASSWORD, {}),
+        service.setUp.setUpAccess(
+          'staff@example.com',
+          'tok',
+          STAFF_PASSWORD,
+          {},
+        ),
       ).rejects.toThrow(UnauthorizedException);
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
@@ -339,7 +359,12 @@ describe('AdminAuthService — a staff password of its own', () => {
       rightProof();
 
       await expect(
-        service.setUpAccess('staff@example.com', 'tok', ACCOUNT_PASSWORD, {}),
+        service.setUp.setUpAccess(
+          'staff@example.com',
+          'tok',
+          ACCOUNT_PASSWORD,
+          {},
+        ),
       ).resolves.toMatchObject({ status: 'MFA_SETUP_REQUIRED' });
     });
   });
@@ -353,7 +378,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       }> = {},
       keepRefreshToken?: string,
     ) =>
-      service.changePassword(
+      service.account.changePassword(
         'admin-1',
         {
           currentPassword: ACCOUNT_PASSWORD,
@@ -490,13 +515,13 @@ describe('AdminAuthService — a staff password of its own', () => {
 
   it('me tells whether the identity has its own password', async () => {
     prisma.adminIdentity.findUnique.mockResolvedValueOnce(identity());
-    await expect(service.me('admin-1')).resolves.toMatchObject({
+    await expect(service.account.me('admin-1')).resolves.toMatchObject({
       ownPassword: false,
     });
     prisma.adminIdentity.findUnique.mockResolvedValueOnce(
       identity({ passwordHash: ownHash, passwordSetAt: new Date() }),
     );
-    await expect(service.me('admin-1')).resolves.toMatchObject({
+    await expect(service.account.me('admin-1')).resolves.toMatchObject({
       ownPassword: true,
     });
   });
@@ -505,7 +530,7 @@ describe('AdminAuthService — a staff password of its own', () => {
     it('opens a staff session for an active member of staff with an authenticator', async () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(identity());
 
-      const tokens = await service.signInWithPasskey('admin-1', {
+      const tokens = await service.signIn.signInWithPasskey('admin-1', {
         ip: '203.0.113.1',
       });
 
@@ -525,7 +550,7 @@ describe('AdminAuthService — a staff password of its own', () => {
     it('opens a capped session for an external reviewer with an authenticator', async () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 
-      const tokens = await service.signInWithPasskey('admin-1', {});
+      const tokens = await service.signIn.signInWithPasskey('admin-1', {});
 
       const access = jwt.decode(tokens.accessToken) as Record<string, unknown>;
       expect(access).toMatchObject({ mfa: true, rev: true });
@@ -542,9 +567,9 @@ describe('AdminAuthService — a staff password of its own', () => {
         reviewer({ totpEnabled: false, totpSecret: null }),
       ]) {
         prisma.adminIdentity.findUnique.mockResolvedValueOnce(found);
-        await expect(service.signInWithPasskey('admin-1', {})).rejects.toThrow(
-          new UnauthorizedException('Passkey not accepted'),
-        );
+        await expect(
+          service.signIn.signInWithPasskey('admin-1', {}),
+        ).rejects.toThrow(new UnauthorizedException('Passkey not accepted'));
       }
       expect(prisma.adminRefreshToken.create).not.toHaveBeenCalled();
       // The five known identities are written down, and never counted.
@@ -561,7 +586,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       );
 
       await expect(
-        service.signInWithPasskey('admin-1', {}),
+        service.signIn.signInWithPasskey('admin-1', {}),
       ).resolves.toMatchObject({ accessToken: expect.any(String) });
       expect(prisma.adminAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -577,7 +602,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       ...identity(),
       _count: { passkeys: 2 },
     });
-    await expect(service.me('admin-1')).resolves.toMatchObject({
+    await expect(service.account.me('admin-1')).resolves.toMatchObject({
       passkeyCount: 2,
     });
   });
@@ -590,7 +615,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       prisma.adminIdentity.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(
-        service.changePassword(
+        service.account.changePassword(
           'admin-1',
           {
             currentPassword: ACCOUNT_PASSWORD,
@@ -612,7 +637,7 @@ describe('AdminAuthService — a staff password of its own', () => {
     it('keeps the time step of the code with the same write that checks it', async () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(identity());
 
-      await service.changePassword(
+      await service.account.changePassword(
         'admin-1',
         {
           currentPassword: ACCOUNT_PASSWORD,
@@ -641,7 +666,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       prisma.adminIdentity.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(
-        service.changePassword(
+        service.account.changePassword(
           'admin-1',
           {
             currentPassword: ACCOUNT_PASSWORD,
@@ -659,7 +684,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(identity());
 
       await expect(
-        service.changePassword(
+        service.account.changePassword(
           'admin-1',
           {
             currentPassword: ACCOUNT_PASSWORD,
@@ -676,7 +701,7 @@ describe('AdminAuthService — a staff password of its own', () => {
       prisma.adminIdentity.findUnique.mockResolvedValue(identity());
 
       await expect(
-        service.changePassword(
+        service.account.changePassword(
           'admin-1',
           {
             currentPassword: ACCOUNT_PASSWORD,
